@@ -87,14 +87,51 @@ const netFetch: typeof fetch = (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   // paging a chat back: what's kept on the device first (offline too)
   if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) return cachedPage(url).then((r) => r ?? plainFetch(url, input, init));
-  // an event by id: while the sync cache loads, from the device (historyCache.ts cachedEvent); the server's answer is kept
-  const ev = isHeadless ? null : url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
-  if (ev) return (firstSyncDone ? Promise.resolve(null) : cachedEvent(decodeURIComponent(ev[2]))).then((r) => r ?? plainFetch(url, input, init).then((res) => {
-    void keepEvent(decodeURIComponent(ev[1]), decodeURIComponent(ev[2]), res.clone()).catch(() => {});
+  const ev = url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
+  if (ev) {
+    const [roomId, id] = [decodeURIComponent(ev[1]), decodeURIComponent(ev[2])];
+    const asked = lookups.get(id); // asked for already, with the rest of its sync
+    if (asked) return asked.then((r) => r.clone(), () => eventFetch(roomId, id, url, input, init, firstSyncDone));
+    // while the sync cache loads, from the device (historyCache.ts cachedEvent)
+    return eventFetch(roomId, id, url, input, init, firstSyncDone);
+  }
+  if (/\/sync\?.*since=/.test(url)) return plainFetch(url, input, init).then(async (res) => {
+    if (res.ok) await res.clone().json().then((b) => askTargets(url, init, b), () => {}); // before the SDK reads it
     return res;
-  }));
+  });
   return plainFetch(url, input, init);
 };
+
+/** An event by id: from the device first unless `net`, else the server, whose answer is kept for next time. */
+const eventFetch = (roomId: string, id: string, url: string, input: RequestInfo | URL, init: RequestInit | undefined, net: boolean) =>
+  (net || isHeadless ? Promise.resolve(null) : cachedEvent(id)).then((r) => r ?? plainFetch(url, input, init).then((res) => {
+    if (!isHeadless) void keepEvent(roomId, id, res.clone()).catch(() => {});
+    return res;
+  }));
+
+// For each reaction or edit in a sync whose target isn't loaded, the SDK asks the server for that target (to tell whether
+// it's in a thread), one at a time, and the rest of the sync, every chat after it, waits (Room.addLiveEvents). Back after
+// hours, a phone waited a round trip per reaction before new messages showed. They're all asked for at once as the sync
+// arrives, from the device where kept; the SDK's lookups then take these answers.
+const lookups = new Map<string, Promise<Response>>();
+type SyncEvent = { event_id?: string; content?: { "m.relates_to"?: { rel_type?: string; event_id?: string } } };
+function askTargets(syncUrl: string, init: RequestInit | undefined, body: { rooms?: { join?: Record<string, { timeline?: { events?: SyncEvent[] } }> } }) {
+  const base = syncUrl.replace(/\/sync\?.*$/, "");
+  for (const [roomId, r] of Object.entries(body.rooms?.join ?? {})) {
+    const evs = r.timeline?.events ?? [];
+    const inSync = new Set(evs.map((e) => e.event_id));
+    const room = client.getRoom(roomId);
+    for (const e of evs) {
+      const rel = e.content?.["m.relates_to"], id = rel?.event_id; // readable on encrypted events too
+      if (!id || rel.rel_type === "m.thread" || inSync.has(id) || lookups.has(id) || room?.findEventById(id)) continue;
+      const url = `${base}/rooms/${encodeURIComponent(roomId)}/event/${encodeURIComponent(id)}`;
+      // anytime from the device: the SDK only reads where the target sits
+      const p = eventFetch(roomId, id, url, url, { headers: init?.headers }, false);
+      lookups.set(id, p);
+      p.catch(() => {}).finally(() => setTimeout(() => lookups.delete(id), 60_000));
+    }
+  }
+}
 const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const res = fetch(input, init);
   if (devOn()) res.then((r) => count(url, r), () => {});
