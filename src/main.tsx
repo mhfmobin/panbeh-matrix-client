@@ -1,3 +1,5 @@
+import "./strictCsp.ts"; // first: see the file
+import "./polyfills.ts"; // before anything that loads matrix-js-sdk
 import { langChosen, t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";

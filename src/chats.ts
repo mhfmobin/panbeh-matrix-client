@@ -34,6 +34,12 @@ export function replyRead(th: Thread, e: MatrixEvent) {
   return th.room.hasUserReadEvent(me, e.getId()!) || e.getTs() <= (th.room.getLastUnthreadedReceiptFor(me)?.ts ?? 0);
 }
 
+/** Whether I've read an event, on any of my devices: a thread reply by its thread's receipts. */
+export function readByMe(room: Room, e: MatrixEvent) {
+  const th = e.threadRootId && e.threadRootId !== e.getId() ? room.getThread(e.threadRootId) : null;
+  return th ? replyRead(th, e) : room.hasUserReadEvent(client.getUserId()!, e.getId()!);
+}
+
 /** A thread's unread count: its replies from others after my read point, when that's loaded. In encrypted chats the SDK
  *  counts thread replies itself as they decrypt and miscounts: one reply twice, or, after a restart, replies already
  *  read; only the server's next word on that chat corrects it. Its count stands only when the read point isn't loaded.

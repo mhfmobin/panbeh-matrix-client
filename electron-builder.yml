@@ -21,6 +21,14 @@ publish:
   owner: mhfmobin
   repo: panbeh-matrix-client
   releaseType: release
+# Electron fuses (SAST M-9): the packed binary can't be turned into a plain Node, inspected or fed NODE_OPTIONS,
+# and only loads the app from its (integrity-checked, on Windows/macOS) asar
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 # no version in the names: the rolling `latest` release replaces same-named files (latest*.yml carry the version)
 artifactName: Panbeh-${os}-${arch}.${ext}
 

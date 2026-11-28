@@ -202,7 +202,7 @@ public class PanbehPlugin extends Plugin {
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        String room = intent.getStringExtra(Notifier.EXTRA_ROOM);
+        String room = Notifier.isTrustedRoom(getContext(), intent) ? intent.getStringExtra(Notifier.EXTRA_ROOM) : null; // only our notifications and shortcuts (SAST M-2)
         if (dispatchCall(intent)) room = null; // the call opens its own screen
         if (room != null) {
             if (hasListeners("openRoom")) notifyListeners("openRoom", new JSObject().put("roomId", room));
@@ -211,7 +211,9 @@ public class PanbehPlugin extends Plugin {
         dispatchLink(intent);
         dispatchShare(intent);
         Uri data = intent.getData();
-        if (data != null && "ir.panbeh.app".equals(data.getScheme())) {
+        // isHierarchical first: getQueryParameter throws on an opaque link (ir.panbeh.app:x), which any page can send
+        if (data != null && "ir.panbeh.app".equals(data.getScheme()) && data.isHierarchical() && data.getQueryParameter("state") != null
+                && (data.getQueryParameter("code") != null || data.getQueryParameter("error") != null)) {
             // OAuth redirect from the browser: hand the code to the page's existing callback handling
             String q = data.getEncodedQuery();
             getBridge().getWebView().loadUrl(getBridge().getLocalUrl() + "/" + (q != null ? "?" + q : ""));
@@ -435,7 +437,10 @@ public class PanbehPlugin extends Plugin {
      *  Resolves { id, picked }, or { id: null } when the user backs out of "Save as". */
     @PluginMethod
     public void saveOpen(PluginCall call) {
-        String name = call.getString("name", "file"), mime = call.getString("mime", "application/octet-stream");
+        // the page cleans it too; a sender's name with ../ must not leave Downloads (SAST M-1)
+        String name = call.getString("name", "file").replaceAll("[\\p{Cntrl}/\\\\:]", "_").replaceFirst("^[.\\s]+", "");
+        if (name.isEmpty()) name = "file";
+        String mime = call.getString("mime", "application/octet-stream");
         // the name's extension decides the type: given another one (a sender's wrong mimetype), Android appends its own (photo.jpg.txt)
         String byName = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
         if (name.contains(".") && byName != null) mime = byName;
@@ -458,7 +463,9 @@ public class PanbehPlugin extends Plugin {
                 sv.out = getContext().getContentResolver().openOutputStream(sv.uri);
             } else {
                 // ponytail: Android 7-9 save in the app's own Downloads (Android/data/...), no storage permission; "ask where to save" reaches shared folders
-                sv.file = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name);
+                File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                sv.file = new File(dir, name);
+                if (!sv.file.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) throw new IOException("invalid file name");
                 sv.out = new FileOutputStream(sv.file);
             }
             if (sv.out == null) throw new IOException("can't open the file");
@@ -555,10 +562,13 @@ public class PanbehPlugin extends Plugin {
             File part = new File(getContext().getCacheDir(), "update.apk.part");
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); // follows GitHub's redirect to its download host
+                c.setConnectTimeout(15_000);
+                c.setReadTimeout(30_000);
+                if (c.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + c.getResponseCode());
                 long size = c.getContentLengthLong();
+                long got = 0;
                 try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
                     byte[] buf = new byte[64 * 1024];
-                    long got = 0;
                     int n, last = -1;
                     while ((n = in.read(buf)) > 0) {
                         out.write(buf, 0, n);
@@ -567,6 +577,7 @@ public class PanbehPlugin extends Plugin {
                         if (p != last) notifyListeners("updateProgress", new JSObject().put("percent", last = p));
                     }
                 }
+                if (size > 0 && got != size) throw new IOException("incomplete download"); // the installer checks the signature
                 if (!part.renameTo(updateApk(getContext()))) throw new IOException("can't save the update");
                 call.resolve();
             } catch (IOException | RuntimeException e) {
@@ -991,6 +1002,15 @@ public class PanbehPlugin extends Plugin {
     public void unnotify(PluginCall call) {
         String roomId = call.getString("roomId"), eventId = call.getString("eventId");
         if (roomId != null && eventId != null) Notifier.remove(getContext(), roomId, eventId);
+        call.resolve();
+    }
+
+    /** Read on another device: messages up to ts out of the chat's notification. */
+    @PluginMethod
+    public void readUpTo(PluginCall call) {
+        String roomId = call.getString("roomId");
+        Double ts = call.getDouble("ts");
+        if (roomId != null && ts != null) Notifier.readUpTo(getContext(), roomId, ts.longValue());
         call.resolve();
     }
 

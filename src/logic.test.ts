@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft } from "./logic.ts";
-import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, type Msg } from "./logic.ts";
+import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -580,4 +580,15 @@ test("header connection line", async () => {
   assert.equal(syncStatusOf(true, "RECONNECTING"), "connecting");
   assert.equal(syncStatusOf(true, "ERROR"), "connecting");
   assert.equal(syncStatusOf(false, "SYNCING"), "offline"); // the browser knows before the long poll does
+});
+
+test("safeFileName keeps saves in their folder", () => {
+  assert.equal(safeFileName("photo.jpg"), "photo.jpg");
+  assert.equal(safeFileName("گزارش ۱.pdf"), "گزارش ۱.pdf");
+  assert.equal(safeFileName("../../data/data/ir.panbeh.app/files/x"), "_.._data_data_ir.panbeh.app_files_x");
+  assert.equal(safeFileName(".."), "file");
+  assert.equal(safeFileName(".bashrc"), "bashrc");
+  assert.equal(safeFileName("a\\b:c\n.txt"), "a_b_c_.txt");
+  assert.equal(safeFileName(""), "file");
+  assert.equal(safeFileName("x".repeat(300)).length, 200);
 });

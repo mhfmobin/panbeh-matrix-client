@@ -144,6 +144,26 @@ DOMPurify.addHook("uponSanitizeElement", (n, data) => {
   }
   img.parentNode?.insertBefore(out, img.nextSibling);
 });
+// The last step before the page (SAST M-6): our edits after DOMPurify (pills, hashtags, emoji) go through a string and
+// the parser again, so the result is checked once more, by a second instance without the hooks above. It allows only
+// the sender's allowlist plus what those edits add; whatever else a re-parse could produce is dropped.
+const lastPass = DOMPurify(window);
+const LAST = {
+  ...PURIFY,
+  ALLOWED_TAGS: [...PURIFY.ALLOWED_TAGS, "button", "img"],
+  ALLOWED_ATTR: [...PURIFY.ALLOWED_ATTR, "style", "target", "rel", "data-mxid", "data-name", "type", "draggable"],
+  ADD_URI_SAFE_ATTR: [...PURIFY.ADD_URI_SAFE_ATTR, "target", "rel", "data-mxid", "data-name", "type", "draggable"],
+};
+const OUR_CLASS: Record<string, RegExp> = { CODE: /^language-[\w+-]+$/, SPAN: /^emote$/, A: /^mention( me)?$/, BUTTON: /^hashtag$/, IMG: /^emoji$/ };
+lastPass.addHook("uponSanitizeAttribute", (n, d) => {
+  const v = d.attrValue;
+  if (d.attrName === "class") d.keepAttr = !!OUR_CLASS[n.tagName]?.test(v);
+  else if (d.attrName === "style") d.keepAttr = /^(\s*(background-)?color: rgb\(\d{1,3}, \d{1,3}, \d{1,3}\);)+$/.test(v); // the hook's #rrggbb
+  else if (d.attrName === "target") d.keepAttr = n.tagName === "A" && v === "_blank";
+  else if (d.attrName === "src") d.keepAttr = d.forceKeepAttr = n.tagName === "IMG" && /^(https:\/\/cdn\.jsdelivr\.net\/|blob:|data:image\/svg\+xml,)/.test(v);
+});
+export const lastHtml = (html: string) => lastPass.sanitize(html, LAST);
+
 const EMOTES_ONLY = /^(\s*<span class="emote"[^>]*>[^<]*<\/span>){1,3}\s*$/;
 
 /** Someone's custom emoji or sticker into mine. */
@@ -474,7 +494,7 @@ function Shield({ ev, onVerify }: { ev: MatrixEvent; onVerify: (userId: string) 
 }
 
 /** A formatted_body made safe to show, its reply fallback dropped; pills resolve against `room`. */
-function cleanHtml(html: string, room: Room) {
+export function cleanHtml(html: string, room: Room) {
   pillRoom = room;
   try { return tagHtml(DOMPurify.sanitize(html.replace(/<mx-reply>[\s\S]*?<\/mx-reply>/, ""), PURIFY)); }
   finally { pillRoom = null; }
@@ -508,7 +528,7 @@ function tagHtml(html: string) {
 
 /** Sanitized HTML; gives mention pills their avatars and opens them in-app. */
 /** Message HTML with its emoji as Apple's pictures (the JSX runtime's job everywhere else); code stays as typed. */
-function emojiHtml(html: string, big: boolean) {
+export function emojiHtml(html: string, big: boolean) {
   if (emojiSplit(html).length === 1) return html;
   const t = document.createElement("template");
   t.innerHTML = html;
@@ -523,7 +543,7 @@ function emojiHtml(html: string, big: boolean) {
 
 function Html({ html, room, onUser, big = false }: { html: string; room: Room; onUser: (id: string) => void; big?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const shown = useMemo(() => emojiHtml(html, big), [html, big]);
+  const shown = useMemo(() => lastHtml(emojiHtml(html, big)), [html, big]);
   useEffect(() => ref.current?.querySelectorAll<HTMLImageElement>("img.emoji").forEach(watch), [shown]);
   useEffect(() => {
     ref.current?.querySelectorAll<HTMLAnchorElement>("a.mention").forEach((a) => {

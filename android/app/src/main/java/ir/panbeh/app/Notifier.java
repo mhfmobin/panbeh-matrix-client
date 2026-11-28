@@ -35,7 +35,7 @@ final class Notifier {
     /** Our secret on every call intent we make: MainActivity is exported, so any app (or a browser intent: link) can send it
      *  call extras; only ones carrying this are acted on. Kept in prefs: a ringing notification outlives the process. */
     static final String EXTRA_TOKEN = "callToken";
-    private static String token;
+    static final String EXTRA_ROOM_TOKEN = "roomToken";
     /** Notification id of an incoming call (tag = room id); messages use 1. */
     static final int CALL_ID = 2;
     private static final String GROUP = "ir.panbeh.app.MESSAGES";
@@ -112,25 +112,38 @@ final class Notifier {
         if (Build.VERSION.SDK_INT >= 26) CallConnectionService.ringEnded(roomId);
     }
 
-    static synchronized String callToken(Context ctx) {
-        if (token != null) return token;
+    /** A random secret per install, in private prefs: intents we make carry it, other apps can't guess it. */
+    private static synchronized String secret(Context ctx, String key) {
         android.content.SharedPreferences p = ctx.getSharedPreferences("calls", Context.MODE_PRIVATE);
-        token = p.getString("token", null);
-        if (token == null) {
+        String t = p.getString(key, null);
+        if (t == null) {
             byte[] b = new byte[16];
             new SecureRandom().nextBytes(b);
             StringBuilder sb = new StringBuilder();
             for (byte x : b) sb.append(String.format("%02x", x));
-            token = sb.toString();
-            p.edit().putString("token", token).commit(); // before any intent carries it
+            t = sb.toString();
+            p.edit().putString(key, t).commit(); // before any intent carries it
         }
-        return token;
+        return t;
+    }
+
+    static String callToken(Context ctx) { return secret(ctx, "token"); }
+
+    /** Separate from the call token: launchers keep shortcut intents, and this one only opens a chat. */
+    static String roomToken(Context ctx) { return secret(ctx, "roomToken"); }
+
+    private static boolean matches(String given, String ours) {
+        return given != null && MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), ours.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** An open-chat intent from our notification or shortcut (see roomToken). */
+    static boolean isTrustedRoom(Context ctx, Intent i) {
+        return i != null && matches(i.getStringExtra(EXTRA_ROOM_TOKEN), roomToken(ctx));
     }
 
     /** A call intent we made ourselves (see EXTRA_TOKEN). */
     static boolean isTrustedCall(Context ctx, Intent i) {
-        String t = i == null || i.getStringExtra(EXTRA_CALL) == null ? null : i.getStringExtra(EXTRA_TOKEN);
-        return t != null && MessageDigest.isEqual(t.getBytes(StandardCharsets.UTF_8), callToken(ctx).getBytes(StandardCharsets.UTF_8));
+        return i != null && i.getStringExtra(EXTRA_CALL) != null && matches(i.getStringExtra(EXTRA_TOKEN), callToken(ctx));
     }
 
     /** "decline" goes to CallReceiver (no UI); the others open the app. */
@@ -233,14 +246,24 @@ final class Notifier {
     }
 
     /** A message deleted after it was notified: out of its chat's notification, silently (the whole notification if it was the last). */
-    @SuppressLint("MissingPermission") // SecurityException caught
     static void remove(Context ctx, String roomId, String eventId) {
+        remove(ctx, roomId, (m) -> eventId.equals(m.getExtras().getString(KEY_EVENT)));
+    }
+
+    /** Read on another device up to a message sent at ts: the messages up to it come out of the chat's notification. From
+     *  the notification itself, so it works for ones a page that has since restarted put up. */
+    static void readUpTo(Context ctx, String roomId, long ts) {
+        remove(ctx, roomId, (m) -> m.getTimestamp() <= ts);
+    }
+
+    @SuppressLint("MissingPermission") // SecurityException caught
+    private static void remove(Context ctx, String roomId, java.util.function.Predicate<NotificationCompat.MessagingStyle.Message> gone) {
         android.service.notification.StatusBarNotification shown = active(ctx, roomId);
         if (shown == null) return;
         NotificationCompat.MessagingStyle style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown.getNotification());
         if (style == null) return;
         java.util.List<NotificationCompat.MessagingStyle.Message> msgs = style.getMessages();
-        if (!msgs.removeIf((m) -> eventId.equals(m.getExtras().getString(KEY_EVENT)))) return;
+        if (!msgs.removeIf(gone)) return;
         if (msgs.isEmpty()) { cancel(ctx, roomId); return; }
         NotificationCompat.MessagingStyle.Message last = msgs.get(msgs.size() - 1);
         CharSequence who = last.getPerson() == null ? null : last.getPerson().getName();
@@ -271,7 +294,7 @@ final class Notifier {
                 androidx.core.content.pm.ShortcutInfoCompat.Builder s = new androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, roomId)
                     .setShortLabel(title.isEmpty() ? localized(ctx).getString(R.string.app_name) : title)
                     .setLongLived(true)
-                    .setIntent(new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra(EXTRA_ROOM, roomId));
+                    .setIntent(new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra(EXTRA_ROOM, roomId).putExtra(EXTRA_ROOM_TOKEN, roomToken(ctx)));
                 if (icon != null) s.setIcon(IconCompat.createWithBitmap(icon));
                 androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(ctx, s.build());
             } catch (RuntimeException e) {
@@ -333,6 +356,7 @@ final class Notifier {
         Intent i = new Intent(ctx, MainActivity.class)
             .setAction(Intent.ACTION_VIEW)
             .putExtra(EXTRA_ROOM, roomId)
+            .putExtra(EXTRA_ROOM_TOKEN, roomToken(ctx))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(ctx, roomId.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

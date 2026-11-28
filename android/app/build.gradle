@@ -34,7 +34,7 @@ android {
     buildTypes {
         release {
             signingConfig System.getenv("ANDROID_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.debug
-            minifyEnabled false
+            minifyEnabled true // R8 (SAST M-10): Capacitor's consumer rules keep every Plugin class, the default file keeps @JavascriptInterface
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

@@ -835,3 +835,8 @@ export function syncStatusOf(online: boolean, state: string | null | undefined):
   if (state === "ERROR" || state === "RECONNECTING") return "connecting";
   return "updating"; // not started, PREPARED (from the cache), CATCHUP
 }
+
+/** A sender's file name made safe to save under: no folders (../), no characters Windows/Android refuse, no leading dot
+ *  (hidden, or ".."), at most 200 characters. The native side checks again (SAST M-1). */
+export const safeFileName = (name: string) =>
+  name.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, "_").replace(/^[.\s]+/, "").slice(0, 200).trim() || "file";

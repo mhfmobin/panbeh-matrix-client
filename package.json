@@ -16,7 +16,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test src/logic.test.ts src/uri.test.ts src/sdk.test.ts src/i18n.test.ts src/imageEdit.test.ts src/csp.test.ts",
+    "test": "node --test src/logic.test.ts src/uri.test.ts src/sdk.test.ts src/i18n.test.ts src/imageEdit.test.ts src/csp.test.ts src/polyfills.test.ts",
     "desktop": "npm run build && electron .",
     "desktop:dev": "electron . --dev",
     "desktop:dist": "npm run build && electron-builder --publish never"
@@ -41,6 +41,7 @@
     "emojibase-data": "^17.0.0",
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
+    "libheif-js": "^1.23.5",
     "livekit-client": "^2.22.3",
     "matrix-encrypt-attachment": "^1.0.3",
     "matrix-js-sdk": "^43.0.0",
@@ -50,5 +51,8 @@
     "typescript": "^7.0.2",
     "uqr": "0.1.3",
     "vite": "^8.3.1"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.9"
   }
 }
