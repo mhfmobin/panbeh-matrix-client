@@ -6,7 +6,8 @@ import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { clock, neshanUrl, num, stamp } from "../logic.ts";
 import { geoClick } from "../native.ts";
-import { bdi, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
+import { Avatar, bdi, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
+import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper } from "./Timeline.tsx";
 import { PinnedBar } from "./Pinned.tsx";
 import { NowPlaying } from "./Voice.tsx";
@@ -267,4 +268,24 @@ async function join(room: SdkRoom) {
   const inviter = room.getDMInviter();
   await client.joinRoom(room.roomId);
   if (inviter) await addDirect(inviter, room.roomId);
+}
+
+/** A chat tapped before the client has loaded it (the list drawn from last time): its screen opens at once, named and
+ *  pictured from the saved list, and the chat itself takes over as soon as it's loaded. */
+export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void }) {
+  const status = useSyncStatus();
+  return (
+    <section className="room">
+      <div className="room-main">
+        <header className="room-head">
+          <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
+          <div className="room-head-info">
+            <Avatar mxc={row.avatar} name={row.name} id={row.id} size={40} />
+            <div className="room-head-text"><b>{row.name}</b><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
+          </div>
+        </header>
+        <div className="room-opening"><span className="spinner" /></div>
+      </div>
+    </section>
+  );
 }

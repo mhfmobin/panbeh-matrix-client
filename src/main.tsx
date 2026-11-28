@@ -17,7 +17,7 @@ import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
 import { BootSidebar, Sidebar } from "./ui/Sidebar.tsx";
 import { loadSnapshot } from "./listSnapshot.ts";
-import { Room } from "./ui/Room.tsx";
+import { Room, RoomOpening } from "./ui/Room.tsx";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -138,12 +138,14 @@ function Shell() {
     return () => clearTimeout(t);
   }, [room]);
   const shown = room ?? (leaving ? lastRoom.current : null);
+  // tapped before the cache has loaded: the chat's screen at once, from the saved list
+  const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
   const open = (id?: string) => { location.hash = id ?? ""; };
 
   return (
     <>
-    <div className={"app" + (room ? " room-open" : "")} inert={locked}>
+    <div className={"app" + (room || opening ? " room-open" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
@@ -156,7 +158,8 @@ function Shell() {
           {!room && <CallBar />}
         </>} />
       <main className="main wallpaper" inert={!room && !!shown}>
-        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
+        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} />
+          : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>
       {share && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
       {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
@@ -171,13 +174,23 @@ function Shell() {
 /** Starting: the chat list as last shown, if there is one (the app opens on it at once), else the splash. */
 function Boot() {
   const locked = useLocked();
+  const [roomId, setRoomId] = useState(() => location.hash.slice(1));
+  useEffect(() => {
+    const f = () => setRoomId(location.hash.slice(1));
+    addEventListener("hashchange", f);
+    return () => removeEventListener("hashchange", f);
+  }, []);
   const s = isOAuthCallback() ? null : savedSession();
-  if (!s || !loadSnapshot(s.userId)) return <Splash text={t("boot.starting")} />;
+  const snap = s && loadSnapshot(s.userId);
+  if (!s || !snap) return <Splash text={t("boot.starting")} />;
+  const opening = roomId ? snap.rows.find((r) => r.id === roomId) : undefined; // tapped already: its screen at once
   return (
     <>
-      <div className="app" inert={locked}>
+      <div className={"app" + (opening ? " room-open" : "")} inert={locked}>
         <BootSidebar userId={s.userId} />
-        <main className="main wallpaper"><div className="pill center">{t("main.pick")}</div></main>
+        <main className="main wallpaper">
+          {opening ? <RoomOpening row={opening} onBack={() => { location.hash = ""; }} /> : <div className="pill center">{t("main.pick")}</div>}
+        </main>
       </div>
       {locked && <LockScreen />}
     </>
