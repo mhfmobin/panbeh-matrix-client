@@ -91,7 +91,8 @@ const netFetch: typeof fetch = (input, init) => {
   if (ev) {
     const [roomId, id] = [decodeURIComponent(ev[1]), decodeURIComponent(ev[2])];
     const asked = lookups.get(id); // asked for already, with the rest of its sync
-    if (asked) return asked.then((r) => r.clone(), () => eventFetch(roomId, id, url, input, init, firstSyncDone));
+    // failed: asked again, unless the cache is still loading (it gave up on a slow network already; once is enough)
+    if (asked) return asked.then((r) => r.clone(), (e) => firstSyncDone ? eventFetch(roomId, id, url, input, init, true) : Promise.reject(e));
     // while the sync cache loads, from the device (historyCache.ts cachedEvent)
     return eventFetch(roomId, id, url, input, init, firstSyncDone);
   }
@@ -120,10 +121,14 @@ const versionsFetch = (url: string, input: RequestInfo | URL, init?: RequestInit
 
 /** An event by id: from the device first unless `net`, else the server, whose answer is kept for next time. */
 const eventFetch = (roomId: string, id: string, url: string, input: RequestInfo | URL, init: RequestInit | undefined, net: boolean) =>
-  (net || isHeadless ? Promise.resolve(null) : cachedEvent(id)).then((r) => r ?? plainFetch(url, input, init).then((res) => {
+  (net || isHeadless ? Promise.resolve(null) : cachedEvent(id)).then((r) => r ?? limit(plainFetch(url, input, init).then((res) => {
     if (!isHeadless) void keepEvent(roomId, id, res.clone()).catch(() => {});
     return res;
-  }));
+  })));
+/** While the sync cache loads, a target the device doesn't keep waits 2 s at most: the SDK then leaves that reaction or
+ *  edit out (its target isn't loaded either), and no chat opens until the cache is in. Kept once answered, so once only. */
+const limit = (res: Promise<Response>) => firstSyncDone ? res
+  : Promise.race([res, new Promise<never>((_, reject) => setTimeout(() => reject(new TypeError("slow event lookup")), 2000))]);
 
 // For each reaction or edit in a sync whose target isn't loaded, the SDK asks the server for that target (to tell whether
 // it's in a thread), one at a time, and the rest of the sync, every chat after it, waits (Room.addLiveEvents). Back after
@@ -233,6 +238,14 @@ export async function start(s: Session) {
   tints = null;
   c.on(ClientEvent.AccountData, (e) => { if (e.getType() === USER_EMOTES) tints = null; });
   c.on(RoomStateEvent.Events, (e) => { if (e.getType() === ROOM_EMOTES) tints = null; });
+  // the cached sync's reaction and edit targets, all asked for at once too (askTargets): the SDK asks one at a time as it
+  // loads the cache, and no chat could open until a phone had waited a round trip for each one the device didn't keep
+  const savedSync = store.getSavedSync.bind(store);
+  store.getSavedSync = async () => {
+    const saved = await savedSync();
+    if (saved) askTargets(`${s.baseUrl.replace(/\/$/, "")}/_matrix/client/v3/sync?`, { headers: { Authorization: `Bearer ${c.getAccessToken()}` } }, { rooms: saved.roomsData });
+    return saved;
+  };
   await store.startup(); // after createClient: restoring cached presence needs the client's createUser
   // token revoked elsewhere: the SDK just stops syncing, so drop the session and go back to login
   c.once(HttpApiEvent.SessionLoggedOut, () => logout());
