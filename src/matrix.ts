@@ -3,7 +3,7 @@ import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, roomName, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -147,6 +147,23 @@ const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): 
 let firstSyncDone = false;
 export const pastFirstSync = () => firstSyncDone;
 
+// the headers' connection line (syncStatusOf): catching up after opening (the list is the cached one) or a reconnect
+let status: SyncStatus = navigator.onLine ? "updating" : "offline"; // the page opens catching up
+let statusSince = Date.now();
+const statusSubs = new Set<() => void>();
+function updateStatus() {
+  const next = syncStatusOf(navigator.onLine, client?.getSyncState());
+  if (next === status) return;
+  if (!status) statusSince = Date.now();
+  status = next;
+  statusSubs.forEach((f) => f());
+}
+addEventListener("online", updateStatus);
+addEventListener("offline", updateStatus);
+export const syncStatus = () => status;
+export const syncStatusSince = () => statusSince;
+export const onSyncStatus = (f: () => void) => { statusSubs.add(f); return () => { statusSubs.delete(f); }; };
+
 // the SDK writes the sync cache at most every 5 minutes and never on close: a short session would reopen on a stale
 // list and replay it all. Past the first sync only, so a half-loaded state is never written; one listener for every account
 if (!isHeadless) {
@@ -196,6 +213,7 @@ export async function start(s: Session) {
   });
   firstSyncDone = false; // before client changes: the save on hide mustn't hit a store that hasn't started
   client = c;
+  updateStatus(); // a switched account catches up again
   tints = null;
   c.on(ClientEvent.AccountData, (e) => { if (e.getType() === USER_EMOTES) tints = null; });
   c.on(RoomStateEvent.Events, (e) => { if (e.getType() === ROOM_EMOTES) tints = null; });
@@ -208,6 +226,7 @@ export async function start(s: Session) {
   // the SDK never retries a message refused for its sender's device, even once that device turns out to be verified
   for (const e of [CryptoEvent.UserTrustStatusChanged, CryptoEvent.DevicesUpdated] as const) c.on(e, () => retryHidden(true));
   c.on(ClientEvent.Sync, (state) => { if (state === SyncState.Prepared || state === SyncState.Syncing) firstSyncDone = true; });
+  c.on(ClientEvent.Sync, updateStatus);
   if (isNative) {
     c.on(ClientEvent.Sync, (state) => nativeSyncState(state));
     onKick(kick);

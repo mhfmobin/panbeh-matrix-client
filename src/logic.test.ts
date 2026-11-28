@@ -570,3 +570,14 @@ test("textScale: 14 is 1×, clamped to 12–22, junk falls back, the phone's fon
   assert.equal(textScale(21, 2), 3);
   for (const bad of [0, -1, NaN, "x", 99]) assert.equal(textScale(14, bad), 1, String(bad));
 });
+
+test("header connection line", async () => {
+  const { syncStatusOf } = await import("./logic.ts");
+  assert.equal(syncStatusOf(true, null), "updating"); // opening, client not started
+  assert.equal(syncStatusOf(true, "PREPARED"), "updating"); // the cache is in, the server isn't
+  assert.equal(syncStatusOf(true, "CATCHUP"), "updating");
+  assert.equal(syncStatusOf(true, "SYNCING"), null);
+  assert.equal(syncStatusOf(true, "RECONNECTING"), "connecting");
+  assert.equal(syncStatusOf(true, "ERROR"), "connecting");
+  assert.equal(syncStatusOf(false, "SYNCING"), "offline"); // the browser knows before the long poll does
+});

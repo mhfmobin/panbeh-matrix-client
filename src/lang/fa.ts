@@ -121,6 +121,8 @@ export default {
   "common.retry": "تلاش دوباره",
   "common.signOut": "خروج",
   "boot.connecting": "در حال اتصال…",
+  "status.offline": "در انتظار شبکه…",
+  "status.updating": "در حال به‌روزرسانی…",
   "banner.verify": "برای خواندن پیام‌های رمزنگاری‌شده‌ی قبلی، این دستگاه را تأیید کنید",
   "banner.setupRecovery": "بازیابی رمزنگاری را راه‌اندازی کنید",
   "main.pick": "برای شروع پیام‌رسانی یک گفتگو را انتخاب کنید",

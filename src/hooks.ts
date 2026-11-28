@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, type MatrixEvent } from "matrix-js-sdk";
-import { client, getFolderOrder, historyPage, pastFirstSync, spaceChildren, getUploads, setFolderOrder, subscribeUploads } from "./matrix.ts";
+import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
 import { byListOrder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
 import { snapRow, type SnapRow } from "./listSnapshot.ts";
 import { ARCHIVED, hasTag, isMarkedUnread, PINNED, unreadCount } from "./chats.ts";
@@ -22,6 +22,19 @@ export function eventsAround(room: Room, ev: MatrixEvent) {
   const root = ev.threadRootId;
   if (root && root !== ev.getId()) return room.getThread(root)?.liveTimeline.getEvents() ?? [];
   return chainOf(room.getUnfilteredTimelineSet().getTimelineForEvent(ev.getId()!) ?? room.getLiveTimeline()).flatMap((t) => t.getEvents());
+}
+
+/** The connection line (sidebar and chat headers), held back half a second so a quick catch-up doesn't flash. */
+export function useSyncStatus() {
+  const s = useSyncExternalStore(onSyncStatus, syncStatus);
+  const [, bump] = useState(0);
+  const wait = s ? syncStatusSince() + 500 - Date.now() : 0;
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => bump((n) => n + 1), wait);
+    return () => clearTimeout(t);
+  }, [s, wait > 0]);
+  return wait > 0 ? null : s;
 }
 
 type Emitter = { on(e: string, f: () => void): unknown; off(e: string, f: () => void): unknown };

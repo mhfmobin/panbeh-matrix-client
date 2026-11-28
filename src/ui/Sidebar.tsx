@@ -5,7 +5,7 @@ import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { client, dmPeer, emoteMap, seenBy } from "../matrix.ts";
 import { setMuted } from "../notify.ts";
-import { isCallStart, useFolderOrder, useRooms, useTick, useTyping, type RoomRow } from "../hooks.ts";
+import { isCallStart, useFolderOrder, useRooms, useSyncStatus, useTick, useTyping, type RoomRow } from "../hooks.ts";
 import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, unreadCount } from "../chats.ts";
 import { applyFolderOrder, BASE_FOLDERS, inFolder, isUnread, listTime, moveFolder, normalize, num, type Folder } from "../logic.ts";
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
@@ -14,7 +14,7 @@ import { pushBack } from "../back.ts";
 import { setBadge } from "../desktop.ts";
 import logo from "../logo.svg";
 import { Icon } from "../icons.tsx";
-import { Avatar, bdi, ContextMenu, Dots, errText, formattedPlain, useChange, me, noticeText, previewText, RoomAvatar, roomAvatarMxc, senderName } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, Dots, errText, formattedPlain, useChange, me, noticeText, previewText, RoomAvatar, roomAvatarMxc, senderName, SyncLabel } from "./common.tsx";
 import { EmoteText } from "./Emoji.tsx";
 import { Ticks } from "./Message.tsx";
 import { NewChat } from "./NewChat.tsx";
@@ -37,6 +37,9 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const [calls, setCalls] = useState(false);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [quick, setQuick] = useState(false);
+  const status = useSyncStatus();
+  const [searching, setSearching] = useState(false);
+  const collapsed = !searching && !query ? status : null; // the status takes the logo's place; search folds to its icon (it works offline)
 
   const [order, setOrder] = useFolderOrder();
   // until the client has loaded its cache: the list as it was last shown (listSnapshot.ts), then the live one
@@ -127,13 +130,13 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         {inArchiveView || inCalls
           ? <button className="icon-btn" onClick={() => inCalls ? setCalls(false) : setArchive(false)} title={t("common.back")} aria-label={t("common.back")}><Icon name="back" /></button>
           : <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="settings" /></button>}
-        <img className="logo" src={logo} alt={t("app.name")} />
-        <label className="search">
+        {collapsed ? <SyncLabel status={collapsed} /> : <img className="logo" src={logo} alt={t("app.name")} />}
+        {collapsed ? <button className="icon-btn" onClick={() => setSearching(true)} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button> : <label className="search">
           <Icon name="search" size={16} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
+          <input value={query} onChange={(e) => setQuery(e.target.value)} autoFocus={searching} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
             onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
           {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
-        </label>
+        </label>}
         {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
       </header>
       {banner}
@@ -361,6 +364,7 @@ export function BootSidebar({ userId }: { userId: string }) {
   const folders = snapFolders(snap?.folders ?? BASE_FOLDERS);
   const active = folders.some((f) => f.id === folder) ? folder : "all";
   useTabLine(nav, indicator, [active]);
+  const status = useSyncStatus();
   if (!snap) return null;
   const pick = (id: string) => { setFolder(id); localStorage.setItem(FOLDER_KEY(userId), id); };
   const open = (id: string) => { setSelected(id); location.hash = id; }; // the shell opens it once it's up
@@ -369,8 +373,9 @@ export function BootSidebar({ userId }: { userId: string }) {
     <aside className="sidebar">
       <header className="sidebar-head">
         <button className="icon-btn" aria-label={t("settings.title")}><Icon name="settings" /></button>
-        <img className="logo" src={logo} alt={t("app.name")} />
-        <label className="search"><Icon name="search" size={16} /><input readOnly placeholder={t("common.search")} aria-label={t("sidebar.searchChats")} /></label>
+        {status ? <SyncLabel status={status} /> : <img className="logo" src={logo} alt={t("app.name")} />}
+        {status ? <button className="icon-btn" aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
+          : <label className="search"><Icon name="search" size={16} /><input readOnly placeholder={t("common.search")} aria-label={t("sidebar.searchChats")} /></label>}
         <button className="icon-btn" aria-label={t("calls.title")}><Icon name="phone" /></button>
       </header>
       <nav className="folders" role="tablist" ref={nav}>

@@ -130,6 +130,8 @@ export default {
   "common.retry": "Try again",
   "common.signOut": "Sign out",
   "boot.connecting": "Connecting…",
+  "status.offline": "Waiting for network…",
+  "status.updating": "Updating…",
   "banner.verify": "Verify this device to read your earlier encrypted messages",
   "banner.setupRecovery": "Set up encryption recovery",
   "main.pick": "Select a chat to start messaging",

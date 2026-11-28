@@ -1,7 +1,7 @@
 import { langChosen, t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ClientEvent, SyncState } from "matrix-js-sdk";
+import { ClientEvent } from "matrix-js-sdk";
 import { cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
 import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
@@ -86,7 +86,6 @@ function Shell() {
   const [security, setSecurity] = useState<string>("ok");
   const refreshSecurity = () => recoveryState().then(setSecurity, () => {});
 
-  const sync = client.getSyncState();
   const synced = pastFirstSync(); // not isInitialSyncComplete(): that drops while offline or reconnecting, closing what was open
   useEffect(() => { if (synced) refreshSecurity(); }, [synced]);
   useEffect(startNotifications, []);
@@ -147,7 +146,6 @@ function Shell() {
     <div className={"app" + (room ? " room-open" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
-          {(sync === SyncState.Error || sync === SyncState.Reconnecting) && <div className="banner warn">{t("boot.connecting")}</div>}
           <UpdateBanner />
           {security !== "ok" && (
             <button className="banner" onClick={() => setSettings("privacy")}>
