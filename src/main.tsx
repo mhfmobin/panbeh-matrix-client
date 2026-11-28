@@ -1,3 +1,4 @@
+import "./strictCsp.ts"; // first: see the file
 import { langChosen, t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
