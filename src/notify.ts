@@ -1,10 +1,10 @@
 import { lang, rtl, t } from "./i18n.ts";
-import { EventType, MatrixEventEvent, MsgType, PushRuleActionName, PushRuleKind, ReceiptType, RoomEvent, type IRoomTimelineData, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { ClientEvent, EventType, MatrixEventEvent, MsgType, PushRuleActionName, PushRuleKind, ReceiptType, RoomEvent, type IRoomTimelineData, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { avatarUrl, client, pastFirstSync } from "./matrix.ts";
 import { isGroupChat, previewText, senderMember, senderName, roomAvatarMxc } from "./ui/common.tsx";
 import { loadPrefs } from "./ui/Settings.tsx";
-import { isHeadless, isNative, nativeCancel, nativeNotify, nativeUnnotify, toDataUrl, type NotifyAction } from "./native.ts";
-import { markRead, unreadCount } from "./chats.ts";
+import { isHeadless, isNative, nativeCancel, nativeNotify, nativeReadUpTo, nativeUnnotify, toDataUrl, type NotifyAction } from "./native.ts";
+import { markRead, readByMe, unreadCount } from "./chats.ts";
 import { isAttentive, showWindow } from "./desktop.ts";
 
 /** Muted = a room or override rule for this room that doesn't notify (ours, or Element's). */
@@ -43,21 +43,67 @@ const shown = new Set<string>();
 const open = new Map<string, { n: Notification; eventId?: string }>();
 const clear = (roomId: string) => { if (isNative) nativeCancel(roomId); else open.get(roomId)?.n.close(); };
 
+/** I read or wrote in this chat in the last ACTIVE_MS, on any device: I may be reading it there right now. */
+const ACTIVE_MS = 2 * 60_000;
+/** How long a notification then waits for that device's read receipt. */
+const HOLD_MS = 5000;
+function activeLately(room: Room) {
+  const me = client.getUserId()!, since = Date.now() - ACTIVE_MS;
+  const read = [ReceiptType.Read, ReceiptType.ReadPrivate].some((t) => (room.getReadReceiptForUserId(me, true, t)?.data?.ts ?? 0) > since);
+  return read || room.getLiveTimeline().getEvents().some((e) => e.getSender() === me && !e.isState() && e.getTs() > since); // not a join or a rename
+}
+
+/** Resolves true once I've read ev (a receipt from another device), false after ms. */
+const readWithin = (room: Room, ev: MatrixEvent, ms: number) => new Promise<boolean>((resolve) => {
+  const done = (read: boolean) => { clearTimeout(timer); client.off(RoomEvent.Receipt, on); resolve(read); };
+  const on = (_e: MatrixEvent, r: Room) => { if (r === room && readByMe(room, ev)) done(true); };
+  const timer = setTimeout(() => done(readByMe(room, ev)), ms);
+  client.on(RoomEvent.Receipt, on);
+});
+
+/** Waits for an encrypted event's decryption (push rules need its type and body). Settles on a failed one too. */
+const decrypted = (ev: MatrixEvent) => ev.getType() === EventType.RoomMessageEncrypted && !ev.isDecryptionFailure()
+  ? new Promise<void>((r) => ev.once(MatrixEventEvent.Decrypted, () => r())) : undefined;
+
+/** A chat's new events from one sync, decided together once the whole sync is in: its read receipts come after its
+ *  messages, so a message already read on another device (back after a while, or chatting there now) doesn't notify.
+ *  A chat with several unread notifies once, for its newest. */
+async function decide(room: Room, evs: MatrixEvent[]) {
+  await Promise.all(evs.map(decrypted));
+  const ev = evs.filter((e) => wants(e, room) && !readByMe(room, e)).at(-1);
+  if (!ev) return;
+  // being read on another device right now: its receipt is a sync behind the message
+  if (activeLately(room) && await readWithin(room, ev, HOLD_MS)) return;
+  await notify(ev, room);
+}
+
 /** Notifications for new messages: desktop ones while the tab is open, Android ones in the app. Returns an unsubscribe. */
 export function startNotifications() {
+  let batch = new Map<Room, MatrixEvent[]>();
   const onTimeline = (ev: MatrixEvent, room: Room | undefined, toStart: boolean | undefined, _removed: boolean, data: IRoomTimelineData) => {
     if (toStart || !data?.liveEvent || !room || !pastFirstSync() || ev.getSender() === client.getUserId() || client.isUserIgnored(ev.getSender()!)) return;
-    // push rules need the decrypted type and body
-    if (ev.getType() === EventType.RoomMessageEncrypted && !ev.isDecryptionFailure()) ev.once(MatrixEventEvent.Decrypted, () => notify(ev, room));
-    else notify(ev, room);
+    batch.set(room, [...batch.get(room) ?? [], ev]);
+  };
+  // every sync ends with one of these, after its receipts
+  const onSync = () => {
+    const b = batch;
+    batch = new Map();
+    for (const [room, evs] of b) void decide(room, evs);
   };
   // notifications stay until dealt with: clear a chat's once it's read, here or on another device. Its unread count can lag
-  // (encrypted chats count on the client, which keeps a stale count), so a receipt on the newest event is enough.
+  // (encrypted chats count on the client, which keeps a stale count), so the read point decides: what's up to it goes
   const onReceipt = (ev: MatrixEvent, room: Room) => {
     const me = client.getUserId()!;
-    const mine = Object.values(ev.getContent()).some((r) => [ReceiptType.Read, ReceiptType.ReadPrivate].some((t) => r?.[t]?.[me]));
-    const last = room.getLiveTimeline().getEvents().filter((e) => !e.status).at(-1);
-    if (mine && (unreadCount(room) === 0 || (last && room.hasUserReadEvent(me, last.getId()!)))) clear(room.roomId);
+    if (!Object.values(ev.getContent()).some((r) => [ReceiptType.Read, ReceiptType.ReadPrivate].some((t) => r?.[t]?.[me]))) return;
+    if (unreadCount(room) === 0) return clear(room.roomId);
+    if (isNative) {
+      // by time, in Java: it covers notifications a page that has since restarted put up
+      const upTo = room.getEventReadUpTo(me), ts = upTo && room.findEventById(upTo)?.getTs();
+      if (ts) nativeReadUpTo(room.roomId, ts);
+    } else {
+      const id = open.get(room.roomId)?.eventId, e = id && room.findEventById(id);
+      if (e && readByMe(room, e)) clear(room.roomId);
+    }
   };
   // a deleted message comes out of the notification (Android keeps several per chat; a browser one shows only the newest)
   const onRedaction = (ev: MatrixEvent, room: Room) => {
@@ -69,25 +115,32 @@ export function startNotifications() {
   const onHash = () => { if (location.hash.length > 1) clear(location.hash.slice(1)); };
   const mutes = setInterval(unmuteExpired, 60_000);
   client.on(RoomEvent.Timeline, onTimeline);
+  client.on(ClientEvent.Sync, onSync);
   client.on(RoomEvent.Receipt, onReceipt);
   client.on(RoomEvent.Redaction, onRedaction);
   addEventListener("hashchange", onHash);
   return () => {
-    client.off(RoomEvent.Timeline, onTimeline); client.off(RoomEvent.Receipt, onReceipt); client.off(RoomEvent.Redaction, onRedaction);
+    client.off(RoomEvent.Timeline, onTimeline); client.off(ClientEvent.Sync, onSync); client.off(RoomEvent.Receipt, onReceipt); client.off(RoomEvent.Redaction, onRedaction);
     removeEventListener("hashchange", onHash); clearInterval(mutes);
   };
 }
 
-async function notify(ev: MatrixEvent, room: Room) {
-  if (/^m\.call\.|\.rtc\./.test(ev.getType())) return; // call.ts rings for calls (and .m.rule.call would turn every invite into a message)
-  const id = ev.getId()!;
+/** Whether ev would notify: settings and the server's push rules. */
+function wants(ev: MatrixEvent, room: Room) {
+  if (/^m\.call\.|\.rtc\./.test(ev.getType())) return false; // call.ts rings for calls (and .m.rule.call would turn every invite into a message)
   const prefs = loadPrefs();
-  if (!prefs.notify || shown.has(id)) return;
-  if (!isNative && (!("Notification" in window) || Notification.permission !== "granted")) return;
+  if (!prefs.notify || shown.has(ev.getId()!)) return false;
+  if (!isNative && (!("Notification" in window) || Notification.permission !== "granted")) return false;
   const actions = client.getPushActionsForEvent(ev, true); // server push rules: mute, mentions, keywords, edits…
-  if (!actions?.notify) return;
+  if (!actions?.notify) return false;
   // the DM/group switches silence ordinary messages only; mentions and keywords still come through
-  if (!actions.tweaks?.highlight && !(isGroupChat(room) ? prefs.notifyGroups : prefs.notifyDMs)) return;
+  return !!actions.tweaks?.highlight || (isGroupChat(room) ? prefs.notifyGroups : prefs.notifyDMs);
+}
+
+async function notify(ev: MatrixEvent, room: Room) {
+  const id = ev.getId()!;
+  if (!wants(ev, room)) return; // again: settings may have changed while it waited
+  const actions = client.getPushActionsForEvent(ev, true)!;
   shown.add(id);
   const group = isGroupChat(room);
   await show(room, group ? senderName(ev) : "", previewText(ev), !!actions.tweaks?.sound, ev.getTs(),
@@ -120,6 +173,9 @@ async function show(room: Room, sender: string, text: string, sound: boolean, ts
   const title = hidden ? t("app.name") : room.name, group = isGroupChat(room); // still a group when hidden: it picks the channel
   const body = (sender ? sender + ": " : "") + text;
   const [icon, senderIcon] = hidden ? [] : await Promise.all([notifyIcon(roomAvatarMxc(room)), group && more.senderMxc ? notifyIcon(more.senderMxc) : undefined]);
+  // read elsewhere while the photos loaded: a clear that came meanwhile had nothing to close yet
+  const ev = more.eventId ? room.findEventById(more.eventId) : undefined;
+  if (ev && readByMe(room, ev)) return;
   if (isNative) {
     const data = (u?: string) => u && toDataUrl(u).catch(() => undefined);
     nativeNotify({

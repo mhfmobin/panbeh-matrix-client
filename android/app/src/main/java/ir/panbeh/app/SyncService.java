@@ -405,6 +405,11 @@ public class SyncService extends Service {
         }
 
         @JavascriptInterface
+        public void readUpTo(String roomId, double ts) {
+            Notifier.readUpTo(SyncService.this, roomId, (long) ts);
+        }
+
+        @JavascriptInterface
         public void cancel(String roomId) {
             Notifier.cancel(SyncService.this, roomId);
         }

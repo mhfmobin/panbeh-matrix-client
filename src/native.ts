@@ -23,6 +23,7 @@ interface PanbehPlugin {
   showNotification(p: Payload): Promise<void>;
   cancel(p: { roomId: string }): Promise<void>;
   unnotify(p: { roomId: string; eventId: string }): Promise<void>;
+  readUpTo(p: { roomId: string; ts: number }): Promise<void>;
   openNotifySettings(): Promise<void>;
   cancelAll(): Promise<void>;
   startService(p?: { interval?: number }): Promise<void>;
@@ -74,7 +75,7 @@ interface PanbehPlugin {
   addListener(e: "audioRoutes", f: (d: Routes) => void): Promise<PluginListenerHandle>;
   addListener(e: "updateProgress", f: (d: { percent: number }) => void): Promise<PluginListenerHandle>;
 }
-type Headless = { showNotification(json: string): void; cancel(roomId: string): void; unnotify?(roomId: string, eventId: string): void; stopService(): void; showCall(json: string): void; cancelCall(roomId: string): void; syncState(state: string): void };
+type Headless = { showNotification(json: string): void; cancel(roomId: string): void; unnotify?(roomId: string, eventId: string): void; readUpTo?(roomId: string, ts: number): void; stopService(): void; showCall(json: string): void; cancelCall(roomId: string): void; syncState(state: string): void };
 
 const headless = (window as unknown as { PanbehAndroid?: Headless }).PanbehAndroid;
 const plugin = registerPlugin<PanbehPlugin>("Panbeh");
@@ -106,6 +107,11 @@ export function nativeCancel(roomId: string) {
 export function nativeUnnotify(roomId: string, eventId: string) {
   if (headless) headless.unnotify?.(roomId, eventId); // optional: an older service build doesn't have it
   else plugin.unnotify({ roomId, eventId }).catch(() => {});
+}
+/** Read (here or on another device) up to a message sent at ts: those come out of the chat's notification. */
+export function nativeReadUpTo(roomId: string, ts: number) {
+  if (headless) headless.readUpTo?.(roomId, ts); // optional, as unnotify
+  else plugin.readUpTo({ roomId, ts }).catch(() => {});
 }
 /** Android's notification settings for the app (each channel's sound and vibration). */
 export const openNotifySettings = () => plugin.openNotifySettings();

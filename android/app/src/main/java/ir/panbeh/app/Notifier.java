@@ -246,14 +246,24 @@ final class Notifier {
     }
 
     /** A message deleted after it was notified: out of its chat's notification, silently (the whole notification if it was the last). */
-    @SuppressLint("MissingPermission") // SecurityException caught
     static void remove(Context ctx, String roomId, String eventId) {
+        remove(ctx, roomId, (m) -> eventId.equals(m.getExtras().getString(KEY_EVENT)));
+    }
+
+    /** Read on another device up to a message sent at ts: the messages up to it come out of the chat's notification. From
+     *  the notification itself, so it works for ones a page that has since restarted put up. */
+    static void readUpTo(Context ctx, String roomId, long ts) {
+        remove(ctx, roomId, (m) -> m.getTimestamp() <= ts);
+    }
+
+    @SuppressLint("MissingPermission") // SecurityException caught
+    private static void remove(Context ctx, String roomId, java.util.function.Predicate<NotificationCompat.MessagingStyle.Message> gone) {
         android.service.notification.StatusBarNotification shown = active(ctx, roomId);
         if (shown == null) return;
         NotificationCompat.MessagingStyle style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shown.getNotification());
         if (style == null) return;
         java.util.List<NotificationCompat.MessagingStyle.Message> msgs = style.getMessages();
-        if (!msgs.removeIf((m) -> eventId.equals(m.getExtras().getString(KEY_EVENT)))) return;
+        if (!msgs.removeIf(gone)) return;
         if (msgs.isEmpty()) { cancel(ctx, roomId); return; }
         NotificationCompat.MessagingStyle.Message last = msgs.get(msgs.size() - 1);
         CharSequence who = last.getPerson() == null ? null : last.getPerson().getName();

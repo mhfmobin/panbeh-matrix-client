@@ -1005,6 +1005,15 @@ public class PanbehPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Read on another device: messages up to ts out of the chat's notification. */
+    @PluginMethod
+    public void readUpTo(PluginCall call) {
+        String roomId = call.getString("roomId");
+        Double ts = call.getDouble("ts");
+        if (roomId != null && ts != null) Notifier.readUpTo(getContext(), roomId, ts.longValue());
+        call.resolve();
+    }
+
     /** Android's notification settings for the app: each channel's sound, vibration and lock-screen behaviour. */
     @PluginMethod
     public void openNotifySettings(PluginCall call) {
