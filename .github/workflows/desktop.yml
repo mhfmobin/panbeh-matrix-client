@@ -16,9 +16,8 @@ jobs:
         include:
           - os: windows-latest
             target: --win
-          # macOS disabled: uncomment to build it again
-          # - os: macos-latest
-          #   target: --mac
+          - os: macos-latest
+            target: --mac
           - os: ubuntu-latest
             target: --linux
     runs-on: ${{ matrix.os }}
