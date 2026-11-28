@@ -315,6 +315,8 @@ function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTM
     requestAnimationFrame(() => ind.classList.add("ready"));
     const ro = new ResizeObserver(() => { ind.classList.remove("ready"); place(); requestAnimationFrame(() => ind.classList.add("ready")); });
     ro.observe(tab);
+    ro.observe(bar); // the tab moves without resizing when the bar does: RTL measures from the right, and the phone's width settles after the first paint
+
     return () => ro.disconnect();
   }, deps);
 }
