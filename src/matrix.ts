@@ -95,11 +95,27 @@ const netFetch: typeof fetch = (input, init) => {
     // while the sync cache loads, from the device (historyCache.ts cachedEvent)
     return eventFetch(roomId, id, url, input, init, firstSyncDone);
   }
+  if (/\/_matrix\/client\/versions$/.test(url)) return versionsFetch(url, input, init);
   if (/\/sync\?.*since=/.test(url)) return plainFetch(url, input, init).then(async (res) => {
     if (res.ok) await res.clone().json().then((b) => askTargets(url, init, b), () => {}); // before the SDK reads it
     return res;
   });
   return plainFetch(url, input, init);
+};
+
+/** The server's versions, as it last said: the SDK asks before it loads the sync cache, and a slow network held the
+ *  whole start up (chats couldn't open) for an answer that hardly ever changes. The real one is asked for meanwhile. */
+const versionsFetch = (url: string, input: RequestInfo | URL, init?: RequestInit) => {
+  const key = "panbeh.versions:" + url;
+  const fresh = plainFetch(url, input, init).then(async (res) => {
+    if (res.ok) try { localStorage.setItem(key, await res.clone().text()); } catch { /* full or blocked: asked again next time */ }
+    return res;
+  });
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(key); } catch { /* blocked */ }
+  if (!saved) return fresh;
+  fresh.catch(() => {}); // offline: the saved answer stands
+  return Promise.resolve(new Response(saved, { status: 200, headers: { "content-type": "application/json" } }));
 };
 
 /** An event by id: from the device first unless `net`, else the server, whose answer is kept for next time. */
@@ -236,7 +252,7 @@ export async function start(s: Session) {
   // a reload leaves our live-location beacons live with nothing watching or stopping them: turn them off
   // (not in the headless page: it shares the device with the app page, which may be sharing right now)
   if (!isHeadless) clearStaleBeacons(c);
-  if (!shareLastSeen()) await setShareLastSeen(false);
+  if (!shareLastSeen()) setShareLastSeen(false).catch(() => {}); // not awaited: a slow network mustn't hold the start up
   if (isNative) { // the app syncs in the background too: that mustn't show the user as online
     const away = () => { if (shareLastSeen()) void c.setSyncPresence(isHeadless || document.visibilityState === "hidden" ? SetPresence.Unavailable : undefined); };
     away();
