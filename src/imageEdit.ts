@@ -1,5 +1,6 @@
 // The photo editor's model: an edit is a small state (geometry, adjustments, strokes, objects) over the untouched
 // original, so it stays editable until sent. One renderer draws it for the preview and for the export alike.
+import { decodeImage } from "./heic.ts";
 import { textDir } from "./logic.ts";
 
 // ---------- 2D affine matrices, in canvas setTransform order (a b c d e f) ----------
@@ -493,7 +494,7 @@ const MAX_AREA = 16_700_000; // iOS caps canvases there; Android WebViews can go
 
 /** The photo, decoded upright (EXIF), scaled to fit `long` px and `area`; its natural size too. */
 export async function decode(file: Blob, long: number, area = MAX_AREA) {
-  const bmp = await createImageBitmap(file);
+  const bmp = await decodeImage(file);
   const W = bmp.width, H = bmp.height, k = Math.min(1, long / Math.max(W, H), Math.sqrt(area / (W * H)));
   if (k >= 1) return { pic: bmp as Pic, W, H };
   const pic = shrink(bmp, W * k, H * k);

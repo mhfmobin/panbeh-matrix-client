@@ -90,3 +90,21 @@ test("rotate is clockwise on screen", () => {
   const [x, y] = apply(rotate(Math.PI / 2), 1, 0);
   near(x, 0); near(y, 1);
 });
+
+test("isHeic: by ftyp brands; AVIF and others aren't", async () => {
+  const { isHeic } = await import("./heic.ts");
+  const ftyp = (...brands: string[]) => {
+    const b = new Uint8Array(8 + brands.length * 4 + 4);
+    new DataView(b.buffer).setUint32(0, b.length);
+    b.set([..."ftyp"].map((c) => c.charCodeAt(0)), 4);
+    [brands[0], "\0\0\0\0", ...brands.slice(1)].forEach((s, i) => b.set([...s].map((c) => c.charCodeAt(0)), 8 + i * 4));
+    return b;
+  };
+  assert.ok(isHeic(ftyp("heic", "mif1", "heic"))); // an iPhone's
+  assert.ok(isHeic(ftyp("mif1", "heic")));
+  assert.ok(isHeic(ftyp("heix")));
+  assert.ok(!isHeic(ftyp("avif", "mif1", "miaf")));
+  assert.ok(!isHeic(ftyp("mif1", "avif", "heic"))); // AVIF: the browser shows it
+  assert.ok(!isHeic(ftyp("isom", "mp42"))); // a video
+  assert.ok(!isHeic(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))); // JPEG
+});

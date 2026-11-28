@@ -1,3 +1,4 @@
+import { isHeicBlob, viewable } from "../heic.ts";
 import { t } from "../i18n.ts";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
@@ -634,10 +635,18 @@ function SendFiles({ room, files, setFiles, onSend, canSchedule, editNext, onEdi
   const [asFile, setAsFile] = useState(false);
   const [asGif, setAsGif] = useState(false);
   const [urls, setUrls] = useState<(string | null)[]>([]);
+  // pickers (desktop Chrome, some Android galleries) give a HEIC no type: it would go as a file nothing can show
   useEffect(() => {
-    const u = files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null));
-    setUrls(u);
-    return () => u.forEach((x) => x && URL.revokeObjectURL(x));
+    void Promise.all(files.map(async (f) => ((!f.type || f.type === "application/octet-stream") && await isHeicBlob(f)
+      ? new File([f], f.name, { type: "image/heic", lastModified: f.lastModified }) : f)))
+      .then((typed) => { if (typed.some((f, i) => f !== files[i])) setFiles((cur) => cur.map((f) => typed[files.indexOf(f)] ?? f)); });
+  }, [files]);
+  useEffect(() => {
+    let u: (string | null)[] = [], gone = false;
+    // a HEIC previews as a JPEG copy: decoding takes a moment, the rest show at once
+    void Promise.all(files.map(async (f) => (f.type.startsWith("image/") ? URL.createObjectURL(await viewable(f).catch(() => f)) : null)))
+      .then((x) => { u = x; if (gone) u.forEach((y) => y && URL.revokeObjectURL(y)); else setUrls(x); });
+    return () => { gone = true; u.forEach((x) => x && URL.revokeObjectURL(x)); };
   }, [files]);
   const close = () => setFiles(() => []);
   const send = () => onSend(files, caption.trim(), asFile, asGif);
