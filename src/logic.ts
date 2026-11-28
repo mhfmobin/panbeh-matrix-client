@@ -456,9 +456,10 @@ export const inArchive = (r: RoomInfo) => !!r.archived && !(r.unread > 0 && !r.m
 /** Chat list order: invites, then pinned, then newest. */
 export const byListOrder = (a: { invite: boolean; pinned?: boolean; ts: number }, b: typeof a) =>
   +b.invite - +a.invite || +!!b.pinned - +!!a.pinned || b.ts - a.ts;
-/** The time a chat sorts by. While its newest event is still decrypting (it may turn out a reaction) the time it sorted
- *  by last, if kept, so the list doesn't jump on open; a newer draft still brings it up. */
-export const chatTs = (last: number, draft: number, pending: boolean, kept?: number) => Math.max(pending ? kept ?? last : last, draft);
+/** Whether a chat's saved row (listSnapshot.ts) stands in for its last message: while that same message decrypts again
+ *  on open (it may turn out a reaction; the list mustn't jump), or while none is loaded at all, until it's found. */
+export const keepSaved = (savedId: string | undefined, live: { id: string; pending: boolean } | undefined) =>
+  !!savedId && (!live || (live.pending && live.id === savedId));
 /** A looping, silent video (mautrix's flags, also set by the Telegram bridge) or an animated gif image. */
 export const isGif = (c: { msgtype?: string; info?: Record<string, unknown> }) =>
   !!c.info?.["fi.mau.gif"] || (c.msgtype === "m.image" && c.info?.mimetype === "image/gif");
@@ -825,6 +826,15 @@ let EMOJI_ONLY: RegExp;
 try { EMOJI_ONLY = new RegExp("^\\s*(?:\\p{RGI_Emoji}\\uFE0F?\\s*){1,3}$", "v"); }
 catch { EMOJI_ONLY = /^(?:\p{Extended_Pictographic}\uFE0F?){1,3}$/u; } // an old WebView without the v flag
 export const isEmojiOnly = (s: string) => EMOJI_ONLY.test(s);
+
+/** The connection line for the headers (SyncState values, as strings to keep the SDK out). null: live. */
+export type SyncStatus = "offline" | "connecting" | "updating" | null;
+export function syncStatusOf(online: boolean, state: string | null | undefined): SyncStatus {
+  if (!online) return "offline";
+  if (state === "SYNCING" || state === "STOPPED") return null;
+  if (state === "ERROR" || state === "RECONNECTING") return "connecting";
+  return "updating"; // not started, PREPARED (from the cache), CATCHUP
+}
 
 /** A sender's file name made safe to save under: no folders (../), no characters Windows/Android refuse, no leading dot
  *  (hidden, or ".."), at most 200 characters. The native side checks again (SAST M-1). */

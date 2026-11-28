@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, type MatrixEvent } from "matrix-js-sdk";
-import { client, getFolderOrder, spaceChildren, getUploads, setFolderOrder, subscribeUploads } from "./matrix.ts";
-import { byListOrder, chatTs, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
+import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
+import { byListOrder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
+import { snapRow, type SnapRow } from "./listSnapshot.ts";
 import { ARCHIVED, hasTag, isMarkedUnread, PINNED, unreadCount } from "./chats.ts";
 import { isMuted } from "./notify.ts";
 import { draftPreview, draftTs, useDrafts, type Draft } from "./drafts.ts";
@@ -21,6 +22,19 @@ export function eventsAround(room: Room, ev: MatrixEvent) {
   const root = ev.threadRootId;
   if (root && root !== ev.getId()) return room.getThread(root)?.liveTimeline.getEvents() ?? [];
   return chainOf(room.getUnfilteredTimelineSet().getTimelineForEvent(ev.getId()!) ?? room.getLiveTimeline()).flatMap((t) => t.getEvents());
+}
+
+/** The connection line (sidebar and chat headers), held back half a second so a quick catch-up doesn't flash. */
+export function useSyncStatus() {
+  const s = useSyncExternalStore(onSyncStatus, syncStatus);
+  const [, bump] = useState(0);
+  const wait = s ? syncStatusSince() + 500 - Date.now() : 0;
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => bump((n) => n + 1), wait);
+    return () => clearTimeout(t);
+  }, [s, wait > 0]);
+  return wait > 0 ? null : s;
 }
 
 type Emitter = { on(e: string, f: () => void): unknown; off(e: string, f: () => void): unknown };
@@ -110,10 +124,12 @@ const ROOM_LIST_EVENTS = [
   RoomEvent.Tags, RoomEvent.AccountData, // pin/archive, marked unread
 ];
 
-export type RoomRow = RoomInfo & { room: Room; last?: MatrixEvent; ts: number; invite: boolean; pinned: boolean; draft?: Draft };
+/** kept: the row as last saved (listSnapshot.ts), standing in for a last message that's decrypting again or not found yet. */
+export type RoomRow = RoomInfo & { room: Room; last?: MatrixEvent; ts: number; invite: boolean; pinned: boolean; draft?: Draft; kept?: SnapRow };
 
 export function useRooms() {
   useTick(client, ROOM_LIST_EVENTS);
+  useSyncExternalStore(onFound, foundVersion);
   useDrafts();
   const all = client.getVisibleRooms().filter((r) => ["join", "invite"].includes(r.getMyMembership())); // visible = minus rooms replaced by a joined upgrade
   const direct = client.getAccountData(EventType.Direct)?.getContent<Record<string, string[]>>() ?? {};
@@ -126,21 +142,24 @@ export function useRooms() {
   const topSpaces = spaces.filter((s) => !nested.has(s.roomId));
   for (const s of topSpaces) for (const id of spaceRooms(s.roomId, spaceChildren)) membership.set(id, [...(membership.get(id) ?? []), s.roomId]);
 
-  const kept = sortTimes(), seen: [string, number][] = [];
+  const me = client.getUserId()!;
   // space invites are listed like any invite; joined spaces become folders instead
   const rows: RoomRow[] = all.filter((r) => !r.isSpaceRoom() || r.getMyMembership() === "invite").map((room) => {
-    const last = lastMessage(room);
     const invite = room.getMyMembership() === "invite";
+    const live = invite ? undefined : lastMessage(room) ?? found.get(room.roomId);
+    // the sync cache holds ciphertext: on every open the newest message decrypts again (and may turn out a reaction).
+    // Until then, or until a chat's last message is found, what the list showed last time stands
+    const pending = live?.getType() === EventType.RoomMessageEncrypted && !live.isDecryptionFailure();
+    const saved = invite ? undefined : snapRow(me, room.roomId);
+    const kept = keepSaved(saved?.lastId, live && { id: live.getId()!, pending }) ? saved : undefined;
     const draft = invite ? undefined : draftPreview(room.roomId);
-    const lastTs = last?.getTs() ?? room.getLastActiveTimestamp();
-    const pending = last?.getType() === EventType.RoomMessageEncrypted && !last.isDecryptionFailure();
-    if (!pending) seen.push([room.roomId, lastTs]);
     return {
       id: room.roomId,
       room,
-      last,
+      last: kept ? undefined : live,
+      kept,
       // a draft newer than the last message brings the chat up, like Telegram
-      ts: chatTs(lastTs, invite ? 0 : draftTs(room.roomId), pending, kept.ts[room.roomId]),
+      ts: Math.max(kept?.ts ?? live?.getTs() ?? room.getLastActiveTimestamp(), invite ? 0 : draftTs(room.roomId)),
       invite,
       draft,
       isDM: dmIds.has(room.roomId) || !!room.getDMInviter(),
@@ -153,29 +172,64 @@ export function useRooms() {
     };
   });
   rows.sort(byListOrder);
-  keepSortTimes(seen);
   return { rows, spaces: topSpaces };
 }
 
-// roomId → the time each chat last sorted by, for the events that decrypt again on every open (the sync cache holds
-// ciphertext). Times and room ids only: message content stays encrypted at rest. Cleared on logout (matrix.ts)
-let sortKept: { key: string; ts: Record<string, number> } | undefined, sortSave = 0;
-function sortTimes() {
-  const key = `panbeh.sortTs:${client.getUserId()}`;
-  if (sortKept?.key !== key) {
-    let ts = {};
-    try { ts = JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { /* blocked or corrupt: sort as before */ }
-    sortKept = { key, ts };
+// ---------- a chat's last message when its loaded events hold none ----------
+// The sync brings each chat's last 30 events, and a busy group's can all be reactions, edits, joins: it then showed
+// no message and sorted by those, until opening it loaded more and it jumped into place. Its newest message is asked
+// for instead (one small filtered page, three chats at a time); a chat back from a gap in the sync asks again.
+
+const found = new Map<string, MatrixEvent>();
+const asked = new Set<string>();
+let version = 0;
+const listeners = new Set<() => void>();
+const onFound = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+const foundVersion = () => version;
+
+const isListed = (e: MatrixEvent) => (isMessage(e) || isCallStart(e)) && !e.isRelation("m.thread"); // as the live timeline: no thread replies
+
+async function findLast(room: Room) {
+  let from: string | null = null;
+  // ponytail: 3 pages of 20; a chat with more than that since its last message keeps the loaded events' time
+  for (let i = 0; i < 3; i++) {
+    const page: { events: MatrixEvent[]; end: string | null } = await historyPage(room, from, 20);
+    const e = page.events.find(isListed);
+    if (e) return e;
+    if (!(from = page.end)) return;
   }
-  return sortKept;
 }
-// ponytail: merged, never pruned; a left room's entry stays until logout
-function keepSortTimes(seen: [string, number][]) {
-  const k = sortTimes();
-  if (seen.every(([id, ts]) => k.ts[id] === ts)) return;
-  for (const [id, ts] of seen) k.ts[id] = ts;
-  clearTimeout(sortSave);
-  sortSave = window.setTimeout(() => { try { localStorage.setItem(k.key, JSON.stringify(k.ts)); } catch { /* full: keep the old one */ } }, 2000);
+
+/** Runs from the first sync on: each joined chat with no message loaded and history before it. Returns a stop. */
+export function startLastMessages() {
+  let running = 0, stopped = false;
+  const queue: Room[] = [];
+  const next = () => {
+    while (!stopped && running < 3 && queue.length) {
+      const room = queue.shift()!;
+      running++;
+      void findLast(room).then((e) => {
+        if (e && !lastMessage(room)) { found.set(room.roomId, e); version++; listeners.forEach((f) => f()); }
+      }, () => asked.delete(room.roomId)) // offline: again on a later sync
+        .finally(() => { running--; next(); });
+    }
+  };
+  const scan = () => {
+    if (!pastFirstSync()) return;
+    for (const room of client.getRooms()) {
+      if (asked.has(room.roomId) || room.getMyMembership() !== "join" || room.isSpaceRoom() || lastMessage(room)) continue;
+      if (!room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS)) continue; // the chat's whole history is loaded
+      asked.add(room.roomId);
+      queue.push(room);
+    }
+    next();
+  };
+  // a gap in the sync starts the timeline over: what was found may be older than what the gap held
+  const reset = (room: Room | undefined) => { if (!room) return; asked.delete(room.roomId); if (found.delete(room.roomId)) { version++; listeners.forEach((f) => f()); } };
+  client.on(ClientEvent.Sync, scan);
+  client.on(RoomEvent.TimelineReset, reset);
+  scan();
+  return () => { stopped = true; client.off(ClientEvent.Sync, scan); client.off(RoomEvent.TimelineReset, reset); };
 }
 
 // getType() is the decrypted type once decrypted; m.room.encrypted = still pending or failed

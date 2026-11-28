@@ -2,11 +2,12 @@ import { t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
 import { addDirect, client, dmPeer, isDirect, loadEvent } from "../matrix.ts";
-import { usePresence, useTick, useTyping } from "../hooks.ts";
+import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { clock, neshanUrl, num, stamp } from "../logic.ts";
 import { geoClick } from "../native.ts";
-import { bdi, Dots, errText, me, RoomAvatar, senderName } from "./common.tsx";
+import { Avatar, bdi, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
+import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper } from "./Timeline.tsx";
 import { PinnedBar } from "./Pinned.tsx";
 import { NowPlaying } from "./Voice.tsx";
@@ -30,6 +31,7 @@ import { IdentityBanner } from "./Verify.tsx";
 export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   useTick(client, ["Room.myMembership", "Room.name"]);
   const seen = usePresence(isDirect(room) && room.getMyMembership() === KnownMembership.Join ? dmPeer(room) : undefined);
+  const status = useSyncStatus();
   // lazy-loaded sync only has members who spoke recently; thread replies (/relations) bring none, so senders showed as IDs
   // ponytail: whole member list per opened room; fetch single profiles instead if huge rooms get slow
   useEffect(() => { room.loadMembersIfNeeded().catch(() => {}); }, [room]);
@@ -166,7 +168,8 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
             <RoomAvatar room={room} size={40} />
             <div className="room-head-text">
               <b>{room.name}</b>
-              <span className={typing.length || seen.online ? "typing" : ""}>{subtitle}{typing.length > 0 && <Dots />}</span>
+              {status ? <span className="typing"><SyncLabel status={status} /></span>
+                : <span className={typing.length || seen.online ? "typing" : ""}>{subtitle}{typing.length > 0 && <Dots />}</span>}
             </div>
           </button>
           {room.getMyMembership() !== KnownMembership.Invite && <>
@@ -265,4 +268,24 @@ async function join(room: SdkRoom) {
   const inviter = room.getDMInviter();
   await client.joinRoom(room.roomId);
   if (inviter) await addDirect(inviter, room.roomId);
+}
+
+/** A chat tapped before the client has loaded it (the list drawn from last time): its screen opens at once, named and
+ *  pictured from the saved list, and the chat itself takes over as soon as it's loaded. */
+export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void }) {
+  const status = useSyncStatus();
+  return (
+    <section className="room">
+      <div className="room-main">
+        <header className="room-head">
+          <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
+          <div className="room-head-info">
+            <Avatar mxc={row.avatar} name={row.name} id={row.id} size={40} />
+            <div className="room-head-text"><b>{row.name}</b><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
+          </div>
+        </header>
+        <div className="room-opening"><span className="spinner" /></div>
+      </div>
+    </section>
+  );
 }

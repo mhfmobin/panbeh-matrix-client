@@ -1,9 +1,10 @@
+import { clearSnapshot } from "./listSnapshot.ts";
 import { decodeImage, isHeicBlob, viewable } from "./heic.ts";
 import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, roomName, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -87,14 +88,72 @@ const netFetch: typeof fetch = (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   // paging a chat back: what's kept on the device first (offline too)
   if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) return cachedPage(url).then((r) => r ?? plainFetch(url, input, init));
-  // an event by id: while the sync cache loads, from the device (historyCache.ts cachedEvent); the server's answer is kept
-  const ev = isHeadless ? null : url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
-  if (ev) return (firstSyncDone ? Promise.resolve(null) : cachedEvent(decodeURIComponent(ev[2]))).then((r) => r ?? plainFetch(url, input, init).then((res) => {
-    void keepEvent(decodeURIComponent(ev[1]), decodeURIComponent(ev[2]), res.clone()).catch(() => {});
+  const ev = url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
+  if (ev) {
+    const [roomId, id] = [decodeURIComponent(ev[1]), decodeURIComponent(ev[2])];
+    const asked = lookups.get(id); // asked for already, with the rest of its sync
+    // failed: asked again, unless the cache is still loading (it gave up on a slow network already; once is enough)
+    if (asked) return asked.then((r) => r.clone(), (e) => firstSyncDone ? eventFetch(roomId, id, url, input, init, true) : Promise.reject(e));
+    // while the sync cache loads, from the device (historyCache.ts cachedEvent)
+    return eventFetch(roomId, id, url, input, init, firstSyncDone);
+  }
+  if (/\/_matrix\/client\/versions$/.test(url)) return versionsFetch(url, input, init);
+  if (/\/sync\?.*since=/.test(url)) return plainFetch(url, input, init).then(async (res) => {
+    if (res.ok) await res.clone().json().then((b) => askTargets(url, init, b), () => {}); // before the SDK reads it
     return res;
-  }));
+  });
   return plainFetch(url, input, init);
 };
+
+/** The server's versions, as it last said: the SDK asks before it loads the sync cache, and a slow network held the
+ *  whole start up (chats couldn't open) for an answer that hardly ever changes. The real one is asked for meanwhile. */
+const versionsFetch = (url: string, input: RequestInfo | URL, init?: RequestInit) => {
+  const key = "panbeh.versions:" + url;
+  const fresh = plainFetch(url, input, init).then(async (res) => {
+    if (res.ok) try { localStorage.setItem(key, await res.clone().text()); } catch { /* full or blocked: asked again next time */ }
+    return res;
+  });
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(key); } catch { /* blocked */ }
+  if (!saved) return fresh;
+  fresh.catch(() => {}); // offline: the saved answer stands
+  return Promise.resolve(new Response(saved, { status: 200, headers: { "content-type": "application/json" } }));
+};
+
+/** An event by id: from the device first unless `net`, else the server, whose answer is kept for next time. */
+const eventFetch = (roomId: string, id: string, url: string, input: RequestInfo | URL, init: RequestInit | undefined, net: boolean) =>
+  (net || isHeadless ? Promise.resolve(null) : cachedEvent(id)).then((r) => r ?? limit(plainFetch(url, input, init).then((res) => {
+    if (!isHeadless) void keepEvent(roomId, id, res.clone()).catch(() => {});
+    return res;
+  })));
+/** While the sync cache loads, a target the device doesn't keep waits 2 s at most: the SDK then leaves that reaction or
+ *  edit out (its target isn't loaded either), and no chat opens until the cache is in. Kept once answered, so once only. */
+const limit = (res: Promise<Response>) => firstSyncDone ? res
+  : Promise.race([res, new Promise<never>((_, reject) => setTimeout(() => reject(new TypeError("slow event lookup")), 2000))]);
+
+// For each reaction or edit in a sync whose target isn't loaded, the SDK asks the server for that target (to tell whether
+// it's in a thread), one at a time, and the rest of the sync, every chat after it, waits (Room.addLiveEvents). Back after
+// hours, a phone waited a round trip per reaction before new messages showed. They're all asked for at once as the sync
+// arrives, from the device where kept; the SDK's lookups then take these answers.
+const lookups = new Map<string, Promise<Response>>();
+type SyncEvent = { event_id?: string; content?: { "m.relates_to"?: { rel_type?: string; event_id?: string } } };
+function askTargets(syncUrl: string, init: RequestInit | undefined, body: { rooms?: { join?: Record<string, { timeline?: { events?: SyncEvent[] } }> } }) {
+  const base = syncUrl.replace(/\/sync\?.*$/, "");
+  for (const [roomId, r] of Object.entries(body.rooms?.join ?? {})) {
+    const evs = r.timeline?.events ?? [];
+    const inSync = new Set(evs.map((e) => e.event_id));
+    const room = client.getRoom(roomId);
+    for (const e of evs) {
+      const rel = e.content?.["m.relates_to"], id = rel?.event_id; // readable on encrypted events too
+      if (!id || rel.rel_type === "m.thread" || inSync.has(id) || lookups.has(id) || room?.findEventById(id)) continue;
+      const url = `${base}/rooms/${encodeURIComponent(roomId)}/event/${encodeURIComponent(id)}`;
+      // anytime from the device: the SDK only reads where the target sits
+      const p = eventFetch(roomId, id, url, url, { headers: init?.headers }, false);
+      lookups.set(id, p);
+      p.catch(() => {}).finally(() => setTimeout(() => lookups.delete(id), 60_000));
+    }
+  }
+}
 const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const res = fetch(input, init);
   if (devOn()) res.then((r) => count(url, r), () => {});
@@ -109,6 +168,23 @@ const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): 
  *  reconnecting, so the messages a reconnect brings in still notify. */
 let firstSyncDone = false;
 export const pastFirstSync = () => firstSyncDone;
+
+// the headers' connection line (syncStatusOf): catching up after opening (the list is the cached one) or a reconnect
+let status: SyncStatus = navigator.onLine ? "updating" : "offline"; // the page opens catching up
+let statusSince = Date.now();
+const statusSubs = new Set<() => void>();
+function updateStatus() {
+  const next = syncStatusOf(navigator.onLine, client?.getSyncState());
+  if (next === status) return;
+  if (!status) statusSince = Date.now();
+  status = next;
+  statusSubs.forEach((f) => f());
+}
+addEventListener("online", updateStatus);
+addEventListener("offline", updateStatus);
+export const syncStatus = () => status;
+export const syncStatusSince = () => statusSince;
+export const onSyncStatus = (f: () => void) => { statusSubs.add(f); return () => { statusSubs.delete(f); }; };
 
 // the SDK writes the sync cache at most every 5 minutes and never on close: a short session would reopen on a stale
 // list and replay it all. Past the first sync only, so a half-loaded state is never written; one listener for every account
@@ -159,9 +235,18 @@ export async function start(s: Session) {
   });
   firstSyncDone = false; // before client changes: the save on hide mustn't hit a store that hasn't started
   client = c;
+  updateStatus(); // a switched account catches up again
   tints = null;
   c.on(ClientEvent.AccountData, (e) => { if (e.getType() === USER_EMOTES) tints = null; });
   c.on(RoomStateEvent.Events, (e) => { if (e.getType() === ROOM_EMOTES) tints = null; });
+  // the cached sync's reaction and edit targets, all asked for at once too (askTargets): the SDK asks one at a time as it
+  // loads the cache, and no chat could open until a phone had waited a round trip for each one the device didn't keep
+  const savedSync = store.getSavedSync.bind(store);
+  store.getSavedSync = async () => {
+    const saved = await savedSync();
+    if (saved) askTargets(`${s.baseUrl.replace(/\/$/, "")}/_matrix/client/v3/sync?`, { headers: { Authorization: `Bearer ${c.getAccessToken()}` } }, { rooms: saved.roomsData });
+    return saved;
+  };
   await store.startup(); // after createClient: restoring cached presence needs the client's createUser
   // token revoked elsewhere: the SDK just stops syncing, so drop the session and go back to login
   c.once(HttpApiEvent.SessionLoggedOut, () => logout());
@@ -171,6 +256,7 @@ export async function start(s: Session) {
   // the SDK never retries a message refused for its sender's device, even once that device turns out to be verified
   for (const e of [CryptoEvent.UserTrustStatusChanged, CryptoEvent.DevicesUpdated] as const) c.on(e, () => retryHidden(true));
   c.on(ClientEvent.Sync, (state) => { if (state === SyncState.Prepared || state === SyncState.Syncing) firstSyncDone = true; });
+  c.on(ClientEvent.Sync, updateStatus);
   if (isNative) {
     c.on(ClientEvent.Sync, (state) => nativeSyncState(state));
     onKick(kick);
@@ -180,7 +266,7 @@ export async function start(s: Session) {
   // a reload leaves our live-location beacons live with nothing watching or stopping them: turn them off
   // (not in the headless page: it shares the device with the app page, which may be sharing right now)
   if (!isHeadless) clearStaleBeacons(c);
-  if (!shareLastSeen()) await setShareLastSeen(false);
+  if (!shareLastSeen()) setShareLastSeen(false).catch(() => {}); // not awaited: a slow network mustn't hold the start up
   if (isNative) { // the app syncs in the background too: that mustn't show the user as online
     const away = () => { if (shareLastSeen()) void c.setSyncPresence(isHeadless || document.visibilityState === "hidden" ? SetPresence.Unavailable : undefined); };
     away();
@@ -334,7 +420,7 @@ export async function logout() {
   if (current) localStorage.removeItem(`panbeh.drafts:${current.userId}`);
   if (current) localStorage.removeItem(`panbeh.profile:${current.userId}`);
   if (current) localStorage.removeItem(`panbeh.outbox:${current.userId}`); // sendQueue.ts
-  if (current) localStorage.removeItem(`panbeh.sortTs:${current.userId}`); // hooks.ts
+  if (current) clearSnapshot(current.userId);
   if (current) indexedDB.deleteDatabase(`panbeh-search:${current.userId}`); // searchIndex.ts's local message index
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
   setSessions(left);
@@ -367,7 +453,7 @@ export async function logoutAll() {
     localStorage.removeItem(`panbeh.drafts:${s.userId}`);
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);
-    localStorage.removeItem(`panbeh.sortTs:${s.userId}`);
+    clearSnapshot(s.userId);
   }
   await logout();
 }
@@ -486,12 +572,15 @@ function mediaBytes(c: FileContent, thumb?: { w: number; h: number }, onProgress
     const mxc = (c.file?.url ?? c.url)!;
     // encrypted media can't be thumbnailed server-side; any resize arg switches the SDK to /thumbnail
     const t = thumb && !c.file ? thumb : undefined;
-    const http = new URL(client.mxcUrlToHttp(mxc, t?.w, t?.h, t && "scale", false, true, true)!);
-    // through the SDK, not fetch: OAuth access tokens expire every few minutes and it refreshes them
-    const viaSdk = () => client.http.authedRequest<Blob>(Method.Get, http.pathname, Object.fromEntries(http.searchParams), undefined,
-      { baseUrl: http.origin, prefix: "", rawResponseBody: true }).then((b) => b.arrayBuffer());
-    const download = () => (onProgress ? fetchProgress(http, onProgress, (c.info as { size?: number } | undefined)?.size, signal).then((b) => b ?? viaSdk()) : viaSdk())
-      .then((buf) => { cachePut(key, buf, keep); return buf; });
+    // only on a cache miss: the chat list drawn from its snapshot asks for avatars before the client exists
+    const download = () => {
+      const http = new URL(client.mxcUrlToHttp(mxc, t?.w, t?.h, t && "scale", false, true, true)!);
+      // through the SDK, not fetch: OAuth access tokens expire every few minutes and it refreshes them
+      const viaSdk = () => client.http.authedRequest<Blob>(Method.Get, http.pathname, Object.fromEntries(http.searchParams), undefined,
+        { baseUrl: http.origin, prefix: "", rawResponseBody: true }).then((b) => b.arrayBuffer());
+      return (onProgress ? fetchProgress(http, onProgress, (c.info as { size?: number } | undefined)?.size, signal).then((b) => b ?? viaSdk()) : viaSdk())
+        .then((buf) => { cachePut(key, buf, keep); return buf; });
+    };
     p = cacheGet(key).then((hit) => hit ?? download()).finally(() => fetching.delete(key));
     fetching.set(key, p);
   }
@@ -1073,16 +1162,16 @@ let useHistoryFilter = true; // Conduit rejected some /messages filters; drop it
 
 /** One page (newest first) of a room's messages from `from` (null = the latest), apart from the live timeline, decrypted.
  *  end: where the next older page starts, null at the start of history. */
-export async function historyPage(room: Room, from: string | null): Promise<{ events: MatrixEvent[]; end: string | null }> {
+export async function historyPage(room: Room, from: string | null, limit = 100): Promise<{ events: MatrixEvent[]; end: string | null }> {
   let r;
   try {
     const f = new Filter(client.getUserId());
     f.setDefinition({ room: { timeline: { types: ["m.room.message", "m.room.encrypted"] } } });
-    r = await client.createMessagesRequest(room.roomId, from, 100, Direction.Backward, useHistoryFilter ? f : undefined);
+    r = await client.createMessagesRequest(room.roomId, from, limit, Direction.Backward, useHistoryFilter ? f : undefined);
   } catch (e) {
     if (!useHistoryFilter) throw e;
     useHistoryFilter = false;
-    return historyPage(room, from);
+    return historyPage(room, from, limit);
   }
   const events = r.chunk.map(client.getEventMapper({ decrypt: false }));
   await Promise.all(events.map((e) => client.decryptEventIfNeeded(e).catch(() => {})));

@@ -3,9 +3,9 @@ import "./polyfills.ts"; // before anything that loads matrix-js-sdk
 import { langChosen, t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ClientEvent, SyncState } from "matrix-js-sdk";
+import { ClientEvent } from "matrix-js-sdk";
 import { cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
-import { useTick } from "./hooks.ts";
+import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
 import { startSearchIndex } from "./searchIndex.ts";
 import { startSendQueue } from "./sendQueue.ts";
@@ -17,8 +17,9 @@ import { isDesktop, onDesktopLink } from "./desktop.ts";
 import { parseMatrixHash } from "./uri.ts";
 import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
-import { Sidebar } from "./ui/Sidebar.tsx";
-import { Room } from "./ui/Room.tsx";
+import { BootSidebar, Sidebar } from "./ui/Sidebar.tsx";
+import { loadSnapshot } from "./listSnapshot.ts";
+import { Room, RoomOpening } from "./ui/Room.tsx";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -65,7 +66,7 @@ function App() {
     } else if (s && !isAdding()) start(s).then(() => setPhase("ready"), (e) => { console.error(e); setBootError(e); setPhase("error"); });
   }, []);
   if (phase === "login") return <Login onDone={() => setPhase("ready")} initialError={loginError} onCancel={savedSession() ? cancelAdd : undefined} />;
-  if (phase === "boot") return <Splash text={t("boot.starting")} />;
+  if (phase === "boot") return <Boot />;
   if (phase === "error") return (
     <div className="splash wallpaper">
       <img className="login-logo" src={logo} alt="" />
@@ -87,7 +88,6 @@ function Shell() {
   const [security, setSecurity] = useState<string>("ok");
   const refreshSecurity = () => recoveryState().then(setSecurity, () => {});
 
-  const sync = client.getSyncState();
   const synced = pastFirstSync(); // not isInitialSyncComplete(): that drops while offline or reconnecting, closing what was open
   useEffect(() => { if (synced) refreshSecurity(); }, [synced]);
   useEffect(startNotifications, []);
@@ -96,6 +96,7 @@ function Shell() {
   useEffect(notesAfterUpdate, []);
   useEffect(() => setSettingsOpener(setSettings), []);
   useEffect(startCalls, []);
+  useEffect(() => (synced ? startLastMessages() : undefined), [synced]);
   // Android call notification buttons: answering may have cold-started the app, so wait for the rooms
   useEffect(() => (synced ? onCallAction((a) => void onNativeCall(a).catch((e) => alertDialog(errText(e)))) : undefined), [synced]);
   useEffect(startBackButton, []);
@@ -139,15 +140,16 @@ function Shell() {
     return () => clearTimeout(t);
   }, [room]);
   const shown = room ?? (leaving ? lastRoom.current : null);
+  // tapped before the cache has loaded: the chat's screen at once, from the saved list
+  const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
   const open = (id?: string) => { location.hash = id ?? ""; };
 
   return (
     <>
-    <div className={"app" + (room ? " room-open" : "")} inert={locked}>
+    <div className={"app" + (room || opening ? " room-open" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
-          {(sync === SyncState.Error || sync === SyncState.Reconnecting) && <div className="banner warn">{t("boot.connecting")}</div>}
           <UpdateBanner />
           {security !== "ok" && (
             <button className="banner" onClick={() => setSettings("privacy")}>
@@ -158,7 +160,8 @@ function Shell() {
           {!room && <CallBar />}
         </>} />
       <main className="main wallpaper" inert={!room && !!shown}>
-        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
+        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} />
+          : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>
       {share && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
       {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
@@ -166,6 +169,32 @@ function Shell() {
       <CallLayer />
     </div>
     {locked && <LockScreen />}
+    </>
+  );
+}
+
+/** Starting: the chat list as last shown, if there is one (the app opens on it at once), else the splash. */
+function Boot() {
+  const locked = useLocked();
+  const [roomId, setRoomId] = useState(() => location.hash.slice(1));
+  useEffect(() => {
+    const f = () => setRoomId(location.hash.slice(1));
+    addEventListener("hashchange", f);
+    return () => removeEventListener("hashchange", f);
+  }, []);
+  const s = isOAuthCallback() ? null : savedSession();
+  const snap = s && loadSnapshot(s.userId);
+  if (!s || !snap) return <Splash text={t("boot.starting")} />;
+  const opening = roomId ? snap.rows.find((r) => r.id === roomId) : undefined; // tapped already: its screen at once
+  return (
+    <>
+      <div className={"app" + (opening ? " room-open" : "")} inert={locked}>
+        <BootSidebar userId={s.userId} />
+        <main className="main wallpaper">
+          {opening ? <RoomOpening row={opening} onBack={() => { location.hash = ""; }} /> : <div className="pill center">{t("main.pick")}</div>}
+        </main>
+      </div>
+      {locked && <LockScreen />}
     </>
   );
 }

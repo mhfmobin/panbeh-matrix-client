@@ -178,12 +178,13 @@ test("archive, marked unread and list order", () => {
   assert.deepEqual(rows.sort(byListOrder).map((r) => r.id), ["inv", "pin", "new", "old"]);
 });
 
-import { chatTs } from "./logic.ts";
-test("a chat still decrypting its newest event keeps the time it last sorted by", () => {
-  assert.equal(chatTs(9, 0, true, 5), 5, "pending: the kept time, not the undecrypted event's");
-  assert.equal(chatTs(9, 0, true), 9, "nothing kept: as before");
-  assert.equal(chatTs(9, 0, false, 5), 9, "decrypted: its own time");
-  assert.equal(chatTs(9, 7, true, 5), 7, "a newer draft still wins");
+import { keepSaved } from "./logic.ts";
+test("a chat's saved row stands in only for the same message still decrypting, or for none loaded", () => {
+  assert.ok(keepSaved("$a", { id: "$a", pending: true }), "decrypting again on open");
+  assert.ok(!keepSaved("$a", { id: "$a", pending: false }), "decrypted: the live one");
+  assert.ok(!keepSaved("$a", { id: "$b", pending: true }), "a newer message arrived meanwhile");
+  assert.ok(keepSaved("$a", undefined), "no message loaded yet");
+  assert.ok(!keepSaved(undefined, undefined), "nothing saved");
 });
 
 import { isGif, withGif, withoutGif, hasGif } from "./logic.ts";
@@ -568,6 +569,17 @@ test("textScale: 14 is 1×, clamped to 12–22, junk falls back, the phone's fon
   assert.equal(textScale(14, 1.3), 1.3);
   assert.equal(textScale(21, 2), 3);
   for (const bad of [0, -1, NaN, "x", 99]) assert.equal(textScale(14, bad), 1, String(bad));
+});
+
+test("header connection line", async () => {
+  const { syncStatusOf } = await import("./logic.ts");
+  assert.equal(syncStatusOf(true, null), "updating"); // opening, client not started
+  assert.equal(syncStatusOf(true, "PREPARED"), "updating"); // the cache is in, the server isn't
+  assert.equal(syncStatusOf(true, "CATCHUP"), "updating");
+  assert.equal(syncStatusOf(true, "SYNCING"), null);
+  assert.equal(syncStatusOf(true, "RECONNECTING"), "connecting");
+  assert.equal(syncStatusOf(true, "ERROR"), "connecting");
+  assert.equal(syncStatusOf(false, "SYNCING"), "offline"); // the browser knows before the long poll does
 });
 
 test("safeFileName keeps saves in their folder", () => {

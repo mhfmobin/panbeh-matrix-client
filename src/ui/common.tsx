@@ -373,3 +373,7 @@ export function Select<T extends string | number>({ value, options, onChange, di
     </>
   );
 }
+
+const SYNC_LABEL = { offline: "status.offline", connecting: "boot.connecting", updating: "status.updating" } as const;
+/** "Updating…" and the like, with a spinner: what the headers show while the chats aren't live (useSyncStatus). */
+export const SyncLabel = ({ status }: { status: keyof typeof SYNC_LABEL }) => <span className="sync-label"><span className="spinner inline" />{t(SYNC_LABEL[status])}</span>;
