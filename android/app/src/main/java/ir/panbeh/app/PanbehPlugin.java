@@ -211,7 +211,8 @@ public class PanbehPlugin extends Plugin {
         dispatchLink(intent);
         dispatchShare(intent);
         Uri data = intent.getData();
-        if (data != null && "ir.panbeh.app".equals(data.getScheme()) && data.getQueryParameter("state") != null
+        // isHierarchical first: getQueryParameter throws on an opaque link (ir.panbeh.app:x), which any page can send
+        if (data != null && "ir.panbeh.app".equals(data.getScheme()) && data.isHierarchical() && data.getQueryParameter("state") != null
                 && (data.getQueryParameter("code") != null || data.getQueryParameter("error") != null)) {
             // OAuth redirect from the browser: hand the code to the page's existing callback handling
             String q = data.getEncodedQuery();
