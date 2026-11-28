@@ -31,7 +31,7 @@ export const thumbFor = (c: Content) =>
   : c.info?.thumbnail_url ? mediaUrl({ url: c.info.thumbnail_url }, { w: 320, h: 320 })
   : c.msgtype === "m.video" ? null : mediaUrl(c, { w: 320, h: 320 });
 
-const fileName = (c: Content) => c.filename ?? c.body ?? "file";
+const fileName = (c: Content) => (c.filename ?? c.body ?? "file").replace(/\.hei[cf]$/i, ".jpg"); // a HEIC photo is shown and saved as a JPEG
 const caption = (c: Content) => (c.filename && c.body && c.body !== c.filename ? c.body : undefined);
 
 type Zoom = { s: number; x: number; y: number };

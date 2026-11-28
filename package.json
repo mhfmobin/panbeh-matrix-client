@@ -41,6 +41,7 @@
     "emojibase-data": "^17.0.0",
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
+    "libheif-js": "^1.23.5",
     "livekit-client": "^2.22.3",
     "matrix-encrypt-attachment": "^1.0.3",
     "matrix-js-sdk": "^43.0.0",

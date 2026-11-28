@@ -1,3 +1,4 @@
+import { decodeImage, isHeicBlob, viewable } from "./heic.ts";
 import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
@@ -416,7 +417,7 @@ export async function setupRecovery(password?: string) {
 
 // ---------- media ----------
 
-type FileContent = { url?: string; file?: IEncryptedFile & { url: string; mimetype?: string }; info?: { mimetype?: string } };
+type FileContent = { url?: string; file?: IEncryptedFile & { url: string; mimetype?: string }; info?: { mimetype?: string }; msgtype?: string };
 const mediaCache = new Map<string, Promise<string>>();
 
 /** Downloads with byte progress. Plain fetch (the SDK's request can't report progress); null if the token was refused. */
@@ -447,8 +448,11 @@ export function mediaUrl(c: FileContent, thumb?: { w: number; h: number }, onPro
   if (!p) {
     p = mediaBytes(c, thumb, onProgress, signal, keep)
       // typed so <audio>/<video> don't have to sniff; thumbnails may be another image type, so leave those untyped
-      .then(async (buf) => URL.createObjectURL(new Blob([c.file ? await decryptAttachment(buf, c.file) : buf],
-        { type: thumb ? "" : c.info?.mimetype ?? c.file?.mimetype ?? "" })));
+      .then(async (buf) => {
+        const b = new Blob([c.file ? await decryptAttachment(buf, c.file) : buf], { type: thumb ? "" : c.info?.mimetype ?? c.file?.mimetype ?? "" });
+        // a HEIC photo or its thumbnail: as a JPEG to show (a file attachment downloads as sent)
+        return URL.createObjectURL(c.msgtype === "m.file" ? b : await viewable(b));
+      });
     p.catch(() => mediaCache.delete(cacheKey));
     mediaCache.set(cacheKey, p);
   }
@@ -587,11 +591,13 @@ export function startUpload(room: Room, file: File, threadId: string | null, rep
   run();
 }
 
-/** Downscale photos to 1280px JPEG; keeps the original for gif/svg or if the result isn't smaller. */
+/** Downscale photos to 1280px JPEG; keeps the original for gif/svg or if the result isn't smaller. A HEIC is always
+ *  converted: nothing else could show it (and its EXIF location goes with it). */
 async function compressImage(file: File): Promise<File> {
-  if (!/^image\/(jpeg|png|webp|bmp)$/.test(file.type)) return file;
+  const heic = await isHeicBlob(file);
+  if (!heic && !/^image\/(jpeg|png|webp|bmp)$/.test(file.type)) return file;
   try {
-    const bmp = await createImageBitmap(file);
+    const bmp = await decodeImage(file);
     const { w, h } = fitSize(bmp.width, bmp.height);
     const canvas = document.createElement("canvas");
     canvas.width = w; canvas.height = h;
@@ -599,7 +605,7 @@ async function compressImage(file: File): Promise<File> {
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); // JPEG has no alpha
     ctx.drawImage(bmp, 0, 0, w, h);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.82));
-    if (!blob || blob.size >= file.size) return file;
+    if (!blob || (!heic && blob.size >= file.size)) return file;
     return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
   } catch { return file; }
 }
