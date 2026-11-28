@@ -9,6 +9,7 @@
       "برای پیامی که روی دستگاه دیگری خوانده‌اید اعلان نمی‌آید",
       "عکس‌های HEIC آیفون به‌صورت JPEG فرستاده می‌شوند و عکس‌های HEIC دریافتی نمایش داده می‌شوند",
       "روی گوشی‌های اندرویدی قدیمی‌تر، همگام‌سازی دیگر در شروع برنامه از کار نمی‌افتد",
+      "نسخهٔ مک دوباره منتشر می‌شود",
       "رفع چند مشکل امنیتی و یک خرابی در باز کردن برخی لینک‌ها روی اندروید"
     ],
     "en": [
@@ -20,6 +21,7 @@
       "No notification for a message you already read on another device",
       "HEIC photos from iPhones are sent as JPEG, and received HEIC photos show",
       "On older Android phones, sync no longer fails at startup",
+      "The macOS app is back",
       "Fixed several security issues and a crash when opening some links on Android"
     ]
   },
