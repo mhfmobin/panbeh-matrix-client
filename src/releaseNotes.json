@@ -1,4 +1,28 @@
 {
+  "0.12.1": {
+    "fa": [
+      "باز کردن برنامه خیلی سریع‌تر شده: فهرست گفتگوها همان لحظه همان‌طور که آخرین بار دیدید نمایش داده می‌شود و دیگر چت‌به‌چت پر نمی‌شود یا جابه‌جا نمی‌شود",
+      "تا وقتی پیام‌های تازه از سرور برسد، بالای صفحه «در حال به‌روزرسانی…» نوشته می‌شود؛ «در حال اتصال…» و «در انتظار شبکه…» هم همان‌جا نمایش داده می‌شوند",
+      "چت‌ها حتی با اینترنت کند بلافاصله از حافظهٔ دستگاه باز می‌شوند",
+      "چت رمزگذاری‌شده‌ای که خوانده‌اید دیگر خوانده‌نشده باقی نمی‌ماند",
+      "پیش‌نمایش گروه‌های شلوغ که آخرین رویدادهایشان فقط ری‌اکشن یا ویرایش بود، حالا آخرین پیام واقعی را نشان می‌دهد",
+      "برای پیامی که روی دستگاه دیگری خوانده‌اید اعلان نمی‌آید",
+      "عکس‌های HEIC آیفون به‌صورت JPEG فرستاده می‌شوند و عکس‌های HEIC دریافتی نمایش داده می‌شوند",
+      "روی گوشی‌های اندرویدی قدیمی‌تر، همگام‌سازی دیگر در شروع برنامه از کار نمی‌افتد",
+      "رفع چند مشکل امنیتی و یک خرابی در باز کردن برخی لینک‌ها روی اندروید"
+    ],
+    "en": [
+      "Much faster start: the chat list appears at once as you last saw it, without filling in chat by chat or reshuffling",
+      "The header says \"Updating…\" until new messages arrive from the server; \"Connecting…\" and \"Waiting for network…\" show in the same spot",
+      "Chats open straight from the device's cache, even on a slow connection",
+      "A read encrypted chat no longer stays unread",
+      "Busy groups whose latest events were only reactions or edits now preview their last real message",
+      "No notification for a message you already read on another device",
+      "HEIC photos from iPhones are sent as JPEG, and received HEIC photos show",
+      "On older Android phones, sync no longer fails at startup",
+      "Fixed several security issues and a crash when opening some links on Android"
+    ]
+  },
   "0.12.0": {
     "fa": [
       "اندازهٔ متن را می‌توانید در تنظیمات › گفتگوها و ظاهر › «اندازه‌ی متن» با یک لغزنده و پیش‌نمایش زنده عوض کنید؛ کل برنامه از آن پیروی می‌کند، از پیام‌ها و فهرست گفتگوها تا منوها و تنظیمات",
