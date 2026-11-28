@@ -300,9 +300,10 @@ export async function finishOAuth() {
   const q = new URLSearchParams(location.search);
   history.replaceState(null, "", location.origin + location.pathname); // the code is single-use; don't leave it in the URL
   const pending = JSON.parse(pendingStore().getItem(PENDING_KEY) ?? "null");
+  // a forged redirect (wrong state) must not cancel the login in progress: it's dropped only once the state matches (SAST M-3)
+  if (!pending || pending.state !== q.get("state")) throw new Error(t("login.incomplete"));
   pendingStore().removeItem(PENDING_KEY);
   if (q.get("error")) throw new Error(q.get("error_description") || q.get("error")!);
-  if (!pending || pending.state !== q.get("state")) throw new Error(t("login.incomplete"));
   const { baseUrl, clientId, deviceId } = pending;
   const meta = await createClient({ baseUrl }).getAuthMetadata();
   const tok = await new OAuth2(meta, pending).completeAuthorizationCodeGrant(q.get("code")!, redirectUri());

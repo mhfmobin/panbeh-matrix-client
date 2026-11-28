@@ -822,3 +822,8 @@ let EMOJI_ONLY: RegExp;
 try { EMOJI_ONLY = new RegExp("^\\s*(?:\\p{RGI_Emoji}\\uFE0F?\\s*){1,3}$", "v"); }
 catch { EMOJI_ONLY = /^(?:\p{Extended_Pictographic}\uFE0F?){1,3}$/u; } // an old WebView without the v flag
 export const isEmojiOnly = (s: string) => EMOJI_ONLY.test(s);
+
+/** A sender's file name made safe to save under: no folders (../), no characters Windows/Android refuse, no leading dot
+ *  (hidden, or ".."), at most 200 characters. The native side checks again (SAST M-1). */
+export const safeFileName = (name: string) =>
+  name.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, "_").replace(/^[.\s]+/, "").slice(0, 200).trim() || "file";

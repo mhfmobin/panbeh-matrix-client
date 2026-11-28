@@ -164,6 +164,8 @@ function setBadge(n) {
 
 // ---------- start on login ----------
 
+// Desktop Entry spec: \ " ` $ escaped inside the quotes, then every \ doubled at the string level; % is a field code
+const execArg = (s) => s.replace(/[\r\n]/g, "").replace(/%/g, "%%").replace(/[\\"`$]/g, "\\$&").replace(/\\/g, "\\\\");
 const autostartFile = () => path.join(app.getPath("appData"), "autostart", "panbeh.desktop");
 function getAutostart() {
   if (process.platform === "linux") return fs.existsSync(autostartFile());
@@ -175,7 +177,7 @@ function setAutostart(on) {
   if (!on) return fs.rmSync(autostartFile(), { force: true });
   const exe = process.env.APPIMAGE || process.execPath;
   fs.mkdirSync(path.dirname(autostartFile()), { recursive: true });
-  fs.writeFileSync(autostartFile(), `[Desktop Entry]\nType=Application\nName=Panbeh\nExec="${exe}" --hidden\nIcon=panbeh\nX-GNOME-Autostart-enabled=true\n`);
+  fs.writeFileSync(autostartFile(), `[Desktop Entry]\nType=Application\nName=Panbeh\nExec="${execArg(exe)}" --hidden\nIcon=panbeh\nX-GNOME-Autostart-enabled=true\n`);
 }
 const startedHidden = () => process.argv.includes("--hidden") || (isMac && app.getLoginItemSettings().wasOpenedAtLogin);
 
@@ -329,7 +331,7 @@ ipcMain.handle("download-path", (_e, url) => {
   return p;
 });
 // ponytail: an extension list; programs and scripts show in their folder rather than run on a click
-const RISKY = /\.(exe|msi|bat|cmd|com|scr|pif|ps1|vbs|jse?|wsf|hta|lnk|jar|sh|run|bin|appimage|desktop|deb|rpm|dmg|pkg|app|command)$/i;
+const RISKY = /\.(exe|msi|msp|bat|cmd|com|scr|pif|cpl|msc|ps1|psm1|vbs|vbe|jse?|wsf|wsh|hta|lnk|url|reg|inf|chm|scf|jar|py|pyw|pl|rb|sh|run|bin|appimage|desktop|deb|rpm|dmg|pkg|app|command|workflow)$/i;
 ipcMain.handle("open-download", async (_e, p) => {
   if (!saved().has(p) || !fs.existsSync(p)) return false;
   if (RISKY.test(p) || await shell.openPath(p)) shell.showItemInFolder(p); // openPath resolves to an error message, "" when it worked
@@ -349,7 +351,9 @@ app.whenReady().then(() => {
 
   protocol.handle(SCHEME, (req) => {
     const { pathname } = new URL(req.url);
-    const file = path.normalize(path.join(DIST, decodeURIComponent(pathname)));
+    let rel = "";
+    try { rel = decodeURIComponent(pathname); } catch { /* a stray %: falls through to index.html */ }
+    const file = path.normalize(path.join(DIST, rel));
     // anything that isn't a built file (or tries to leave dist/) gets the app itself
     const ok = file.startsWith(DIST + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
     const target = ok ? file : path.join(DIST, "index.html");

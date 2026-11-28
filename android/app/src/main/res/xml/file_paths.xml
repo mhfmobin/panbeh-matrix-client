@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
+    <!-- only what we hand out: saves on Android 7-9 (getExternalFilesDir(DOWNLOADS)), and camera.jpg / update.apk in the cache -->
+    <external-files-path name="downloads" path="Download/" />
     <cache-path name="my_cache_images" path="." />
 </paths>

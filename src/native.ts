@@ -1,4 +1,5 @@
 import { lang, t } from "./i18n.ts";
+import { safeFileName } from "./logic.ts";
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { downloadPath, openDownload, setUpdater, type Update } from "./desktop.ts";
 import { applyPrefs, loadPrefs } from "./ui/Settings.tsx";
@@ -241,6 +242,7 @@ const CHUNK = 512 * 1024; // per bridge call, so a big file never crosses as one
 
 /** Opens a file to save into, before downloading, so "Save as" (if the user wants it asked) comes first. null = they backed out. */
 export async function openSave(name: string, mime: string): Promise<SaveTarget | null> {
+  name = safeFileName(name); // every save starts here; the name comes from a message sender
   if (!isNative) return { name, where: "browser" };
   const r = await plugin.saveOpen({ name, mime: mime || "application/octet-stream", ask: loadPrefs().askSave });
   return r.id ? { name, id: r.id, where: r.picked ? "picked" : "downloads" } : null;
