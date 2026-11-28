@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ClientEvent, SyncState } from "matrix-js-sdk";
 import { cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
-import { useTick } from "./hooks.ts";
+import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
 import { startSearchIndex } from "./searchIndex.ts";
 import { startSendQueue } from "./sendQueue.ts";
@@ -15,7 +15,8 @@ import { isDesktop, onDesktopLink } from "./desktop.ts";
 import { parseMatrixHash } from "./uri.ts";
 import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
-import { Sidebar } from "./ui/Sidebar.tsx";
+import { BootSidebar, Sidebar } from "./ui/Sidebar.tsx";
+import { loadSnapshot } from "./listSnapshot.ts";
 import { Room } from "./ui/Room.tsx";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
@@ -63,7 +64,7 @@ function App() {
     } else if (s && !isAdding()) start(s).then(() => setPhase("ready"), (e) => { console.error(e); setBootError(e); setPhase("error"); });
   }, []);
   if (phase === "login") return <Login onDone={() => setPhase("ready")} initialError={loginError} onCancel={savedSession() ? cancelAdd : undefined} />;
-  if (phase === "boot") return <Splash text={t("boot.starting")} />;
+  if (phase === "boot") return <Boot />;
   if (phase === "error") return (
     <div className="splash wallpaper">
       <img className="login-logo" src={logo} alt="" />
@@ -94,6 +95,7 @@ function Shell() {
   useEffect(notesAfterUpdate, []);
   useEffect(() => setSettingsOpener(setSettings), []);
   useEffect(startCalls, []);
+  useEffect(() => (synced ? startLastMessages() : undefined), [synced]);
   // Android call notification buttons: answering may have cold-started the app, so wait for the rooms
   useEffect(() => (synced ? onCallAction((a) => void onNativeCall(a).catch((e) => alertDialog(errText(e)))) : undefined), [synced]);
   useEffect(startBackButton, []);
@@ -164,6 +166,22 @@ function Shell() {
       <CallLayer />
     </div>
     {locked && <LockScreen />}
+    </>
+  );
+}
+
+/** Starting: the chat list as last shown, if there is one (the app opens on it at once), else the splash. */
+function Boot() {
+  const locked = useLocked();
+  const s = isOAuthCallback() ? null : savedSession();
+  if (!s || !loadSnapshot(s.userId)) return <Splash text={t("boot.starting")} />;
+  return (
+    <>
+      <div className="app" inert={locked}>
+        <BootSidebar userId={s.userId} />
+        <main className="main wallpaper"><div className="pill center">{t("main.pick")}</div></main>
+      </div>
+      {locked && <LockScreen />}
     </>
   );
 }

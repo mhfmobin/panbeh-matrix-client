@@ -178,12 +178,13 @@ test("archive, marked unread and list order", () => {
   assert.deepEqual(rows.sort(byListOrder).map((r) => r.id), ["inv", "pin", "new", "old"]);
 });
 
-import { chatTs } from "./logic.ts";
-test("a chat still decrypting its newest event keeps the time it last sorted by", () => {
-  assert.equal(chatTs(9, 0, true, 5), 5, "pending: the kept time, not the undecrypted event's");
-  assert.equal(chatTs(9, 0, true), 9, "nothing kept: as before");
-  assert.equal(chatTs(9, 0, false, 5), 9, "decrypted: its own time");
-  assert.equal(chatTs(9, 7, true, 5), 7, "a newer draft still wins");
+import { keepSaved } from "./logic.ts";
+test("a chat's saved row stands in only for the same message still decrypting, or for none loaded", () => {
+  assert.ok(keepSaved("$a", { id: "$a", pending: true }), "decrypting again on open");
+  assert.ok(!keepSaved("$a", { id: "$a", pending: false }), "decrypted: the live one");
+  assert.ok(!keepSaved("$a", { id: "$b", pending: true }), "a newer message arrived meanwhile");
+  assert.ok(keepSaved("$a", undefined), "no message loaded yet");
+  assert.ok(!keepSaved(undefined, undefined), "nothing saved");
 });
 
 import { isGif, withGif, withoutGif, hasGif } from "./logic.ts";

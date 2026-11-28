@@ -1,3 +1,4 @@
+import { clearSnapshot } from "./listSnapshot.ts";
 import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
@@ -332,7 +333,7 @@ export async function logout() {
   if (current) localStorage.removeItem(`panbeh.drafts:${current.userId}`);
   if (current) localStorage.removeItem(`panbeh.profile:${current.userId}`);
   if (current) localStorage.removeItem(`panbeh.outbox:${current.userId}`); // sendQueue.ts
-  if (current) localStorage.removeItem(`panbeh.sortTs:${current.userId}`); // hooks.ts
+  if (current) clearSnapshot(current.userId);
   if (current) indexedDB.deleteDatabase(`panbeh-search:${current.userId}`); // searchIndex.ts's local message index
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
   setSessions(left);
@@ -365,7 +366,7 @@ export async function logoutAll() {
     localStorage.removeItem(`panbeh.drafts:${s.userId}`);
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);
-    localStorage.removeItem(`panbeh.sortTs:${s.userId}`);
+    clearSnapshot(s.userId);
   }
   await logout();
 }
@@ -481,12 +482,15 @@ function mediaBytes(c: FileContent, thumb?: { w: number; h: number }, onProgress
     const mxc = (c.file?.url ?? c.url)!;
     // encrypted media can't be thumbnailed server-side; any resize arg switches the SDK to /thumbnail
     const t = thumb && !c.file ? thumb : undefined;
-    const http = new URL(client.mxcUrlToHttp(mxc, t?.w, t?.h, t && "scale", false, true, true)!);
-    // through the SDK, not fetch: OAuth access tokens expire every few minutes and it refreshes them
-    const viaSdk = () => client.http.authedRequest<Blob>(Method.Get, http.pathname, Object.fromEntries(http.searchParams), undefined,
-      { baseUrl: http.origin, prefix: "", rawResponseBody: true }).then((b) => b.arrayBuffer());
-    const download = () => (onProgress ? fetchProgress(http, onProgress, (c.info as { size?: number } | undefined)?.size, signal).then((b) => b ?? viaSdk()) : viaSdk())
-      .then((buf) => { cachePut(key, buf, keep); return buf; });
+    // only on a cache miss: the chat list drawn from its snapshot asks for avatars before the client exists
+    const download = () => {
+      const http = new URL(client.mxcUrlToHttp(mxc, t?.w, t?.h, t && "scale", false, true, true)!);
+      // through the SDK, not fetch: OAuth access tokens expire every few minutes and it refreshes them
+      const viaSdk = () => client.http.authedRequest<Blob>(Method.Get, http.pathname, Object.fromEntries(http.searchParams), undefined,
+        { baseUrl: http.origin, prefix: "", rawResponseBody: true }).then((b) => b.arrayBuffer());
+      return (onProgress ? fetchProgress(http, onProgress, (c.info as { size?: number } | undefined)?.size, signal).then((b) => b ?? viaSdk()) : viaSdk())
+        .then((buf) => { cachePut(key, buf, keep); return buf; });
+    };
     p = cacheGet(key).then((hit) => hit ?? download()).finally(() => fetching.delete(key));
     fetching.set(key, p);
   }
@@ -1066,16 +1070,16 @@ let useHistoryFilter = true; // Conduit rejected some /messages filters; drop it
 
 /** One page (newest first) of a room's messages from `from` (null = the latest), apart from the live timeline, decrypted.
  *  end: where the next older page starts, null at the start of history. */
-export async function historyPage(room: Room, from: string | null): Promise<{ events: MatrixEvent[]; end: string | null }> {
+export async function historyPage(room: Room, from: string | null, limit = 100): Promise<{ events: MatrixEvent[]; end: string | null }> {
   let r;
   try {
     const f = new Filter(client.getUserId());
     f.setDefinition({ room: { timeline: { types: ["m.room.message", "m.room.encrypted"] } } });
-    r = await client.createMessagesRequest(room.roomId, from, 100, Direction.Backward, useHistoryFilter ? f : undefined);
+    r = await client.createMessagesRequest(room.roomId, from, limit, Direction.Backward, useHistoryFilter ? f : undefined);
   } catch (e) {
     if (!useHistoryFilter) throw e;
     useHistoryFilter = false;
-    return historyPage(room, from);
+    return historyPage(room, from, limit);
   }
   const events = r.chunk.map(client.getEventMapper({ decrypt: false }));
   await Promise.all(events.map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
