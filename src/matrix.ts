@@ -10,7 +10,7 @@ import { confirmDialog } from "./ui/dialog.tsx";
 import { CACHE_MAX_FILE, cacheClear, cacheGet, cacheHas, cachePut } from "./mediaCache.ts";
 import { clearStaleBeacons, stopAll } from "./liveLocation.ts";
 import { syncDrafts } from "./drafts.ts";
-import { cachedPage, historyName, startHistoryCache } from "./historyCache.ts";
+import { cachedEvent, cachedPage, historyName, keepEvent, startHistoryCache } from "./historyCache.ts";
 
 type Session = { baseUrl: string; userId: string; deviceId: string; accessToken: string; refreshToken?: string; oauthClientId?: string; legacy?: boolean };
 // several accounts, one running client at a time; switching reloads the page so every cache starts clean
@@ -87,6 +87,12 @@ const netFetch: typeof fetch = (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   // paging a chat back: what's kept on the device first (offline too)
   if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) return cachedPage(url).then((r) => r ?? plainFetch(url, input, init));
+  // an event by id: while the sync cache loads, from the device (historyCache.ts cachedEvent); the server's answer is kept
+  const ev = isHeadless ? null : url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
+  if (ev) return (firstSyncDone ? Promise.resolve(null) : cachedEvent(decodeURIComponent(ev[2]))).then((r) => r ?? plainFetch(url, input, init).then((res) => {
+    void keepEvent(decodeURIComponent(ev[1]), decodeURIComponent(ev[2]), res.clone()).catch(() => {});
+    return res;
+  }));
   return plainFetch(url, input, init);
 };
 const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -103,6 +109,14 @@ const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): 
  *  reconnecting, so the messages a reconnect brings in still notify. */
 let firstSyncDone = false;
 export const pastFirstSync = () => firstSyncDone;
+
+// the SDK writes the sync cache at most every 5 minutes and never on close: a short session would reopen on a stale
+// list and replay it all. Past the first sync only, so a half-loaded state is never written; one listener for every account
+if (!isHeadless) {
+  const saveStore = () => { if (firstSyncDone) client.store.save(true).catch(() => {}); };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveStore(); });
+  addEventListener("pagehide", saveStore);
+}
 
 /** Native nudge (network back, watchdog, interval alarm): reconnect now rather than when the frozen timers get to it.
  *  newNetwork: a pending /sync went out on the old network and will never answer, however young it is. */
@@ -143,6 +157,7 @@ export async function start(s: Session) {
       cacheSecretStorageKey: (keyId, _info, key) => { ssKey = [keyId, key]; },
     },
   });
+  firstSyncDone = false; // before client changes: the save on hide mustn't hit a store that hasn't started
   client = c;
   tints = null;
   c.on(ClientEvent.AccountData, (e) => { if (e.getType() === USER_EMOTES) tints = null; });
@@ -155,7 +170,6 @@ export async function start(s: Session) {
   applyIsolation();
   // the SDK never retries a message refused for its sender's device, even once that device turns out to be verified
   for (const e of [CryptoEvent.UserTrustStatusChanged, CryptoEvent.DevicesUpdated] as const) c.on(e, () => retryHidden(true));
-  firstSyncDone = false;
   c.on(ClientEvent.Sync, (state) => { if (state === SyncState.Prepared || state === SyncState.Syncing) firstSyncDone = true; });
   if (isNative) {
     c.on(ClientEvent.Sync, (state) => nativeSyncState(state));
@@ -320,6 +334,7 @@ export async function logout() {
   if (current) localStorage.removeItem(`panbeh.drafts:${current.userId}`);
   if (current) localStorage.removeItem(`panbeh.profile:${current.userId}`);
   if (current) localStorage.removeItem(`panbeh.outbox:${current.userId}`); // sendQueue.ts
+  if (current) localStorage.removeItem(`panbeh.sortTs:${current.userId}`); // hooks.ts
   if (current) indexedDB.deleteDatabase(`panbeh-search:${current.userId}`); // searchIndex.ts's local message index
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
   setSessions(left);
@@ -352,6 +367,7 @@ export async function logoutAll() {
     localStorage.removeItem(`panbeh.drafts:${s.userId}`);
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);
+    localStorage.removeItem(`panbeh.sortTs:${s.userId}`);
   }
   await logout();
 }
