@@ -1392,7 +1392,16 @@ img.tint {
 @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-3px); opacity: 1; } }
 
 .sheet-backdrop.closing, .modal-backdrop.closing { animation: fade-out 0.18s var(--ease-out) forwards; pointer-events: none; }
-.sheet-backdrop.closing .sheet { animation: sheet-out 0.22s var(--ease-out) forwards; }
+.sheet-backdrop.closing > .sheet { animation: sheet-out 0.22s var(--ease-out) forwards; } /* >: a page stacked inside goes with it, not twice as fast */
+/* settings pages stack: a sub-page slides in from the forward side, inside the sheet's frame; the page under it drifts back and dims */
+.sheet-backdrop.push { inset-inline-end: auto; width: min(420px, 100%); overflow: hidden; background: rgba(0, 0, 0, 0.3); animation: fade var(--dur-slow); }
+.sheet-backdrop.push > .sheet { width: 100%; outline: none; animation: push-in var(--dur-slow) var(--ease-out); }
+.sheet-backdrop.push.closing > .sheet { animation: push-out 0.22s var(--ease-out) forwards; }
+.sheet:has(> .push) { overflow-x: hidden; }
+.sheet:has(> .push) > :not(.push) { transition: translate var(--dur-slow) var(--ease-out); } /* translate, not transform: the rows keep their own */
+.sheet:has(> .push:not(.closing)) > :not(.push) { translate: calc(var(--fwd) * -28%); }
+@keyframes push-in { from { transform: translateX(calc(var(--fwd) * 100%)); } }
+@keyframes push-out { to { transform: translateX(calc(var(--fwd) * 100%)); } }
 .modal-backdrop.closing .modal { animation: pop-out 0.15s ease-in forwards; }
 .toast.closing { animation: toast-out 0.25s ease-in forwards; }
 

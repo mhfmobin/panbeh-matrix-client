@@ -7,7 +7,7 @@ import { CryptoEvent, type DeviceVerificationStatus } from "matrix-js-sdk/lib/cr
 import { accountManageUrl, addAccount, client, sessions, switchAccount, deleteDevices, deviceManageUrl, isOAuth, logout, NeedsPassword, quickReaction, recoveryState, setBlocked, setMyAvatar, setQuickReaction, setShareLastSeen, applyIsolation, setupRecovery, unlock, withPassword, type Quick } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
-import { Avatar, errText, formatSize, me, Select, Sheet } from "./common.tsx";
+import { Avatar, errText, formatSize, me, PushSheets, Select, Sheet } from "./common.tsx";
 import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCache.ts";
 import { dropIndex, indexLoaded } from "../searchIndex.ts";
 import { LockSettings } from "./Lock.tsx";
@@ -158,7 +158,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const [view, setView] = useState<View>(start);
   const pill = useSlider<HTMLDivElement>();
   const u = useUpdate();
-  // the open pages, each stacked inside its parent's sheet, so going in or back only slides the top one
+  // the open pages, each stacked inside its parent's sheet, so going in or back only slides the top one (PushSheets: over the parent, which drifts back)
   const render = (v: View, child: ReactNode): ReactNode => {
     const up = () => setView(PARENT[v] ?? "main");
     const page = (title: string, body: ReactNode) => <Sheet key={v} title={title} onClose={v === "main" ? onClose : up}>{body}{child}</Sheet>;
@@ -308,7 +308,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   };
   const chain: View[] = [view];
   while (chain[0] !== "main") chain.unshift(PARENT[chain[0]] ?? "main");
-  return <>{chain.reduceRight<ReactNode>((child, v) => render(v, child), null)}</>;
+  return <PushSheets.Provider value>{chain.reduceRight<ReactNode>((child, v) => render(v, child), null)}</PushSheets.Provider>;
 }
 
 /** Text size: a slider (sizes grow toward the page's end) over a live preview — a chat-list row above the real bubbles on the wallpaper.
