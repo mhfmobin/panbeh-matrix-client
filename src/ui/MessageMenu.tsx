@@ -30,6 +30,8 @@ export function MessageMenu({ x, y, items, mine, onReact, onMore, onClose, bubbl
     row.setAttribute("aria-hidden", "true");
     Object.assign(row.style, { left: `${r.left}px`, top: `${r.top}px` });
     Object.assign(copy.style, { width: `${r.width}px`, boxSizing: "border-box", margin: "0", transformOrigin: msg.classList.contains("mine") ? "right" : "left" }); // rows are physically LTR
+    const vids = b.querySelectorAll("video");
+    copy.querySelectorAll("video").forEach((v, i) => { v.muted = true; v.currentTime = vids[i].currentTime; }); // a clone's video autoplays from 0, with sound
     row.append(copy);
     ref.current!.before(row);
     b.style.visibility = "hidden";
