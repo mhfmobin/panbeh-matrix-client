@@ -20,6 +20,7 @@ import { LangPick, Login } from "./ui/Login.tsx";
 import { BootSidebar, Sidebar } from "./ui/Sidebar.tsx";
 import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
+import { useSwipeBack } from "./ui/useSwipeBack.ts";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -159,6 +160,7 @@ function Shell() {
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
   const open = (id?: string) => { location.hash = id ?? ""; };
+  const swipeBack = useSwipeBack(!!(room || opening), () => open());
 
   return (
     <>
@@ -174,7 +176,7 @@ function Shell() {
           {!room && <NowPlaying />}
           {!room && <CallBar />}
         </>} />
-      <main className="main wallpaper" inert={!room && !!shown}>
+      <main className="main wallpaper" inert={!room && !!shown} {...swipeBack}>
         {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} />
           : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>

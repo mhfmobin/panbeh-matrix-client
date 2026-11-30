@@ -168,7 +168,10 @@ button:disabled { opacity: 0.6; cursor: default; }
   .sidebar, .main { grid-area: 1 / 1; transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out), visibility 0s linear var(--dur-slow); }
   /* the chat comes in from the right and leaves to the right in RTL too (not mirrored) */
   .main { z-index: 1; box-shadow: -6px 0 24px rgba(0, 0, 0, 0.12); }
-  .app.room-open .sidebar { transform: translateX(-28%); opacity: 0.6; visibility: hidden; }
+  /* the list behind slides a little and dims (not fades), so a swipe back (useSwipeBack) can reveal it */
+  .app.room-open .sidebar { transform: translateX(-28%); visibility: hidden; --dim: 0.28; }
+  .sidebar::after { content: ""; position: absolute; inset: 0; z-index: 30; background: #000; opacity: var(--dim, 0); pointer-events: none; transition: opacity var(--dur-slow) var(--ease-out); }
+  .app.dragging .sidebar::after { transition: none; }
   .app:not(.room-open) .main { transform: translateX(100%); visibility: hidden; }
   .app:not(.room-open) .sidebar, .app.room-open .main { transition-delay: 0s; visibility: visible; }
 }
