@@ -13,8 +13,8 @@ type MenuItem = { icon: IconName; label: string; run: () => unknown; danger?: bo
 type Props = { x: number; y: number; items: (MenuItem | false | "" | undefined)[]; mine: string[];
   onReact: (k: string) => void; onMore: (at: DOMRect) => void; onClose: () => void; bubble?: HTMLElement | null };
 
-/** Telegram's message menu: the reactions just above the press, the actions below it, both hanging down-right from it
- *  (left / up where there's no room). `mine`: my reactions, lit; one that isn't a quick one takes the first place.
+/** Telegram's message menu: the reactions above the lifted bubble and the actions below it, the bubble sliding (and a tall
+ *  one shrinking) so all three fit. Unlifted (reduced motion), both hang from the press instead. `mine`: my reactions, lit; one that isn't a quick one takes the first place.
  *  `bubble`: the pressed message's, which lifts out of the blurred chat while the menu is open. */
 export function MessageMenu({ x, y, items, mine, onReact, onMore, onClose, bubble }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -23,21 +23,19 @@ export function MessageMenu({ x, y, items, mine, onReact, onMore, onClose, bubbl
   const [flip, setFlip] = useState(false);
   const [lifted] = useState(() => !!bubble && !reducedMotion());
   const lift = useRef<{ copy: HTMLElement; r: DOMRect; shadow: string } | null>(null);
-  useLayoutEffect(() => { // a copy of the bubble over the blur, under the menu, standing in for it
+  useLayoutEffect(() => { // a copy of the bubble over the blur, standing in for it; place() moves it clear of the menu
     if (!lifted) return;
     const b = bubble!, r = b.getBoundingClientRect(), msg = b.closest(".msg")!, row = document.createElement("div"), copy = b.cloneNode(true) as HTMLElement;
     row.className = "lift-row " + [...msg.classList].filter((c) => ["msg", "mine", "theirs", "first", "last"].includes(c)).join(" "); // its look comes from these
     row.setAttribute("aria-hidden", "true");
     Object.assign(row.style, { left: `${r.left}px`, top: `${r.top}px` });
-    Object.assign(copy.style, { width: `${r.width}px`, boxSizing: "border-box", margin: "0", transformOrigin: msg.classList.contains("mine") ? "right" : "left" }); // rows are physically LTR
+    Object.assign(copy.style, { width: `${r.width}px`, boxSizing: "border-box", margin: "0", transformOrigin: `${msg.classList.contains("mine") ? "right" : "left"} top` }); // rows are physically LTR
     const vids = b.querySelectorAll("video");
     copy.querySelectorAll("video").forEach((v, i) => { v.muted = true; v.currentTime = vids[i].currentTime; }); // a clone's video autoplays from 0, with sound
     row.append(copy);
     ref.current!.before(row);
     b.style.visibility = "hidden";
-    const shadow = getComputedStyle(copy).boxShadow;
-    copy.animate([{ boxShadow: shadow }, { transform: "scale(1.03)", boxShadow: LIFT }], { duration: 320, easing: SPRING, fill: "forwards" });
-    lift.current = { copy, r, shadow };
+    lift.current = { copy, r, shadow: getComputedStyle(copy).boxShadow };
     return () => { b.style.visibility = ""; row.remove(); lift.current = null; };
   }, []);
   useEffect(() => { // closing: it settles back where the bubble is now
@@ -53,15 +51,32 @@ export function MessageMenu({ x, y, items, mine, onReact, onMore, onClose, bubbl
       const el = ref.current!, pad = getComputedStyle(el.parentElement!); // the backdrop's padding: the safe areas
       const [top0, right0, bottom0, left0] = ["Top", "Right", "Bottom", "Left"].map((s) => parseFloat(pad[`padding${s}` as "paddingTop"]));
       const bar = (el.firstElementChild as HTMLElement).offsetHeight + 8; // not rects: the pop-in starts scaled down
-      const w = el.offsetWidth, h = bar + list.current!.scrollHeight;
-      const fits = x + w <= innerWidth - right0, below = y + h - bar <= innerHeight - bottom0; // the actions go up from the press where they don't fit under it
-      const top = Math.max(top0, Math.min(below ? y - bar : y - h, innerHeight - bottom0 - h));
+      const w = el.offsetWidth, menu = list.current!.scrollHeight, bottom = innerHeight - bottom0, l = lift.current;
+      if (l) { // Telegram's stack: the reactions over the lifted bubble, the actions under it, all on screen
+        const room = bottom - top0 - bar - 8 - menu; // what's left for the bubble (lifted 3%, so a 4% margin)
+        const k = Math.max(0.35, Math.min(1.03, room / (l.r.height * 1.04))), h = l.r.height * k; // a tall bubble shrinks to fit
+        const bTop = Math.max(top0 + bar, Math.min(l.r.top, bottom - menu - 8 - h)), top = bTop - bar;
+        const mine = !!bubble!.closest(".msg.mine"), side = mine ? "right" : "left";
+        setFlip(mine);
+        Object.assign(el.style, {
+          left: `${Math.max(left0, Math.min(mine ? l.r.right - w : l.r.left, innerWidth - right0 - w))}px`, top: `${top}px`,
+          transformOrigin: `${side} ${bar + h / 2}px`, visibility: "visible",
+        });
+        list.current!.style.marginTop = `${h + 8}px`; // the bubble's place in the stack
+        list.current!.style.maxHeight = `${bottom - bTop - h - 8}px`;
+        l.copy.animate([{ boxShadow: l.shadow }, { transform: `translateY(${bTop - l.r.top}px) scale(${k})`, boxShadow: LIFT }],
+          { duration: 320, easing: SPRING, fill: "forwards" });
+        return;
+      }
+      const h = bar + menu;
+      const fits = x + w <= innerWidth - right0, below = y + h - bar <= bottom; // the actions go up from the press where they don't fit under it
+      const top = Math.max(top0, Math.min(below ? y - bar : y - h, bottom - h));
       setFlip(!fits);
       Object.assign(el.style, {
         left: `${fits ? x : Math.max(left0, x - w)}px`, top: `${top}px`,
         transformOrigin: `${fits ? "left" : "right"} ${y - top}px`, visibility: "visible",
       });
-      list.current!.style.maxHeight = `${innerHeight - bottom0 - top - bar}px`;
+      list.current!.style.maxHeight = `${bottom - top - bar}px`;
     };
     place();
     ref.current!.focus({ preventScroll: true });
