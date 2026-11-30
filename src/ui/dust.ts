@@ -1,10 +1,12 @@
 // Deleting: the message turns to dust (Telegram's). Each bubble becomes a grid of particles in its own colours (its text
 // in the text colour, photos from their pixels), is hidden, and blows away on one canvas over the screen while its row
-// folds shut underneath, so the redaction that follows removes a row of no height. Any number of messages share the loop.
+// closes at once underneath, so the redaction that follows removes a row of no height; the rows it moved slide from where
+// they were (transforms: animating its height made the list re-measure every frame). Any number of messages share the loop.
 import { rtl } from "../i18n.ts";
 import { reducedMotion } from "./useDismiss.ts";
 
-const D = 650, CAP = 1200, FOLD = 200; // ms the dust lives; particles per delete; ms the row takes to fold (= the delete's wait)
+const D = 650, CAP = 1200, FOLD = 300; // ms the dust lives; particles per delete; ms the rows take to close the gap
+const EASE = "cubic-bezier(0.33, 1, 0.68, 1)";
 type Dot = { x: number; y: number; vx: number; vy: number; at: number; c: string; s: number };
 let dots: Dot[] = [], cv: HTMLCanvasElement | null = null;
 
@@ -59,19 +61,24 @@ export function dust(msgs: HTMLElement[]): () => void {
         at: now + ((rtl ? 1 - k : k) * 0.4 + Math.random() * 0.05) * D });
     }
   }
+  dots.sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0)); // runs of one colour: fillStyle is parsed only when it changes
   const hidden = msgs.flatMap((m) => [...m.querySelectorAll<HTMLElement>(".bubble, .reactions")]);
   hidden.forEach((e) => { e.style.visibility = "hidden"; });
-  const folds = msgs.map((m) => { const row = m.closest<HTMLElement>(".row") ?? m, h = row.offsetHeight + "px";
-    return row.animate([{ height: h, overflow: "hidden" }, { height: "0px", overflow: "hidden" }], { duration: FOLD, easing: "ease-in-out", fill: "forwards" }); });
+  const gone = [...new Set(msgs.map((m) => m.closest<HTMLElement>("[data-index]") ?? m))];
+  const rest = gone[0]?.parentElement ? [...gone[0].parentElement.children].filter((e): e is HTMLElement => e instanceof HTMLElement && !gone.includes(e)) : [];
+  const was = rest.map((e) => e.getBoundingClientRect().top);
+  gone.forEach((e) => { e.style.height = "0px"; e.style.overflow = "hidden"; });
+  const slides = rest.map((e, i) => { const d = was[i] - e.getBoundingClientRect().top; // one layout for all of them
+    return Math.abs(d) < 0.5 ? null : e.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: FOLD, easing: EASE }); });
   if (!cv) {
     cv = document.createElement("canvas");
     cv.className = "dust";
     document.body.append(cv);
     requestAnimationFrame(frame);
   }
-  const dpr = devicePixelRatio || 1;
+  const dpr = Math.min(2, devicePixelRatio || 1); // specks this small look the same at 2x; a 3x phone's full-screen canvas cost twice the fill
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-  return () => { hidden.forEach((e) => { e.style.visibility = ""; }); folds.forEach((f) => f.cancel()); };
+  return () => { hidden.forEach((e) => { e.style.visibility = ""; }); gone.forEach((e) => { e.style.height = e.style.overflow = ""; }); slides.forEach((a) => a?.cancel()); };
 }
 
 const LIFE = 0.55 * D;
@@ -80,10 +87,11 @@ function frame(now: number) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   dots = dots.filter((p) => now - p.at < LIFE);
+  let c = "";
   for (const p of dots) {
     const e = Math.max(0, (now - p.at) / LIFE), ee = e * (2 - e), s = p.s * (1 - e * 0.5);
     ctx.globalAlpha = 1 - e;
-    ctx.fillStyle = p.c;
+    if (p.c !== c) ctx.fillStyle = c = p.c;
     ctx.fillRect(p.x + p.vx * ee, p.y + p.vy * ee - 10 * e * e, s, s);
   }
   if (dots.length) requestAnimationFrame(frame);
