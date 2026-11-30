@@ -21,7 +21,7 @@ function useAct() {
   return [busy, act] as const;
 }
 
-const levels = (room: Room): PowerLevels => room.currentState.getStateEvents(EventType.RoomPowerLevels, "")?.getContent() ?? {};
+export const levels = (room: Room): PowerLevels => room.currentState.getStateEvents(EventType.RoomPowerLevels, "")?.getContent() ?? {};
 /** The member's level as the SDK computes it: from room v12 on, creators aren't in `users` and outrank everyone (Infinity). */
 const levelOf = (room: Room, id: string) => {
   const pl = levels(room);
@@ -112,7 +112,7 @@ function MemberMenu({ room, userId, x, y, onClose, onProfile }: { room: Room; us
 }
 
 /** A member in a list: tap = profile (or the menu, with `tapMenu`), long-press / right-click = admin menu when I have any. */
-export function MemberRow({ room, m, sub, onUser, tapMenu }: { room: Room; m: RoomMember; sub?: ReactNode; onUser: (id: string) => void; tapMenu?: boolean }) {
+export function MemberRow({ room, m, sub, onUser, tapMenu, online }: { room: Room; m: RoomMember; sub?: ReactNode; onUser: (id: string) => void; tapMenu?: boolean; online?: boolean }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const ops = memberOps(room, m.userId);
   const { click, handlers } = useLongPress(ops ? (x, y) => setMenu({ x, y }) : undefined);
@@ -121,7 +121,7 @@ export function MemberRow({ room, m, sub, onUser, tapMenu }: { room: Room; m: Ro
     <>
       <button className="user-row member-row" {...handlers}
         onClick={tapMenu && ops ? (e) => setMenu({ x: e.clientX, y: e.clientY }) : click(() => onUser(m.userId))}>
-        <Avatar mxc={m.getMxcAvatarUrl()} name={m.name} id={m.userId} size={42} />
+        <span className="av-wrap"><Avatar mxc={m.getMxcAvatarUrl()} name={m.name} id={m.userId} size={42} />{online && <i aria-hidden />}</span>
         <span><b>{m.name}</b>{sub}</span>
         {m.membership === "invite" ? <em className="muted">{t("admin.invited")}</em> : role && <em>{role}</em>}
       </button>
@@ -179,7 +179,7 @@ export function canManage(room: Room) {
 
 /** The space a "space members" join rule points at: the one it already names, else a joined space listing this room.
  *  ponytail: one space only; the allow list can name several. */
-function parentSpace(room: Room) {
+export function parentSpace(room: Room) {
   const allowed = room.currentState.getStateEvents(EventType.RoomJoinRules, "")?.getContent().allow
     ?.find((a: { type?: string }) => a.type === "m.room_membership")?.room_id;
   const spaces = client.getRooms().filter((s) => s.isSpaceRoom() && s.getMyMembership() === "join" && s.roomId !== room.roomId);
@@ -187,72 +187,28 @@ function parentSpace(room: Room) {
 }
 
 /** Members above the default level, highest first. */
-const adminsOf = (room: Room) => {
+export const adminsOf = (room: Room) => {
   const base = levels(room).users_default ?? 0;
   return room.getMembers().filter((m) => m.membership === "join" && m.powerLevel > base)
     .sort((a, b) => b.powerLevel - a.powerLevel || a.name.localeCompare(b.name));
 };
 
-export function GroupSettings({ room, onUser }: { room: Room; onUser: (id: string) => void }) {
-  useTick(client, STATE);
-  const [busy, act] = useAct();
-  const [page, setPage] = useState<"admins" | "permissions" | null>(null);
-  const can = (t: string) => room.currentState.maySendStateEvent(t, me());
-  const send = (type: string, content: object) => act(() => client.sendStateEvent(room.roomId, type as never, content as never, ""));
-  const space = room.isSpaceRoom();
+/** The join rules this room can take (knock and "space members" need a new enough room version), labelled, and how to set one. */
+export function joinRules(room: Room) {
   const rule = room.getJoinRule(), v = room.getVersion();
   const parent = parentSpace(room);
   const rules = ["public", "invite", ...(supportsKnock(v) ? ["knock"] : []),
     ...(parent && supportsRestricted(v) ? ["restricted"] : []), ...(parent && supportsKnockRestricted(v) ? ["knock_restricted"] : [])];
   if (!rules.includes(rule)) rules.push(rule);
-  const ruleLabel = (r: string) => (!parent || !r.endsWith("restricted") ? JOIN_RULES[r] ?? r
+  const label = (r: string) => (!parent || !r.endsWith("restricted") ? JOIN_RULES[r] ?? r
     : r === "restricted" ? t("admin.ruleSpace", { name: parent.name }) : t("admin.ruleSpaceKnock", { name: parent.name }));
-  const setRule = (r: string) => send(EventType.RoomJoinRules, r.endsWith("restricted") && parent
-    ? { join_rule: r, allow: [{ type: "m.room_membership", room_id: parent.roomId }] } : { join_rule: r });
-  const history = room.getHistoryVisibility();
-
-  return (
-    <div className="form">
-      {can(EventType.RoomPowerLevels) && (
-        <>
-          <button type="button" className="user-row" onClick={() => setPage("admins")}>
-            <span className="device-box"><Icon name="user" /></span><span><b>{t("admin.admins")}</b><small>{t("admin.people", { count: adminsOf(room).length })}</small></span>
-          </button>
-          <button type="button" className="user-row" onClick={() => setPage("permissions")}>
-            <span className="device-box"><Icon name="lock" /></span><span><b>{t("admin.perms")}</b><small>{t("admin.permsHint")}</small></span>
-          </button>
-        </>
-      )}
-      {page === "admins" && <Sheet title={t("admin.admins")} onClose={() => setPage(null)}><Admins room={room} onUser={onUser} /></Sheet>}
-      {page === "permissions" && <Sheet title={t("admin.perms")} onClose={() => setPage(null)}><Permissions room={room} /></Sheet>}
-      {can(EventType.RoomJoinRules) && (
-        <label className="select-row">{t("admin.joining")}
-          <Select value={rule} disabled={busy} options={rules.map((r) => [r, ruleLabel(r)])} onChange={setRule} />
-        </label>
-      )}
-      {!space && can(EventType.RoomHistoryVisibility) && (
-        <label className="select-row">{t("admin.historyWho")}
-          <Select value={history} disabled={busy} options={Object.entries(HISTORY)}
-            onChange={(v) => send(EventType.RoomHistoryVisibility, { history_visibility: v })} />
-        </label>
-      )}
-      {!space && (room.hasEncryptionStateEvent()
-        ? <p className="card ok"><Icon name="lock" size={16} /> {t("admin.e2eeOn")}</p>
-        : can(EventType.RoomEncryption) && (
-          <div className="row-actions">
-            <button disabled={busy} onClick={() => confirmDialog(t("admin.e2eeQ"), { danger: true })
-              .then((y) => y && send(EventType.RoomEncryption, { algorithm: "m.megolm.v1.aes-sha2" }))}>
-              <Icon name="lock" size={16} /> {t("admin.e2eeEnable")}
-            </button>
-          </div>
-        ))}
-      {can(EventType.RoomCanonicalAlias) && <Address room={room} />}
-    </div>
-  );
+  const set = (r: string) => client.sendStateEvent(room.roomId, EventType.RoomJoinRules, (r.endsWith("restricted") && parent
+    ? { join_rule: r, allow: [{ type: "m.room_membership", room_id: parent.roomId }] } : { join_rule: r }) as never, "");
+  return { rule, rules, label, set };
 }
 
 /** Admins and moderators; tapping one opens the role menu. "Add" lists the other members the same way. */
-function Admins({ room, onUser }: { room: Room; onUser: (id: string) => void }) {
+export function Admins({ room, onUser }: { room: Room; onUser: (id: string) => void }) {
   useTick(client, STATE);
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
@@ -297,7 +253,7 @@ const SPACE_PERMS: [string, string[]][] = [
   [t("perm.profile"), ["events.m.room.name", "events.m.room.avatar", "events.m.room.topic"]],
 ];
 
-function Permissions({ room }: { room: Room }) {
+export function Permissions({ room }: { room: Room }) {
   useTick(client, STATE);
   const [busy, act] = useAct();
   const pl = levels(room), mine = levelOf(room, me());
@@ -320,7 +276,7 @@ function Permissions({ room }: { room: Room }) {
 }
 
 /** Canonical #alias (create/remove) and listing in the server's public directory. */
-function Address({ room }: { room: Room }) {
+export function Address({ room }: { room: Room }) {
   const [busy, act] = useAct();
   const alias = room.getCanonicalAlias();
   const [lp, setLp] = useState(() => aliasLocalpart(room.name));
