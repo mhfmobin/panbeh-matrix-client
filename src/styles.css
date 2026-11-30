@@ -93,6 +93,9 @@ button:disabled { opacity: 0.6; cursor: default; }
   border-radius: 50%; color: var(--muted); transition: background 0.15s, color 0.15s;
 }
 .icon-btn:hover { background: var(--hover); color: var(--text); }
+/* tap ripple (main.tsx), in the text colour */
+.ripple { position: absolute; border-radius: 50%; background: currentColor; pointer-events: none; animation: ripple 0.65s ease-out forwards; }
+@keyframes ripple { from { transform: scale(0); opacity: 0.16; } 55% { transform: none; opacity: 0.1; } to { transform: none; opacity: 0; } }
 
 .spinner {
   position: absolute; top: 12px; left: 50%; z-index: 2; margin-left: -12px;

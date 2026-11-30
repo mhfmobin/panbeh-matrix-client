@@ -29,6 +29,7 @@ import { CallBar, CallLayer } from "./ui/Call.tsx";
 import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
 import { Icon } from "./icons.tsx";
+import { reducedMotion } from "./ui/useDismiss.ts";
 import { LockScreen } from "./ui/Lock.tsx";
 import { useLocked } from "./lock.ts";
 import "@fontsource-variable/vazirmatn";
@@ -38,6 +39,20 @@ import "./styles.css";
 const screenH = () => document.documentElement.style.setProperty("--screen-h", screen.height + "px");
 screenH();
 addEventListener("resize", screenH); // rotation
+
+// a tap ripples out from the finger on rows, menu items and icon buttons (not on message bubbles: they long-press)
+const RIPPLE = ".room-item, button.user-row, .chat-menu button, .fab-menu button, .attach-menu > *, .icon-btn";
+addEventListener("pointerdown", (e) => {
+  const host = e.button ? null : (e.target as Element).closest?.<HTMLElement>(RIPPLE);
+  if (!host || host.matches(":disabled") || reducedMotion()) return;
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  host.style.overflow = "hidden";
+  const r = host.getBoundingClientRect(), d = Math.hypot(r.width, r.height) * 2, ink = document.createElement("i");
+  ink.className = "ripple";
+  ink.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  ink.onanimationend = () => ink.remove();
+  host.append(ink);
+}, { passive: true });
 import logo from "./logo.svg";
 
 applyPrefs();
