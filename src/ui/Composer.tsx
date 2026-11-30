@@ -16,6 +16,7 @@ import { caretOf, EmoteInput, focusAt, placeCaret } from "./EmoteInput.tsx";
 import { alertDialog, editable, editImage, promptDialog } from "./dialog.tsx";
 import { isSendKey, loadPrefs } from "./Settings.tsx";
 import { useExit } from "./useDismiss.ts";
+import { armMorph } from "./sendMorph.ts";
 import { useLongPress } from "./useLongPress.ts";
 import { SchedulePicker, ScheduledList, useScheduled } from "./Scheduled.tsx";
 import { DURATIONS, sharingIn, startSharing, stopSharing } from "../liveLocation.ts";
@@ -292,7 +293,11 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
           "m.relates_to": { rel_type: "m.replace", event_id: mode.ev.getId()! },
         } as never);
       }
-    } else client.sendMessage(room.roomId, threadId, newContent(body) as never);
+    } else {
+      const txn = client.makeTxnId(), pill = ta.current?.closest<HTMLElement>(".composer-field");
+      if (pill) armMorph(txn, pill, root.current!.parentElement!.querySelector(".timeline"));
+      client.sendMessage(room.roomId, threadId, newContent(body) as never, txn);
+    }
     mentions.current = [];
     setMode(null);
   }

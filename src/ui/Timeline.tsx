@@ -14,6 +14,7 @@ import { useAttentive } from "../desktop.ts";
 import { clearLocalUnread, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
+import { isMorph } from "./sendMorph.ts";
 
 const EVENTS = [
   RoomEvent.Timeline, RoomEvent.TimelineReset, RoomEvent.LocalEchoUpdated, RoomEvent.Redaction, RoomEvent.RedactionCancelled, RoomEvent.Receipt,
@@ -456,6 +457,7 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
     const was = shownLast.current;
     shownLast.current = lastKey;
     if (!was || !lastKey || !wasLive.current || !atLive || (was.startsWith("~") && lastIsMine)) return; // not pages arriving below a window
+    if (isMorph(lastKey)) return; // the composer's pill turns into it instead (sendMorph.ts)
     setEnterKey(lastKey);
     const t = setTimeout(() => setEnterKey(null), 600);
     return () => clearTimeout(t);

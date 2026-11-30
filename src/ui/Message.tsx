@@ -1,5 +1,5 @@
 import { rtl, t } from "../i18n.ts";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { handleIncomingLink } from "../openTarget.ts";
@@ -19,6 +19,7 @@ import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
 import { captionOf, EDITABLE } from "./Composer.tsx";
 import { reducedMotion } from "./useDismiss.ts";
+import { playMorph } from "./sendMorph.ts";
 import { MessageMenu } from "./MessageMenu.tsx";
 import { thumbFor } from "./Media.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
@@ -228,6 +229,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   const reacted = items.some((e) => !!e.getId() && !!room.relations.getChildEventsForEvent(e.getId()!, RelationType.Annotation, EventType.Reaction)
     ?.getSortedAnnotationsByKey()?.some(([, set]) => set.size > 0));
 
+  useLayoutEffect(() => playMorph(ev.getTxnId(), row.current?.querySelector<HTMLElement>(".bubble")), []); // sent just now from the composer
   useEffect(() => { // unselected: its text can't be selected any more, nor stay so
     const s = getSelection();
     if (!selected && s?.anchorNode && row.current?.contains(s.anchorNode)) s.removeAllRanges();

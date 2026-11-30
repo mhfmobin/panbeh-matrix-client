@@ -1408,6 +1408,9 @@ img.tint {
 /* a message sent or received at the bottom grows out of its tail corner */
 .msg.enter .bubble { animation: bubble-in 0.32s var(--ease-spring) both; transform-origin: bottom left; }
 .msg.mine.enter .bubble { transform-origin: bottom right; }
+/* a text sent from the composer: its pill turns into the bubble (sendMorph.ts); the ghost is always one of mine */
+.morph-ghost { position: fixed; z-index: 70; margin: 0; box-sizing: border-box; max-width: none; overflow: hidden; pointer-events: none; color: var(--out-text); }
+.morph-ghost .msg-meta { color: var(--out-meta); }
 .tick.changed svg { animation: tick-pop 0.35s var(--ease-spring); }
 .reactions button.added { animation: chip-in 0.3s var(--ease-spring); }
 .reactions button span.bump { display: inline-block; animation: bump 0.3s var(--ease-out); }
