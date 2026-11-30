@@ -1414,6 +1414,7 @@ img.tint {
 .reactions button:active { transform: scale(0.92); }
 
 .badge.bump { animation: bump 0.35s var(--ease-spring); }
+.badge.pop { animation: check-in 0.38s var(--ease-spring); }
 .jump-bottom { transition: opacity var(--dur) var(--ease-out), transform var(--dur-slow) var(--ease-spring), margin var(--dur-slow) var(--ease-spring), color var(--dur-fast); }
 /* gone from the stack too: the buttons above slide down into its place */
 .jump-bottom.away { opacity: 0; transform: scale(0.5) translateY(14px); visibility: hidden; margin-top: -58px; transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out), margin var(--dur) var(--ease-out), visibility 0s linear var(--dur); }

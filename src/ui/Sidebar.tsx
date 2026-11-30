@@ -11,6 +11,7 @@ import { applyFolderOrder, BASE_FOLDERS, inFolder, isUnread, listTime, moveFolde
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
 import { useSortableTabs } from "./useSortableTabs.ts";
 import { pushBack } from "../back.ts";
+import { reducedMotion } from "./useDismiss.ts";
 import { setBadge } from "../desktop.ts";
 import logo from "../logo.svg";
 import { Icon } from "../icons.tsx";
@@ -53,6 +54,12 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const inCalls = calls && !q;
   useEffect(() => { if (!archived.length) setArchive(false); }, [archived.length]); // last one unarchived
   const shown = rows.filter((r) => (q ? normalize(r.room.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)));
+  // a reorder of the list on screen (a new message lifts a chat) glides; a folder switch, a search or the saved list
+  // giving way to the live one just redraws. Armed during render: Virtuoso may draw the rows in this commit or the next
+  const ids = shown.map((r) => r.id).join("\n"), view = [!!snap, loading, q, inArchiveView, active].join("\n");
+  const drawn = useRef({ ids, view });
+  if (drawn.current.view === view && drawn.current.ids !== ids) { flip.armed = true; flip.was = drawn.current.ids.split("\n"); }
+  useLayoutEffect(() => { drawn.current = { ids, view }; if (flip.armed) setTimeout(() => { flip.armed = false; }, 50); });
   const unreadIn = (id: string) => listed.filter((r) => isUnread(r) && inFolder(r, id)).length;
   const unreadChats = listed.filter((r) => isUnread(r) && !r.muted).length;
   useEffect(() => { // saved as it's shown, for the next open
@@ -256,11 +263,15 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
   if (draft) { preview = draft.body.split("\n")[0]; emotes = emoteMap(room); } // composer text: this room's emoji
   const mine = last && !row.invite && !isCallStart(last) && last.getSender() === me(); // sent/seen, like in the chat
   const muted = !!row.muted;
-  const bumped = useChange(row.unread);
+  // the count pops in when it appears and bumps when it changes: keyed by the count, so each change replays it
+  const badge = useRef({ n: row.unread, cls: "" });
+  if (badge.current.n !== row.unread) badge.current = { n: row.unread, cls: badge.current.n ? " bump" : " pop" };
+  const ref = useRef<HTMLButtonElement>(null);
+  useFlip(row.id, ref);
   const previewChanged = useChange(preview, 350);
   const mentioned = row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0;
   return (
-    <button className={"room-item" + (active ? " active" : "")} onClick={click(onClick)} {...handlers}>
+    <button ref={ref} className={"room-item" + (active ? " active" : "")} onClick={click(onClick)} {...handlers}>
       <span className="avatar-wrap"><RoomAvatar room={room} size={50} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
       <div className="room-item-body">
         <div className="room-item-top">
@@ -271,13 +282,36 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
         <div className="room-item-bottom">
           <span className={"room-preview" + (typing.length ? " typing" : "") + (previewChanged ? " changed" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
           {mentioned && <span className="badge">@</span>}
-          {(row.unread > 0 || row.invite) ? <span className={"badge" + (muted ? " muted" : "") + (bumped ? " bump" : "")}>{row.invite ? "!" : num(row.unread)}</span>
+          {(row.unread > 0 || row.invite) ? <span key={row.unread} className={"badge" + (muted ? " muted" : "") + badge.current.cls}>{row.invite ? "!" : num(row.unread)}</span>
             : row.marked ? <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />
             : row.pinned && <span className="room-pin" aria-label={t("chat.pinned")}><Icon name="pin" size={16} /></span>}
         </div>
       </div>
     </button>
   );
+}
+
+/** FLIP for the chat list: each row remembers where it sat in the list's content (scrolling doesn't move it) and, while
+ *  a reorder is armed, plays the difference back. Virtuoso only draws the rows on screen, so only those are measured.
+ *  One that wasn't drawn before (it came from off screen) enters from the edge it was past; one landing off screen just moves. */
+const flip = { armed: false, was: [] as string[], tops: new Map<string, number>() };
+function useFlip(id: string, ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => () => { flip.tops.delete(id); }, [id]);
+  useLayoutEffect(() => {
+    const el = ref.current?.parentElement, list = el?.closest(".room-list");
+    if (!el || !list) return;
+    const box = list.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const ty = new DOMMatrix(getComputedStyle(el).transform).m42; // still gliding: where it is now, not where it's headed
+    const top = r.top - ty - box.top + list.scrollTop, was = flip.tops.get(id);
+    flip.tops.set(id, top);
+    if (!flip.armed || Math.abs((was ?? Infinity) - top) < 1 || reducedMotion() || r.bottom - ty < box.top || r.top - ty > box.bottom) return;
+    const i = flip.was.indexOf(id), above = i >= 0 && i < Number(el.dataset.index); // off screen before: which side
+    const from = was !== undefined ? was + ty : above ? list.scrollTop - r.height : list.scrollTop + box.height;
+    const dy = Math.max(-box.height, Math.min(box.height, from - top));
+    el.style.position = "relative"; el.style.zIndex = dy > 0 ? "2" : "1"; // the one rising passes over the rest
+    el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" })
+      .onfinish = () => { el.style.zIndex = ""; };
+  });
 }
 
 function ChatMenu({ row, x, y, onClose }: Menu & { onClose: () => void }) {
