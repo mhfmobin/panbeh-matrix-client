@@ -27,6 +27,7 @@ import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { useExit } from "./useDismiss.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
+import { dust } from "./dust.ts";
 
 export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   useTick(client, ["Room.myMembership", "Room.name"]);
@@ -95,6 +96,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const canDel = picked.length > 0 && picked.every((e) => e.getSender() === me() || room.currentState.maySendRedactionForEvent(e, me()));
   const delSel = async () => {
     if (!(await confirmDialog(t("msg.deleteN", { count: picked.length }), { danger: true }))) return;
+    dust([...document.querySelectorAll<HTMLElement>(".timeline .msg.selected")]); // the same wait-free delete: rows go at once, their dust stays
     Promise.all(picked.map((e) => client.redactEvent(room.roomId, e.getId()!))).catch(() => {}); // failures: sendQueue.ts
     setSel(null);
   };
