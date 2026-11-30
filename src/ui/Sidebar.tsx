@@ -252,6 +252,8 @@ function snapOf(row: RoomRow, userId: string): SnapRow {
   };
 }
 
+const badges = new Map<string, { n: number; cls: string; at: number }>(); // the unread count last shown per chat
+
 function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: boolean; onClick: () => void; onMenu: (x: number, y: number) => void }) {
   const { room, last } = row;
   const { click, handlers } = useLongPress(row.invite ? undefined : onMenu);
@@ -264,8 +266,11 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
   const mine = last && !row.invite && !isCallStart(last) && last.getSender() === me(); // sent/seen, like in the chat
   const muted = !!row.muted;
   // the count pops in when it appears and bumps when it changes: keyed by the count, so each change replays it
-  const badge = useRef({ n: row.unread, cls: "" });
-  if (badge.current.n !== row.unread) badge.current = { n: row.unread, cls: badge.current.n ? " bump" : " pop" };
+  // per chat, not per row: the list rebuilds a row that moves, which made a 1 → 2 pop as if new. The class stays only
+  // briefly, so a row scrolled back into view doesn't replay it
+  let b = badges.get(row.id);
+  if (!b || b.n !== row.unread) badges.set(row.id, b = { n: row.unread, cls: !b ? "" : b.n ? " bump" : " pop", at: Date.now() });
+  const badgeCls = Date.now() - b.at < 600 ? b.cls : "";
   const ref = useRef<HTMLButtonElement>(null);
   useFlip(row.id, ref);
   const previewChanged = useChange(preview, 350);
@@ -282,7 +287,7 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
         <div className="room-item-bottom">
           <span className={"room-preview" + (typing.length ? " typing" : "") + (previewChanged ? " changed" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
           {mentioned && <span className="badge">@</span>}
-          {(row.unread > 0 || row.invite) ? <span key={row.unread} className={"badge" + (muted ? " muted" : "") + badge.current.cls}>{row.invite ? "!" : num(row.unread)}</span>
+          {(row.unread > 0 || row.invite) ? <span key={row.unread} className={"badge" + (muted ? " muted" : "") + badgeCls}>{row.invite ? "!" : num(row.unread)}</span>
             : row.marked ? <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />
             : row.pinned && <span className="room-pin" aria-label={t("chat.pinned")}><Icon name="pin" size={16} /></span>}
         </div>

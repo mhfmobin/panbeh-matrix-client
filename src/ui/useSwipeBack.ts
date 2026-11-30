@@ -30,7 +30,7 @@ export function useSwipeBack(isOpen: boolean, onBack: () => void) {
     const s = g.current;
     g.current = null;
     if (!s?.on) return;
-    const back = s.p > 0.35 || s.v > 0.5;
+    const back = s.p > 0.35 || (s.v > 0.5 && s.p > 0.2); // a fling counts only past a fifth of the screen: a short flick was going back by accident
     if (reducedMotion()) { clear(s.main); if (back) onBack(); return; }
     const ms = back ? Math.max(160, 320 * (1 - s.p)) : 240;
     s.main.parentElement!.classList.remove("dragging");
