@@ -1455,6 +1455,22 @@ img.tint {
 /* menus and popups leave the way they came */
 .chat-menu-backdrop.closing, .fab-backdrop.closing { animation: fade-out 0.15s ease-in forwards; pointer-events: none; }
 .chat-menu-backdrop.closing > .chat-menu, .fab-backdrop.closing > .fab-menu { animation: pop-out 0.15s ease-in forwards; }
+/* the message menu: the chat blurs (only this layer: blur is costly on weak phones) and the pressed message lifts out of
+   it, a copy over the blur (MessageMenu); its reactions pop in one by one */
+.msg-menu-backdrop.lift { background: none; }
+.msg-menu-backdrop.lift::before {
+  content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade var(--dur);
+}
+.msg-menu-backdrop.lift.closing { animation: none; }
+.msg-menu-backdrop.lift.closing::before { animation: fade-out 0.16s ease-in forwards; }
+.msg.lift-row { position: fixed; padding: 0; pointer-events: none; }
+.msg-menu-react button { animation: react-in 0.3s var(--ease-spring) calc(40ms + var(--i, 0) * 30ms) backwards; }
+@keyframes react-in { from { transform: scale(0); } }
+/* a quick reaction on its way to its chip, and its landing burst */
+.react-fly, .react-spark { position: fixed; z-index: 60; pointer-events: none; }
+.react-fly { display: grid; place-items: center; font-size: 22px; }
+.react-spark { width: 6px; height: 6px; border-radius: 50%; }
 .attach-menu.closing, .emoji-panel.closing { animation: pop-out 0.15s ease-in forwards; pointer-events: none; }
 .attach-menu { animation: pop 0.16s var(--ease-out); transform-origin: bottom right; } /* start-aligned: the right edge in RTL */
 :root[dir="ltr"] .attach-menu { transform-origin: bottom left; }

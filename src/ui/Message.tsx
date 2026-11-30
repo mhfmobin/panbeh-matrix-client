@@ -367,7 +367,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
         </div>
       )}
       {menu && (
-        <MessageMenu {...menu} onClose={() => setMenu(null)} mine={[...new Set(myReactions(room, ev).map((e) => e.getRelation()!.key!))]}
+        <MessageMenu {...menu} bubble={row.current?.querySelector<HTMLElement>(".bubble")} onClose={() => setMenu(null)} mine={[...new Set(myReactions(room, ev).map((e) => e.getRelation()!.key!))]}
           onReact={(k) => toggleReaction(room, ev, k)} onMore={setFullPicker} items={[
           { icon: "reply", label: t("msg.reply"), run: () => actions.reply(ev) },
           sel && { icon: "copy", label: t("msg.copySelection"), run: () => void copyMessages(sel) },
@@ -995,7 +995,7 @@ function ReactionChip({ room, ev, emoji, users, added }: { room: Room; ev: Matri
   const bump = useChange(users.length);
   const mineToo = users.some((e) => e.getSender() === me());
   return (
-    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => toggleReaction(room, ev, emoji)}
+    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} data-k={emoji} title={users.map(senderName).join(", ")} onClick={() => toggleReaction(room, ev, emoji)}
       onContextMenu={emoji.startsWith("mxc://") ? (e) => { e.preventDefault(); e.stopPropagation(); grab(shortcodeOf(users[0]) || "emoji", emoji, "emoticon"); } : undefined}>
       <ReactionKey k={emoji} ev={users[0]} />{users.length > 1 && <> <span className={bump ? "bump" : undefined}>{num(users.length)}</span></>}
     </button>
