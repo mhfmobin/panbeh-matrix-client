@@ -1495,6 +1495,8 @@ img.tint {
 .icon-btn, .room-head-info, .avatar-edit::after { transition-property: background, color, transform, opacity; transition-duration: var(--dur-fast); }
 .call-controls button:active { transform: scale(0.92); }
 
+/* theme or accent picked in Settings: the new colours grow in a circle from the tap (Settings.tsx reveal) */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 /* theme change: colours fade for a moment instead of snapping */
 .theme-switching, .theme-switching *, .theme-switching *::before, .theme-switching *::after {
   transition: background-color 0.3s, color 0.3s, border-color 0.3s, box-shadow 0.3s, fill 0.3s, stroke 0.3s !important;
