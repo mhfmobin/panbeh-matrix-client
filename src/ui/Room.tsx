@@ -24,7 +24,7 @@ import { MediaViewer, timelineMedia } from "./Media.tsx";
 import { Predecessor, Upgraded } from "./Admin.tsx";
 import { liveBeacons, onBeaconChange, sharingIn, stopSharing, useLiveLocation } from "../liveLocation.ts";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
-import { useExit } from "./useDismiss.ts";
+import { reducedMotion, useExit } from "./useDismiss.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
 import { dust } from "./dust.ts";
@@ -96,8 +96,8 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const canDel = picked.length > 0 && picked.every((e) => e.getSender() === me() || room.currentState.maySendRedactionForEvent(e, me()));
   const delSel = async () => {
     if (!(await confirmDialog(t("msg.deleteN", { count: picked.length }), { danger: true }))) return;
-    dust([...document.querySelectorAll<HTMLElement>(".timeline .msg.selected")]); // the same wait-free delete: rows go at once, their dust stays
-    Promise.all(picked.map((e) => client.redactEvent(room.roomId, e.getId()!))).catch(() => {}); // failures: sendQueue.ts
+    dust([...document.querySelectorAll<HTMLElement>(".timeline .msg.selected")]); // as a single delete: the rows fold, then go
+    setTimeout(() => { Promise.all(picked.map((e) => client.redactEvent(room.roomId, e.getId()!))).catch(() => {}); }, reducedMotion() ? 0 : 200); // failures: sendQueue.ts
     setSel(null);
   };
 
