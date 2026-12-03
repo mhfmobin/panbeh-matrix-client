@@ -16,17 +16,18 @@ import { Composer, DropZone, type Mode } from "./Composer.tsx";
 import { takeShared } from "../drafts.ts";
 import { loadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
-import { ReactedBy, RoomInfo, SeenBy } from "./RoomInfo.tsx";
-import { UserProfile } from "./Profile.tsx";
+import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
+import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
 import { ForwardSheet } from "./Forward.tsx";
 import { pendingJump, SearchSheet } from "./Search.tsx";
 import { MediaViewer, timelineMedia } from "./Media.tsx";
 import { Predecessor, Upgraded } from "./Admin.tsx";
 import { liveBeacons, onBeaconChange, sharingIn, stopSharing, useLiveLocation } from "../liveLocation.ts";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
-import { useExit } from "./useDismiss.ts";
+import { reducedMotion, useExit } from "./useDismiss.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
+import { dust } from "./dust.ts";
 
 export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   useTick(client, ["Room.myMembership", "Room.name"]);
@@ -95,7 +96,8 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const canDel = picked.length > 0 && picked.every((e) => e.getSender() === me() || room.currentState.maySendRedactionForEvent(e, me()));
   const delSel = async () => {
     if (!(await confirmDialog(t("msg.deleteN", { count: picked.length }), { danger: true }))) return;
-    Promise.all(picked.map((e) => client.redactEvent(room.roomId, e.getId()!))).catch(() => {}); // failures: sendQueue.ts
+    dust([...document.querySelectorAll<HTMLElement>(".timeline .msg.selected")]); // as a single delete: the rows fold, then go
+    setTimeout(() => { Promise.all(picked.map((e) => client.redactEvent(room.roomId, e.getId()!))).catch(() => {}); }, reducedMotion() ? 0 : 200); // failures: sendQueue.ts
     setSel(null);
   };
 
@@ -214,7 +216,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
         </aside>
       )}
       {search !== null && <SearchSheet key={search} room={room} initial={search} onJump={(id, server) => searchJump(id, server ? 50 : undefined)} onClose={() => setSearch(null)} />}
-      {info && <RoomInfo room={room} onClose={() => setInfo(false)} />}
+      {info && <RoomInfo room={room} onClose={() => setInfo(false)} onSearch={() => setSearch("")} />}
       {seenFor && <SeenBy room={room} ev={seenFor} onClose={() => setSeenFor(null)} />}
       {reactionsFor && <ReactedBy room={room} ev={reactionsFor} onClose={() => setReactionsFor(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}

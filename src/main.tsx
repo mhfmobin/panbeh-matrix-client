@@ -20,6 +20,7 @@ import { LangPick, Login } from "./ui/Login.tsx";
 import { BootSidebar, Sidebar } from "./ui/Sidebar.tsx";
 import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
+import { useSwipeBack } from "./ui/useSwipeBack.ts";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -29,6 +30,7 @@ import { CallBar, CallLayer } from "./ui/Call.tsx";
 import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
 import { Icon } from "./icons.tsx";
+import { reducedMotion } from "./ui/useDismiss.ts";
 import { LockScreen } from "./ui/Lock.tsx";
 import { useLocked } from "./lock.ts";
 import "@fontsource-variable/vazirmatn";
@@ -38,6 +40,20 @@ import "./styles.css";
 const screenH = () => document.documentElement.style.setProperty("--screen-h", screen.height + "px");
 screenH();
 addEventListener("resize", screenH); // rotation
+
+// a tap ripples out from the finger on rows, menu items and icon buttons (not on message bubbles: they long-press)
+const RIPPLE = ".room-item, button.user-row, .chat-menu button, .fab-menu button, .attach-menu > *, .icon-btn";
+addEventListener("pointerdown", (e) => {
+  const host = e.button ? null : (e.target as Element).closest?.<HTMLElement>(RIPPLE);
+  if (!host || host.matches(":disabled") || reducedMotion()) return;
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  host.style.overflow = "hidden";
+  const r = host.getBoundingClientRect(), d = Math.hypot(r.width, r.height) * 2, ink = document.createElement("i");
+  ink.className = "ripple";
+  ink.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  ink.onanimationend = () => ink.remove();
+  host.append(ink);
+}, { passive: true });
 import logo from "./logo.svg";
 
 applyPrefs();
@@ -144,6 +160,7 @@ function Shell() {
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
   const open = (id?: string) => { location.hash = id ?? ""; };
+  const swipeBack = useSwipeBack(!!(room || opening), () => open());
 
   return (
     <>
@@ -159,7 +176,7 @@ function Shell() {
           {!room && <NowPlaying />}
           {!room && <CallBar />}
         </>} />
-      <main className="main wallpaper" inert={!room && !!shown}>
+      <main className="main wallpaper" inert={!room && !!shown} {...swipeBack}>
         {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} />
           : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>

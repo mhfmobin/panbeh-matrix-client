@@ -14,6 +14,7 @@ import { useAttentive } from "../desktop.ts";
 import { clearLocalUnread, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
+import { isMorph } from "./sendMorph.ts";
 
 const EVENTS = [
   RoomEvent.Timeline, RoomEvent.TimelineReset, RoomEvent.LocalEchoUpdated, RoomEvent.Redaction, RoomEvent.RedactionCancelled, RoomEvent.Receipt,
@@ -448,7 +449,7 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
   const appended = prevLast.current !== lastKey;
   useEffect(() => { prevLast.current = lastKey; });
   // the row appended at the end plays its entrance; history pages and the first fill don't. A local echo turning into the
-  // sent event changes the key too (the row remounts), which must not play it a second time.
+  // sent event changes the last key too, which must not play it a second time.
   const [enterKey, setEnterKey] = useState<string | null>(null);
   const shownLast = useRef(lastKey);
   useEffect(() => {
@@ -456,6 +457,7 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
     const was = shownLast.current;
     shownLast.current = lastKey;
     if (!was || !lastKey || !wasLive.current || !atLive || (was.startsWith("~") && lastIsMine)) return; // not pages arriving below a window
+    if (isMorph(lastEv?.getTxnId())) return; // the composer's pill turns into it instead (sendMorph.ts)
     setEnterKey(lastKey);
     const t = setTimeout(() => setEnterKey(null), 600);
     return () => clearTimeout(t);
@@ -520,7 +522,8 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
         if (rows.length - (endIndex - firstItemIndex) < 15) loadNewer();
       }}
       increaseViewportBy={{ top: 600, bottom: 200 }}
-      computeItemKey={(_, r) => r.key}
+      // a message I sent keeps its row as its local echo becomes the sent event (the key, its id, changes): a remount cut its send animation short
+      computeItemKey={(_, r) => ("id" in r && byId.get(r.type === "album" ? r.ids[0] : r.id)?.getTxnId()) || r.key}
       components={COMPONENTS}
       context={{ roomId: room.roomId, threadId: thread?.id ?? null }}
       itemContent={(_, r: Row) => <div className="row">{

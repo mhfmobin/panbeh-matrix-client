@@ -1,5 +1,5 @@
 import { rtl, t } from "../i18n.ts";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { handleIncomingLink } from "../openTarget.ts";
@@ -19,6 +19,8 @@ import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
 import { captionOf, EDITABLE } from "./Composer.tsx";
 import { reducedMotion } from "./useDismiss.ts";
+import { playMorph } from "./sendMorph.ts";
+import { dust } from "./dust.ts";
 import { MessageMenu } from "./MessageMenu.tsx";
 import { thumbFor } from "./Media.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
@@ -199,12 +201,11 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   useEffect(() => () => clearTimeout(tap.current?.timer), []);
   const openMenu = (x: number, y: number) => { setSel(selectedText(row.current!)); setMenu((m) => m ?? { x, y }); };
   const mine = ev.getSender() === me();
-  const [deleting, setDeleting] = useState(false);
   const items = album ?? [ev];
-  const remove = () => void confirmDialog(album ? t("msg.deleteN", { count: album.length }) : t("msg.deleteQ"), { danger: true }).then((y) => { // the bubble shrinks away, then the redaction removes the row
+  const remove = () => void confirmDialog(album ? t("msg.deleteN", { count: album.length }) : t("msg.deleteQ"), { danger: true }).then((y) => { // the bubble turns to dust and its row folds, then the redaction removes the row
     if (!y) return;
-    setDeleting(true);
-    setTimeout(() => { Promise.all(items.map((e) => client.redactEvent(room.roomId, e.getId()!))).catch(() => setDeleting(false)); }, reducedMotion() ? 0 : 200);
+    const undo = dust([row.current!]);
+    setTimeout(() => { Promise.all(items.map((e) => client.redactEvent(room.roomId, e.getId()!))).catch(undo); }, reducedMotion() ? 0 : 200);
   });
   const failed = ev.status === EventStatus.NOT_SENT;
   const group = isGroupChat(room);
@@ -228,6 +229,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   const reacted = items.some((e) => !!e.getId() && !!room.relations.getChildEventsForEvent(e.getId()!, RelationType.Annotation, EventType.Reaction)
     ?.getSortedAnnotationsByKey()?.some(([, set]) => set.size > 0));
 
+  useLayoutEffect(() => playMorph(ev.getTxnId(), row.current?.querySelector<HTMLElement>(".bubble")), []); // sent just now from the composer
   useEffect(() => { // unselected: its text can't be selected any more, nor stay so
     const s = getSelection();
     if (!selected && s?.anchorNode && row.current?.contains(s.anchorNode)) s.removeAllRanges();
@@ -288,7 +290,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   };
 
   return (
-    <div ref={row} className={`msg ${mine ? "mine" : "theirs"}${first ? " first" : ""}${last ? " last" : ""}${failed ? " failed" : ""}${flash ? " flash" : ""}${enter ? " enter" : ""}${deleting ? " deleting" : ""}${selecting ? " selecting" : ""}${selected ? " selected" : ""}${held ? " held" : ""}`}
+    <div ref={row} className={`msg ${mine ? "mine" : "theirs"}${first ? " first" : ""}${last ? " last" : ""}${failed ? " failed" : ""}${flash ? " flash" : ""}${enter ? " enter" : ""}${selecting ? " selecting" : ""}${selected ? " selected" : ""}${held ? " held" : ""}`}
       onPointerDown={down} onPointerMove={move} onPointerUp={() => end(false)} onPointerCancel={() => end(true)}
       onContextMenu={(e) => {
         if (!inside(e)) return;
@@ -365,7 +367,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
         </div>
       )}
       {menu && (
-        <MessageMenu {...menu} onClose={() => setMenu(null)} mine={[...new Set(myReactions(room, ev).map((e) => e.getRelation()!.key!))]}
+        <MessageMenu {...menu} bubble={row.current?.querySelector<HTMLElement>(".bubble")} onClose={() => setMenu(null)} mine={[...new Set(myReactions(room, ev).map((e) => e.getRelation()!.key!))]}
           onReact={(k) => toggleReaction(room, ev, k)} onMore={setFullPicker} items={[
           { icon: "reply", label: t("msg.reply"), run: () => actions.reply(ev) },
           sel && { icon: "copy", label: t("msg.copySelection"), run: () => void copyMessages(sel) },
@@ -993,7 +995,7 @@ function ReactionChip({ room, ev, emoji, users, added }: { room: Room; ev: Matri
   const bump = useChange(users.length);
   const mineToo = users.some((e) => e.getSender() === me());
   return (
-    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => toggleReaction(room, ev, emoji)}
+    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} data-k={emoji} title={users.map(senderName).join(", ")} onClick={() => toggleReaction(room, ev, emoji)}
       onContextMenu={emoji.startsWith("mxc://") ? (e) => { e.preventDefault(); e.stopPropagation(); grab(shortcodeOf(users[0]) || "emoji", emoji, "emoticon"); } : undefined}>
       <ReactionKey k={emoji} ev={users[0]} />{users.length > 1 && <> <span className={bump ? "bump" : undefined}>{num(users.length)}</span></>}
     </button>

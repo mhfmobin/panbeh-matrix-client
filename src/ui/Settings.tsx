@@ -7,7 +7,7 @@ import { CryptoEvent, type DeviceVerificationStatus } from "matrix-js-sdk/lib/cr
 import { accountManageUrl, addAccount, client, sessions, switchAccount, deleteDevices, deviceManageUrl, isOAuth, logout, NeedsPassword, quickReaction, recoveryState, setBlocked, setMyAvatar, setQuickReaction, setShareLastSeen, applyIsolation, setupRecovery, unlock, withPassword, type Quick } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
-import { Avatar, errText, formatSize, me, Select, Sheet } from "./common.tsx";
+import { Avatar, errText, formatSize, me, PushSheets, Select, Sheet } from "./common.tsx";
 import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCache.ts";
 import { dropIndex, indexLoaded } from "../searchIndex.ts";
 import { LockSettings } from "./Lock.tsx";
@@ -23,6 +23,7 @@ import { LinkSheet } from "./LinkSheet.tsx";
 import { MyPacks } from "./Packs.tsx";
 import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
+import { reducedMotion } from "./useDismiss.ts";
 import { matrixToLink } from "../uri.ts";
 import NOTES from "../releaseNotes.json";
 
@@ -56,13 +57,28 @@ export const isSendKey = (e: { key: string; shiftKey: boolean; ctrlKey: boolean;
 export const legacyCallsOn = () => { const p = loadPrefs(); return p.dev && p.legacyCalls; };
 
 let look = ""; // the colours last applied
-export function applyPrefs(p = loadPrefs()) {
-  const root = document.documentElement, next = [p.theme, p.accent, p.wallpaper].join();
-  if (look && look !== next) { // colours fade between themes instead of snapping
+/** `from`: the control tapped, which the new colours grow out of in a circle; otherwise they fade in. */
+export function applyPrefs(p = loadPrefs(), from?: Element) {
+  const root = document.documentElement, next = [p.theme, p.accent, p.wallpaper].join(), changed = look && look !== next;
+  look = next;
+  if (changed && from && "startViewTransition" in document && !reducedMotion()) return reveal(from, () => paint(p));
+  if (changed) { // colours fade between themes instead of snapping
     root.classList.add("theme-switching");
     setTimeout(() => root.classList.remove("theme-switching"), 350);
   }
-  look = next;
+  paint(p);
+}
+
+function reveal(from: Element, change: () => void) {
+  const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), at = `at ${x}px ${y}px`;
+  document.startViewTransition(change).ready.then(() => document.documentElement.animate(
+    { clipPath: [`circle(0px ${at})`, `circle(${end}px ${at})`] },
+    { duration: 600, easing: "cubic-bezier(0.4, 0, 0.2, 1)", pseudoElement: "::view-transition-new(root)" }), () => {});
+}
+
+function paint(p: Prefs) {
+  const root = document.documentElement;
   const scale = String(textScale(p.textSize, sysFontScale()));
   if (root.style.getPropertyValue("--text-scale") !== scale) {
     dispatchEvent(new Event("panbeh-textsize")); // first: the timeline notes its place before the rows resize
@@ -126,11 +142,11 @@ export function notesAfterUpdate() {
 
 export function Settings({ start = "main", security, onClose, onSecurityChange }: { start?: View; security: string; onClose: () => void; onSecurityChange: () => void }) {
   const [prefs, setPrefs] = useState(loadPrefs);
-  const set = (patch: Partial<Prefs>) => {
+  const set = (patch: Partial<Prefs>, from?: Element) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
     localStorage.setItem("panbeh.prefs", JSON.stringify(next));
-    applyPrefs(next);
+    applyPrefs(next, from);
   };
   const [quick, setQuick] = useState(quickReaction); // synced (account data), not a pref
   const [quickPick, setQuickPick] = useState<DOMRect | null>(null); // the row that opened the picker
@@ -142,7 +158,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const [view, setView] = useState<View>(start);
   const pill = useSlider<HTMLDivElement>();
   const u = useUpdate();
-  // the open pages, each stacked inside its parent's sheet, so going in or back only slides the top one
+  // the open pages, each stacked inside its parent's sheet, so going in or back only slides the top one (PushSheets: over the parent, which drifts back)
   const render = (v: View, child: ReactNode): ReactNode => {
     const up = () => setView(PARENT[v] ?? "main");
     const page = (title: string, body: ReactNode) => <Sheet key={v} title={title} onClose={v === "main" ? onClose : up}>{body}{child}</Sheet>;
@@ -161,12 +177,12 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       <TextSize value={prefs.textSize} onChange={(v) => set({ textSize: v })} />
       <div className="segmented" data-pill ref={pill}>
         {(Object.keys(THEMES) as Prefs["theme"][]).map((t) => (
-          <button key={t} className={prefs.theme === t ? "on" : ""} onClick={() => set({ theme: t })}>{THEMES[t]}</button>
+          <button key={t} className={prefs.theme === t ? "on" : ""} onClick={(e) => set({ theme: t }, e.currentTarget)}>{THEMES[t]}</button>
         ))}
       </div>
       <div className="swatches" role="radiogroup" aria-label={t("set.accent")}>
         {ACCENTS.map((a) => (
-          <button key={a} role="radio" aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? "on" : ""} style={{ background: a }} onClick={() => set({ accent: a })} />
+          <button key={a} role="radio" aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? "on" : ""} style={{ background: a }} onClick={(e) => set({ accent: a }, e.currentTarget)} />
         ))}
       </div>
       <div className="wallpapers">
@@ -292,7 +308,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   };
   const chain: View[] = [view];
   while (chain[0] !== "main") chain.unshift(PARENT[chain[0]] ?? "main");
-  return <>{chain.reduceRight<ReactNode>((child, v) => render(v, child), null)}</>;
+  return <PushSheets.Provider value>{chain.reduceRight<ReactNode>((child, v) => render(v, child), null)}</PushSheets.Provider>;
 }
 
 /** Text size: a slider (sizes grow toward the page's end) over a live preview — a chat-list row above the real bubbles on the wallpaper.

@@ -274,11 +274,21 @@ export function formatSize(n: number) {
 
 /** Side sheet: settings, chat info, new chat, seen-by. */
 const InSheet = createContext(false);
+/** Sheets opened inside one under this slide in over it as pages of a stack (settings), not as sheets of their own. */
+export const PushSheets = createContext(false);
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const nested = useContext(InSheet);
+  const nested = useContext(InSheet), push = useContext(PushSheets) && nested;
   const [closing, close] = useDismiss(onClose, 220);
   const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { // a pushed page takes the focus, and the page under it is inert until it goes back
+    if (!push) return;
+    const bd = ref.current!.parentElement!, from = document.activeElement as HTMLElement | null;
+    const under = [...bd.parentElement!.children].filter((el) => el !== bd) as HTMLElement[];
+    under.forEach((el) => { el.inert = true; });
+    ref.current!.focus({ preventScroll: true });
+    return () => { under.forEach((el) => { el.inert = false; }); from?.focus({ preventScroll: true }); };
+  }, [push]);
   useEffect(() => { // Esc closes the topmost sheet only (sheets stack: a sub-page opens inside its parent), wherever focus is
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -291,8 +301,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     return () => removeEventListener("keydown", onKey);
   }, [close]);
   const ui = (
-    <div className={"sheet-backdrop" + (closing ? " closing" : "")} onClick={close}>
-      <div className="sheet" ref={ref} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+    <div className={"sheet-backdrop" + (push ? " push" : "") + (closing ? " closing" : "")} onClick={close}>
+      <div className="sheet" ref={ref} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title} tabIndex={push ? -1 : undefined}>
         <header className="sheet-head">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={close} aria-label={t("common.close")}><Icon name="close" /></button>

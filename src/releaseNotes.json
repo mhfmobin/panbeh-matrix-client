@@ -1,4 +1,30 @@
 {
+  "0.13.0": {
+    "fa": [
+      "صفحهٔ اطلاعات گفتگو تازه شده: عکس بزرگ که با کشیدن به پایین تمام‌صفحه می‌شود، دکمه‌های اعلان، تماس، جستجو و دعوت، و زبانه‌های اعضا، عکس‌ها، فایل‌ها، پیوندها و صداها؛ تنظیمات گروه پشت دکمهٔ مداد است",
+      "صفحهٔ هر نفر هم همین شکل را دارد و گروه‌های مشترک‌تان را نشان می‌دهد",
+      "پیام فرستاده‌شده از جعبهٔ نوشتن به حباب پیام تبدیل می‌شود",
+      "با نگه داشتن پیام، پس‌زمینه مات می‌شود، پیام بالا می‌آید و ری‌اکشن انتخاب‌شده روی پیام می‌نشیند",
+      "پیام حذف‌شده مثل گرد و غبار محو می‌شود",
+      "روی گوشی، چت باز را به راست بکشید تا به فهرست گفتگوها برگردید",
+      "وقتی پیام تازه می‌رسد، چت با حرکتی نرم به جای تازه‌اش در فهرست می‌رود",
+      "صفحه‌های تنظیمات روی صفحهٔ قبلی می‌لغزند",
+      "تغییر پوسته و رنگ به‌صورت دایره‌ای از جای لمس پخش می‌شود",
+      "لمس ردیف‌ها و دکمه‌ها موج کوچکی نشان می‌دهد"
+    ],
+    "en": [
+      "A new chat info page: a big photo you can pull down to full width, buttons for notifications, calls, search and invites, and tabs for members, photos, files, links and audio; group settings are behind the pencil",
+      "Profiles use the same layout and show your groups in common",
+      "A sent message flows from the text box into its bubble",
+      "Holding a message blurs the chat behind, lifts the message, and the reaction you pick flies onto it",
+      "Deleted messages crumble away into dust",
+      "On phones, swipe an open chat to the right to go back to the list",
+      "When a new message arrives, the chat glides to its new place in the list",
+      "Settings pages slide in over the page before them",
+      "A new theme or accent colour spreads in a circle from where you tapped",
+      "Rows and buttons ripple when tapped"
+    ]
+  },
   "0.12.1": {
     "fa": [
       "باز کردن برنامه خیلی سریع‌تر شده: فهرست گفتگوها همان لحظه همان‌طور که آخرین بار دیدید نمایش داده می‌شود و دیگر چت‌به‌چت پر نمی‌شود یا جابه‌جا نمی‌شود",
