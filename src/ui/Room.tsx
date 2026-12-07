@@ -4,7 +4,7 @@ import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-
 import { addDirect, client, dmPeer, isDirect, loadEvent } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { clock, neshanUrl, num, stamp } from "../logic.ts";
+import { clock, neshanUrl, num, stamp, textDir } from "../logic.ts";
 import { geoClick } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
@@ -170,7 +170,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <button className="room-head-info" onClick={() => setInfo(true)} aria-label={t("room.info")}>
             <RoomAvatar room={room} size={40} />
             <div className="room-head-text">
-              <b>{room.name}</b>
+              <HeadName name={room.name} />
               {status ? <span className="typing"><SyncLabel status={status} /></span>
                 : <span className={typing.length || seen.online ? "typing" : ""}>{subtitle}{typing.length > 0 && <Dots />}</span>}
             </div>
@@ -287,7 +287,7 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
           <div className="room-head-info">
             <Avatar mxc={row.avatar} name={row.name} id={row.id} size={40} />
-            <div className="room-head-text"><b>{row.name}</b><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
+            <div className="room-head-text"><HeadName name={row.name} /><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
           </div>
         </header></div>
         <div className="room-opening"><span className="spinner" /></div>
@@ -330,5 +330,18 @@ function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
       )}
     </>
   );
+}
+
+/** The header's name: a long one fades out at its own end (Telegram's) instead of an ellipsis. */
+function HeadName({ name }: { name: string }) {
+  const ref = useRef<HTMLElement>(null);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const el = ref.current!;
+    const ro = new ResizeObserver(() => setLong(el.scrollWidth > el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [name]);
+  return <b ref={ref} dir={textDir(name)} className={long ? "long" : undefined}>{name}</b>;
 }
 
