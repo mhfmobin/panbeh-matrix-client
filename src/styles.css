@@ -1702,13 +1702,37 @@ img.tint {
 .ti-bar.plain .ti-title { opacity: 1; transform: none; }
 .ti-bar .ti-save { color: var(--accent); }
 .ti-bar .ti-save:disabled { color: var(--muted); opacity: 0.5; }
-.ti-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; margin-top: -56px; }
+.ti-ends { flex: none; display: flex; }
+/* Telegram: no bar on the main and person pages: a back circle, a title pill that fades in (--p), one pill for the buttons,
+   over the chat screen's shade (.room-top::before) as you scroll; frost: the chat list's recipe (.sidebar-top) */
+.ti-bar:not(.plain) { min-height: 64px; padding: 8px; gap: 8px; background: none; box-shadow: none; }
+.ti-bar:not(.plain)::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 -24px; pointer-events: none; opacity: var(--p, 0);
+  background: linear-gradient(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.45) 60%, transparent);
+}
+:root[data-theme="dark"] .ti-bar:not(.plain)::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ti-bar:not(.plain)::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); } }
+.ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends) {
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+}
+.ti-bar:not(.plain) > [data-back] { flex: none; width: 48px; height: 48px; border-radius: 50%; color: var(--text); }
+.ti-bar:not(.plain) > .ti-ends { border-radius: 24px; }
+.ti-bar:not(.plain) > .ti-ends .icon-btn { width: 48px; height: 48px; color: var(--text); }
+.ti-bar:not(.plain) > .ti-title { align-self: stretch; border-radius: 24px; padding: 0 6px; padding-inline-end: 16px; }
+.ti-bar:not(.plain) > .ti-title:not(:has(.avatar)) { padding-inline-start: 16px; }
+@media (prefers-reduced-transparency: reduce) {
+  .ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends) { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.ti-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; margin-top: -64px; }
 .ti-bar.plain + .ti-scroll { margin-top: 0; }
 .ti-page:has(.ti-hero.big) .ti-bar { color: #fff; }
+.ti-page:has(.ti-hero.big) .ti-bar:not(.plain) > :is([data-back], .ti-ends) { background: rgb(0 0 0 / 0.3); box-shadow: none; }
+.ti-page:has(.ti-hero.big) .ti-bar:not(.plain) > [data-back], .ti-page:has(.ti-hero.big) .ti-bar:not(.plain) > .ti-ends .icon-btn { color: #fff; }
 .ti-page:has(.ti-hero.big) .ti-title { opacity: 0; }
 
 /* hero */
-.ti-hero { position: relative; display: grid; justify-items: center; gap: 2px; padding: 64px 20px 18px; text-align: center; }
+.ti-hero { position: relative; display: grid; justify-items: center; gap: 2px; padding: 72px 20px 18px; text-align: center; }
 .ti-av { border-radius: 50%; transform-origin: 50% 0; transform: scale(calc(1 - var(--p, 0) * 0.45)); opacity: calc(1 - var(--p, 0) * 1.2); }
 .ti-av > button { display: block; border-radius: 50%; }
 .ti-av > button:disabled { opacity: 1; cursor: default; }

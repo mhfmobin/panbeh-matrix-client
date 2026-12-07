@@ -137,7 +137,8 @@ function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; to
   );
 }
 
-/** Top bar: back, then the title that fades in as the hero scrolls away (`plain`: always shown), then the page's buttons. */
+/** Top bar: back, then the title that fades in as the hero scrolls away (`plain`: always shown), then the page's buttons.
+ *  Not plain: Telegram's floating frosted pills (back circle, title pill, one pill for the buttons) over a shade. */
 function Bar({ nav, title, sub, avatar, plain, children }: { nav: Nav; title: string; sub?: string; avatar?: ReactNode; plain?: boolean; children?: ReactNode }) {
   return (
     <header className={"ti-bar" + (plain ? " plain" : "")}>
@@ -146,7 +147,7 @@ function Bar({ nav, title, sub, avatar, plain, children }: { nav: Nav; title: st
         {avatar}
         {plain && !sub ? <h2 dir="auto">{title}</h2> : <div><b dir="auto">{title}</b>{sub && <small>{sub}</small>}</div>}
       </div>
-      {children}
+      {children && <div className="ti-ends">{children}</div>}
     </header>
   );
 }
