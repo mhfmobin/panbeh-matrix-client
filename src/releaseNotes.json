@@ -1,4 +1,12 @@
 {
+  "0.13.0": {
+    "fa": [
+      "صفحهٔ گفتگو ظاهری تازه گرفت: نوار بالا و پیام سنجاق‌شده شناورند و پیام‌ها زیرشان رد می‌شوند، تماس و جستجو در منوی ⋮ هستند (در گفتگوی دونفره دکمهٔ تماس کنار آن می‌ماند)، واکنش‌ها داخل حباب پیام‌اند و تا سه نفر عکس واکنش‌دهنده‌ها را نشان می‌دهند، حباب‌ها دنباله دارند، و نوار نوشتن شیشه‌ای است"
+    ],
+    "en": [
+      "A fresh chat screen: the top bar and the pinned message float, with messages passing under them; calls and search are in the ⋮ menu (one-on-one chats keep a call button beside it); reactions sit inside the bubble and show who reacted while there are three or fewer; bubbles have tails; and the message bar is frosted"
+    ]
+  },
   "0.12.2": {
     "fa": [
       "دیگر بی‌دلیل از حساب خارج نمی‌شوید",
