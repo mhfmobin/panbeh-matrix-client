@@ -213,7 +213,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; -webkit-overflow-scrolling: touch;
 }
 .folders::-webkit-scrollbar { display: none; }
-.folders button { flex: none; }
+.folders button { flex: none; display: inline-flex; align-items: center; } /* the count's circle on the label's middle, not its baseline */
 .list-swipe { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* Telegram: the bar, search, banner and tabs float over the list, which scrolls under them frosted; --top-h (Sidebar.tsx
    useTopHeight) is their height, the space every list keeps above its first row */
@@ -228,7 +228,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {
-  position: relative; z-index: 1; padding: 8px 14px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
+  position: relative; z-index: 1; padding: 9px 14px 7px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
   border-radius: 20px; transition: color 0.15s, background 0.15s;
 }
 @media (hover: hover) { .folders button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } } /* touch: :hover sticks to the last tapped tab */
@@ -245,7 +245,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   display: inline-grid; place-items: center; min-width: calc(20px * var(--text-scale)); height: calc(20px * var(--text-scale)); padding: 0 6px; border-radius: calc(10px * var(--text-scale));
   background: var(--muted); color: var(--panel); font-size: calc(12px * var(--text-scale)); font-weight: 600;
 }
-.folder-badge { margin-inline-start: 6px; }
+.folder-badge { margin-inline-start: 6px; line-height: 1; position: relative; top: -1px; } /* on the pill's middle: Vazirmatn's line box sits a little low */
 .folders button.on .folder-badge, .badge { background: var(--accent); color: #fff; }
 
 .room-list { flex: 1; overflow-x: hidden; }
