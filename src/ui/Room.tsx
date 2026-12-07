@@ -1,4 +1,4 @@
-import { t } from "../i18n.ts";
+import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
 import { addDirect, client, dmPeer, isDirect, loadEvent } from "../matrix.ts";
@@ -6,12 +6,12 @@ import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { clock, neshanUrl, num, stamp } from "../logic.ts";
 import { geoClick } from "../native.ts";
-import { Avatar, bdi, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper } from "./Timeline.tsx";
 import { PinnedBar } from "./Pinned.tsx";
 import { NowPlaying } from "./Voice.tsx";
-import { CallBar, CallButtons } from "./Call.tsx";
+import { CallBar, CallButton, useCalls } from "./Call.tsx";
 import { Composer, DropZone, type Mode } from "./Composer.tsx";
 import { takeShared } from "../drafts.ts";
 import { loadThreads } from "../chats.ts";
@@ -176,8 +176,8 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
             </div>
           </button>
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
-            <CallButtons room={room} />
-            <button className="icon-btn" onClick={() => setSearch("")} title={t("common.search")} aria-label={t("common.search")}><Icon name="search" /></button>
+            {isDirect(room) && <CallButton room={room} />}
+            <MoreMenu room={room} onSearch={() => setSearch("")} />
           </div>}
         </header>
         )}
@@ -307,3 +307,28 @@ function useTopInset(main: RefObject<HTMLDivElement | null>, top: RefObject<HTML
     return () => { ro.disconnect(); host.style.removeProperty("--top-h"); };
   }, []);
 }
+
+/** ⋮ in the chat header: what doesn't fit in it. A DM's voice call is the 📞 beside it; a group's calls are both in here. */
+function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
+  const calls = useCalls(room);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const dm = isDirect(room);
+  const pick = (f: () => void) => () => { setAt(null); f(); };
+  return (
+    <>
+      <button className="icon-btn room-more" title={t("room.more")} aria-label={t("room.more")} aria-haspopup="menu"
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: rtl ? r.left : r.right, y: r.bottom + 6 }); }}>
+        <Icon name="more" />
+      </button>
+      {at && (
+        <ContextMenu x={at.x} y={at.y} target=".room-more" onClose={() => setAt(null)}>
+          {calls.ok && !dm && <button role="menuitem" onClick={pick(() => calls.start(false))}><Icon name="phone" /> {t("call.voice")}</button>}
+          {calls.ok && <button role="menuitem" onClick={pick(() => calls.start(true))}><Icon name="video" /> {t("call.video")}</button>}
+          {calls.legacy && <button role="menuitem" onClick={pick(() => calls.start(true, true))}><Icon name="video" /> {t("call.legacyVideo")}</button>}
+          <button role="menuitem" onClick={pick(onSearch)}><Icon name="search" /> {t("common.search")}</button>
+        </ContextMenu>
+      )}
+    </>
+  );
+}
+
