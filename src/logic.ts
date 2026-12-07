@@ -840,3 +840,11 @@ export function syncStatusOf(online: boolean, state: string | null | undefined):
  *  (hidden, or ".."), at most 200 characters. The native side checks again (SAST M-1). */
 export const safeFileName = (name: string) =>
   name.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, "_").replace(/^[.\s]+/, "").slice(0, 200).trim() || "file";
+
+/** The response as soon as its headers are in; its JSON body also goes to f, on the side. Not awaited: matrix-js-sdk's
+ *  request timer runs until fetch resolves, so reading the body first put the download under it too. A catch-up /sync has
+ *  0 + 80 s; a big one on a slow link didn't make it, and every retry asked for the same one (stuck on "Connecting…"). */
+export const peekJson = <T>(res: Promise<Response>, f: (body: T) => void) => res.then((r) => {
+  if (r.ok) r.clone().json().then(f).catch(() => {});
+  return r;
+});

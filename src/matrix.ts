@@ -4,7 +4,7 @@ import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, peekJson, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -107,10 +107,7 @@ const netFetch: typeof fetch = (input, init) => {
     return eventFetch(roomId, id, url, input, init, firstSyncDone);
   }
   if (/\/_matrix\/client\/versions$/.test(url)) return versionsFetch(url, input, init);
-  if (/\/sync\?.*since=/.test(url)) return plainFetch(url, input, init).then(async (res) => {
-    if (res.ok) await res.clone().json().then((b) => askTargets(url, init, b), () => {}); // before the SDK reads it
-    return res;
-  });
+  if (/\/sync\?.*since=/.test(url)) return peekJson(plainFetch(url, input, init), (b: Parameters<typeof askTargets>[2]) => askTargets(url, init, b));
   return plainFetch(url, input, init);
 };
 
@@ -124,7 +121,8 @@ const versionsFetch = (url: string, input: RequestInfo | URL, init?: RequestInit
   });
   let saved: string | null = null;
   try { saved = localStorage.getItem(key); } catch { /* blocked */ }
-  if (!saved) return fresh;
+  // past the first sync it's the SDK's keepalive asking whether the server is back: only the server can say
+  if (!saved || firstSyncDone) return fresh;
   fresh.catch(() => {}); // offline: the saved answer stands
   return Promise.resolve(new Response(saved, { status: 200, headers: { "content-type": "application/json" } }));
 };
