@@ -55,6 +55,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const inArchiveView = archive && !q && archived.length > 0;
   const inCalls = calls && !q;
   useEffect(() => { if (!archived.length) setArchive(false); }, [archived.length]); // last one unarchived
+  useEffect(() => setAtTop(true), [active, inArchiveView, inCalls, q.length >= 2]); // a new list starts at its top (an empty one never says so)
   const shown = rows.filter((r) => (q ? normalize(r.room.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)));
   const unreadIn = (id: string) => listed.filter((r) => isUnread(r) && inFolder(r, id)).length;
   const unreadChats = listed.filter((r) => isUnread(r) && !r.muted).length;
@@ -336,7 +337,9 @@ function useTopHeight() {
   useLayoutEffect(() => {
     const el = top.current, side = el?.parentElement;
     if (!el || !side) return;
-    const set = () => side.style.setProperty("--top-h", el.offsetHeight + "px");
+    // not while the search is folded: the list would move up under the finger, and a list only just taller than the
+    // screen would reach its top, unfold, grow, and fold again
+    const set = () => { if (!side.classList.contains("folded")) side.style.setProperty("--top-h", el.offsetHeight + "px"); };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
