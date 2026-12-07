@@ -699,7 +699,9 @@ function Encryption({ onChange }: { onChange: () => void }) {
         ? t("rec.unlockHint")
         : t("rec.setupHint") + (oauth ? "" : " " + t("rec.confirmPassword"))}</p>
       {!(oauth && state === "setup") && <input type={state === "setup" ? "password" : "text"} value={input} onChange={(e) => setInput(e.target.value)}
-        placeholder={state === "unlock" ? t("rec.keyPlaceholder") : t("rec.accountPassword")} required autoComplete="off" />}
+        placeholder={state === "unlock" ? t("rec.keyPlaceholder") : t("rec.accountPassword")} required autoComplete="off"
+        // a key is Latin letters and digits in groups: a phone keyboard's autocorrect turned groups into words, its capitals changed letters
+        dir={state === "unlock" ? "auto" : undefined} autoCapitalize="off" autoCorrect="off" spellCheck={false} />}
       {error && <p className="error">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? t("common.working") : state === "unlock" ? t("rec.unlock") : t("rec.setup")}</button>
       {state === "unlock" && <button type="button" onClick={otherDevice}>{t("rec.otherDevice")}</button>}

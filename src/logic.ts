@@ -848,3 +848,9 @@ export const peekJson = <T>(res: Promise<Response>, f: (body: T) => void) => res
   if (r.ok) r.clone().json().then(f).catch(() => {});
   return r;
 });
+
+/** A recovery key as typed or pasted on a phone. None of these can be in a key, and each made a right one fail: any
+ *  spacing (line breaks, no-break spaces), the invisible marks Farsi apps put around Latin text (ZWNJ, direction marks),
+ *  Persian or Arabic digits from a Farsi keyboard. */
+export const cleanRecoveryKey = (s: string) =>
+  s.replace(/[\s\p{Cf}]/gu, "").replace(/[۰-۹٠-٩]/g, (d) => String(d.charCodeAt(0) & 15));

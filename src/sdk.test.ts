@@ -40,3 +40,14 @@ test("peekJson: a slow /sync body doesn't count against the SDK's request timeou
     assert.deepEqual((peeked as { next_batch: string }).next_batch, "s2");
   } finally { srv.close(); }
 });
+
+test("cleanRecoveryKey: a right key typed with Persian digits or pasted from a Farsi app still decodes", async () => {
+  const { encodeRecoveryKey, decodeRecoveryKey } = await import("matrix-js-sdk/lib/crypto-api/index.js");
+  const { cleanRecoveryKey } = await import("./logic.ts");
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  const key = encodeRecoveryKey(raw)!;
+  const fa = key.replace(/[0-9]/g, (d) => String.fromCharCode(0x6f0 + +d)), ar = key.replace(/[0-9]/g, (d) => String.fromCharCode(0x660 + +d));
+  for (const typed of [key, fa, ar, key.replace(" ", "\n"), key.replaceAll(" ", " "), `‏${key}‏`, key.replace(" ", "‌")]) {
+    assert.deepEqual(decodeRecoveryKey(cleanRecoveryKey(typed)), raw);
+  }
+});

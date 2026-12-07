@@ -4,7 +4,7 @@ import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, peekJson, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, peekJson, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -504,10 +504,12 @@ export async function unlock(input: string) {
   if (!found) throw new Error(t("recovery.notSetUp"));
   const [keyId, info] = found;
   let key: Uint8Array<ArrayBuffer> | undefined;
-  try { key = decodeRecoveryKey(input.trim()); } catch {
-    if (info.passphrase) key = await deriveRecoveryKeyFromPassphrase(input, info.passphrase.salt, info.passphrase.iterations);
+  try { key = decodeRecoveryKey(cleanRecoveryKey(input)); } catch {
+    // not a key: the passphrase, exactly as typed. An account without one was given something that isn't a key at all
+    if (!info.passphrase) throw new Error(t("recovery.badKey"));
+    key = await deriveRecoveryKeyFromPassphrase(input, info.passphrase.salt, info.passphrase.iterations);
   }
-  if (!key || !(await client.secretStorage.checkKey(key, info))) throw new Error(t("recovery.wrongKey"));
+  if (!(await client.secretStorage.checkKey(key, info))) throw new Error(t("recovery.wrongKey"));
   ssKey = [keyId, key];
   await crypto.bootstrapCrossSigning({}); // pulls cross-signing keys from secret storage, signs this device
   await crypto.loadSessionBackupPrivateKeyFromSecretStorage();

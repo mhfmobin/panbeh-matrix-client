@@ -212,6 +212,7 @@ export default {
   "register.fallbackDone": "Once you've finished the step on the server's page, press Continue.",
   "register.oauth": "Continue on the server's sign-up page",
   "recovery.notSetUp": "Recovery isn't set up for this account",
+  "recovery.badKey": "That isn't a recovery key. A recovery key starts with Es and is shown when recovery is set up; it isn't your account password. Check it character by character: capital letters matter.",
   "recovery.wrongKey": "Wrong recovery key or passphrase",
   "recovery.confirmReset": "Approve the key reset on the page that opened, then press “Confirm”.",
   "common.cancelled": "Cancelled",
