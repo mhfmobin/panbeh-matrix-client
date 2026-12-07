@@ -1745,7 +1745,7 @@ button.ti-row:active { background: var(--hover); }
 .ti-row.ti-red, .ti-row.ti-red > svg:first-child, .ti-row.ti-bad b, .ti-row.ti-bad > svg:first-child { color: var(--danger); }
 .ti-row.ti-ok b, .ti-row.ti-ok > svg:first-child { color: var(--online); }
 .ti-row.accent, .ti-row.accent > svg:first-child { color: var(--accent); }
-.ti-end { flex: none; display: grid; color: var(--accent); }
+.ti-row > .ti-end { flex: none; display: grid; color: var(--accent); }
 .ti-row .small-btn { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .ti-row p.topic { margin: 0; white-space: pre-line; }
 .ti-row b > bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
