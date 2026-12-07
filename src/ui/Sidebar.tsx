@@ -39,6 +39,9 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const [quick, setQuick] = useState(false);
   const status = useSyncStatus();
   const [searching, setSearching] = useState(false);
+  const [atTop, setAtTop] = useState(true);
+  const folded = !atTop && !searching && !query; // Telegram: scrolled down, the search folds into an icon in the bar
+  const searchInput = useRef<HTMLInputElement>(null);
 
   const [order, setOrder] = useFolderOrder();
   // until the client has loaded its cache: the list as it was last shown (listSnapshot.ts), then the live one
@@ -124,18 +127,19 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   );
 
   return (
-    <aside className="sidebar">
+    <aside className={"sidebar" + (folded ? " folded" : "")}>
       <header className="sidebar-head">
         {inArchiveView || inCalls
           ? <button className="icon-btn" onClick={() => inCalls ? setCalls(false) : setArchive(false)} title={t("common.back")} aria-label={t("common.back")}><Icon name="back" /></button>
           : <img className="logo" src={logo} alt="" />}
         {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{t("app.name")}</h1>}
+        <button className="icon-btn search-icon" tabIndex={folded ? 0 : -1} aria-hidden={!folded} onClick={() => searchInput.current?.focus()} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
         {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
         <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
       </header>
       <label className="search">
         <Icon name="search" size={16} />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
+        <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
           onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
         {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
       </label>
@@ -168,17 +172,17 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         </button>
       )}
       {q.length >= 2 ? (
-        <div className="room-list scroll">
+        <div className="room-list scroll" onScroll={(e) => setAtTop(e.currentTarget.scrollTop <= 0)}>
           {shown.length === 0 ? <p className="empty-list">{t("quick.none")}</p> : shown.map((r) => <div key={r.id}>{item(r)}</div>)}
           <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); onSelect(roomId); setQuery(""); }} />
         </div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
-          {snap ? <SnapList rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} />
+          {snap ? <SnapList rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onAtTop={setAtTop} />
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-            : <Virtuoso className="room-list" data={shown} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : <Virtuoso className="room-list" data={shown} atTopStateChange={setAtTop} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -352,9 +356,9 @@ function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick
   );
 }
 
-const SnapList = ({ rows, selected, onSelect }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void }) =>
+const SnapList = ({ rows, selected, onSelect, onAtTop }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onAtTop?: (atTop: boolean) => void }) =>
   rows.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-    : <Virtuoso className="room-list" data={rows} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+    : <Virtuoso className="room-list" data={rows} atTopStateChange={onAtTop} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
 
 /** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
  *  live sidebar replaces it without a jump. null: nothing saved (first start), the splash shows instead. */
