@@ -253,8 +253,11 @@ button:disabled { opacity: 0.6; cursor: default; }
    The ::-webkit-scrollbar rules (they allow the track's margin) apply only once the standard scrollbar-* are back to auto */
 .room-list { scrollbar-width: auto; scrollbar-color: auto; }
 .room-list::-webkit-scrollbar-track { margin-top: var(--top-h, 0px); }
-.room-list::-webkit-scrollbar-thumb { background: transparent; }
-.room-list:hover::-webkit-scrollbar-thumb, .room-list.scrolling::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); }
+/* the thumb fades: its colour is a registered property, which can transition (a scrollbar's own styles can't) */
+@property --thumb { syntax: "<color>"; inherits: true; initial-value: transparent; }
+.room-list { --thumb: transparent; transition: --thumb 0.6s var(--ease-out); }
+.room-list:hover, .room-list.scrolling { --thumb: color-mix(in srgb, var(--muted) 45%, transparent); transition-duration: 0.2s; }
+.room-list::-webkit-scrollbar-thumb { background: var(--thumb); }
 .empty-list { color: var(--muted); text-align: center; margin-top: 40px; font-size: calc(15px * var(--text-scale)); }
 .room-item {
   display: flex; align-items: center; gap: 12px; width: calc(100% - 16px); margin: 0 8px; padding: 7px 10px;
