@@ -992,7 +992,7 @@ export default {
   "notes.title": "What's new in {v}",
   "notes.row": "What's new in this version",
   "set.github": "Panbeh on GitHub",
-  "set.githubHint": "Windows, Mac and Linux apps · a ⭐ helps",
+  "set.githubHint": "Android, Windows, Mac and Linux · a ⭐ helps",
   "set.signOutQ": "Sign out of this device?",
   "set.signOut": "Sign out of this account",
   "set.dms": "Personal chats",
