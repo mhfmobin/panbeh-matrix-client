@@ -279,6 +279,41 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-head-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-head-text span { font-size: calc(12px * var(--text-scale)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-head-text span.typing, .room-preview.typing { color: var(--accent); }
+
+/* Telegram chat screen: the header and the bars under it float over the messages (Room's .room-top, --top-h) on a shade,
+   as frosted pills. Frost: the chat list's recipe (.sidebar-top) */
+.room-main { position: relative; }
+.room-top { position: absolute; z-index: 6; top: 0; inset-inline: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; pointer-events: none; }
+.room-top > * { pointer-events: auto; }
+.room-top::before { /* the shade: messages scroll into it */
+  content: ""; position: absolute; z-index: -1; inset: 0 0 -24px; pointer-events: none;
+  background: linear-gradient(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.45) 60%, transparent);
+}
+:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); } }
+.room-top .room-head { min-height: 0; padding: 0; gap: 8px; background: none; border: 0; }
+.room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *), .pinned-bar, .now-playing, .predecessor {
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+}
+.room-top .room-head .back { width: 48px; height: 48px; border-radius: 50%; flex: none; }
+.room-top .room-head-info { min-height: 48px; border-radius: 24px; padding: 0 4px; padding-inline-end: 16px; gap: 10px; }
+.room-top .room-head-info:hover { background: color-mix(in srgb, var(--hover) 85%, transparent); }
+.room-head-end { flex: none; display: flex; border-radius: 24px; }
+.room-head-end .icon-btn { width: 48px; height: 48px; color: var(--text); }
+.room-top .select-bar > * { border-radius: 24px; min-height: 48px; }
+.room-top .select-bar > .icon-btn { width: 48px; flex: none; }
+.room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }
+.room-top :is(.banner, .call-bar, .now-playing, .predecessor) { margin: 0; border: 0; border-radius: 18px; }
+.room-top .banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
+@media (prefers-reduced-transparency: reduce) {
+  .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *), .pinned-bar, .now-playing, .predecessor {
+    background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+.timeline { scroll-padding-top: var(--top-h, 0px); }
+.room-main:has(> .invite) .invite { margin-top: calc(var(--top-h, 0px) + 16px); }
 .room-preview .draft { color: #e53935; }
 .room-item.active .room-preview .draft { color: inherit; font-weight: 600; }
 

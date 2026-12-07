@@ -50,6 +50,8 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const [search, setSearch] = useState<string | null>(null); // the sheet's starting query, while open
 
   const jumper = useRef<Jumper>(null);
+  const mainRef = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null);
+  useTopInset(mainRef, topRef);
   const threadJumper = useRef<Jumper>(null);
   useEffect(() => { // Ctrl+F (Sidebar's shortcuts)
     const open = (e: Event) => { if (room.getMyMembership() !== KnownMembership.Invite) setSearch((e as CustomEvent<string | undefined>).detail ?? ""); }; // detail: a tapped #hashtag
@@ -152,7 +154,8 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
 
   return (
     <section className={"room" + (thread ? " with-thread" : "") + (sel ? " selecting" : "")}>
-      <div className="room-main">
+      <div className="room-main" ref={mainRef}>
+        <div className="room-top" ref={topRef}>
         {sel ? (
           <header className="room-head select-bar" role="toolbar" aria-label={t("select.bar")}>
             <button className="icon-btn" onClick={() => setSel(null)} title={t("select.cancel")} aria-label={t("select.cancel")}><Icon name="close" /></button>
@@ -172,18 +175,15 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
                 : <span className={typing.length || seen.online ? "typing" : ""}>{subtitle}{typing.length > 0 && <Dots />}</span>}
             </div>
           </button>
-          {room.getMyMembership() !== KnownMembership.Invite && <>
+          {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
             <CallButtons room={room} />
             <button className="icon-btn" onClick={() => setSearch("")} title={t("common.search")} aria-label={t("common.search")}><Icon name="search" /></button>
-          </>}
+          </div>}
         </header>
         )}
         <NowPlaying onJump={(id) => jump(id)} />
-        {room.getMyMembership() !== KnownMembership.Invite && <CallBar room={room} />}
-        {room.getMyMembership() === KnownMembership.Invite ? (
-          <Invite room={room} />
-        ) : (
-          <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
+        {room.getMyMembership() !== KnownMembership.Invite && <>
+            <CallBar room={room} />
             <Predecessor room={room} />
             {(myShare || others.length > 0) && (
               <div className="banner live-loc">
@@ -199,6 +199,12 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
             )}
             <PinnedBar room={room} onJump={jump} />
             <IdentityBanner room={room} onVerify={actions.profile} />
+        </>}
+        </div>
+        {room.getMyMembership() === KnownMembership.Invite ? (
+          <Invite room={room} />
+        ) : (
+          <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
             <Timeline room={room} actions={actions} jumpRef={jumper} />
             <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
           </DropZone>
@@ -277,15 +283,27 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
   return (
     <section className="room">
       <div className="room-main">
-        <header className="room-head">
+        <div className="room-top"><header className="room-head">
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
           <div className="room-head-info">
             <Avatar mxc={row.avatar} name={row.name} id={row.id} size={40} />
             <div className="room-head-text"><b>{row.name}</b><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
           </div>
-        </header>
+        </header></div>
         <div className="room-opening"><span className="spinner" /></div>
       </div>
     </section>
   );
+}
+
+/** The header and the bars under it float over the messages: their height, as --top-h on the chat, is where the
+ *  list starts and where jumps land. Same idea as the composer's --composer-h. */
+function useTopInset(main: RefObject<HTMLDivElement | null>, top: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const host = main.current, el = top.current;
+    if (!host || !el) return;
+    const ro = new ResizeObserver(() => host.style.setProperty("--top-h", el.offsetHeight + "px"));
+    ro.observe(el);
+    return () => { ro.disconnect(); host.style.removeProperty("--top-h"); };
+  }, []);
 }
