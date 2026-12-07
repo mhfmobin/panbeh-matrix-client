@@ -249,8 +249,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 .folders button.on .folder-badge, .badge { background: var(--accent); color: #fff; }
 
 .room-list { flex: 1; overflow-x: hidden; }
-.room-list { scrollbar-color: transparent transparent; } /* Telegram: shown only while scrolling or under the mouse */
-.room-list:hover, .room-list.scrolling { scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
+/* Telegram: the scrollbar shows only while scrolling or under the mouse, and runs below the frosted top, not behind it.
+   The ::-webkit-scrollbar rules (they allow the track's margin) apply only once the standard scrollbar-* are back to auto */
+.room-list { scrollbar-width: auto; scrollbar-color: auto; }
+.room-list::-webkit-scrollbar-track { margin-top: var(--top-h, 0px); }
+.room-list::-webkit-scrollbar-thumb { background: transparent; }
+.room-list:hover::-webkit-scrollbar-thumb, .room-list.scrolling::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); }
 .empty-list { color: var(--muted); text-align: center; margin-top: 40px; font-size: calc(15px * var(--text-scale)); }
 .room-item {
   display: flex; align-items: center; gap: 12px; width: calc(100% - 16px); margin: 0 8px; padding: 7px 10px;
