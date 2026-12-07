@@ -214,6 +214,17 @@ button:disabled { opacity: 0.6; cursor: default; }
 .folders::-webkit-scrollbar { display: none; }
 .folders button { flex: none; }
 .list-swipe { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Telegram: the bar, search, banner and tabs float over the list, which scrolls under them frosted; --top-h (Sidebar.tsx
+   useTopHeight) is their height, the space every list keeps above its first row */
+.sidebar-top {
+  position: absolute; inset-inline: 0; top: 0; z-index: 5; display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+}
+@media (prefers-reduced-transparency: reduce) { .sidebar-top { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.top-space { height: var(--top-h, 0px); }
+.sidebar > .room-list.scroll, .list-swipe > .skeleton-list { padding-top: var(--top-h, 0px); }
+.list-swipe > .empty-list { margin-top: calc(var(--top-h, 0px) + 40px); }
+.calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders { padding-inline-end: 28px; mask-image: linear-gradient(to var(--start), transparent, #000 28px); }
 .folders button {

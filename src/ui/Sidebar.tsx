@@ -42,6 +42,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const [atTop, setAtTop] = useState(true);
   const folded = !atTop && !searching && !query; // Telegram: scrolled down, the search folds into an icon in the bar
   const searchInput = useRef<HTMLInputElement>(null);
+  const top = useTopHeight();
 
   const [order, setOrder] = useFolderOrder();
   // until the client has loaded its cache: the list as it was last shown (listSnapshot.ts), then the live one
@@ -128,49 +129,53 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
 
   return (
     <aside className={"sidebar" + (folded ? " folded" : "")}>
-      <header className="sidebar-head">
-        {inArchiveView || inCalls
-          ? <button className="icon-btn" onClick={() => inCalls ? setCalls(false) : setArchive(false)} title={t("common.back")} aria-label={t("common.back")}><Icon name="back" /></button>
-          : <img className="logo" src={logo} alt="" />}
-        {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{t("app.name")}</h1>}
-        <button className="icon-btn search-icon" tabIndex={folded ? 0 : -1} aria-hidden={!folded} onClick={() => searchInput.current?.focus()} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
-        {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
-        <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
-      </header>
-      <label className="search">
-        <Icon name="search" size={16} />
-        <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
-          onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
-        {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
-      </label>
-      {banner}
-      {inArchiveView && <h2 className="archive-title">{t("archive")}</h2>}
-      {inCalls && <h2 className="archive-title">{t("calls.title")}</h2>}
-      {inCalls ? <CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /> : <>
-      {!q && !inArchiveView && (
-        <nav className={"folders" + (dragging ? " sorting" : "")} role="tablist" ref={nav} {...barProps}
-          // mouse wheel scrolls the tabs sideways: "down" moves toward the end (the left in RTL)
-          onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollBy({ left: rtl ? -e.deltaY : e.deltaY }); }}>
-          {folders.map((f) => {
-            const n = unreadIn(f.id);
-            return (
-              <button key={f.id} data-id={f.id} role="tab" aria-selected={f.id === active} className={(f.id === active ? "on" : "") + (f.id === dragging ? " dragging" : "")} onClick={() => pick(f.id)}>
-                {f.label}{n > 0 && <span className="folder-badge">{num(n)}</span>}
-              </button>
-            );
-          })}
-          <span className="folder-indicator" ref={indicator} aria-hidden />
-        </nav>
-      )}
-      {!q && !inArchiveView && activeSpace && (
-        <button className="space-row" onClick={() => setSpaceInfo(true)}><Icon name="space" size={18} /> {t("sidebar.manageSpace")}</button>
-      )}
-      {!q && !inArchiveView && active === "all" && archived.length > 0 && (
-        <button className="space-row archive-row" onClick={() => setArchive(true)}>
-          <Icon name="archive" size={18} /> {t("archive")} <small>{num(archived.length)}</small>
-          {unreadIn("archive") > 0 && <span className="badge muted">{num(unreadIn("archive"))}</span>}
-        </button>
-      )}
+      <div className="sidebar-top" ref={top}>
+        <header className="sidebar-head">
+          {inArchiveView || inCalls
+            ? <button className="icon-btn" onClick={() => inCalls ? setCalls(false) : setArchive(false)} title={t("common.back")} aria-label={t("common.back")}><Icon name="back" /></button>
+            : <img className="logo" src={logo} alt="" />}
+          {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{t("app.name")}</h1>}
+          <button className="icon-btn search-icon" tabIndex={folded ? 0 : -1} aria-hidden={!folded} onClick={() => searchInput.current?.focus()} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
+          {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
+          <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
+        </header>
+        <label className="search">
+          <Icon name="search" size={16} />
+          <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
+            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
+          {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
+        </label>
+        {banner}
+        {inArchiveView && <h2 className="archive-title">{t("archive")}</h2>}
+        {inCalls && <h2 className="archive-title">{t("calls.title")}</h2>}
+        {!inCalls && <>
+          {!q && !inArchiveView && (
+            <nav className={"folders" + (dragging ? " sorting" : "")} role="tablist" ref={nav} {...barProps}
+              // mouse wheel scrolls the tabs sideways: "down" moves toward the end (the left in RTL)
+              onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollBy({ left: rtl ? -e.deltaY : e.deltaY }); }}>
+              {folders.map((f) => {
+                const n = unreadIn(f.id);
+                return (
+                  <button key={f.id} data-id={f.id} role="tab" aria-selected={f.id === active} className={(f.id === active ? "on" : "") + (f.id === dragging ? " dragging" : "")} onClick={() => pick(f.id)}>
+                    {f.label}{n > 0 && <span className="folder-badge">{num(n)}</span>}
+                  </button>
+                );
+              })}
+              <span className="folder-indicator" ref={indicator} aria-hidden />
+            </nav>
+          )}
+          {!q && !inArchiveView && activeSpace && (
+            <button className="space-row" onClick={() => setSpaceInfo(true)}><Icon name="space" size={18} /> {t("sidebar.manageSpace")}</button>
+          )}
+          {!q && !inArchiveView && active === "all" && archived.length > 0 && (
+            <button className="space-row archive-row" onClick={() => setArchive(true)}>
+              <Icon name="archive" size={18} /> {t("archive")} <small>{num(archived.length)}</small>
+              {unreadIn("archive") > 0 && <span className="badge muted">{num(unreadIn("archive"))}</span>}
+            </button>
+          )}
+        </>}
+      </div>
+      {inCalls ? <div className="calls-pane"><CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /></div> : <>
       {q.length >= 2 ? (
         <div className="room-list scroll" onScroll={(e) => setAtTop(e.currentTarget.scrollTop <= 0)}>
           {shown.length === 0 ? <p className="empty-list">{t("quick.none")}</p> : shown.map((r) => <div key={r.id}>{item(r)}</div>)}
@@ -182,7 +187,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-            : <Virtuoso className="room-list" data={shown} atTopStateChange={setAtTop} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : <Virtuoso className="room-list" data={shown} atTopStateChange={setAtTop} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -325,6 +330,23 @@ function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTM
   }, deps);
 }
 
+/** The frosted top (bar, search, banner, tabs) floats over the list: its height, as --top-h on the sidebar, is the
+ *  space the lists leave above their first row. */
+function useTopHeight() {
+  const top = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = top.current, side = el?.parentElement;
+    if (!el || !side) return;
+    const set = () => side.style.setProperty("--top-h", el.offsetHeight + "px");
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return top;
+}
+const TOP_SPACE = { Header: () => <div className="top-space" /> };
+
 /** Rows drawn on a list's first paint: Virtuoso otherwise draws none until it has measured, and the saved list and
  *  the live one replacing it each flashed empty for a frame. */
 const firstRows = (rows: unknown[]) => Math.min(rows.length, 20);
@@ -358,7 +380,7 @@ function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick
 
 const SnapList = ({ rows, selected, onSelect, onAtTop }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onAtTop?: (atTop: boolean) => void }) =>
   rows.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-    : <Virtuoso className="room-list" data={rows} atTopStateChange={onAtTop} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+    : <Virtuoso className="room-list" data={rows} atTopStateChange={onAtTop} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
 
 /** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
  *  live sidebar replaces it without a jump. null: nothing saved (first start), the splash shows instead. */
@@ -367,6 +389,7 @@ export function BootSidebar({ userId }: { userId: string }) {
   const [folder, setFolder] = useState(() => localStorage.getItem(FOLDER_KEY(userId)) ?? "all");
   const [selected, setSelected] = useState(() => location.hash.slice(1) || undefined);
   const nav = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
+  const top = useTopHeight();
   const folders = snapFolders(snap?.folders ?? BASE_FOLDERS);
   const active = folders.some((f) => f.id === folder) ? folder : "all";
   useTabLine(nav, indicator, [active]);
@@ -377,6 +400,7 @@ export function BootSidebar({ userId }: { userId: string }) {
   const unreadIn = (id: string) => snap.rows.filter((r) => isUnread(r) && inFolder(r, id)).length;
   return (
     <aside className="sidebar">
+      <div className="sidebar-top" ref={top}>
       <header className="sidebar-head">
         <img className="logo" src={logo} alt="" />
         {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{t("app.name")}</h1>}
@@ -392,6 +416,7 @@ export function BootSidebar({ userId }: { userId: string }) {
         })}
         <span className="folder-indicator" ref={indicator} aria-hidden />
       </nav>
+      </div>
       <div className="list-swipe"><SnapList rows={snap.rows.filter((r) => inFolder(r, active))} selected={selected} onSelect={open} /></div>
     </aside>
   );
