@@ -1,5 +1,5 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ClientEvent, EventType, RoomEvent, RoomStateEvent, type HierarchyRoom, type Room } from "matrix-js-sdk";
 import { addToSpace, canEditPacks, client, dmPeer, findDM, isDirect, openDM, removeFromSpace, roomPacks, setBlocked, setRoomAvatar, spaceChildren } from "../matrix.ts";
@@ -9,7 +9,7 @@ import { HISTORY, normalize, roleLabel, spaceRooms, type MediaKind } from "../lo
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, RoomAvatar, roomAvatarMxc, toast } from "./common.tsx";
 import { useSlider } from "./useSlider.ts";
-import { reducedMotion, useDismiss } from "./useDismiss.ts";
+import { useDismiss } from "./useDismiss.ts";
 import { useLongPress } from "./useLongPress.ts";
 import { ChatForm, joinOrKnock, UserPicker } from "./NewChat.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
@@ -73,7 +73,6 @@ function InfoStack({ room, first, onClose, onSearch, onLeave }: { room?: Room; f
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
-  useFlyBack(closing && pages.length === 1 && first.kind === "main", box);
   return createPortal(
     <div ref={box} className={"ti-stack" + (closing ? " closing" : "")}>
       {pages.map((p, i) => (
@@ -84,33 +83,6 @@ function InfoStack({ room, first, onClose, onSearch, onLeave }: { room?: Room; f
   );
 }
 
-/** The header avatar flies back from the hero when the info closes; measured where it lands once the chat has slid back. */
-function useFlyBack(on: boolean, box: React.RefObject<HTMLDivElement | null>) {
-  useLayoutEffect(() => {
-    if (!on || reducedMotion()) return;
-    const page = box.current?.firstElementChild as HTMLElement | null;
-    const from = page?.querySelector<HTMLElement>(".ti-hero:not(.big) .ti-av .avatar"), to = document.querySelector<HTMLElement>(".room-head-info .avatar");
-    const scroll = page?.querySelector<HTMLElement>(".ti-scroll");
-    if (!from || !to || !scroll || scroll.scrollTop > 20) return;
-    const main = document.querySelector<HTMLElement>(".main"), st = main?.style.cssText ?? "";
-    if (main) { main.style.transition = "none"; main.style.translate = "none"; main.style.filter = "none"; }
-    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
-    if (main) { main.style.cssText = st; void main.offsetWidth; }
-    fly(from, a, b, [from, to]);
-  }, [on]);
-}
-
-/** A copy of `el` moves from rect a to rect b; `hide` stay hidden meanwhile. */
-function fly(el: HTMLElement, a: DOMRect, b: DOMRect, hide: HTMLElement[]) {
-  const ghost = el.cloneNode(true) as HTMLElement;
-  ghost.classList.add("ti-fly");
-  Object.assign(ghost.style, { left: a.left + "px", top: a.top + "px", width: a.width + "px", height: a.height + "px" });
-  document.body.append(ghost);
-  hide.forEach((h) => { h.style.visibility = "hidden"; });
-  ghost.animate([{ transform: "none" }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width})` }],
-    { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }).finished.then(() => { ghost.remove(); hide.forEach((h) => { h.style.visibility = ""; }); });
-}
-
 // ---------- one page ----------
 
 function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; top: boolean; first: boolean }) {
@@ -118,15 +90,6 @@ function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; to
   const [closing, back] = useDismiss(nav.back, first ? 0 : 280); // the first page leaves with the whole stack
   const pnav = { ...nav, back: first ? nav.back : back };
   useEffect(() => { if (top) ref.current?.focus({ preventScroll: true }); }, [top]);
-  useLayoutEffect(() => { // opened from the chat header: its avatar flies into the hero
-    const from = document.querySelector<HTMLElement>(".room-head-info .avatar"), to = ref.current?.querySelector<HTMLElement>(".ti-hero .ti-av .avatar");
-    if (!first || pg.kind !== "main" || !from || !to || reducedMotion()) return;
-    const el = ref.current!;
-    el.style.animation = "none"; // where it lands once the page has slid in
-    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
-    el.style.animation = "";
-    fly(to, a, b, [to]);
-  }, []);
   const body = !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} />
     : pg.kind === "user" ? <UserPage userId={pg.id} room={room} nav={pnav} />
     : <SubPage pg={pg} room={room!} nav={pnav} />;

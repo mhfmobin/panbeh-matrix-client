@@ -1685,7 +1685,6 @@ img.tint {
 .ti-page:has(~ .ti-page:not(.closing)) { translate: calc(var(--ti-from) * -0.24); filter: brightness(0.75); }
 @keyframes ti-in { from { transform: translateX(var(--ti-from)); } }
 @keyframes ti-out { to { transform: translateX(var(--ti-from)); } }
-.ti-fly { position: fixed; z-index: 60; margin: 0; pointer-events: none; transform-origin: 0 0; }
 
 /* top bar: clear over the hero; the title fades in as the hero scrolls away (--p: 0 → 1) */
 .ti-bar {
