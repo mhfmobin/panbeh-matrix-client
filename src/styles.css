@@ -207,8 +207,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 .banner.update { position: relative; overflow: hidden; }
 .banner.update i { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 0.3s; }
 
+/* Telegram: the tabs sit in one pill; the chosen tab's own filled pill (.folder-indicator) slides between them */
 .folders {
-  display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--border); flex: none;
+  display: flex; gap: 2px; margin: 4px 12px 8px; padding: 4px; border-radius: 24px; background: var(--hover); flex: none;
   overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; -webkit-overflow-scrolling: touch;
 }
 .folders::-webkit-scrollbar { display: none; }
@@ -226,19 +227,19 @@ button:disabled { opacity: 0.6; cursor: default; }
 .list-swipe > .empty-list { margin-top: calc(var(--top-h, 0px) + 40px); }
 .calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
-.folders { padding-inline-end: 28px; mask-image: linear-gradient(to var(--start), transparent, #000 28px); }
 .folders button {
-  position: relative; padding: 10px 12px 12px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
-  border-radius: 10px 10px 0 0; transition: color 0.15s, background 0.15s;
+  position: relative; z-index: 1; padding: 8px 14px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
+  border-radius: 20px; transition: color 0.15s, background 0.15s;
 }
-@media (hover: hover) { .folders button:hover { background: var(--hover); } } /* touch: :hover sticks to the last tapped tab */
+@media (hover: hover) { .folders button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } } /* touch: :hover sticks to the last tapped tab */
 .folders button.on { color: var(--accent); }
 /* reordering: the bar stops scrolling under the finger, the held tab floats above its neighbours */
 .folders.sorting { touch-action: none; user-select: none; -webkit-user-select: none; }
 .folders button { -webkit-touch-callout: none; }
-.folders button.dragging { z-index: 2; background: var(--hover); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); transition: none !important; }
+.folders button.dragging { z-index: 2; background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); transition: none !important; }
 .folders { position: relative; }
-.folder-indicator { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: 0; pointer-events: none; }
+.folder-indicator { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 0; pointer-events: none; }
+.calls-tabs button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); } /* no sliding pill there */
 .folder-indicator.ready { transition: transform var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folder-badge, .badge {
   display: inline-grid; place-items: center; min-width: calc(20px * var(--text-scale)); height: calc(20px * var(--text-scale)); padding: 0 6px; border-radius: calc(10px * var(--text-scale));

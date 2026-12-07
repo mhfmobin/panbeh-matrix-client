@@ -319,7 +319,7 @@ function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTM
     const bar = nav.current, ind = indicator.current, tab = bar?.querySelector<HTMLElement>("button.on");
     if (!bar || !ind) return;
     if (!tab) { ind.style.opacity = "0"; return; }
-    const place = () => { ind.style.opacity = "1"; ind.style.width = tab.offsetWidth - 16 + "px"; ind.style.transform = `translateX(${tab.offsetLeft + 8}px)`; };
+    const place = () => { ind.style.opacity = "1"; ind.style.width = tab.offsetWidth + "px"; ind.style.transform = `translateX(${tab.offsetLeft}px)`; };
     place();
     requestAnimationFrame(() => ind.classList.add("ready"));
     const ro = new ResizeObserver(() => { ind.classList.remove("ready"); place(); requestAnimationFrame(() => ind.classList.add("ready")); });
