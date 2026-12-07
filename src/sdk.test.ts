@@ -15,3 +15,39 @@ test("historyCache liveRun: linking a timeline to an older one drops its back to
   live.setNeighbouringTimeline(older, EventTimeline.BACKWARDS);
   assert.equal(live.getPaginationToken(EventTimeline.BACKWARDS), null);
 });
+
+test("peekJson: a slow /sync body doesn't count against the SDK's request timeout", async () => {
+  const http = await import("node:http");
+  const { MatrixHttpApi, Method } = await import("matrix-js-sdk/lib/http-api/index.js");
+  const { TypedEventEmitter } = await import("matrix-js-sdk/lib/models/typed-event-emitter.js");
+  const { peekJson } = await import("./logic.ts");
+  // headers at once, the body over 300 ms: a big catch-up on a slow link
+  const srv = http.createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.write('{"next_batch":"s2","pad":"');
+    setTimeout(() => res.end('"}'), 300);
+  });
+  await new Promise<void>((r) => srv.listen(0, r));
+  try {
+    let peeked: unknown;
+    const api = new MatrixHttpApi(new TypedEventEmitter(), {
+      baseUrl: `http://127.0.0.1:${(srv.address() as { port: number }).port}`, prefix: "", onlyData: true,
+      fetchFn: (input, init) => peekJson(fetch(input, init), (b) => { peeked = b; }),
+    });
+    const body = await api.authedRequest<{ next_batch: string }>(Method.Get, "/sync", { since: "s1" }, undefined, { localTimeoutMs: 100 });
+    assert.equal(body.next_batch, "s2");
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual((peeked as { next_batch: string }).next_batch, "s2");
+  } finally { srv.close(); }
+});
+
+test("cleanRecoveryKey: a right key typed with Persian digits or pasted from a Farsi app still decodes", async () => {
+  const { encodeRecoveryKey, decodeRecoveryKey } = await import("matrix-js-sdk/lib/crypto-api/index.js");
+  const { cleanRecoveryKey } = await import("./logic.ts");
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  const key = encodeRecoveryKey(raw)!;
+  const fa = key.replace(/[0-9]/g, (d) => String.fromCharCode(0x6f0 + +d)), ar = key.replace(/[0-9]/g, (d) => String.fromCharCode(0x660 + +d));
+  for (const typed of [key, fa, ar, key.replace(" ", "\n"), key.replaceAll(" ", " "), `‏${key}‏`, key.replace(" ", "‌")]) {
+    assert.deepEqual(decodeRecoveryKey(cleanRecoveryKey(typed)), raw);
+  }
+});

@@ -4,7 +4,7 @@ import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, peekJson, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -13,7 +13,7 @@ import { clearStaleBeacons, stopAll } from "./liveLocation.ts";
 import { syncDrafts } from "./drafts.ts";
 import { cachedEvent, cachedPage, historyName, keepEvent, startHistoryCache } from "./historyCache.ts";
 
-type Session = { baseUrl: string; userId: string; deviceId: string; accessToken: string; refreshToken?: string; oauthClientId?: string; legacy?: boolean };
+type Session = { baseUrl: string; userId: string; deviceId: string; accessToken: string; refreshToken?: string; oauthClientId?: string; legacy?: boolean; perDevice?: boolean };
 // several accounts, one running client at a time; switching reloads the page so every cache starts clean
 const SESSIONS_KEY = "panbeh.sessions", ACTIVE_KEY = "panbeh.active", OLD_KEY = "panbeh.session", ADDING_KEY = "panbeh.adding";
 if (localStorage.getItem(OLD_KEY)) { // single-account era: keep its original DB names so the crypto keys survive
@@ -24,13 +24,20 @@ if (localStorage.getItem(OLD_KEY)) { // single-account era: keep its original DB
 }
 export const sessions = (): Session[] => JSON.parse(localStorage.getItem(SESSIONS_KEY) ?? "[]");
 const setSessions = (l: Session[]) => localStorage.setItem(SESSIONS_KEY, JSON.stringify(l));
-const save = (s: Session) => { // upsert and make active
+const save = (s: Session): Session => { // upsert and make active
   const old = sessions().find((x) => x.userId === s.userId);
-  setSessions([...sessions().filter((x) => x.userId !== s.userId), { ...s, legacy: old?.legacy }]);
+  // a new device starts on stores of its own; a refreshed token keeps the ones it has
+  const same = old?.deviceId === s.deviceId;
+  const saved = { ...s, legacy: same ? old?.legacy : undefined, perDevice: same ? old?.perDevice : true };
+  setSessions([...sessions().filter((x) => x.userId !== s.userId), saved]);
   localStorage.setItem(ACTIVE_KEY, s.userId);
   sessionStorage.removeItem(ADDING_KEY);
+  return saved;
 };
-const dbNames = (s: Session) => s.legacy ? { sync: "panbeh-sync", crypto: "panbeh" } : { sync: `panbeh-sync:${s.userId}`, crypto: `panbeh:${s.userId}` };
+// perDevice: logins since 0.12.2. A sign-out's best-effort delete can leave an old device's stores behind (the background
+// page holds them open), and a login on them failed for good ("the account in the store doesn't match")
+const dbNames = (s: Session) => s.perDevice ? { sync: `panbeh-sync:${s.userId}:${s.deviceId}`, crypto: `panbeh:${s.userId}:${s.deviceId}` }
+  : s.legacy ? { sync: "panbeh-sync", crypto: "panbeh" } : { sync: `panbeh-sync:${s.userId}`, crypto: `panbeh:${s.userId}` };
 let current: Session | undefined; // the account the running client belongs to
 export const isAdding = () => !!sessionStorage.getItem(ADDING_KEY);
 export const addAccount = () => { sessionStorage.setItem(ADDING_KEY, "1"); location.reload(); };
@@ -93,15 +100,14 @@ const netFetch: typeof fetch = (input, init) => {
     const [roomId, id] = [decodeURIComponent(ev[1]), decodeURIComponent(ev[2])];
     const asked = lookups.get(id); // asked for already, with the rest of its sync
     // failed: asked again, unless the cache is still loading (it gave up on a slow network already; once is enough)
-    if (asked) return asked.then((r) => r.clone(), (e) => firstSyncDone ? eventFetch(roomId, id, url, input, init, true) : Promise.reject(e));
+    // a 401 is asked again with the SDK's own request: ours may have gone out with a token that expired since
+    // (the saved one, on opening), and the SDK took its 401 for a revoked session even after refreshing, and logged out
+    if (asked) return asked.then((r) => r.status !== 401 ? r.clone() : eventFetch(roomId, id, url, input, init, true), (e) => firstSyncDone ? eventFetch(roomId, id, url, input, init, true) : Promise.reject(e));
     // while the sync cache loads, from the device (historyCache.ts cachedEvent)
     return eventFetch(roomId, id, url, input, init, firstSyncDone);
   }
   if (/\/_matrix\/client\/versions$/.test(url)) return versionsFetch(url, input, init);
-  if (/\/sync\?.*since=/.test(url)) return plainFetch(url, input, init).then(async (res) => {
-    if (res.ok) await res.clone().json().then((b) => askTargets(url, init, b), () => {}); // before the SDK reads it
-    return res;
-  });
+  if (/\/sync\?.*since=/.test(url)) return peekJson(plainFetch(url, input, init), (b: Parameters<typeof askTargets>[2]) => askTargets(url, init, b));
   return plainFetch(url, input, init);
 };
 
@@ -115,7 +121,8 @@ const versionsFetch = (url: string, input: RequestInfo | URL, init?: RequestInit
   });
   let saved: string | null = null;
   try { saved = localStorage.getItem(key); } catch { /* blocked */ }
-  if (!saved) return fresh;
+  // past the first sync it's the SDK's keepalive asking whether the server is back: only the server can say
+  if (!saved || firstSyncDone) return fresh;
   fresh.catch(() => {}); // offline: the saved answer stands
   return Promise.resolve(new Response(saved, { status: 200, headers: { "content-type": "application/json" } }));
 };
@@ -248,10 +255,21 @@ export async function start(s: Session) {
     return saved;
   };
   await store.startup(); // after createClient: restoring cached presence needs the client's createUser
-  // token revoked elsewhere: the SDK just stops syncing, so drop the session and go back to login
-  c.once(HttpApiEvent.SessionLoggedOut, () => logout());
+  // token revoked elsewhere: the SDK just stops syncing, so drop the session and go back to login. But only once the
+  // server says so: one stray 401 (a stale token on some request) wiped a live account and revoked it for good
+  c.once(HttpApiEvent.SessionLoggedOut, () => void sessionGone(c).then((gone) => gone ? logout() : restartOnce()));
   c.on(ClientEvent.Room, (r) => { if (r.getMyMembership() === "invite") r.recalculate(); });
-  await c.initRustCrypto({ cryptoDatabasePrefix: dbNames(s).crypto });
+  try {
+    await c.initRustCrypto({ cryptoDatabasePrefix: dbNames(s).crypto });
+  } catch (e) {
+    // an older version's login on another device's leftover stores: start again on stores of this device's own
+    if (s.perDevice || !/doesn't match the account in the constructor/.test(String(e))) throw e;
+    const fixed = { ...s, perDevice: true };
+    setSessions(sessions().map((x) => (x.userId === s.userId && x.deviceId === s.deviceId ? fixed : x)));
+    const old = dbNames(s); // best effort: a delete blocked by the other page stays pending
+    for (const n of [`matrix-js-sdk:${old.sync}`, `${old.crypto}::matrix-sdk-crypto`, `${old.crypto}::matrix-sdk-crypto-meta`]) indexedDB.deleteDatabase(n);
+    return start(fixed);
+  }
   applyIsolation();
   // the SDK never retries a message refused for its sender's device, even once that device turns out to be verified
   for (const e of [CryptoEvent.UserTrustStatusChanged, CryptoEvent.DevicesUpdated] as const) c.on(e, () => retryHidden(true));
@@ -283,8 +301,7 @@ export async function start(s: Session) {
 const deviceName = () => isNative ? "Panbeh Android" : isDesktop ? "Panbeh Desktop" : "Panbeh Web";
 const finish = (baseUrl: string, r: { user_id: string; device_id?: string; access_token?: string }) => {
   const s = { baseUrl, userId: r.user_id, deviceId: r.device_id!, accessToken: r.access_token! };
-  save(s);
-  return start(s);
+  return start(save(s));
 };
 
 export async function login(server: string, user: string, password: string) {
@@ -410,8 +427,21 @@ export async function finishOAuth() {
   const tok = await new OAuth2(meta, pending).completeAuthorizationCodeGrant(q.get("code")!, redirectUri());
   const { user_id } = await createClient({ baseUrl, accessToken: tok.access_token }).whoami();
   const s = { baseUrl, userId: user_id, deviceId, accessToken: tok.access_token, refreshToken: tok.refresh_token, oauthClientId: clientId };
-  save(s);
-  return start(s);
+  return start(save(s));
+}
+
+/** The server, asked directly (refreshing the token first if it can), says this session is gone. Offline or a failed
+ *  refresh isn't that: the account stays. */
+const sessionGone = (c: MatrixClient) => c.http.authedRequest(Method.Get, "/account/whoami", undefined, undefined, { inhibitLogoutEmit: true })
+  .then(() => false, (e) => (e as MatrixError).errcode === "M_UNKNOWN_TOKEN");
+/** The SDK stopped syncing over a 401 the server doesn't stand by: start it again, by a reload, once a minute at most.
+ *  Within the minute it waits rather than skips: a stopped sync with nothing left to restart it stayed on "Connecting…". */
+function restartOnce() {
+  const key = "panbeh.restartedAt", last = +(sessionStorage.getItem(key) ?? 0);
+  setTimeout(() => {
+    sessionStorage.setItem(key, String(Date.now()));
+    location.reload();
+  }, Math.max(0, last + 60_000 - Date.now()));
 }
 
 export async function logout() {
@@ -474,10 +504,12 @@ export async function unlock(input: string) {
   if (!found) throw new Error(t("recovery.notSetUp"));
   const [keyId, info] = found;
   let key: Uint8Array<ArrayBuffer> | undefined;
-  try { key = decodeRecoveryKey(input.trim()); } catch {
-    if (info.passphrase) key = await deriveRecoveryKeyFromPassphrase(input, info.passphrase.salt, info.passphrase.iterations);
+  try { key = decodeRecoveryKey(cleanRecoveryKey(input)); } catch {
+    // not a key: the passphrase, exactly as typed. An account without one was given something that isn't a key at all
+    if (!info.passphrase) throw new Error(t("recovery.badKey"));
+    key = await deriveRecoveryKeyFromPassphrase(input, info.passphrase.salt, info.passphrase.iterations);
   }
-  if (!key || !(await client.secretStorage.checkKey(key, info))) throw new Error(t("recovery.wrongKey"));
+  if (!(await client.secretStorage.checkKey(key, info))) throw new Error(t("recovery.wrongKey"));
   ssKey = [keyId, key];
   await crypto.bootstrapCrossSigning({}); // pulls cross-signing keys from secret storage, signs this device
   await crypto.loadSessionBackupPrivateKeyFromSecretStorage();

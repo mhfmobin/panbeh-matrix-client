@@ -1,4 +1,18 @@
 {
+  "0.12.2": {
+    "fa": [
+      "دیگر بی‌دلیل از حساب خارج نمی‌شوید",
+      "اگر بعد از خروج نمی‌توانستید دوباره وارد شوید، حالا می‌توانید",
+      "کلید بازیابی روی گوشی درست پذیرفته می‌شود، حتی با اعداد فارسی یا وقتی از برنامهٔ دیگری کپی شده؛ صفحه‌کلید هم دیگر آن را هنگام تایپ تصحیح نمی‌کند، و اگر چیزی که وارد کرده‌اید کلید بازیابی نباشد، دقیق گفته می‌شود چه چیزی را وارد کنید",
+      "بعد از مدتی دور بودن، به‌خصوص با گفتگوهای زیاد یا شلوغ و اینترنت کند، برنامه دیگر روی «در حال اتصال…» یا «در حال به‌روزرسانی…» گیر نمی‌کند و پیام‌های تازه می‌رسند"
+    ],
+    "en": [
+      "No more unexpected sign-outs",
+      "If signing back in failed after a sign-out, it works again",
+      "The recovery key is accepted on phones, even with Persian digits or pasted from another app; the keyboard no longer autocorrects it as you type, and if what you entered isn't a recovery key, the app says what to enter instead",
+      "After time away, the app no longer gets stuck on \"Connecting…\" or \"Updating…\" with no new messages, especially with many or busy chats on a slow connection"
+    ]
+  },
   "0.12.1": {
     "fa": [
       "باز کردن برنامه خیلی سریع‌تر شده: فهرست گفتگوها همان لحظه همان‌طور که آخرین بار دیدید نمایش داده می‌شود و دیگر چت‌به‌چت پر نمی‌شود یا جابه‌جا نمی‌شود",
