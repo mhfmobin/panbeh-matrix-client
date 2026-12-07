@@ -434,12 +434,14 @@ export async function finishOAuth() {
  *  refresh isn't that: the account stays. */
 const sessionGone = (c: MatrixClient) => c.http.authedRequest(Method.Get, "/account/whoami", undefined, undefined, { inhibitLogoutEmit: true })
   .then(() => false, (e) => (e as MatrixError).errcode === "M_UNKNOWN_TOKEN");
-/** The SDK stopped syncing over a 401 the server doesn't stand by: start it again, by a reload, once a minute at most. */
+/** The SDK stopped syncing over a 401 the server doesn't stand by: start it again, by a reload, once a minute at most.
+ *  Within the minute it waits rather than skips: a stopped sync with nothing left to restart it stayed on "Connecting…". */
 function restartOnce() {
   const key = "panbeh.restartedAt", last = +(sessionStorage.getItem(key) ?? 0);
-  if (Date.now() - last < 60_000) return;
-  sessionStorage.setItem(key, String(Date.now()));
-  location.reload();
+  setTimeout(() => {
+    sessionStorage.setItem(key, String(Date.now()));
+    location.reload();
+  }, Math.max(0, last + 60_000 - Date.now()));
 }
 
 export async function logout() {
