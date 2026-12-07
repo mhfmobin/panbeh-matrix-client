@@ -37,7 +37,7 @@ export function NewChat({ activeSpace, onOpen }: { activeSpace?: string; onOpen:
         </div>
       )}
       <button className={"fab" + (menu ? " open" : "")} onClick={() => setMenu((m) => !m)} aria-label={t("new.chat")} title={t("new.chat")}>
-        <Icon name={menu ? "close" : "pencil"} size={24} />
+        <Icon name={menu ? "close" : "newChat"} size={26} />
       </button>
       {kind && (
         <Sheet title={TITLES[kind]} onClose={() => setKind(null)}>

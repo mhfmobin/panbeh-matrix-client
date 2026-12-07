@@ -991,8 +991,10 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 .sm-foot { display: grid; justify-items: center; gap: 8px; padding: 16px 0; min-height: 8px; }
 /* ---------- chat list menu / quick switch ---------- */
 .badge.dot { min-width: 12px; width: 12px; height: 12px; padding: 0; }
-.room-pin { display: flex; color: var(--muted); transform: rotate(45deg); }
-.room-item.active .room-pin { color: rgba(255, 255, 255, 0.85); }
+/* Telegram: a pinned chat's time sits in a small pill with the pin */
+.room-time.pinned { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; background: var(--hover); }
+.pin-mark { display: flex; transform: rotate(45deg); }
+.room-item.active .room-time.pinned { background: rgba(255, 255, 255, 0.18); }
 .archive-row small { color: var(--muted); font-weight: 400; }
 .archive-row .badge { margin-inline-start: auto; }
 .archive-title { margin: 4px 20px 6px; font-size: calc(17px * var(--text-scale)); }

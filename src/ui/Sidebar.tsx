@@ -270,19 +270,18 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
   const mentioned = row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0;
   return (
     <button className={"room-item" + (active ? " active" : "")} onClick={click(onClick)} {...handlers}>
-      <span className="avatar-wrap"><RoomAvatar room={room} size={50} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
+      <span className="avatar-wrap"><RoomAvatar room={room} size={54} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
       <div className="room-item-body">
         <div className="room-item-top">
           <span className="room-name">{room.name}</span>
           {muted && <span className="room-muted" aria-label={t("chat.muted")}><Icon name="bellOff" size={14} /></span>}
-          <span className="room-time">{mine ? <Ticks ev={last} room={room} /> : row.kept?.ticks && <SavedTicks seen={row.kept.ticks === "seen"} />}{listTime(row.ts)}</span>
+          <span className={"room-time" + (row.pinned ? " pinned" : "")}>{row.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{mine ? <Ticks ev={last} room={room} /> : row.kept?.ticks && <SavedTicks seen={row.kept.ticks === "seen"} />}{listTime(row.ts)}</span>
         </div>
         <div className="room-item-bottom">
           <span className={"room-preview" + (typing.length ? " typing" : "") + (previewChanged ? " changed" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
           {mentioned && <span className="badge">@</span>}
           {(row.unread > 0 || row.invite) ? <span className={"badge" + (muted ? " muted" : "") + (bumped ? " bump" : "")}>{row.invite ? "!" : num(row.unread)}</span>
-            : row.marked ? <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />
-            : row.pinned && <span className="room-pin" aria-label={t("chat.pinned")}><Icon name="pin" size={16} /></span>}
+            : row.marked && <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />}
         </div>
       </div>
     </button>
@@ -358,20 +357,19 @@ const SavedTicks = ({ seen }: { seen: boolean }) =>
 function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick: () => void }) {
   return (
     <button className={"room-item" + (active ? " active" : "")} onClick={onClick}>
-      <span className="avatar-wrap"><Avatar mxc={r.avatar} name={r.name} id={r.id} size={50} /></span>
+      <span className="avatar-wrap"><Avatar mxc={r.avatar} name={r.name} id={r.id} size={54} /></span>
       <div className="room-item-body">
         <div className="room-item-top">
           <span className="room-name">{r.name}</span>
           {r.muted && <span className="room-muted" aria-label={t("chat.muted")}><Icon name="bellOff" size={14} /></span>}
-          <span className="room-time">{r.ticks && !r.draft && <SavedTicks seen={r.ticks === "seen"} />}{listTime(r.ts)}</span>
+          <span className={"room-time" + (r.pinned ? " pinned" : "")}>{r.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{r.ticks && !r.draft && <SavedTicks seen={r.ticks === "seen"} />}{listTime(r.ts)}</span>
         </div>
         <div className="room-item-bottom">
           <span className="room-preview">{r.draft ? <><span className="draft">{t("sidebar.draft")} </span>{r.draft}</>
             : r.invite ? t("room.invite") : <EmoteText text={r.preview} emotes={r.emotes && new Map(r.emotes)} />}</span>
           {r.mention && <span className="badge">@</span>}
           {(r.unread > 0 || r.invite) ? <span className={"badge" + (r.muted ? " muted" : "")}>{r.invite ? "!" : num(r.unread)}</span>
-            : r.marked ? <span className={"badge dot" + (r.muted ? " muted" : "")} aria-label={t("folder.unread")} />
-            : r.pinned && <span className="room-pin" aria-label={t("chat.pinned")}><Icon name="pin" size={16} /></span>}
+            : r.marked && <span className={"badge dot" + (r.muted ? " muted" : "")} aria-label={t("folder.unread")} />}
         </div>
       </div>
     </button>
