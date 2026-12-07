@@ -286,14 +286,14 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top { position: absolute; z-index: 6; top: 0; inset-inline: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; pointer-events: none; }
 .room-top > * { pointer-events: auto; }
 .room-top::before { /* the shade: messages scroll into it */
-  content: ""; position: absolute; z-index: -1; inset: 0 0 -24px; pointer-events: none;
-  background: linear-gradient(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.45) 60%, transparent);
+  content: ""; position: absolute; z-index: -1; inset: 0 0 8px; /* 0 at the last pill's lower edge, not past it (Telegram's) */ pointer-events: none;
+  background: linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.18) 50%, transparent);
 }
-:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); } }
+:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.15) 50%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.15) 50%, transparent); } }
 .room-top .room-head { min-height: 0; padding: 0; gap: 8px; background: none; border: 0; }
-.room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *), .pinned-bar, .now-playing, .predecessor {
-  background: color-mix(in srgb, var(--panel) 78%, transparent);
+.room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) { /* :is() outranks .pinned-bar's own solid background further down */
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
 }
@@ -314,7 +314,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top :is(.banner, .call-bar, .now-playing, .predecessor) { margin: 0; border: 0; border-radius: 18px; }
 .room-top .banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
 @media (prefers-reduced-transparency: reduce) {
-  .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *), .pinned-bar, .now-playing, .predecessor {
+  .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) {
     background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
