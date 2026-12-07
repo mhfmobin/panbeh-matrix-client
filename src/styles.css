@@ -1776,12 +1776,29 @@ button.ti-row:active { background: var(--hover); }
 .ti-row .small-btn { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .ti-row p.topic { margin: 0; white-space: pre-line; }
 .ti-row b > bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
+/* Telegram: the info cards (about the chat or person) show value over label with no leading icon; end buttons stay */
+.ti-info .ti-row > svg:first-child { display: none; }
+.ti-info .ti-row { padding-block: 10px; }
+.ti-info .ti-row > span > small { font-size: calc(14px * var(--text-scale)); }
+.ti-card:has(> .ti-row:only-child) { padding: 0; } /* a one-row card (invite, requests) is just the row */
 .ti-note { margin: 0; padding: 6px 20px 10px; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 .ti-empty { padding: 32px 20px; color: var(--muted); text-align: center; }
 .ti-gap { height: calc(24px + env(safe-area-inset-bottom)); }
 .ti-body { margin: 12px 12px 0; padding: 8px 12px; border-radius: 18px; background: var(--panel); }
 .ti-body:has(> :first-child.form), .ti-body > .form { padding-inline: 8px; }
 .ti-list { padding-inline: 12px; }
+/* Telegram: a tab's list is one card; rows are flush, dividers start after the avatar */
+.ti-panel .ti-list { margin: 0 12px 8px; padding: 4px 0; border-radius: 18px; background: var(--panel); }
+.ti-panel .ti-list > .user-row { position: relative; gap: 14px; padding: 7px 16px; border-radius: 0; }
+.ti-panel .ti-list > .user-row + .user-row::before { content: ""; position: absolute; top: 0; inset-inline: 72px 0; border-top: 1px solid var(--border); }
+.ti-panel .ti-list > h3 { margin: 8px 16px 4px; }
+.ti-panel .ti-list > .ti-empty { padding-block: 24px; }
+/* the role as a tinted pill at the end; "online" in accent */
+.ti-page .member-row > em:not(.muted) {
+  flex: none; padding: 3px 10px; border-radius: 999px; font-style: normal; font-size: calc(13px * var(--text-scale));
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ti-page .member-row small.typing { color: var(--accent); }
 .ti-list:empty { display: none; }
 .ti-list > h3 { margin: 12px 8px 4px; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
 .av-wrap, .user-row > .av-wrap { position: relative; flex: none; display: grid; min-width: 0; }

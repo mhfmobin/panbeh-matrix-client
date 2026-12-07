@@ -365,7 +365,7 @@ function MainPage({ room, nav }: { room: Room; nav: Nav }) {
           badge={verified ? <Icon name="check" size={16} /> : enc && !space ? <Icon name="lock" size={16} /> : null}
           avatar={(s) => <RoomAvatar room={room} size={s} />} />
         <Tiles list={tiles as Parameters<typeof Tiles>[0]["list"]} />
-        <div className="ti-card">
+        <div className="ti-card ti-info">
           {topic && <Row icon="info" title={<p className="topic" dir="auto">{topic}</p>} sub={t("info.topic")} />}
           {dm && peer && <IdRow id={peer} onQr={() => setQr("user")} />}
           {dm && peer && <TrustRow userId={peer} />}
@@ -558,7 +558,7 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
           ["video", t("call.video"), () => call(true), !dmRoom || !sfu],
           ["link", t("info.link"), () => setQr(true)],
         ]} />}
-        <div className="ti-card">
+        <div className="ti-card ti-info">
           <IdRow id={userId} />
           <TrustRow userId={userId} />
           {role && other && <Row icon="group" title={role} sub={t("info.roleIn", { name: bdi(room!.name) })} />}
