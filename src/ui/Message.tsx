@@ -910,9 +910,9 @@ function ReplyQuote({ room, id, onJump }: { room: Room; id: string; onJump?: (id
   const ev = usePromise(local ? null : loadEvent(room, id)) ?? local;
   const go = onJump && ((e: { stopPropagation(): void }) => { e.stopPropagation(); onJump(id); });
   return (
-    <div className="reply-quote" dir="auto" style={{ borderColor: ev ? colorFor(ev.getSender()!) : undefined }}
+    <div className="reply-quote" dir="auto" style={ev ? { "--q": colorFor(ev.getSender()!) } as CSSProperties : undefined}
       role={go && "button"} tabIndex={go && 0} onClick={go} onKeyDown={(e) => e.key === "Enter" && go?.(e)}>
-      <b dir="auto" style={{ color: ev ? colorFor(ev.getSender()!) : undefined }}>{ev ? senderName(ev) : t("msg.reply")}</b>
+      <b dir="auto">{ev ? senderName(ev) : t("msg.reply")}</b>
       <span>{ev ? <PreviewText ev={ev} /> : t("msg.originalNotLoaded")}</span>
     </div>
   );

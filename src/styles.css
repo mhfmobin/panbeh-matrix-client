@@ -331,10 +331,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .row { max-width: 760px; margin: 0 auto; display: flow-root; } /* flow-root: child margins count toward the measured height */
 
-.pill {
+.pill { /* day chips and service lines: frosted dark, both themes (Telegram's) */
   width: fit-content; max-width: calc(100% - 24px); margin: 6px auto; padding: 4px 10px; border-radius: 14px; /* the bubbles' gutter: big text wraps short of the edges */
-  background: var(--pill); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 500; text-align: center;
+  background: rgb(0 0 0 / 0.32); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 500; text-align: center;
 }
+@media (prefers-reduced-transparency: reduce) { .pill { background: rgb(0 0 0 / 0.55); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .pill.day { position: relative; margin: 10px auto; }
 
 /* ---------- messages ---------- */
@@ -358,6 +360,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 .msg.mine:not(.first) .bubble { border-top-right-radius: 6px; }
 .msg.mine:not(.last) .bubble { border-bottom-right-radius: 6px; }
 .msg.mine.last .bubble { border-bottom-right-radius: 4px; }
+/* Telegram's tail on the last bubble of a run (not on media, whose box clips it, nor on a bare jumbo emoji) */
+.msg.last .bubble:not(.media):not(:has(> .msg-text.jumbo)) { --tail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 17'%3E%3Cpath d='M9 0C9 8 6 14 0 17h9z'/%3E%3C/svg%3E"); }
+.msg.last .bubble:not(.media):not(:has(> .msg-text.jumbo))::before {
+  content: ""; position: absolute; bottom: 0; width: 9px; height: 17px; background: inherit; pointer-events: none;
+  -webkit-mask: var(--tail) no-repeat; mask: var(--tail) no-repeat;
+}
+.msg.theirs.last .bubble:not(.media):not(:has(> .msg-text.jumbo)) { border-bottom-left-radius: 0; }
+.msg.theirs.last .bubble:not(.media):not(:has(> .msg-text.jumbo))::before { left: -8px; }
+.msg.mine.last .bubble:not(.media):not(:has(> .msg-text.jumbo)) { border-bottom-right-radius: 0; }
+.msg.mine.last .bubble:not(.media):not(:has(> .msg-text.jumbo))::before { right: -8px; transform: scaleX(-1); }
 
 .msg-sender { font-size: calc(14px * var(--text-scale)); font-weight: 600; margin-bottom: 2px; }
 .msg-text { margin: 0; white-space: pre-wrap; }
@@ -443,11 +455,14 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .file-row small { color: var(--muted); }
 .file-icon { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; flex: none; }
 
-.reply-quote {
-  display: grid; margin: 2px 0 4px; padding: 3px 8px; border-inline-start: 3px solid var(--accent); border-radius: 6px;
+.reply-quote { /* --q: the quoted sender's colour (bar, name, tint); in my own bubbles their text colour */
+  display: grid; margin: 2px 0 4px; padding: 3px 8px; border-inline-start: 3px solid var(--q, var(--accent)); border-radius: 6px;
   border-start-start-radius: 4px; border-end-start-radius: 4px;
-  background: color-mix(in srgb, currentColor 6%, transparent); font-size: calc(14px * var(--text-scale)); min-width: 0;
+  background: color-mix(in srgb, var(--q, currentColor) 14%, transparent); font-size: calc(14px * var(--text-scale)); min-width: 0;
 }
+.reply-quote > b { color: var(--q, inherit); }
+.msg.mine .reply-quote { border-inline-start-color: currentColor; background: color-mix(in srgb, currentColor 12%, transparent); }
+.msg.mine .reply-quote > b { color: inherit; }
 .reply-quote > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 
 :root[dir="rtl"] :is(.reactions, .thread-link) { direction: rtl; } /* the page's direction back, inside the physically LTR row */
@@ -1251,7 +1266,7 @@ img.tint {
   position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 60; transform: translateX(-50%);
   padding: 8px 16px; border-radius: 18px; background: var(--pill); color: #fff; font-size: calc(14px * var(--text-scale)); pointer-events: none; animation: pop 0.15s ease-out;
 }
-.date-float { position: absolute; top: 8px; left: 50%; z-index: 3; margin: 0; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.date-float { position: absolute; top: calc(var(--top-h, 0px) + 8px); left: 50%; z-index: 3; margin: 0; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 .date-float.show { opacity: 1; }
 
 /* ---------- phones: slightly smaller messages, composer sized to its text ---------- */
