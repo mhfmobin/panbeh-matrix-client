@@ -252,6 +252,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       {isDesktop && <Autostart />}
       {canUpdate ? <Updates /> : <p className="muted">{t("app.name")} <span dir="ltr">{VERSION}</span></p>}
       {notes && <Row icon="info" label={t("notes.row")} onClick={() => showNotes()} />}
+      <Row icon="screen" label={t("set.github")} hint={t("set.githubHint")} onClick={() => window.open("https://github.com/mhfmobin/panbeh-matrix-client/releases/latest", "_blank", "noopener")} />
       <h3>{t("set.dev")}</h3>
       <label className="switch-row"><span>{t("set.dev")}<small>{t("set.devHint")}</small></span>
         <input type="checkbox" role="switch" checked={prefs.dev} onChange={(e) => set({ dev: e.target.checked })} /></label>
