@@ -531,7 +531,10 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .composer-field { /* pill: emoji | text | attach */
   flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: end; padding-inline: 4px;
   background: var(--panel); border-radius: 18px; box-shadow: var(--shadow);
+  /* frosted like the header pills: messages show faintly through */
+  background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 }
+@media (prefers-reduced-transparency: reduce) { .composer-field { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .composer-field > .composer-mode { grid-column: 1 / -1; }
 /* shown while text in the box is selected: markdown markers around it */
 .composer-field > .format-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px 0; animation: mode-in 0.2s var(--ease-out); }
@@ -544,7 +547,7 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 }
 .send-btn {
   width: 54px; height: 54px; flex: none; display: grid; place-items: center; border-radius: 50%;
-  background: var(--panel); color: var(--muted); box-shadow: var(--shadow); transition: background 0.18s, color 0.18s, transform 0.18s;
+  background: var(--accent); color: #fff; box-shadow: var(--shadow); transition: background 0.18s, color 0.18s, transform 0.18s; /* the mic too (Telegram's) */
 }
 .send-btn.ready { background: var(--accent); color: #fff; }
 .send-btn:disabled { opacity: 1; }
