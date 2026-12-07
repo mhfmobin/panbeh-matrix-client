@@ -40,7 +40,8 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const status = useSyncStatus();
   const [searching, setSearching] = useState(false);
   const [atTop, setAtTop] = useState(true);
-  const folded = !atTop && !searching && !query; // Telegram: scrolled down, the search folds into an icon in the bar
+  const folded = FOLDS && !atTop && !searching && !query; // Telegram: scrolled down, the search folds into an icon in the bar
+  const scroll = useScrollbar();
   const searchInput = useRef<HTMLInputElement>(null);
   const top = useTopHeight();
 
@@ -188,7 +189,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-            : <Virtuoso className="room-list" data={shown} atTopStateChange={setAtTop} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} atTopStateChange={setAtTop} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -348,6 +349,16 @@ function useTopHeight() {
   return top;
 }
 const TOP_SPACE = { Header: () => <div className="top-space" /> };
+/** Telegram: the search folds away on phones; with a mouse (desktop, Telegram Desktop) it stays */
+const FOLDS = matchMedia("(hover: none), (pointer: coarse)").matches;
+/** Telegram: the list's scrollbar shows while it scrolls (and a while after) or under the mouse, hidden otherwise */
+function useScrollbar() {
+  const [shown, setShown] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const on = (scrolling: boolean) => { clearTimeout(timer.current); if (scrolling) setShown(true); else timer.current = setTimeout(() => setShown(false), 800); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return { cls: shown ? " scrolling" : "", on };
+}
 
 /** Rows drawn on a list's first paint: Virtuoso otherwise draws none until it has measured, and the saved list and
  *  the live one replacing it each flashed empty for a frame. */
@@ -379,9 +390,11 @@ function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick
   );
 }
 
-const SnapList = ({ rows, selected, onSelect, onAtTop }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onAtTop?: (atTop: boolean) => void }) =>
-  rows.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-    : <Virtuoso className="room-list" data={rows} atTopStateChange={onAtTop} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+function SnapList({ rows, selected, onSelect, onAtTop }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onAtTop?: (atTop: boolean) => void }) {
+  const scroll = useScrollbar();
+  return rows.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
+    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={rows} atTopStateChange={onAtTop} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+}
 
 /** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
  *  live sidebar replaces it without a jump. null: nothing saved (first start), the splash shows instead. */
