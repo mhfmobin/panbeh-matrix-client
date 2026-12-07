@@ -252,7 +252,6 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       {isDesktop && <Autostart />}
       {canUpdate ? <Updates /> : <p className="muted">{t("app.name")} <span dir="ltr">{VERSION}</span></p>}
       {notes && <Row icon="info" label={t("notes.row")} onClick={() => showNotes()} />}
-      <Row icon="screen" label={t("set.github")} hint={t("set.githubHint")} onClick={() => window.open("https://github.com/mhfmobin/panbeh-matrix-client/releases/latest", "_blank", "noopener")} />
       <h3>{t("set.dev")}</h3>
       <label className="switch-row"><span>{t("set.dev")}<small>{t("set.devHint")}</small></span>
         <input type="checkbox" role="switch" checked={prefs.dev} onChange={(e) => set({ dev: e.target.checked })} /></label>
@@ -287,6 +286,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       <Row icon="download" label={t("set.data")} hint={t("set.dataHint")} onClick={() => setView("data")} />
       <Row icon="user" label={t("set.account")} hint={t("set.accountHint")} onClick={() => setView("account")} />
       <Row icon="info" label={t("set.app")} hint={newVersion ? t("update.newIs", { v: ver(u.version) }) : t("app.name") + " " + ver(VERSION.replace(/^v/, ""))} onClick={() => setView("app")} />
+      <Row icon="screen" label={t("set.github")} hint={t("set.githubHint")} onClick={() => window.open("https://github.com/mhfmobin/panbeh-matrix-client/releases/latest", "_blank", "noopener")} />
 
       <button className="danger" onClick={() => confirmDialog(t("set.signOutQ"), { danger: true }).then((y) => y && void logout())}>{t("set.signOut")}</button>
     </>);
