@@ -957,6 +957,8 @@ export default {
   "update.newIs": "نسخه‌ی تازه‌ی {v} آمده است",
   "notes.title": "تازه‌های نسخه‌ی {v}",
   "notes.row": "تازه‌های این نسخه",
+  "set.github": "پنبه در گیت‌هاب",
+  "set.githubHint": "اندروید، ویندوز، مک و لینوکس",
   "set.signOutQ": "از این دستگاه خارج می‌شوید؟",
   "set.signOut": "خروج از این حساب",
   "set.dms": "گفتگوهای شخصی",
