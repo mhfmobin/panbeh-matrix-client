@@ -39,7 +39,6 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const [quick, setQuick] = useState(false);
   const status = useSyncStatus();
   const [searching, setSearching] = useState(false);
-  const collapsed = !searching && !query ? status : null; // the status takes the logo's place; search folds to its icon (it works offline)
 
   const [order, setOrder] = useFolderOrder();
   // until the client has loaded its cache: the list as it was last shown (listSnapshot.ts), then the live one
@@ -129,16 +128,17 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       <header className="sidebar-head">
         {inArchiveView || inCalls
           ? <button className="icon-btn" onClick={() => inCalls ? setCalls(false) : setArchive(false)} title={t("common.back")} aria-label={t("common.back")}><Icon name="back" /></button>
-          : <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="settings" /></button>}
-        {collapsed ? <SyncLabel status={collapsed} /> : <img className="logo" src={logo} alt={t("app.name")} />}
-        {collapsed ? <button className="icon-btn" onClick={() => setSearching(true)} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button> : <label className="search">
-          <Icon name="search" size={16} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} autoFocus={searching} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
-            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
-          {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
-        </label>}
+          : <img className="logo" src={logo} alt="" />}
+        {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{t("app.name")}</h1>}
         {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
+        <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
       </header>
+      <label className="search">
+        <Icon name="search" size={16} />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
+          onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
+        {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
+      </label>
       {banner}
       {inArchiveView && <h2 className="archive-title">{t("archive")}</h2>}
       {inCalls && <h2 className="archive-title">{t("calls.title")}</h2>}
@@ -374,12 +374,12 @@ export function BootSidebar({ userId }: { userId: string }) {
   return (
     <aside className="sidebar">
       <header className="sidebar-head">
-        <button className="icon-btn" aria-label={t("settings.title")}><Icon name="settings" /></button>
-        {status ? <SyncLabel status={status} /> : <img className="logo" src={logo} alt={t("app.name")} />}
-        {status ? <button className="icon-btn" aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
-          : <label className="search"><Icon name="search" size={16} /><input readOnly placeholder={t("common.search")} aria-label={t("sidebar.searchChats")} /></label>}
+        <img className="logo" src={logo} alt="" />
+        {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{t("app.name")}</h1>}
         <button className="icon-btn" aria-label={t("calls.title")}><Icon name="phone" /></button>
+        <button className="icon-btn" aria-label={t("settings.title")}><Icon name="gear" /></button>
       </header>
+      <label className="search"><Icon name="search" size={16} /><input readOnly placeholder={t("common.search")} aria-label={t("sidebar.searchChats")} /></label>
       <nav className="folders" role="tablist" ref={nav}>
         {folders.map((f) => {
           const n = unreadIn(f.id);
