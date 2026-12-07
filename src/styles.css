@@ -475,6 +475,24 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .reactions button { color: var(--accent); }
 .reactions button span { font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .reactions button.on { background: var(--accent); color: #fff; }
+/* inside the bubble (Telegram's): on the time's line; the ::after keeps the time's room at the row's end, as .msg-text's does */
+.bubble > .reactions { direction: inherit; margin: 6px 0 2px; }
+.bubble > .reactions::after { content: ""; width: calc(44px * var(--text-scale)); }
+.msg.mine .bubble > .reactions::after { width: calc(62px * var(--text-scale)); }
+.bubble.edited > .reactions::after { width: calc(112px * var(--text-scale)); }
+.msg.mine .bubble.edited > .reactions::after { width: calc(130px * var(--text-scale)); }
+.bubble:has(> .reactions) > .msg-text::after { display: none; }
+.bubble:has(> .reactions) > .msg-meta { bottom: 14px; }
+.bubble > .reactions button { box-shadow: none; background: color-mix(in srgb, var(--accent) 14%, transparent); min-height: 30px; }
+.bubble > .reactions button.on { background: var(--accent); }
+.bubble > .reactions button:has(.rx-faces) { padding-inline-end: 4px; }
+/* a bare jumbo emoji has no bubble behind it: chips keep their own */
+.bubble:has(> .msg-text.jumbo):not(:has(> .msg-sender, > .reply-quote, > .fwd-from)) > .reactions button:not(.on) { background: var(--bubble-in); box-shadow: var(--shadow); }
+.rx-faces { display: inline-flex; font-style: normal; }
+.rx-faces .avatar { border: 1.5px solid var(--bubble-in); margin-inline-start: -7px; font-size: 11px !important; }
+.rx-faces .avatar:first-child { margin-inline-start: 0; }
+.msg.mine .rx-faces .avatar { border-color: var(--bubble-out); }
+.reactions button.on .rx-faces .avatar { border-color: var(--accent); }
 
 .thread-link {
   display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 4px 10px; border-radius: 14px;
