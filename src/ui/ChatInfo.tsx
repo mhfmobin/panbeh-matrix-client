@@ -226,7 +226,7 @@ function Tabs<K extends string>({ tabs, tab, setTab, children }: { tabs: [K, str
     setSlide((j > i) !== rtl ? "slide-r" : "slide-l"); // the new panel comes from the side its tab is on
     setTab(k);
     const nav = ink.current!, sc = nav.closest(".ti-scroll")!;
-    if (sc.scrollTop > nav.offsetTop - 56) sc.scrollTop = nav.offsetTop - 56; // keep the tabs at the top, not the old tab's scroll
+    if (sc.scrollTop > nav.offsetTop - 64) sc.scrollTop = nav.offsetTop - 64; // keep the tabs at the top, not the old tab's scroll
   };
   useEffect(() => { ink.current?.querySelector("button.on")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [tab]);
   return (
@@ -383,6 +383,9 @@ function MainPage({ room, nav }: { room: Room; nav: Nav }) {
         {knocks > 0 && (
           <div className="ti-card"><Row icon="user" title={t("info.knockCount", { count: knocks })} onClick={() => showTab("members")} end={<em>{knocks.toLocaleString(LOCALE)}</em>} /></div>
         )}
+        {!dm && room.canInvite(me()) && ( // Telegram: "add members" is its own card above the tabs
+          <div className="ti-card"><Row icon="plus" className="accent" title={t("info.invite")} onClick={() => nav.push({ kind: "invite" })} /></div>
+        )}
         <Tabs tabs={tabs} tab={tab} setTab={showTab}>
           {tab === "members" ? <MembersTab room={room} nav={nav} search={search} />
             : tab === "chats" ? <ChatsTab room={room} nav={nav} />
@@ -428,7 +431,6 @@ function MembersTab({ room, nav, search }: { room: Room; nav: Nav; search: React
   const user = (id: string) => nav.push({ kind: "user", id });
   return (
     <>
-      {room.canInvite(me()) && <Row icon="plus" className="accent" title={t("info.invite")} onClick={() => nav.push({ kind: "invite" })} />}
       <label className="ti-search">
         <Icon name="search" size={18} />
         <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("info.searchMembers")} aria-label={t("info.searchMembers")} />

@@ -1786,17 +1786,26 @@ button.ti-row:active { background: var(--hover); }
 .ti-list > h3 { margin: 12px 8px 4px; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
 .av-wrap, .user-row > .av-wrap { position: relative; flex: none; display: grid; min-width: 0; }
 .av-wrap > i { position: absolute; inset-block-end: 1px; inset-inline-end: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--online, #2fb35a); box-shadow: 0 0 0 2px var(--panel); }
-.ti-search { display: flex; align-items: center; gap: 10px; margin: 6px 16px 4px; padding: 0 12px; height: 40px; border-radius: 20px; background: var(--hover); color: var(--muted); }
+.ti-search { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 0 14px; height: 40px; border-radius: 20px; background: var(--panel); color: var(--muted); }
 .ti-search input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; outline: none; color: var(--text); font-size: max(16px, calc(15px * var(--text-scale))); }
 .ti-child .join-btn { flex: none; padding: 5px 14px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; }
 
-/* tabs: sticky under the bar, the underline slides (useSlider: --px/--pw) */
-.ti-tabs { position: sticky; top: 56px; z-index: 2; display: flex; gap: 2px; margin-top: 10px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; background: var(--panel); box-shadow: 0 1px 0 var(--border); }
-.ti-tabs button { flex: none; padding: 14px 12px 12px; color: var(--muted); font-weight: 600; font-size: calc(14px * var(--text-scale)); white-space: nowrap; transition: color var(--dur); }
+/* tabs: the chat list's pill tabs (.folders), sticky under the header pills; the chosen tab's filled pill slides (useSlider: --px/--pw) */
+.ti-tabs {
+  position: sticky; top: 64px; z-index: 2; display: flex; gap: 2px; margin: 12px 12px 0; padding: 4px; border-radius: 24px; overflow-x: auto; scrollbar-width: none;
+  background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+}
+.ti-tabs::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-transparency: reduce) { .ti-tabs { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.ti-tabs button {
+  position: relative; z-index: 1; flex: none; padding: 9px 14px 7px; border-radius: 20px; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale));
+  white-space: nowrap; transition: color var(--dur), background var(--dur-fast);
+}
+@media (hover: hover) { .ti-tabs button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } }
 .ti-tabs button.on { color: var(--accent); }
-.ti-tabs::after { content: ""; position: absolute; bottom: 0; left: 0; width: calc(var(--pw, 0px) - 20px); height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); transform: translateX(calc(var(--px, 0px) + 10px)); }
-.ti-tabs.ready::after { transition: transform var(--dur) var(--ease-out), width var(--dur) var(--ease-out); }
-.ti-panel { min-height: calc(100vh - 112px - env(safe-area-inset-top)); padding-block: 4px 24px; touch-action: pan-y; }
+.ti-tabs::after { content: ""; position: absolute; top: 4px; bottom: 4px; left: 0; width: var(--pw, 0px); border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); transform: translateX(var(--px, 0px)); }
+.ti-tabs.ready::after { transition: transform var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out); }
+.ti-panel { min-height: calc(100vh - 124px - env(safe-area-inset-top)); padding-block: 8px 24px; touch-action: pan-y; }
 .ti-panel.slide-l { animation: ti-from-l var(--dur) var(--ease-out); }
 .ti-panel.slide-r { animation: ti-from-r var(--dur) var(--ease-out); }
 @keyframes ti-from-l { from { transform: translateX(-24px); opacity: 0; } }
