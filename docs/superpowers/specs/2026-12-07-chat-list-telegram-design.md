@@ -37,7 +37,7 @@ Approved previews: https://claude.ai/artifact/7zeHE1BriR4bVGnJa7mxfU (top bar Bâ
    - A pinned chat shows its time in a small pill with a pin icon. This replaces the pin icon in the bottom row.
    - A muted chat keeps the ðŸ”• after its name and gets grey unread counts. Both exist today.
    - Avatar size, row height and paddings move to Telegram's values, measured from the screenshots (about 54px avatar and 72px rows at 384px wide).
-7. **New-chat button.** It gets Telegram's chat-bubble-with-plus icon. The menu it opens stays the same, and there's no camera button.
+7. **New-chat button.** Keeps our pencil icon (the user tried the chat bubble and preferred the pencil, 2026-12-08). No camera button.
 8. **Archive.** Our archive row stays as it is.
 
 ## Approaches
