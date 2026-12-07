@@ -1,4 +1,12 @@
 {
+  "0.13.0": {
+    "fa": [
+      "صفحهٔ اطلاعات گفتگو و نمایه از نو طراحی شد: عکس بزرگ که با کشیدن به پایین تمام‌صفحه می‌شود، دکمه‌های بی‌صدا، تماس و جستجو زیر آن، کارت‌های گرد برای اطلاعات و اعضا با نقش هر نفر، دعوت عضو در کارت خودش، و زبانه‌های اعضا، عکس و ویدیو، فایل، پیوند و صدا که با کشیدن به کنار عوض می‌شوند؛ تنظیمات گروه با دکمهٔ ✎ باز می‌شود"
+    ],
+    "en": [
+      "Redesigned chat and profile info: a big photo you can pull down to fill the screen, Mute, Call and Search buttons under it, rounded cards for details and members with each person's role, Invite in its own card, and Members, Media, Files, Links and Voice tabs you can swipe between; group settings open from ✎"
+    ]
+  },
   "0.12.2": {
     "fa": [
       "دیگر بی‌دلیل از حساب خارج نمی‌شوید",

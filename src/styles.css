@@ -1750,6 +1750,7 @@ img.tint {
 
 /* action tiles */
 .ti-actions { display: flex; gap: 8px; padding: 0 12px 4px; }
+.ti-hero.big + .ti-actions { padding-top: 12px; } /* off the photo's edge */
 .ti-actions button {
   flex: 1; min-width: 0; display: grid; justify-items: center; gap: 4px; padding: 12px 4px 10px; border-radius: 16px;
   background: var(--panel); color: var(--text); font-size: calc(12.5px * var(--text-scale)); font-weight: 500; transition: background var(--dur-fast);
