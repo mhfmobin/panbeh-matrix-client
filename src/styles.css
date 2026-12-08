@@ -2126,5 +2126,5 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-bu .pr { background: var(--accent); color: #fff; }
 .st-bu .dn { background: color-mix(in srgb, #e53935 12%, transparent); color: #e53935; }
 .st-sub > form.ti-card { display: grid; gap: 10px; }
-.st-sub .ti-row.st-out { --dv: 76px; }
+.st-sub .ti-card .ti-row.st-out { --dv: 76px; }
 .st-out > svg:first-child { margin-inline: 9px; } /* centred under the 40px platform circle above */

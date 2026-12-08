@@ -963,7 +963,7 @@ function Devices() {
   const others = list.filter((d) => d !== mine).sort((a, b) => (b.last_seen_ts ?? 0) - (a.last_seen_ts ?? 0));
   const state = (d: Device) => {
     const tr = trust[d.device_id];
-    return tr === undefined ? null : <small className={"trust" + (tr?.crossSigningVerified ? " ok" : tr ? " bad" : "")}>{tr?.crossSigningVerified ? t("dev.verified") : tr ? t("dev.unverified") : t("dev.noE2ee")}</small>;
+    return tr === undefined ? null : <small className={"trust" + (tr?.crossSigningVerified ? " ok" : "")}>{tr?.crossSigningVerified ? t("dev.verified") : tr ? t("dev.unverified") : t("dev.noE2ee")}</small>;
   };
   const row = (d: Device, tap?: boolean) => {
     const inner = <><PlatIcon d={d} /><span><b>{d.display_name ?? d.device_id}</b>{state(d)}<small>{d.last_seen_ts ? stamp(d.last_seen_ts) : ""}</small></span></>;
