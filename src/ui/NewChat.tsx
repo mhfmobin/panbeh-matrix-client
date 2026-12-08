@@ -50,13 +50,16 @@ export function NewChat({ activeSpace, onOpen }: { activeSpace?: string; onOpen:
   );
 }
 
-/** A private chat with someone, made only after their profile is found: a user who isn't there (or can't be checked) gets a question first,
- *  not an empty room nobody can join. `ask`: what to ask even when they're found. Null = they said no. */
+/** A private chat with someone, made only after their profile is found: a user who isn't there is told so (no empty room nobody can join),
+ *  one who can't be checked is asked about. `ask`: what to ask even when they're found. Null = no chat made. */
 export async function startDM(userId: string, ask?: string): Promise<string | null> {
   const existing = findDM(userId);
   if (existing) return existing;
   let q = ask;
-  try { await client.getProfileInfo(userId); } catch (e) { q = t(profileGap(e) === "missing" ? "dm.missing" : "dm.unchecked", { id: userId }); }
+  try { await client.getProfileInfo(userId); } catch (e) {
+    if (profileGap(e) === "missing") { alertDialog(t("dm.missing", { id: userId })); return null; }
+    q = t("dm.unchecked", { id: userId });
+  }
   if (q && !(await confirmDialog(q, { ok: t("dm.anyway") }))) return null;
   return openDM(userId);
 }

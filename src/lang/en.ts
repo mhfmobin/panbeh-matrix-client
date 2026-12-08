@@ -64,7 +64,7 @@ export default {
   "span.minutes": "{count} minutes",
   "span.minutes.one": "{count} minute",
   "open.dm": "Start a private chat with {id}?",
-  "dm.missing": "{id} doesn't seem to exist. Start a chat anyway? Nobody would be there to answer.",
+  "dm.missing": "The user {id} does not exist.",
   "dm.unchecked": "Couldn't check that {id} exists (their server may be down or not share profiles). Start a chat anyway?",
   "dm.anyway": "Start anyway",
   "open.join": "Join {id}?",
