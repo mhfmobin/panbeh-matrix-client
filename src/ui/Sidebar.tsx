@@ -81,6 +81,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     if (!searchList) pos.current.set(listKey, st);
     setFold(st);
   };
+  // Telegram: let go half-way and the search finishes the move, closed if more than half gone, open otherwise
+  const onEnd = (e: React.UIEvent<HTMLElement>) => {
+    const el = e.currentTarget, st = el.scrollTop;
+    if (FOLDS && !typing && !searchList && st > 0 && st < FOLD_AT) el.scrollTo({ top: st < FOLD_AT / 2 ? 0 : FOLD_AT, behavior: "smooth" });
+  };
   useLayoutEffect(() => {
     const target = searchList ? 0 : startTop(listKey);
     setFold(target);
@@ -224,11 +229,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         </div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
-          {snap ? <SnapList key={listKey} top={startTop(listKey)} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
+          {snap ? <SnapList key={listKey} top={startTop(listKey)} onScrollEnd={onEnd} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <EmptyList onScroll={onList} />
-            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} key={listKey} initialScrollTop={startTop(listKey)} data={shown} onScroll={onList} components={TOP_SPACE} context={archiveRow} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} key={listKey} initialScrollTop={startTop(listKey)} data={shown} onScroll={onList} onScrollEnd={onEnd} components={TOP_SPACE} context={archiveRow} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -435,10 +440,10 @@ function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick
 const EmptyList = ({ onScroll }: { onScroll?: (e: React.UIEvent<HTMLElement>) => void }) =>
   <div className="room-list scroll empty-scroll" onScroll={onScroll}><div><p className="empty-list">{t("sidebar.empty")}</p></div></div>;
 
-function SnapList({ rows, selected, onSelect, onScroll, top = 0 }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onScroll?: (e: React.UIEvent<HTMLElement>) => void; top?: number }) {
+function SnapList({ rows, selected, onSelect, onScroll, onScrollEnd, top = 0 }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onScroll?: (e: React.UIEvent<HTMLElement>) => void; onScrollEnd?: (e: React.UIEvent<HTMLElement>) => void; top?: number }) {
   const scroll = useScrollbar();
   return rows.length === 0 ? <EmptyList onScroll={onScroll} />
-    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} initialScrollTop={top} data={rows} onScroll={onScroll} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} initialScrollTop={top} data={rows} onScroll={onScroll} onScrollEnd={onScrollEnd} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
 }
 
 /** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
