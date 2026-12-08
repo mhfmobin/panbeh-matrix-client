@@ -306,7 +306,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   };
   return (
     <>
-    {createPortal(<div className={"st-backdrop" + (closing ? " closing" : "")} onClick={close} />, document.body)}
+    {createPortal(<div className={"st-backdrop" + (closing ? " closing" : "")} onClick={async () => { if (!unsavedName || await unsavedName()) close(); }} />, document.body)}
     <FrameStack closing={closing} className="st">
       {chain.map((v, i) => (
         <FramePage key={v} top={i === chain.length - 1} first={i === 0} still={settled.current.includes(v)} onBack={i === 0 ? close : () => setView(PARENT[v] ?? "main")}>
@@ -762,6 +762,7 @@ function SubPage({ nav, title, children, end }: { nav: FrameNav; title: string; 
 
 /** Account: the name (with Save in the bar), the Matrix ID, link, password, deactivate, sign out. Leaving with an unsaved name asks first:
  *  every way out (the back circle, Esc / Android back, closing Settings) goes through the bar's back. */
+let unsavedName: (() => Promise<boolean>) | null = null; // the Account page's, while it is open
 function AccountView({ nav, profile: pr, go }: { nav: FrameNav; profile: ReturnType<typeof useProfile>; go: (v: View) => void }) {
   const saved = pr.profile.displayname ?? "";
   const [name, setName] = useState(saved);
@@ -774,14 +775,15 @@ function AccountView({ nav, profile: pr, go }: { nav: FrameNav; profile: ReturnT
     if (focusName) setTimeout(() => input.current?.focus(), 350);
     focusName = false;
   }, []);
-  const back = async () => {
-    if (dirty) {
-      const a = await choiceDialog(t("set.saveNameQ"), { ok: t("common.save"), cancel: t("common.discard") });
-      if (!a) return; // dismissed: stay
-      if (a === "ok" && !await save()) return; // failed: the error is shown, stay with the name
-    }
-    nav.back();
+  const settle = async () => { // true: fine to leave
+    if (!dirty) return true;
+    const a = await choiceDialog(t("set.saveNameQ"), { ok: t("common.save"), cancel: t("common.discard") });
+    if (!a) return false; // dismissed: stay
+    return a !== "ok" || !!await save(); // failed: the error is shown, stay with the name
   };
+  const back = async () => { if (await settle()) nav.back(); };
+  useEffect(() => { unsavedName = settle; return () => { unsavedName = null; }; }); // the backdrop asks the same question
+
   return (
     <SubPage nav={{ back: () => void back() }} title={t("set.account")}
       end={<button className="icon-btn st-save ti-save" disabled={!dirty || pr.busy} onClick={() => void save()}>{t("common.save")}</button>}>
