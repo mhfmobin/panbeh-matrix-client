@@ -173,7 +173,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const go = setView;
   useTick(client, [ClientEvent.AccountData]); // the blocked count
   const [devCount, setDevCount] = useState<number | null>(null);
-  useEffect(() => { if (view === "privacy") client.getDevices().then((r) => setDevCount(r.devices.length), () => {}); }, [view === "privacy"]);
+  useEffect(() => { if (view === "privacy") client.getDevices().then((r) => setDevCount(r.devices.length), () => {}); }, [view]); // every return to Privacy (e.g. after signing a device out)
   // one page of the stack; `back` is the page's own (slide out, then its parent; the main page closes everything)
   const render = (v: View, back: () => void): ReactNode => {
     const nav: FrameNav = { back };
