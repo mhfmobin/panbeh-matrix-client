@@ -2074,6 +2074,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sr .st-mn > span { flex: 1; min-width: 0; display: grid; }
 .st-sr .st-mn b { font-weight: 400; }
 .st-sr .st-mn small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.st-sr > input[role="switch"] { margin: 0; }
 .st-sr .vd { flex: none; width: 1px; height: 32px; background: var(--border); margin-inline-end: 20px; }
 .st-sz { display: block; padding-block: 10px 12px; }
 .st-sz .text-size { padding: 0; margin: 0; }
