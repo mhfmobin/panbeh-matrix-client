@@ -14,7 +14,7 @@ import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCach
 import { dropIndex, indexLoaded } from "../searchIndex.ts";
 import { LockSettings } from "./Lock.tsx";
 import { lockConf } from "../lock.ts";
-import { clock, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, viewChain, type AutoDl, type DlKind } from "../logic.ts";
+import { clock, DL_STEPS, dlOn, dlStep, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, viewChain, type AutoDl, type DlKind } from "../logic.ts";
 import { decryptKeyFile, encryptKeyFile } from "../keyfile.ts";
 import { showVerification } from "./Verify.tsx";
 import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAutoUpdate, installUpdate, isDesktop, setAutostart, setAutoUpdate, useUpdate, type Update } from "../desktop.ts";
@@ -178,7 +178,11 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const render = (v: View, back: () => void): ReactNode => {
     const nav: FrameNav = { back };
     const page = (title: string, body: ReactNode) => <SubPage nav={nav} title={title}>{body}</SubPage>;
-    if (v.startsWith("autodl")) return page(t("set.autoDl"), <AutoDownload prefs={prefs} set={set} />);
+    if (v.startsWith("autodl")) {
+      const [, n = "mobile", kind] = v.split("-") as [string, keyof AutoDl | undefined, DlKind | undefined];
+      return kind ? page(DL_NAMES[kind], <DlKindPage prefs={prefs} set={set} net={n} kind={kind} />)
+        : page(t(`dl.net.${n}`), <DlNetPage prefs={prefs} set={set} net={n} go={setView} />);
+    }
     if (v === "language") return page(t("settings.language"), <Card>{LANGS.map(([l, own]) => (
       <label key={l} className="ti-row st-radio">
         <input type="radio" name="lang" checked={l === lang} onChange={() => l !== lang && setLang(l)} />
@@ -269,15 +273,17 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     </>);
 
     if (v === "data") return page(t("set.data"), <>
-      <Card title={t("set.storage")} hint={t("set.cacheHint")}>
-        <Row icon="download" label={t("set.autoDl")} hint={t("set.autoDlHint")} onClick={() => setView("autodl")} />
-        <Storage prefs={prefs} set={set} />
+      <Card title={t("set.storage")} hint={t("set.cacheHint")}><Storage prefs={prefs} set={set} /></Card>
+      <Card title={t("dl.card")}>
+        {NETS.map((n) => <Row key={n} icon={n === "mobile" ? "phone" : "globe"} label={t(`dl.net.${n}`)} hint={dlSummary(prefs.autoDl[n])} onClick={() => setView(`autodl-${n}`)} />)}
       </Card>
       <Card title={t("set.quality")} hint={t("set.qualityHint")}>
         <SelectRow title={t("set.camQ")} value={prefs.camQuality} options={CAM_Q} onChange={(v) => set({ camQuality: v })} />
         {!isNative && <SelectRow title={t("call.share")} value={prefs.screenQuality} options={SCREEN_Q} onChange={(v) => set({ screenQuality: v })} />}
         <SelectRow title={t("voice.videoMessage")} value={prefs.noteQuality} options={NOTE_Q} onChange={(v) => set({ noteQuality: v })} />
         <SelectRow title={t("set.audioQ")} value={prefs.audioQuality} options={AUDIO_Q} onChange={(v) => set({ audioQuality: v })} />
+      </Card>
+      <Card title={t("calls.title")} hint={t("set.lowDataHint")}>
         <SelectRow title={t("set.lowData")} value={prefs.lowData} options={LOW_DATA} onChange={(v) => set({ lowData: v })} />
       </Card>
     </>);
@@ -433,47 +439,78 @@ function WebNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs
   );
 }
 
-/** Downloaded media kept on the device: how much, how much is used, and emptying it. */
+/** Downloaded media kept on the device: how much is used (and emptying it), and how much to keep. */
 function Storage({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
   const [used, setUsed] = useState<number>();
   const refresh = () => { cacheSize().then(setUsed, () => {}); };
   useEffect(refresh, []);
   return (
     <>
-      <SelectRow title={t("set.cache")} value={prefs.cacheMB} options={CACHE_MB} onChange={(v) => { set({ cacheMB: v }); void cacheTrim().then(refresh); }} />
-      <FrameRow icon="trash" title={t("set.clearCache")} sub={used === undefined ? "…" : t("set.used", { size: formatSize(used) })} disabled={!used}
+      <FrameRow icon="trash" title={t("set.clearCache")} end={<em>{used === undefined ? "…" : formatSize(used)}</em>} disabled={!used}
         onClick={() => confirmDialog(t("set.clearCacheQ")).then((y) => { if (y) void cacheClear().then(refresh); })} />
+      <SelectRow title={t("set.cache")} value={prefs.cacheMB} options={CACHE_MB} onChange={(v) => { set({ cacheMB: v }); void cacheTrim().then(refresh); }} />
     </>
   );
 }
 
-const DL_KINDS: [DlKind, string][] = [["photos", t("dl.photos")], ["videos", t("dl.videos")], ["files", t("dl.files")], ["gifs", t("dl.gifs")], ["voice", t("dl.voice")]];
-const DL_MB: [number, string][] = [...[1, 5, 10, 50, 100].map((mb): [number, string] => [mb, t("dl.upTo", { size: formatSize(mb << 20) })]), [0, t("dl.noLimit")]];
-const DL_NETS: [keyof AutoDl, string][] = [["mobile", t("dl.mobile")], ["wifi", t("dl.wifi")]];
+const DL_NAMES: Record<DlKind, string> = { photos: t("dl.photos"), videos: t("dl.videos"), files: t("dl.files"), gifs: t("dl.gifs"), voice: t("dl.voice") };
+const DL_ICONS: Record<DlKind, IconName> = { photos: "image", videos: "video", files: "file", gifs: "smile", voice: "mic" };
+const mbText = (mb: number) => mb ? t("dl.upTo", { size: formatSize(mb << 20) }) : t("dl.noLimit");
+/** "Photos, voice messages" for the data page; "Off" when nothing downloads by itself. */
+const dlSummary = (r: AutoDl[keyof AutoDl]) => KINDS.filter((k) => dlOn(r[k])).map((k) => DL_NAMES[k]).join(t("dl.sep")) || t("dl.sumOff");
+/** "Personal chats and groups, up to 10 MB" for one kind. */
+function kindSummary(r: AutoDl[keyof AutoDl][DlKind]) {
+  if (!dlOn(r)) return t("dl.sumOff");
+  const who = t(r.dm && r.group ? "dl.sumBoth" : r.dm ? "dl.sumDm" : "dl.sumGroup");
+  return "maxMB" in r ? t("dl.sumLimit", { who, size: mbText(r.maxMB) }) : who;
+}
+type DlProps = { prefs: Prefs; set: (p: Partial<Prefs>) => void; net: keyof AutoDl };
+const putDl = ({ prefs, set, net }: DlProps, kind: DlKind, patch: Parameters<typeof setDlKind>[3]) => set({ autoDl: setDlKind(prefs.autoDl, net, kind, patch) });
 
-/** What downloads by itself, per network, kind of media and kind of chat; the rest waits for a tap. */
-function AutoDownload({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
-  const put = (net: keyof AutoDl, kind: DlKind, patch: Parameters<typeof setDlKind>[3]) =>
-    set({ autoDl: setDlKind(prefs.autoDl, net, kind, patch) });
+/** One network: a row per kind. The switch is Telegram's: on while DMs or groups download; flipping it sets both; the size limit stays. */
+function DlNetPage({ go, ...p }: DlProps & { go: (v: View) => void }) {
+  const { prefs, net } = p;
+  return (
+    <Card hint={<>{t("dl.rest")} {net === "wifi" ? (isNative ? t("dl.meteredAndroid") : t("dl.desktopWifi")) : ""}</>}>
+      {KINDS.map((kind) => {
+        const r = prefs.autoDl[net][kind];
+        return (
+          <div key={kind} className="ti-row st-sr">
+            <button className="st-mn" onClick={() => go(`autodl-${net}-${kind}`)}>
+              <Icon name={DL_ICONS[kind]} size={22} /><span><b>{DL_NAMES[kind]}</b><small>{kindSummary(r)}</small></span>
+            </button>
+            <i className="vd" />
+            <input type="checkbox" role="switch" aria-label={DL_NAMES[kind]} checked={dlOn(r)} onChange={(e) => putDl(p, kind, { dm: e.target.checked, group: e.target.checked })} />
+          </div>
+        );
+      })}
+    </Card>
+  );
+}
+
+/** One kind on one network: who it downloads for, and for videos and files the size limit on a stepped slider. */
+function DlKindPage(p: DlProps & { kind: DlKind }) {
+  const { prefs, net, kind } = p, r = prefs.autoDl[net][kind];
+  const step = "maxMB" in r ? dlStep(r.maxMB) : 0, shown = "maxMB" in r ? mbText(DL_STEPS[step]) : "";
   return (
     <>
-      {DL_NETS.map(([net, title]) => (
-        <Card key={net} title={title} hint={net === "wifi" ? <>{t("dl.rest")} {isNative ? t("dl.meteredAndroid") : t("dl.desktopWifi")}</> : undefined}>
-          {DL_KINDS.map(([kind, label]) => {
-            const r = prefs.autoDl[net][kind];
-            return (
-              <div key={kind} className="dl-row">
-                <b>{label}</b>
-                {"maxMB" in r && (r.dm || r.group) && <Select value={r.maxMB} options={DL_MB} onChange={(v) => put(net, kind, { maxMB: v })} />}
-                <div className="dl-chips">
-                  <button className={r.dm ? "on" : ""} aria-pressed={r.dm} onClick={() => put(net, kind, { dm: !r.dm })}>{t("set.dms")}</button>
-                  <button className={r.group ? "on" : ""} aria-pressed={r.group} onClick={() => put(net, kind, { group: !r.group })}>{t("folder.groups")}</button>
-                </div>
-              </div>
-            );
-          })}
-        </Card>
-      ))}
+      <Card>
+        <SwitchRow title={t("set.dms")} checked={r.dm} onChange={(dm) => putDl(p, kind, { dm })} />
+        <SwitchRow title={t("folder.groups")} checked={r.group} onChange={(group) => putDl(p, kind, { group })} />
+      </Card>
+      {"maxMB" in r && <Card hint={t("dl.rest")}>
+        <div className="ti-row st-sz">
+          <label className="text-size">
+            <span>{t("dl.maxSize")}<b>{shown}</b></span>
+            <span className="text-size-row">
+              <input type="range" min={0} max={DL_STEPS.length - 1} step={1} value={step} aria-valuetext={shown}
+                style={{ "--p": (step / (DL_STEPS.length - 1)) * 100 + "%" } as CSSProperties}
+                onChange={(e) => putDl(p, kind, { maxMB: DL_STEPS[+e.target.value] })} />
+            </span>
+          </label>
+          <div className="st-ticks" aria-hidden>{DL_STEPS.map((mb) => <span key={mb}>{mb ? num(mb) : "∞"}</span>)}</div>
+        </div>
+      </Card>}
     </>
   );
 }
