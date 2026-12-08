@@ -2084,6 +2084,7 @@ button.ti-row:active { background: var(--hover); }
 .st-th .h u:nth-child(1) { top: 16%; inset-inline-start: 8%; background: var(--o); }
 .st-th .h u:nth-child(2) { top: 38%; inset-inline-end: 8%; background: var(--accent); width: 54%; }
 .st-th .h u:nth-child(3) { top: 60%; inset-inline-start: 8%; background: var(--o); width: 48%; }
-.st-themes + .swatches { margin: 14px 16px; justify-content: space-between; }
+.st-themes + .swatches { margin: 14px 16px; padding-inline: 4px; justify-content: space-between; } /* the selected ring overhangs the circle by 3px */
+.st-th:focus-visible .pv { outline: 2px solid var(--accent); outline-offset: 2px; }
 .st-wp { padding: 0 16px 12px; }
 .st-pad .text-size-preview { margin-bottom: 0; }
