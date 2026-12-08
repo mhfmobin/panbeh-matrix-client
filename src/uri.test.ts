@@ -31,6 +31,12 @@ test("page hash form", () => {
   assert.equal(parseMatrixHash("#!id:x.org"), null);
 });
 
+test("matrixToLink keeps ids readable", () => {
+  assert.equal(matrixToLink("@a:x.org"), "https://matrix.to/#/@a:x.org");
+  assert.equal(matrixToLink("#r:x.org"), "https://matrix.to/#/#r:x.org");
+  assert.equal(matrixToLink("!id:x.org", "$a/b", ["x.org"]), "https://matrix.to/#/!id:x.org/$a%2Fb?via=x.org");
+});
+
 test("matrixToLink round-trips through the parser; via picks the biggest servers", () => {
   assert.deepEqual(parseMatrixLink(matrixToLink("!id:x.org", "$ev/+=", ["a.org", "b.org"])),
     { kind: "room", id: "!id:x.org", eventId: "$ev/+=", via: ["a.org", "b.org"] });

@@ -98,7 +98,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
         {mode === "password" && <>
           <label>
             {t("login.user")}
-            <input dir="ltr" value={user} onChange={(e) => setUser(e.target.value)} placeholder="alice" autoComplete="username" required autoFocus />
+            <input dir="ltr" value={user} onChange={(e) => setUser(e.target.value)} placeholder="ali" autoComplete="username" required autoFocus />
           </label>
           <label>
             {t("login.password")}

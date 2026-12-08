@@ -518,22 +518,25 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 :root[dir="rtl"] :is(.reactions, .thread-link) { direction: rtl; } /* the page's direction back, inside the physically LTR row */
 .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .reactions button {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 9px; border-radius: 14px;
-  background: var(--bubble-in); box-shadow: var(--shadow); font-size: calc(15px * var(--text-scale)); transition: transform 0.1s;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border-radius: 12px;
+  background: var(--bubble-in); box-shadow: var(--shadow); font-size: calc(13px * var(--text-scale)); transition: transform 0.1s;
 }
 /* the chip's color, not just the count's: a tinted custom emoji takes it too */
 .reactions button { color: var(--accent); }
-.reactions button span { font-size: calc(13px * var(--text-scale)); font-weight: 600; }
+.reactions button span { font-size: calc(12px * var(--text-scale)); font-weight: 600; }
 .reactions button.on { background: var(--accent); color: #fff; }
 /* inside the bubble (Telegram's): on the time's line; the ::after keeps the time's room at the row's end, as .msg-text's does */
-.bubble > .reactions { direction: inherit; margin: 6px 0 2px; }
+.bubble > .reactions { margin: 6px 0 2px; }
+/* the row's direction is the message text's (as the time's corner follows), not the page's nor the pills' own text (dir=auto would read those) */
+:root .bubble:has(> .msg-text[dir="rtl"]) > .reactions { direction: rtl; }
+:root .bubble:has(> .msg-text[dir="ltr"]) > .reactions { direction: ltr; }
 .bubble > .reactions::after { content: ""; width: calc(44px * var(--text-scale)); }
 .msg.mine .bubble > .reactions::after { width: calc(62px * var(--text-scale)); }
 .bubble.edited > .reactions::after { width: calc(112px * var(--text-scale)); }
 .msg.mine .bubble.edited > .reactions::after { width: calc(130px * var(--text-scale)); }
 .bubble:has(> .reactions) > .msg-text::after { display: none; }
 .bubble:has(> .reactions) > .msg-meta { bottom: 14px; }
-.bubble > .reactions button { box-shadow: none; background: color-mix(in srgb, var(--accent) 14%, transparent); min-height: 30px; }
+.bubble > .reactions button { box-shadow: none; background: color-mix(in srgb, var(--accent) 14%, transparent); min-height: 26px; }
 .bubble > .reactions button.on { background: var(--accent); }
 .bubble > .reactions button:has(.rx-faces) { padding-inline-end: 4px; }
 /* a bare jumbo emoji has no bubble behind it: chips keep their own */
