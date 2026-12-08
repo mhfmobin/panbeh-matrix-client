@@ -208,6 +208,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .banner.live-loc button { color: inherit; font-weight: 600; }
 .banner.update { position: relative; overflow: hidden; }
 .banner.update i { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 0.3s; }
+.sidebar .banner { border-radius: 22px; padding-inline: 16px; } /* as round as the search and the tabs pill */
 
 /* Telegram: the tabs sit in one pill; the chosen tab's own filled pill (.folder-indicator) slides between them */
 .folders {
