@@ -1,14 +1,15 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n.ts";
 import { Icon, type IconName } from "../icons.tsx";
+import { ContextMenu } from "./common.tsx";
 import { useDismiss } from "./useDismiss.ts";
 
 /** The page frame shared by the info screens and Settings: a portalled stack of full-screen `.ti-page`s. */
 export type FrameNav = { back: () => void };
 
 /** The stack. Esc (and Android back, which sends Esc to the topmost overlay) goes back one page. `closing` plays the slide-out. */
-export function FrameStack({ children, closing }: { children: ReactNode; closing: boolean }) {
+export function FrameStack({ children, closing, className = "" }: { children: ReactNode; closing: boolean; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -23,18 +24,18 @@ export function FrameStack({ children, closing }: { children: ReactNode; closing
     return () => removeEventListener("keydown", onKey);
   }, []);
   return createPortal(
-    <div ref={box} className={"ti-stack" + (closing ? " closing" : "")}>{children}</div>,
+    <div ref={box} className={"ti-stack" + (closing ? " closing" : "") + (className && " " + className)}>{children}</div>,
     document.body,
   );
 }
 
 /** One page of the stack: focus when on top, inert below, slides out before `onBack` runs (the first page leaves with the whole stack, so no delay). */
-export function FramePage({ top, first, onBack, children }: { top: boolean; first: boolean; onBack: () => void; children: (back: () => void) => ReactNode }) {
+export function FramePage({ top, first, still, onBack, children }: { top: boolean; first: boolean; still?: boolean; onBack: () => void; children: (back: () => void) => ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const [closing, back] = useDismiss(onBack, first ? 0 : 280);
   useEffect(() => { if (top) ref.current?.focus({ preventScroll: true }); }, [top]);
   return (
-    <section ref={ref} className={"ti-page" + (closing ? " closing" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
+    <section ref={ref} className={"ti-page" + (closing ? " closing" : "") + (still ? " still" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
       {children(first ? onBack : back)}
     </section>
   );
@@ -69,5 +70,22 @@ export function Scroll({ children, onScroll, sref }: { children: ReactNode; onSc
 
 export function Row({ icon, title, sub, onClick, end, className = "" }: { icon?: IconName; title: ReactNode; sub?: ReactNode; onClick?: (e: React.MouseEvent) => void; end?: ReactNode; className?: string }) {
   const inner = <>{icon && <Icon name={icon} size={22} />}<span><b>{title}</b>{sub && <small>{sub}</small>}</span>{end}</>;
-  return onClick ? <button className={"ti-row " + className} onClick={onClick}>{inner}</button> : <div className={"ti-row " + className}>{inner}</div>;
+  return onClick ? <button className={"ti-row " + (className && " " + className)} onClick={onClick}>{inner}</button> : <div className={"ti-row " + className}>{inner}</div>;
 }
+
+/** A context menu for a tile or row: at the element, or at the pointer. */
+export function useMenu() {
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ReactNode } | null>(null);
+  const open = (e: { clientX: number; clientY: number; currentTarget: EventTarget }, items: ReactNode) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect?.();
+    setMenu({ x: r ? r.left + r.width / 2 : e.clientX, y: r ? r.bottom : e.clientY, items });
+  };
+  const ui = menu && <ContextMenu x={menu.x} y={menu.y} target=".ti-page button" onClose={() => setMenu(null)}><div onClick={() => setMenu(null)}>{menu.items}</div></ContextMenu>;
+  return [open, ui] as const;
+}
+export const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName; label: string; danger?: boolean; check?: boolean; onClick: () => void }) => (
+  <button role={check === undefined ? "menuitem" : "menuitemradio"} aria-checked={check} className={danger ? "danger-item" : undefined} onClick={onClick}>
+    {check === undefined ? <Icon name={icon ?? "info"} /> : <span className="menu-check">{check && <Icon name="check" />}</span>} {label}
+  </button>
+);
+

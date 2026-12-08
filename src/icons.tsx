@@ -93,6 +93,8 @@ const P = {
   alignRight: "M4 6h16M10 10h10M4 14h16M10 18h10",
   pixel: "M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16",
   front: "M9 9h11v11H9zM5 15H4V4h11v1",
+  logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+  code: "M8 8l-4 4 4 4M16 8l4 4-4 4",
 };
 
 export type IconName = keyof typeof P;
@@ -100,7 +102,7 @@ export type IconName = keyof typeof P;
 export const iconSvg = (name: IconName, size = 20) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name]}"/></svg>`;
 // reply/forward are drawn the other way round, so both directions flip them; back/chevron follow the page
-const FLIP = new Set<IconName>(rtl ? ["back", "reply", "forward", "chevron", "undo", "redo"] : ["reply", "forward"]);
+const FLIP = new Set<IconName>(rtl ? ["back", "logout", "reply", "forward", "chevron", "undo", "redo"] : ["reply", "forward"]);
 const FILLED = new Set<IconName>(["send", "play", "pause", "stop", "hangup"]);
 
 export const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => (

@@ -1984,3 +1984,35 @@ button.ti-row:active { background: var(--hover); }
   .ti-stack, .ti-stack.closing, .ti-page + .ti-page, .ti-page.closing, .ti-panel.slide-l, .ti-panel.slide-r { animation: none; }
   .ti-page, .ti-tabs.ready::after, .ti-av, .ti-av .avatar { transition: none; }
 }
+
+/* ---------- settings ---------- */
+/* Settings pages are the info screen's pages: .ti-page/.ti-bar/.ti-card; below only what is Settings' own */
+.ti-page.still { animation: none; }
+.st-h { margin: 18px 32px 4px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
+.ti-card + .ti-note { padding-inline: 32px; }
+.st-sub { padding-bottom: 14px; }
+.st-sub h3 { margin: 24px 0 10px; }
+.st-sub .form .error { margin: 0; }
+.st-sub > button.primary { width: 100%; margin-top: 12px; }
+.st-sub > button.secondary { width: 100%; min-height: 44px; margin-top: 8px; border-radius: 12px; font-weight: 600; color: var(--accent); background: var(--hover); }
+/* main page: hero camera badge, coloured squares (--c), account rows */
+.ti-page .ti-hero .ti-av > button { position: relative; }
+.st-cam { position: absolute; inset-block-end: 2px; inset-inline-end: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; border: 3px solid var(--ti-sep); box-sizing: content-box; margin: -3px; pointer-events: none; }
+.ti-hero .sub { unicode-bidi: isolate; }
+.ti-hero .ti-name { max-width: 100%; }
+.ti-hero h1 { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-sq { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--c); color: #fff; }
+.ti-stack { --st-dark: #1c1c1e; } /* GitHub's square: near-black, lightened in dark mode so it stays visible */
+:root[data-theme="dark"] .ti-stack { --st-dark: #4a4a50; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ti-stack { --st-dark: #4a4a50; } }
+.st-main { padding-block: 10px; }
+.st-acc { padding-block: 6px; min-height: 60px; }
+.st-acc .avatar { flex: none; }
+.st-acc > svg { flex: none; color: var(--accent); }
+.st-acc:disabled { opacity: 1; }
+.st-acc > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.st-acc > span > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.st-acc.accent > span > b { color: var(--accent); }
+.ti-row.ti-red b { color: var(--danger); }
+.st-ver { margin: 18px 20px 0; text-align: center; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.st-hero { grid-template-columns: minmax(0, 1fr); padding-bottom: 6px; } /* a long name ellipsizes instead of widening the page */

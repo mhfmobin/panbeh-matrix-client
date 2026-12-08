@@ -9,7 +9,7 @@ import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, RoomAvatar, roomAvatarMxc, toast } from "./common.tsx";
 import { useSlider } from "./useSlider.ts";
 import { useDismiss } from "./useDismiss.ts";
-import { Bar, FramePage, FrameStack, Row, Scroll } from "./InfoFrame.tsx";
+import { Bar, FramePage, FrameStack, Item, Row, Scroll, useMenu } from "./InfoFrame.tsx";
 import { useLongPress } from "./useLongPress.ts";
 import { ChatForm, joinOrKnock, UserPicker } from "./NewChat.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
@@ -37,7 +37,6 @@ const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["fil
 
 type Pg = { kind: "main" | "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
 type Nav = { push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
-type Menu = { x: number; y: number; items: ReactNode };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
 export function RoomInfo({ room, onClose, onSearch }: { room: Room; onClose: () => void; onSearch?: () => void }) {
@@ -162,22 +161,6 @@ function Tabs<K extends string>({ tabs, tab, setTab, children }: { tabs: [K, str
     </>
   );
 }
-
-/** A context menu for a tile or row: at the element, or at the pointer. */
-function useMenu() {
-  const [menu, setMenu] = useState<Menu | null>(null);
-  const open = (e: { clientX: number; clientY: number; currentTarget: EventTarget }, items: ReactNode) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect?.();
-    setMenu({ x: r ? r.left + r.width / 2 : e.clientX, y: r ? r.bottom : e.clientY, items });
-  };
-  const ui = menu && <ContextMenu x={menu.x} y={menu.y} target=".ti-page button" onClose={() => setMenu(null)}><div onClick={() => setMenu(null)}>{menu.items}</div></ContextMenu>;
-  return [open, ui] as const;
-}
-const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName; label: string; danger?: boolean; check?: boolean; onClick: () => void }) => (
-  <button role={check === undefined ? "menuitem" : "menuitemradio"} aria-checked={check} className={danger ? "danger-item" : undefined} onClick={onClick}>
-    {check === undefined ? <Icon name={icon ?? "info"} /> : <span className="menu-check">{check && <Icon name="check" />}</span>} {label}
-  </button>
-);
 
 /** busy-free run-and-alert: the server's answer re-renders through useTick */
 const run = (fn: () => Promise<unknown>) => { fn().catch((e) => alertDialog(errText(e))); };

@@ -1,5 +1,5 @@
 import { LANGS, LOCALE, lang, rtl, setLang, t } from "../i18n.ts";
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { ClientEvent, PushRuleActionName, PushRuleKind, RuleId, TweakName, type PushRuleAction } from "matrix-js-sdk";
@@ -7,13 +7,15 @@ import { CryptoEvent, type DeviceVerificationStatus } from "matrix-js-sdk/lib/cr
 import { accountManageUrl, addAccount, client, sessions, switchAccount, deleteDevices, deviceManageUrl, isOAuth, logout, NeedsPassword, quickReaction, recoveryState, setBlocked, setMyAvatar, setQuickReaction, setShareLastSeen, applyIsolation, setupRecovery, unlock, withPassword, type Quick } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
-import { Avatar, errText, formatSize, me, Select, Sheet } from "./common.tsx";
+import { Avatar, errText, formatSize, me, Select } from "./common.tsx";
+import { Bar, FramePage, FrameStack, Item, Scroll, useMenu, type FrameNav } from "./InfoFrame.tsx";
+import { useDismiss } from "./useDismiss.ts";
 import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCache.ts";
 import { dropIndex, indexLoaded } from "../searchIndex.ts";
 import { LockSettings } from "./Lock.tsx";
 import { lockConf } from "../lock.ts";
 import { useSlider } from "./useSlider.ts";
-import { clock, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, type AutoDl, type DlKind } from "../logic.ts";
+import { clock, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, viewChain, type AutoDl, type DlKind } from "../logic.ts";
 import { decryptKeyFile, encryptKeyFile } from "../keyfile.ts";
 import { showVerification } from "./Verify.tsx";
 import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAutoUpdate, installUpdate, isDesktop, setAutostart, setAutoUpdate, useUpdate, type Update } from "../desktop.ts";
@@ -75,13 +77,16 @@ export function applyPrefs(p = loadPrefs()) {
   if (isNative) SystemBars.setStyle({ style: { system: SystemBarsStyle.Default, light: SystemBarsStyle.Light, dark: SystemBarsStyle.Dark }[p.theme] }).catch(() => {});
 }
 
+const NETS = ["mobile", "wifi"] as const, KINDS: DlKind[] = ["photos", "videos", "files", "gifs", "voice"];
 export type View = "main" | "chats" | "notify" | "privacy" | "data" | "account" | "app"
-  | "devices" | "password" | "keys" | "blocked" | "deactivate" | "link" | "lock" | "autodl" | "emoji";
-/** Where a sub-page's back goes; the rest go to the main page. */
+  | "devices" | "password" | "keys" | "blocked" | "deactivate" | "link" | "lock" | "autodl" | "emoji"
+  | "language" | "devices-main" | "link-main" | `autodl-${typeof NETS[number]}` | `autodl-${typeof NETS[number]}-${DlKind}`;
 /** Opens Settings from anywhere (main.tsx owns it). */
 export let openSettings = (_v: View) => {};
 export const setSettingsOpener = (f: (v: View) => void) => { openSettings = f; };
-const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", autodl: "data", emoji: "chats", link: "account", password: "account", deactivate: "account" };
+/** Where a page's back goes; the rest go to the main page. `devices-main` and `link-main` are the same pages opened from the main page, so back returns there. */
+const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", autodl: "data", emoji: "chats", link: "account", password: "account", deactivate: "account",
+  ...Object.fromEntries(NETS.flatMap((n) => [[`autodl-${n}`, "data"], ...KINDS.map((k) => [`autodl-${n}-${k}`, `autodl-${n}`])])) };
 const ACCOUNT: [View, IconName, string, string][] = [
   ["link", "link", t("set.myLinkQr"), t("set.myLinkHint")],
   ["password", "lock", t("set.changePassword"), ""],
@@ -142,15 +147,27 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const [view, setView] = useState<View>(start);
   const pill = useSlider<HTMLDivElement>();
   const u = useUpdate();
-  // the open pages, each stacked inside its parent's sheet, so going in or back only slides the top one
-  const render = (v: View, child: ReactNode): ReactNode => {
-    const up = () => setView(PARENT[v] ?? "main");
-    const page = (title: string, body: ReactNode) => <Sheet key={v} title={title} onClose={v === "main" ? onClose : up}>{body}{child}</Sheet>;
-    if (v === "lock") return <LockSettings key={v} onClose={up} />;
-    if (v === "link") return <LinkSheet key={v} title={t("set.myLink")} link={matrixToLink(me())} onClose={up} />;
-    if (v === "autodl") return page(t("set.autoDl"), <AutoDownload prefs={prefs} set={set} />);
+  const profile = useProfile();
+  const [menu, menuUi] = useMenu();
+  const [closing, close] = useDismiss(onClose, 300);
+  const full = viewChain(view, PARENT, "main");
+  const asSheet = view === "lock" || view === "link" || view === "link-main"; // these still open as sheets over the page below (until they get pages of their own)
+  const chain = asSheet ? full.slice(0, -1) : full;
+  const sheet = !asSheet ? null : view === "lock" ? <LockSettings onClose={() => setView(PARENT[view] ?? "main")} />
+    : <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={() => setView(PARENT[view] ?? "main")} />;
+  const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
+  const go = setView;
+  // one page of the stack; `back` is the page's own (slide out, then its parent; the main page closes everything)
+  const render = (v: View, back: () => void): ReactNode => {
+    const nav: FrameNav = { back };
+    const page = (title: string, body: ReactNode) => <SubPage nav={nav} title={title}>{body}</SubPage>;
+    if (v.startsWith("autodl")) return page(t("set.autoDl"), <AutoDownload prefs={prefs} set={set} />);
+    if (v === "language") return page(t("settings.language"), <div className="user-row">
+      <span className="device-box"><Icon name="globe" /></span><span><b>{t("settings.language")}</b></span>
+      <Select value={lang} options={LANGS} onChange={setLang} />
+    </div>);
     if (v === "emoji") return page(t("packs.both"), <MyPacks />);
-    if (v === "devices") return page(t("set.devices"), <Devices />);
+    if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
     if (v === "password") return page(t("set.changePassword"), isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />);
     if (v === "keys") return page(t("set.keys"), <Keys />);
     if (v === "blocked") return page(t("set.blocked"), <Blocked />);
@@ -261,39 +278,20 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       )}
     </>);
 
-    const newVersion = u.status === "available" || u.status === "ready" || u.status === "downloading";
-    return page(t("settings.title"), <>
-      <MyProfile />
-
-      <h3>{t("set.accounts")}</h3>
-      {sessions().map((a) => (
-        <button key={a.userId} className="user-row" disabled={a.userId === client.getUserId()} onClick={() => switchAccount(a.userId)}>
-          <span className="device-box"><Icon name={a.userId === client.getUserId() ? "check" : "user"} /></span>
-          <span><b dir="ltr">{a.userId}</b><small dir="ltr">{new URL(a.baseUrl).host}</small></span>
-        </button>
-      ))}
-      <Row icon="plus" label={t("set.addAccount")} onClick={addAccount} />
-
-      <h3>{t("settings.title")}</h3>
-      <div className="user-row">
-        <span className="device-box"><Icon name="globe" /></span><span><b>{t("settings.language")}</b></span>
-        <Select value={lang} options={LANGS} onChange={setLang} />
-      </div>
-      <Row icon="thread" label={t("set.chats")} hint={t("set.chatsHint", { theme: THEMES[prefs.theme] })} onClick={() => setView("chats")} />
-      <Row icon="bell" label={t("notify.title")} hint={prefs.notify ? t("mute.on") : t("common.off")} onClick={() => setView("notify")} />
-      <Row icon="lock" label={t("set.privacy")}
-        hint={security === "unlock" ? t("set.unverified") : security === "setup" ? t("set.noRecovery") : t("set.privacyHint")} onClick={() => setView("privacy")} />
-      <Row icon="download" label={t("set.data")} hint={t("set.dataHint")} onClick={() => setView("data")} />
-      <Row icon="user" label={t("set.account")} hint={t("set.accountHint")} onClick={() => setView("account")} />
-      <Row icon="info" label={t("set.app")} hint={newVersion ? t("update.newIs", { v: ver(u.version) }) : t("app.name") + " " + ver(VERSION.replace(/^v/, ""))} onClick={() => setView("app")} />
-      <Row icon="screen" label={t("set.github")} hint={t("set.githubHint")} onClick={() => window.open("https://github.com/mhfmobin/panbeh-matrix-client/releases/latest", "_blank", "noopener")} />
-
-      <button className="danger" onClick={() => confirmDialog(t("set.signOutQ"), { danger: true }).then((y) => y && void logout())}>{t("set.signOut")}</button>
-    </>);
+    return <MainPage nav={nav} profile={profile} menu={menu} go={go} hint={{ chats: t("set.chatsHint", { theme: THEMES[prefs.theme] }), notify: prefs.notify ? t("mute.on") : t("common.off"),
+      privacy: security === "unlock" ? t("set.unverified") : security === "setup" ? t("set.noRecovery") : t("set.privacyHint"),
+      app: u.status === "available" || u.status === "ready" || u.status === "downloading" ? t("update.newIs", { v: ver(u.version) }) : t("app.name") + " " + ver(VERSION.replace(/^v/, "")) }} />;
   };
-  const chain: View[] = [view];
-  while (chain[0] !== "main") chain.unshift(PARENT[chain[0]] ?? "main");
-  return <>{chain.reduceRight<ReactNode>((child, v) => render(v, child), null)}</>;
+  return (
+    <FrameStack closing={closing} className={chain.length > 2 ? "st" : ""}>
+      {chain.map((v, i) => (
+        <FramePage key={v} top={i === chain.length - 1} first={i === 0} still={settled.current.includes(v)} onBack={i === 0 ? close : () => setView(PARENT[v] ?? "main")}>
+          {(back) => <>{render(v, back)}{i === chain.length - 1 && sheet}</>}
+        </FramePage>
+      ))}
+      {menuUi}
+    </FrameStack>
+  );
 }
 
 /** Text size: a slider (sizes grow toward the page's end) over a live preview — a chat-list row above the real bubbles on the wallpaper.
@@ -610,42 +608,134 @@ function PushRules() {
 }
 
 type ProfileInfo = { displayname?: string; avatar_url?: string };
-const profileKey = () => `panbeh.profile:${me()}`; // dropped in logout(), like drafts
-const cachedProfile = (): ProfileInfo => { try { return JSON.parse(localStorage.getItem(profileKey()) ?? "{}"); } catch { return {}; } };
+const profileKey = (id = me()) => `panbeh.profile:${id}`; // dropped in logout(), like drafts
+const cachedProfile = (id?: string): ProfileInfo => { try { return JSON.parse(localStorage.getItem(profileKey(id)) ?? "{}"); } catch { return {}; } };
 
 /** My name + photo, read from the server (client.getUser can be missing or stale); the last copy shows instantly meanwhile. */
-function MyProfile() {
+/** The signed-in user's name and photo (cached, refreshed from the server), with the edits. `saveName` is for the Account page. */
+function useProfile() {
   const [profile, setProfile] = useState(cachedProfile);
-  const [name, setName] = useState(() => profile.displayname ?? "");
   const [busy, setBusy] = useState(false);
   const keep = (p: ProfileInfo) => { setProfile(p); try { localStorage.setItem(profileKey(), JSON.stringify(p)); } catch { /* not remembered */ } };
-  useEffect(() => {
-    const was = profile.displayname ?? "";
-    client.getProfileInfo(me()).then((p) => { keep(p); setName((n) => (n === was ? p.displayname ?? "" : n)); }, () => {}); // keep what they started typing
-  }, []);
+  useEffect(() => { client.getProfileInfo(me()).then(keep, () => {}); }, []);
   const act = async (fn: () => Promise<ProfileInfo>) => {
     setBusy(true);
     try { keep({ ...profile, ...(await fn()) }); } catch (e) { alertDialog(errText(e)); }
     setBusy(false);
   };
-  const dirty = name.trim() !== "" && name.trim() !== (profile.displayname ?? "");
+  return {
+    profile, busy,
+    saveName: (n: string) => act(async () => (await client.setDisplayName(n), { displayname: n })),
+    changePhoto: (f: File) => editAvatar(f).then((a) => a && act(async () => ({ avatar_url: await setMyAvatar(a) }))),
+    removePhoto: () => confirmDialog(t("set.removeAvatarQ"), { danger: true }).then((y) => y && void act(async () => (await client.setAvatarUrl(""), { avatar_url: undefined }))),
+  };
+}
 
+/** A main-page row: a coloured rounded square with a white glyph (Telegram), title, optional subtitle. */
+function SqRow({ icon, c, title, sub, red, onClick }: { icon: IconName; c: string; title: string; sub?: string; red?: boolean; onClick: () => void }) {
   return (
-    <div className="profile">
-      <div className="avatar-col">
-      <label className="avatar-edit" title={t("info.changePhoto")}>
-        <input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void editAvatar(f).then((a) => a && act(async () => ({ avatar_url: await setMyAvatar(a) }))); }} />
-        <Avatar mxc={profile.avatar_url} name={profile.displayname || me()} id={me()} size={64} />
-      </label>
-      {profile.avatar_url && <button className="photo-remove" disabled={busy}
-        onClick={() => confirmDialog(t("set.removeAvatarQ"), { danger: true }).then((y) => y && void act(async () => (await client.setAvatarUrl(""), { avatar_url: undefined })))}>{t("info.removePhoto")}</button>}
-      </div>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); act(async () => (await client.setDisplayName(n), { displayname: n })); }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("info.name")} aria-label={t("info.name")} required />
-        <span dir="ltr">{me()}</span>
-        {dirty && <button className="primary" disabled={busy}>{t("common.save")}</button>}
-      </form>
-    </div>
+    <button className={"ti-row st-main" + (red ? " ti-red" : "")} onClick={onClick}>
+      <i className="st-sq" style={{ "--c": c } as CSSProperties}><Icon name={icon} size={19} /></i>
+      <span><b>{title}</b>{sub && <small>{sub}</small>}</span>
+    </button>
+  );
+}
+
+function MainPage({ nav, profile: pr, menu, go, hint }: { nav: FrameNav; profile: ReturnType<typeof useProfile>; menu: ReturnType<typeof useMenu>[0]; go: (v: View) => void; hint: Record<"chats" | "notify" | "privacy" | "app", string> }) {
+  const { profile } = pr;
+  const file = useRef<HTMLInputElement>(null);
+  const name = profile.displayname || me();
+  const photoMenu = (e: React.MouseEvent) => menu(e, <>
+    <Item icon="camera" label={t("info.changePhoto")} onClick={() => file.current?.click()} />
+    {profile.avatar_url && <Item icon="trash" danger label={t("info.removePhoto")} onClick={() => void pr.removePhoto()} />}
+  </>);
+  const signOut = () => void confirmDialog(t("set.signOutQ"), { danger: true }).then((y) => y && void logout());
+  const more = (e: React.MouseEvent) => menu(e, <>
+    <Item icon="edit" label={t("set.editName")} onClick={() => go("account")} />
+    <Item icon="camera" label={t("info.changePhoto")} onClick={() => file.current?.click()} />
+    <Item icon="plus" label={t("set.addAccount")} onClick={addAccount} />
+    <Item icon="logout" danger label={t("set.signOut")} onClick={signOut} />
+  </>);
+  const mine = client.getUserId();
+  return (
+    <>
+      <Bar nav={nav} title={t("settings.title")}>
+        <button className="icon-btn" onClick={() => go("link-main")} title={t("set.myLinkQr")} aria-label={t("set.myLinkQr")}><Icon name="qr" /></button>
+        <button className="icon-btn" onClick={more} title={t("info.more")} aria-label={t("info.more")}><Icon name="more" /></button>
+      </Bar>
+      <Scroll>
+        <section className="ti-hero st-hero">
+          <div className="ti-av">
+            <button onClick={photoMenu} aria-label={t("info.changePhoto")} disabled={pr.busy}>
+              <Avatar mxc={profile.avatar_url} name={name} id={me()} size={96} />
+              <span className="st-cam"><Icon name="camera" size={18} /></span>
+            </button>
+            <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pr.changePhoto(f); }} />
+          </div>
+          <div className="ti-name">
+            <h1 dir="auto">{name}</h1>
+            <div className="sub" dir="ltr">{me()}</div>
+          </div>
+        </section>
+
+        <Card title={t("set.accounts")}>
+          {sessions().map((a) => {
+            const on = a.userId === mine, p = on ? profile : cachedProfile(a.userId);
+            return (
+              <button key={a.userId} className="ti-row st-acc" disabled={on} onClick={() => switchAccount(a.userId)}>
+                <Avatar mxc={p.avatar_url} name={p.displayname || a.userId} id={a.userId} size={40} />
+                <span><b dir="auto">{p.displayname || a.userId}</b><small><bdi dir="ltr">{a.userId}</bdi></small></span>
+                {on && <Icon name="check" size={22} />}
+              </button>
+            );
+          })}
+          <button className="ti-row st-acc accent" onClick={addAccount}>
+            <i className="st-sq" style={{ "--c": "#3390ec" } as CSSProperties}><Icon name="plus" size={19} /></i>
+            <span><b>{t("set.addAccount")}</b></span>
+          </button>
+        </Card>
+
+        <div className="ti-card">
+          <SqRow icon="user" c="#3390ec" title={t("set.account")} sub={t("set.accountHint")} onClick={() => go("account")} />
+          <SqRow icon="thread" c="#f5922b" title={t("set.chats")} sub={hint.chats} onClick={() => go("chats")} />
+          <SqRow icon="lock" c="#3fb950" title={t("set.privacy")} sub={hint.privacy} onClick={() => go("privacy")} />
+          <SqRow icon="bell" c="#e5484d" title={t("notify.title")} sub={hint.notify} onClick={() => go("notify")} />
+          <SqRow icon="download" c="#6e6ae0" title={t("set.data")} sub={t("set.dataHint")} onClick={() => go("data")} />
+          <SqRow icon="screen" c="#14a8a8" title={t("set.devices")} sub={t("set.devicesHint")} onClick={() => go("devices-main")} />
+          <SqRow icon="globe" c="#a45be0" title={t("settings.language")} sub={LANGS.find(([l]) => l === lang)?.[1]} onClick={() => go("language")} />
+        </div>
+        <div className="ti-card">
+          <SqRow icon="info" c="#5b7a99" title={t("set.app")} sub={hint.app} onClick={() => go("app")} />
+          <SqRow icon="code" c="var(--st-dark)" title={t("set.github")} sub={t("set.githubHint")} onClick={() => window.open("https://github.com/mhfmobin/panbeh-matrix-client/releases/latest", "_blank", "noopener")} />
+        </div>
+        <div className="ti-card">
+          <SqRow icon="logout" c="#e53935" title={t("set.signOut")} red onClick={signOut} />
+        </div>
+        <p className="st-ver" dir="auto">{t("set.version", { v: ver(BARE) })}</p>
+        <div className="ti-gap" />
+      </Scroll>
+    </>
+  );
+}
+
+/** A group of rows: title (accent, above), the rounded card, and a small muted hint under it. */
+export function Card({ title, hint, children }: { title?: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      {title && <h3 className="st-h">{title}</h3>}
+      <div className="ti-card">{children}</div>
+      {hint && <p className="ti-note">{hint}</p>}
+    </>
+  );
+}
+
+/** A sub-page: plain bar and the page's body (restyled page by page). */
+function SubPage({ nav, title, children }: { nav: FrameNav; title: string; children: ReactNode }) {
+  return (
+    <>
+      <Bar nav={nav} title={title} plain />
+      <Scroll><div className="ti-body st-sub">{children}</div><div className="ti-gap" /></Scroll>
+    </>
   );
 }
 
