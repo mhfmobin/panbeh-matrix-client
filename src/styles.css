@@ -186,7 +186,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   border-radius: 22px; background: var(--hover); color: var(--muted); border: 2px solid transparent; transition: border-color 0.15s, background 0.15s;
 }
 /* Telegram: scrolled down, the pill closes up and its icon shows in the bar; the icon (or a focus) opens it again */
-.sidebar .search { height: 42px; min-height: 0; margin-bottom: calc(6px - var(--fold, 0) * 1px); transform: translateY(calc(var(--fold, 0) * -1px)); opacity: calc(1 - var(--fold, 0) / 36); transition: border-color 0.15s, background 0.15s; }
+.sidebar .search { height: 38px; min-height: 0; margin-bottom: calc(6px - var(--fold, 0) * 1px); transform: translateY(calc(var(--fold, 0) * -1px)); opacity: calc(1 - var(--fold, 0) / 36); transition: border-color 0.15s, background 0.15s; }
 .sidebar.typing .search { transition: border-color 0.15s, background 0.15s, margin var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .sidebar.folded .search { pointer-events: none; }
 .sidebar-head { position: relative; z-index: 1; } /* the title stays over the search as it slides up under it */

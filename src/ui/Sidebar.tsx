@@ -362,7 +362,7 @@ const TOP_SPACE = { Header: () => <div className="top-space" /> };
 /** Telegram: the search folds away on phones; with a mouse (desktop, Telegram Desktop) it stays */
 /** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
  *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */
-const FOLD_AT = 48; // the search pill (42px) and the 6px under it
+const FOLD_AT = 44; // the search pill (38px) and the 6px under it
 const FOLDS = matchMedia("(hover: none), (pointer: coarse)").matches;
 /** Telegram: the list's scrollbar shows while it scrolls (and a while after) or under the mouse, hidden otherwise */
 function useScrollbar() {
