@@ -72,6 +72,7 @@ export function IdentityBanner({ room, onVerify }: { room: Room; onVerify: (user
   const key = ids.join();
   const [who, setWho] = useState<{ id: string; verified: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null); // whose banner is fading out
   useEffect(() => {
     let live = true;
     const crypto = client.getCrypto();
@@ -91,17 +92,25 @@ export function IdentityBanner({ room, onVerify }: { room: Room; onVerify: (user
   // no emoji check possible (they're not around): take the new identity as theirs, unverified, so chatting goes on
   const accept = async () => {
     if (who.verified && !await confirmDialog(t("trust.acceptQ", { name }), { danger: true, ok: t("trust.accept") })) return;
+    setLeaving(who.id); // fades out first; onAnimationEnd does the rest
+  };
+  const accepted = () => {
     setBusy(true);
     const crypto = client.getCrypto()!;
     (who.verified ? crypto.withdrawVerificationRequirement(who.id) : crypto.pinCurrentUserIdentity(who.id))
-      .then(() => { applyIsolation(); resendAll(); }, (e) => alertDialog(errText(e))).finally(() => setBusy(false)); // applyIsolation: their hidden messages show
+      .then(() => { applyIsolation(); resendAll(); }, (e) => { setLeaving(null); alertDialog(errText(e)); }).finally(() => setBusy(false)); // applyIsolation: their hidden messages show
   };
+  // one line on the bar: the why, and Verify when the bar is too narrow for it, in the info popup
+  const details = () => void confirmDialog(who.verified ? t("trust.violation", { name }) : t("trust.reset", { name }),
+    { ok: t("trust.verify") }).then((y) => { if (y) onVerify(who.id); });
   return (
-    <div className={"banner identity" + (who.verified ? " danger" : " warn")} role="alert">
+    <div key={who.id} className={"banner identity" + (who.verified ? " danger" : " warn") + (leaving === who.id ? " leaving" : "")} role="alert"
+      onAnimationEnd={(e) => { if (e.target === e.currentTarget && leaving === who.id) accepted(); }}>
       <Icon name="shield" size={16} />
-      <span>{who.verified ? t("trust.violation", { name }) : t("trust.reset", { name })}</span>
-      <button disabled={busy} onClick={() => onVerify(who.id)}>{t("trust.verify")}</button>
-      <button disabled={busy} onClick={accept}>{who.verified ? t("trust.accept") : t("common.ok")}</button>
+      <button className="what" disabled={busy} onClick={details}>{t("trust.changed", { name })}</button>
+      <button className="info" disabled={busy} onClick={details} aria-label={t("trust.why")}><Icon name="info" size={18} /></button>
+      <button className="verify" disabled={busy} onClick={() => onVerify(who.id)}>{t("trust.verify")}</button>
+      <button disabled={busy} onClick={accept}>{t("common.ok")}</button>
     </div>
   );
 }

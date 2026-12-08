@@ -173,6 +173,8 @@ export default {
   "trust.verifyDevice": "Verify this device",
   "trust.accept": "Accept new identity",
   "trust.acceptQ": "If you're sure {name} changed it themselves (a new phone, say), accept their new identity to keep chatting. They won't be verified anymore; verify them with emoji again whenever you can.\n\nIf you're not sure, don't: someone may be posing as them.",
+  "trust.changed": "{name}'s identity has changed",
+  "trust.why": "Details",
   "trust.reset": "{name}'s identity changed. That's normal after a new phone; verify them to be sure.",
   "trust.violation": "{name}'s verified identity changed. Verify them again, or accept the new identity if you're sure the change is theirs.",
   "profile.message": "Message",

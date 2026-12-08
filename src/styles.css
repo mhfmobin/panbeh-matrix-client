@@ -193,8 +193,14 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .banner.warn { background: color-mix(in srgb, #f5a623 18%, transparent); color: #c77700; }
 .banner.danger { background: color-mix(in srgb, #e53935 15%, transparent); color: #d32f2f; }
-.banner.identity span { flex: 1; }
 .banner.identity button { color: inherit; font-weight: 600; white-space: nowrap; }
+.banner.identity { animation: pop 0.2s ease-out; }
+.banner.identity.leaving { animation: pop-out 0.2s ease-in forwards; pointer-events: none; }
+.banner.identity button:not(.info) { padding-top: 2px; } /* Vazirmatn's tall descent space sits the letters high in their line */
+.banner.identity .info { display: flex; padding: 2px; margin-inline-end: auto; } /* right after the text; the buttons keep the far end */
+.banner.identity .verify { display: none; } /* phones: no room, it's in the info popup */
+@media (min-width: 520px) { .banner.identity .verify { display: block; } }
+.banner.identity .what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; text-align: start; }
 .banner.live-loc span { flex: 1; }
 .banner.live-loc button { color: inherit; font-weight: 600; }
 .banner.update { position: relative; overflow: hidden; }
@@ -313,6 +319,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }
 .room-top :is(.banner, .call-bar, .now-playing, .predecessor) { margin: 0; border: 0; border-radius: 18px; }
 .room-top .banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
+.room-top .banner.warn { background: color-mix(in srgb, #f5a623 18%, var(--panel)); }
+.room-top .banner.danger { background: color-mix(in srgb, #e53935 15%, var(--panel)); }
 @media (prefers-reduced-transparency: reduce) {
   .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) {
     background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
