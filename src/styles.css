@@ -1793,6 +1793,15 @@ img.tint {
 :root[data-theme="dark"] .ti-stack { --ti-sep: var(--bg); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ti-stack { --ti-sep: var(--bg); } }
 .ti-stack.closing { animation: ti-out var(--dur-slow) var(--ease-out) forwards; }
+/* Settings: a 420px panel on the start edge (right in Farsi, next to the sidebar gear) over a dim backdrop, like the old sheet; sub-pages still push forward */
+@media (min-width: 421px) {
+  .ti-stack.st { inset-inline: 0 auto; width: 420px; box-shadow: calc(var(--fwd) * 4px) 0 30px rgba(0, 0, 0, 0.2); animation-name: st-in; }
+  .ti-stack.st.closing { animation-name: st-out; }
+}
+@keyframes st-in { from { transform: translateX(calc(var(--fwd) * -100%)); } }
+@keyframes st-out { to { transform: translateX(calc(var(--fwd) * -100%)); } }
+.st-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(0, 0, 0, 0.35); animation: fade 0.18s; }
+.st-backdrop.closing { animation: fade-out 0.18s var(--ease-out) forwards; pointer-events: none; }
 @media (min-width: 701px) { /* beside the chat, on its forward side, like Telegram Desktop */
   .ti-stack { --ti-from: calc(var(--fwd) * 100%); inset-inline-start: auto; width: min(420px, 100%); box-shadow: calc(var(--fwd) * -4px) 0 30px rgba(0, 0, 0, 0.2); }
 }
@@ -1994,10 +2003,9 @@ button.ti-row:active { background: var(--hover); }
 /* main page: hero camera badge, coloured squares (--c), account rows */
 .ti-page .ti-hero .ti-av > button { position: relative; }
 .st-cam { position: absolute; inset-block-end: 2px; inset-inline-end: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; border: 3px solid var(--ti-sep); box-sizing: content-box; margin: -3px; pointer-events: none; }
-.ti-hero .sub { unicode-bidi: isolate; }
-.ti-hero .ti-name { max-width: 100%; }
-.ti-hero h1 { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ti-hero h1:has(> svg) { display: inline-flex; overflow: visible; white-space: normal; } /* the info screen's lock + name: as before */
+.st-hero .sub { unicode-bidi: isolate; }
+.st-hero .ti-name { max-width: 100%; }
+.st-hero h1 { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-sq { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--c); color: #fff; }
 .ti-stack { --st-dark: #1c1c1e; } /* GitHub's square: near-black, lightened in dark mode so it stays visible */
 :root[data-theme="dark"] .ti-stack { --st-dark: #4a4a50; }
@@ -2050,8 +2058,7 @@ button.ti-row:active { background: var(--hover); }
 .st-input { padding-block: 0; }
 .st-input > input { flex: 1; min-width: 0; min-height: 56px; border: 0; background: none; padding: 0; font: inherit; color: var(--text); outline: none; }
 .ti-note.error { color: #e53935; }
-.st-ok { padding-block: 6px; }
-.st-ok .card { width: 100%; }
+.ti-note.st-warn { padding: 12px 20px 4px; color: var(--text); }
 label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sub code.recovery-key { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .st-radio { cursor: pointer; }

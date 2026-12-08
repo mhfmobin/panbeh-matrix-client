@@ -1077,6 +1077,8 @@ export default {
   "dl.voice": "Voice and video messages",
   "dl.upTo": "Up to {size}",
   "dl.noLimit": "No limit",
+  "dl.upToMid": "up to {size}",
+  "dl.noLimitMid": "no limit",
   "dl.rest": "Everything else downloads with a tap.",
   "dl.meteredAndroid": "Wi-Fi that Android treats as metered, like a phone hotspot, counts as mobile data.",
   "dl.desktopWifi": "On a computer, the connection counts as Wi-Fi.",

@@ -79,12 +79,12 @@ export function applyPrefs(p = loadPrefs()) {
 const NETS = ["mobile", "wifi"] as const, KINDS: DlKind[] = ["photos", "videos", "files", "gifs", "voice"];
 export type View = "main" | "chats" | "notify" | "privacy" | "data" | "account" | "app"
   | "devices" | "password" | "keys" | "blocked" | "deactivate" | "link" | "lock" | "emoji"
-  | "language" | "devices-main" | "link-main" | `autodl-${typeof NETS[number]}` | `autodl-${typeof NETS[number]}-${DlKind}`;
+  | "language" | "devices-main" | "link-main" | "autodl" | `autodl-${typeof NETS[number]}` | `autodl-${typeof NETS[number]}-${DlKind}`;
 /** Opens Settings from anywhere (main.tsx owns it). */
 export let openSettings = (_v: View) => {};
 export const setSettingsOpener = (f: (v: View) => void) => { openSettings = f; };
 /** Where a page's back goes; the rest go to the main page. `devices-main` and `link-main` are the same pages opened from the main page, so back returns there. */
-const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", emoji: "chats", link: "account", password: "account", deactivate: "account",
+const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", autodl: "data", emoji: "chats", link: "account", password: "account", deactivate: "account",
   ...Object.fromEntries(NETS.flatMap((n) => [[`autodl-${n}`, "data"], ...KINDS.map((k) => [`autodl-${n}-${k}`, `autodl-${n}`])])) };
 
 /** A row that opens another page of settings. */
@@ -164,11 +164,9 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const profile = useProfile();
   const [menu, menuUi] = useMenu();
   const [closing, close] = useDismiss(onClose, 300);
-  const full = viewChain(view, PARENT, "main");
-  const chain = full;
+  const chain = viewChain(view, PARENT, "main");
   const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
   settled.current = settled.current.filter((v) => chain.includes(v)); // a page that has left the stack slides in again next time
-  const go = setView;
   useTick(client, [ClientEvent.AccountData]); // the blocked count
   const [devCount, setDevCount] = useState<number | null>(null);
   useEffect(() => { if (view === "privacy") client.getDevices().then((r) => setDevCount(r.devices.length), () => {}); }, [view]); // every return to Privacy (e.g. after signing a device out)
@@ -302,12 +300,14 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       </Card>
     </>);
 
-    return <MainPage nav={nav} profile={profile} menu={menu} go={go} hint={{ chats: t("set.chatsHint", { theme: THEMES[prefs.theme] }), notify: prefs.notify ? t("mute.on") : t("common.off"),
+    return <MainPage nav={nav} profile={profile} menu={menu} go={setView} hint={{ chats: t("set.chatsHint", { theme: THEMES[prefs.theme] }), notify: prefs.notify ? t("mute.on") : t("common.off"),
       privacy: security === "unlock" ? t("set.unverified") : security === "setup" ? t("set.noRecovery") : t("set.privacyHint"),
       app: u.status === "available" || u.status === "ready" || u.status === "downloading" ? t("update.newIs", { v: ver(u.version) }) : t("app.name") + " " + ver(VERSION.replace(/^v/, "")) }} />;
   };
   return (
-    <FrameStack closing={closing} className={chain.length > 2 ? "st" : ""}>
+    <>
+    {createPortal(<div className={"st-backdrop" + (closing ? " closing" : "")} onClick={close} />, document.body)}
+    <FrameStack closing={closing} className="st">
       {chain.map((v, i) => (
         <FramePage key={v} top={i === chain.length - 1} first={i === 0} still={settled.current.includes(v)} onBack={i === 0 ? close : () => setView(PARENT[v] ?? "main")}>
           {(back) => render(v, back)}
@@ -315,6 +315,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       ))}
       {menuUi}
     </FrameStack>
+    </>
   );
 }
 
@@ -454,14 +455,14 @@ function Storage({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => voi
 
 const DL_NAMES: Record<DlKind, string> = { photos: t("dl.photos"), videos: t("dl.videos"), files: t("dl.files"), gifs: t("dl.gifs"), voice: t("dl.voice") };
 const DL_ICONS: Record<DlKind, IconName> = { photos: "image", videos: "video", files: "file", gifs: "smile", voice: "mic" };
-const mbText = (mb: number) => mb ? t("dl.upTo", { size: formatSize(mb << 20) }) : t("dl.noLimit");
+const mbText = (mb: number, mid = false) => mb ? t(mid ? "dl.upToMid" : "dl.upTo", { size: formatSize(mb << 20) }) : t(mid ? "dl.noLimitMid" : "dl.noLimit"); // mid: inside a sentence
 /** "Photos, voice messages" for the data page; "Off" when nothing downloads by itself. */
 const dlSummary = (r: AutoDl[keyof AutoDl]) => KINDS.filter((k) => dlOn(r[k])).map((k) => DL_NAMES[k]).join(t("dl.sep")) || t("dl.sumOff");
 /** "Personal chats and groups, up to 10 MB" for one kind. */
 function kindSummary(r: AutoDl[keyof AutoDl][DlKind]) {
   if (!dlOn(r)) return t("dl.sumOff");
   const who = t(r.dm && r.group ? "dl.sumBoth" : r.dm ? "dl.sumDm" : "dl.sumGroup");
-  return "maxMB" in r ? t("dl.sumLimit", { who, size: mbText(r.maxMB) }) : who;
+  return "maxMB" in r ? t("dl.sumLimit", { who, size: mbText(r.maxMB, true) }) : who;
 }
 type DlProps = { prefs: Prefs; set: (p: Partial<Prefs>) => void; net: keyof AutoDl };
 const putDl = ({ prefs, set, net }: DlProps, kind: DlKind, patch: Parameters<typeof setDlKind>[3]) => set({ autoDl: setDlKind(prefs.autoDl, net, kind, patch) });
@@ -470,7 +471,7 @@ const putDl = ({ prefs, set, net }: DlProps, kind: DlKind, patch: Parameters<typ
 function DlNetPage({ go, ...p }: DlProps & { go: (v: View) => void }) {
   const { prefs, net } = p;
   return (
-    <Card hint={<>{t("dl.rest")} {net === "wifi" ? (isNative ? t("dl.meteredAndroid") : t("dl.desktopWifi")) : ""}</>}>
+    <Card hint={<>{t("dl.rest")}{net === "wifi" && isNative ? " " + t("dl.meteredAndroid") : ""}{!isNative ? " " + t("dl.desktopWifi") : ""}</>}>
       {KINDS.map((kind) => {
         const r = prefs.autoDl[net][kind];
         return (
@@ -710,7 +711,7 @@ function MainPage({ nav, profile: pr, menu, go, hint }: { nav: FrameNav; profile
             );
           })}
           <button className="ti-row st-acc accent" onClick={addAccount}>
-            <i className="st-sq" style={{ "--c": "#3390ec" } as CSSProperties}><Icon name="plus" size={19} /></i>
+            <i className="st-sq" style={{ "--c": "var(--accent)" } as CSSProperties}><Icon name="plus" size={19} /></i>
             <span><b>{t("set.addAccount")}</b></span>
           </button>
         </Card>
@@ -879,7 +880,7 @@ const PlatIcon = ({ d, size = 22 }: { d: Device; size?: number }) => {
 };
 
 /** A device's details and its Verify / Sign out buttons, as a bottom sheet (portalled to body: the 420px Settings panel doesn't clip it). */
-function DeviceSheet({ d, state, busy, onVerify, onSignOut, onClose }: { d: Device; state: ReactNode; busy: boolean; onVerify?: () => void; onSignOut: () => void; onClose: () => void }) {
+function DeviceSheet({ d, state, busy, onVerify, onSignOut, onClose }: { d: Device; state: ReactNode; busy: boolean; onVerify?: () => void; onSignOut?: () => void; onClose: () => void }) {
   const [closing, close] = useDismiss(onClose, 180);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -897,10 +898,10 @@ function DeviceSheet({ d, state, busy, onVerify, onSignOut, onClose }: { d: Devi
         {L(t("dev.id"), d.device_id)}
         {d.last_seen_ip && L(t("dev.ip"), d.last_seen_ip)}
         {d.last_seen_ts ? <div className="ti-row"><span><b>{t("dev.lastSeen")}</b></span><em>{stamp(d.last_seen_ts)}</em></div> : null}
-        <div className="st-bu">
+        {(onVerify || onSignOut) && <div className="st-bu">
           {onVerify && <button className="pr" disabled={busy} onClick={() => { close(); onVerify(); }}>{t("dev.verify")}</button>}
-          <button className="dn" disabled={busy} onClick={() => { close(); onSignOut(); }}>{t("common.signOut")}</button>
-        </div>
+          {onSignOut && <button className="dn" disabled={busy} onClick={() => { close(); onSignOut(); }}>{t("common.signOut")}</button>}
+        </div>}
       </div>
     </div>,
     document.body);
@@ -968,12 +969,13 @@ function Devices() {
     const inner = <><PlatIcon d={d} /><span><b>{d.display_name ?? d.device_id}</b>{state(d)}<small>{d.last_seen_ts ? stamp(d.last_seen_ts) : ""}</small></span></>;
     return tap ? <button key={d.device_id} className="ti-row st-dev" onClick={() => setSel(d.device_id)}>{inner}</button> : <div key={d.device_id} className="ti-row st-dev">{inner}</div>;
   };
-  const open = others.find((d) => d.device_id === sel);
+  const open = list.find((d) => d.device_id === sel);
+  const isMine = open === mine; // this device: its details only, nothing to verify or sign out here
 
   return (
     <>
       {mine && <Card title={t("dev.this")}>
-        {row(mine)}
+        {row(mine, true)}
         {others.length > 0 && (oauth
           ? <FrameRow icon="screen" title={t("dev.manage")} onClick={() => manage()} className="accent st-out" />
           : <FrameRow icon="logout" title={t("dev.signOutOthers")} className="ti-red st-out" disabled={busy} onClick={() => confirmDialog(t("dev.signOutOthersQ"), { danger: true }).then((y) => y && void remove(others.map((d) => d.device_id)))} />)}
@@ -993,8 +995,8 @@ function Devices() {
       )}
       {error && <p className="ti-note error">{error}</p>}
       {open && <DeviceSheet d={open} state={state(open)} busy={busy}
-        onVerify={trust[open.device_id] && !trust[open.device_id]!.crossSigningVerified ? () => verify(open.device_id) : undefined}
-        onSignOut={() => (oauth ? manage(open.device_id) : remove([open.device_id]))} onClose={() => setSel(null)} />}
+        onVerify={!isMine && trust[open.device_id] && !trust[open.device_id]!.crossSigningVerified ? () => verify(open.device_id) : undefined}
+        onSignOut={isMine ? undefined : () => (oauth ? manage(open.device_id) : remove([open.device_id]))} onClose={() => setSel(null)} />}
     </>
   );
 }
@@ -1055,7 +1057,7 @@ function ChangePassword() {
           <label className="ti-row st-input"><input type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder={t("acc.new")} autoComplete="new-password" required minLength={8} /></label>
           <label className="ti-row st-input"><input type="password" value={again} onChange={(e) => setAgain(e.target.value)} placeholder={t("acc.again")} autoComplete="new-password" required /></label>
           {error && <p className="ti-note error">{error}</p>}
-          {done && <div className="ti-row st-ok"><p className="card ok"><Icon name="check" size={16} /> {done}</p></div>}
+          {done && <div className="ti-row ti-ok"><Icon name="check" size={22} /><span><b>{done}</b></span></div>}
         </Card>
       </form>
       <button className="primary" form="pw-form" disabled={busy}>{busy ? t("common.working") : t("acc.change")}</button>
@@ -1098,7 +1100,7 @@ function Keys() {
     <label className="ti-row st-input"><input type="password" value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} autoComplete={auto} required /></label>;
   const status = (f: ReturnType<typeof useForm>) => <>
     {f.error && <p className="ti-note error">{f.error}</p>}
-    {f.done && <div className="ti-row st-ok"><p className="card ok"><Icon name="check" size={16} /> {f.done}</p></div>}
+    {f.done && <div className="ti-row ti-ok"><Icon name="check" size={22} /><span><b>{f.done}</b></span></div>}
   </>;
   return (
     <>
@@ -1157,7 +1159,8 @@ function Deactivate() {
   return (
     <>
       <form id="deact-form" onSubmit={submit}>
-        <Card hint={t("acc.deactivateAbout")}>
+        <Card>
+          <p className="ti-note st-warn">{t("acc.deactivateAbout")}</p>
           <label className="ti-row st-input"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("rec.accountPassword")} autoComplete="current-password" required /></label>
           {error && <p className="ti-note error">{error}</p>}
         </Card>
