@@ -2069,3 +2069,21 @@ button.ti-row:active { background: var(--hover); }
 .ti-card > .dl-row { padding-inline: 20px; }
 .st-sub .ti-card > .card { margin: 0; border-radius: 0; border: 0; background: none; padding: 12px 20px; } /* the recovery form sits in its card as plain content */
 .st-sub .ti-row > span > small { text-align: var(--start); }
+/* chats & appearance: theme thumbnails (C2A) */
+.st-themes { display: flex; gap: 10px; padding: 12px 16px 4px; }
+.st-th { flex: 1; display: grid; gap: 8px; justify-items: center; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
+.st-th.on { color: var(--text); font-weight: 600; }
+.st-th .pv { position: relative; width: 100%; aspect-ratio: 0.72; border-radius: 12px; overflow: hidden; border: 2px solid var(--border); box-sizing: border-box; }
+.st-th.on .pv { border-color: var(--accent); }
+.st-th .h { position: absolute; inset: 0; }
+.st-th .h.l { background: #dfe7ee; --o: #fff; }
+.st-th .h.d { background: #0f1419; --o: #2b2f34; }
+.st-th .h.half { clip-path: inset(0 0 0 50%); }
+:root[dir="rtl"] .st-th .h.half { clip-path: inset(0 50% 0 0); }
+.st-th .h u { position: absolute; height: 14%; border-radius: 8px; width: 62%; }
+.st-th .h u:nth-child(1) { top: 16%; inset-inline-start: 8%; background: var(--o); }
+.st-th .h u:nth-child(2) { top: 38%; inset-inline-end: 8%; background: var(--accent); width: 54%; }
+.st-th .h u:nth-child(3) { top: 60%; inset-inline-start: 8%; background: var(--o); width: 48%; }
+.st-themes + .swatches { margin: 14px 16px; justify-content: space-between; }
+.st-wp { padding: 0 16px 12px; }
+.st-pad .text-size-preview { margin-bottom: 0; }

@@ -14,7 +14,6 @@ import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCach
 import { dropIndex, indexLoaded } from "../searchIndex.ts";
 import { LockSettings } from "./Lock.tsx";
 import { lockConf } from "../lock.ts";
-import { useSlider } from "./useSlider.ts";
 import { clock, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, viewChain, type AutoDl, type DlKind } from "../logic.ts";
 import { decryptKeyFile, encryptKeyFile } from "../keyfile.ts";
 import { showVerification } from "./Verify.tsx";
@@ -161,7 +160,6 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   };
 
   const [view, setView] = useState<View>(start);
-  const pill = useSlider<HTMLDivElement>();
   const u = useUpdate();
   const profile = useProfile();
   const [menu, menuUi] = useMenu();
@@ -194,9 +192,17 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     if (v === "chats") return page(t("set.chats"), <>
       <Card title={t("set.appearance")} pad>
         <TextSize value={prefs.textSize} onChange={(v) => set({ textSize: v })} />
-        <div className="segmented" data-pill ref={pill}>
-          {(Object.keys(THEMES) as Prefs["theme"][]).map((t) => (
-            <button key={t} className={prefs.theme === t ? "on" : ""} onClick={() => set({ theme: t })}>{THEMES[t]}</button>
+      </Card>
+      <Card>
+        <div className="st-themes" role="radiogroup" aria-label={t("set.appearance")}>
+          {(Object.keys(THEMES) as Prefs["theme"][]).map((k) => (
+            <button key={k} role="radio" aria-checked={prefs.theme === k} className={"st-th" + (prefs.theme === k ? " on" : "")} onClick={() => set({ theme: k })}>
+              <span className="pv" aria-hidden>
+                {k === "system" ? <><i className="h l"><u /><u /><u /></i><i className="h d half"><u /><u /><u /></i></>
+                  : <i className={"h " + (k === "light" ? "l" : "d")}><u /><u /><u /></i>}
+              </span>
+              {THEMES[k]}
+            </button>
           ))}
         </div>
         <div className="swatches" role="radiogroup" aria-label={t("set.accent")}>
@@ -204,7 +210,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
             <button key={a} role="radio" aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? "on" : ""} style={{ background: a }} onClick={() => set({ accent: a })} />
           ))}
         </div>
-        <div className="wallpapers">
+        <div className="wallpapers st-wp">
           {Object.entries(WALLPAPERS).map(([w, label]) => (
             <button key={w} data-wallpaper={w} className={"wallpaper-thumb" + (prefs.wallpaper === w ? " on" : "")} onClick={() => set({ wallpaper: w })}>
               <span>{label}</span>
@@ -325,7 +331,7 @@ function TextSize({ value, onChange }: { value: number; onChange: (v: number) =>
           onChange={(e) => {
             const el = e.currentTarget, at = el.getBoundingClientRect().top;
             onChange(+el.value); // the whole app resizes at once (applyPrefs), this page's headings above too
-            const sheet = el.closest(".sheet");
+            const sheet = el.closest(".ti-scroll");
             if (sheet) sheet.scrollTop += el.getBoundingClientRect().top - at; // keep the slider under the finger
           }} />
         <span className="a-big" aria-hidden>A</span>
