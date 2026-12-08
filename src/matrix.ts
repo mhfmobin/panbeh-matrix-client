@@ -180,8 +180,13 @@ export const pastFirstSync = () => firstSyncDone;
 let status: SyncStatus = navigator.onLine ? "updating" : "offline"; // the page opens catching up
 let statusSince = Date.now();
 const statusSubs = new Set<() => void>();
-function updateStatus() {
-  const next = syncStatusOf(navigator.onLine, client?.getSyncState());
+// navigator.onLine is only a hint: a WebView or Electron behind a VPN, or after a network switch, can say offline for good
+// while everything works. A sync that came back says otherwise, until the browser reports a change again
+let online = navigator.onLine;
+function updateStatus(e?: unknown) {
+  if (e instanceof Event) online = navigator.onLine;
+  else if (e === SyncState.Syncing) online = true;
+  const next = syncStatusOf(online, client?.getSyncState());
   if (next === status) return;
   if (!status) statusSince = Date.now();
   status = next;

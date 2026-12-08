@@ -1,9 +1,10 @@
 import { t } from "./i18n.ts";
-import { client, openDM } from "./matrix.ts";
+import { client } from "./matrix.ts";
 import { errText } from "./ui/common.tsx";
 import { requestJump } from "./ui/Search.tsx";
 import { parseMatrixHash, parseMatrixLink, type Target } from "./uri.ts";
 import { alertDialog, confirmDialog } from "./ui/dialog.tsx";
+import { joinOrKnock, startDM } from "./ui/NewChat.tsx";
 
 /** Links that arrived before the first sync (cold start): the Shell drains them once it can navigate. */
 const queue: string[] = [];
@@ -35,8 +36,8 @@ async function openLink(link: string) {
 export async function openTarget(to: Target) {
   if (to.kind === "user") {
     if (to.id === client.getUserId()) return;
-    if (!(await confirmDialog(t("open.dm", { id: to.id })))) return;
-    location.hash = await openDM(to.id);
+    const dm = await startDM(to.id, t("open.dm", { id: to.id })); // one question: the usual one, or that they can't be found
+    if (dm) location.hash = dm;
     return;
   }
   let roomId = joinedRoom(to.id)?.roomId;
@@ -47,7 +48,8 @@ export async function openTarget(to: Target) {
       const r = await client.getRoomIdForAlias(to.id);
       via = via.length ? via : r.servers;
     }
-    roomId = (await client.joinRoom(to.id, via.length ? { viaServers: via } : undefined)).roomId;
+    roomId = (await joinOrKnock(to.id, via.length ? via : undefined))?.roomId; // a room that needs approval offers to ask
+    if (!roomId) return;
   }
   location.hash = roomId;
   if (to.eventId) requestJump(roomId, to.eventId);

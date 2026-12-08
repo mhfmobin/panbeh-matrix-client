@@ -1,8 +1,8 @@
 import { t } from "../i18n.ts";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EventType, type IPublicRoomsChunkRoom, type Room } from "matrix-js-sdk";
-import { addToSpace, client, createChat, openDM } from "../matrix.ts";
-import { aliasLocalpart, isUserId, num, supportsRestricted } from "../logic.ts";
+import { addToSpace, client, createChat, dmPeer, findDM, isDirect, openDM } from "../matrix.ts";
+import { aliasLocalpart, isUserId, num, profileGap, supportsRestricted } from "../logic.ts";
 import { usePromise } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, errText, me, Select, Sheet, toast } from "./common.tsx";
@@ -50,11 +50,25 @@ export function NewChat({ activeSpace, onOpen }: { activeSpace?: string; onOpen:
   );
 }
 
+/** A private chat with someone, made only after their profile is found: a user who isn't there is told so (no empty room nobody can join),
+ *  one who can't be checked is asked about. `ask`: what to ask even when they're found. Null = no chat made. */
+export async function startDM(userId: string, ask?: string): Promise<string | null> {
+  const existing = findDM(userId);
+  if (existing) return existing;
+  let q = ask;
+  try { await client.getProfileInfo(userId); } catch (e) {
+    if (profileGap(e) === "missing") { alertDialog(t("dm.missing", { id: userId })); return null; }
+    q = t("dm.unchecked", { id: userId, server: userId.slice(userId.indexOf(":") + 1) });
+  }
+  if (q && !(await confirmDialog(q, { ok: t("dm.anyway") }))) return null;
+  return openDM(userId);
+}
+
 function NewDM({ onDone }: { onDone: (roomId: string) => void }) {
   const [busy, setBusy] = useState(false);
   const pick = (p: Person) => {
     setBusy(true);
-    openDM(p.userId).then(onDone, (e) => { alertDialog(errText(e)); setBusy(false); });
+    startDM(p.userId).then((id) => (id ? onDone(id) : setBusy(false)), (e) => { alertDialog(errText(e)); setBusy(false); });
   };
   return busy ? <p className="muted">{t("new.creatingChat")}</p> : <UserPicker onPick={pick} />;
 }
@@ -90,15 +104,22 @@ export function UserPicker({ onPick, exclude = [], autoFocus = true }: { onPick:
     return () => { live = false; clearTimeout(t); };
   }, [q]);
 
+  // before anything is typed: people I already have a chat with, latest first
+  const recent = useMemo<Person[]>(() => client.getRooms()
+    .filter((r) => r.getMyMembership() === "join" && isDirect(r))
+    .sort((a, b) => b.getLastActiveTimestamp() - a.getLastActiveTimestamp())
+    .flatMap((r) => { const id = dmPeer(r); if (!id) return []; const m = r.getMember(id), u = client.getUser(id); return [{ userId: id, name: m?.name ?? u?.displayName ?? id, avatar: m?.getMxcAvatarUrl() ?? u?.avatarUrl }]; })
+    .filter((p, i, all) => all.findIndex((x) => x.userId === p.userId) === i), []); // one row per person, even with several DMs
   const hide = new Set([me(), ...exclude]);
-  const shown = results?.filter((p) => !hide.has(p.userId));
+  const shown = (results ?? (q.trim() ? null : recent))?.filter((p) => !hide.has(p.userId));
   return (
     <div className="picker">
       <label className="search">
         <Icon name="search" size={16} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("new.userPlaceholder")} aria-label={t("new.searchUser")} autoFocus={autoFocus} />
       </label>
-      {shown?.length === 0 && <p className="muted">{t("new.noUser")}</p>}
+      {shown?.length === 0 && results && <p className="muted">{t("new.noUser")}</p>}
+      {!results && !!shown?.length && <p className="muted">{t("new.recent")}</p>}
       {shown?.map((p) => (
         <button key={p.userId} type="button" className="user-row" onClick={() => { onPick(p); setQ(""); }}>
           <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={42} />
