@@ -211,7 +211,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 /* Telegram: the tabs sit in one pill; the chosen tab's own filled pill (.folder-indicator) slides between them */
 .folders {
-  display: flex; gap: 2px; margin: 4px 12px 8px; padding: 4px; border-radius: 24px; background: var(--hover); flex: none;
+  display: flex; gap: 2px; margin: 4px 12px 8px; padding: 3px; border-radius: 22px; background: var(--hover); flex: none;
   overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; -webkit-overflow-scrolling: touch;
 }
 .folders::-webkit-scrollbar { display: none; }
@@ -230,7 +230,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {
-  position: relative; z-index: 1; padding: 9px 14px 7px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
+  position: relative; z-index: 1; padding: 6px 14px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
   border-radius: 20px; transition: color 0.15s, background 0.15s;
 }
 @media (hover: hover) { .folders button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } } /* touch: :hover sticks to the last tapped tab */
@@ -240,7 +240,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .folders button { -webkit-touch-callout: none; }
 .folders button.dragging { z-index: 2; background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); transition: none !important; }
 .folders { position: relative; }
-.folder-indicator { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 0; pointer-events: none; }
+.folder-indicator { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 0; pointer-events: none; }
 .calls-tabs button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); } /* no sliding pill there */
 .folder-indicator.ready { transition: transform var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folder-badge, .badge {
