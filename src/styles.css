@@ -306,8 +306,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .room-head-text b { text-overflow: clip; }
 .room-top .room-head-text b.long[dir="rtl"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
 .room-top .room-head-text b.long[dir="ltr"] { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
-.room-top .pinned-bar { border: 0; border-radius: 25px; min-height: 50px; box-sizing: border-box; padding: 4px 6px; padding-inline-start: 8px; }
+.room-top .pinned-bar { border: 0; border-radius: 25px; min-height: 50px; box-sizing: border-box; padding: 4px 6px; padding-inline-start: 14px; }
 .room-top .pinned-main { padding: 2px 6px; gap: 8px; }
+.room-top .pinned-ticks { margin-block: 3px; }
 .room-top .pinned-main:hover { background: none; }
 .room-top .pinned-text { font-size: calc(13px * var(--text-scale)); line-height: 1.35; }
 .room-top .pinned-text b { font-size: calc(12px * var(--text-scale)); }
