@@ -283,7 +283,7 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
   const mentioned = row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0;
   return (
     <button className={"room-item" + (active ? " active" : "")} onClick={click(onClick)} {...handlers}>
-      <span className="avatar-wrap"><RoomAvatar room={room} size={48} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
+      <span className="avatar-wrap"><RoomAvatar room={room} size={52} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
       <div className="room-item-body">
         <div className="room-item-top">
           <span className="room-name">{room.name}</span>
@@ -384,7 +384,7 @@ const SavedTicks = ({ seen }: { seen: boolean }) =>
 function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick: () => void }) {
   return (
     <button className={"room-item" + (active ? " active" : "")} onClick={onClick}>
-      <span className="avatar-wrap"><Avatar mxc={r.avatar} name={r.name} id={r.id} size={48} /></span>
+      <span className="avatar-wrap"><Avatar mxc={r.avatar} name={r.name} id={r.id} size={52} /></span>
       <div className="room-item-body">
         <div className="room-item-top">
           <span className="room-name">{r.name}</span>

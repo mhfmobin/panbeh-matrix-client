@@ -265,7 +265,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-list::-webkit-scrollbar-thumb { background: var(--thumb); }
 .empty-list { color: var(--muted); text-align: center; margin-top: 40px; font-size: calc(15px * var(--text-scale)); }
 .room-item {
-  display: flex; align-items: center; gap: 12px; width: calc(100% - 16px); margin: 0 8px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 12px; width: calc(100% - 8px); margin: 0 4px; padding: 5px 8px;
   border-radius: 12px; text-align: start; transition: background 0.2s, color 0.2s;
 }
 @media (hover: hover) { .room-item:hover { background: var(--hover); } }
