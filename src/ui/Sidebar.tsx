@@ -140,6 +140,14 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     <RoomItem row={r} active={r.id === selected} onClick={() => onSelect(r.id)} onMenu={(x, y) => setMenu({ row: r, x, y })} />
   );
 
+  // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
+  const archiveRow = !q && !inArchiveView && active === "all" && archived.length > 0 && (
+    <button className="space-row archive-row" onClick={() => setArchive(true)}>
+      <Icon name="archive" size={18} /> {t("archive")} <small>{num(archived.length)}</small>
+      {unreadIn("archive") > 0 && <span className="badge muted">{num(unreadIn("archive"))}</span>}
+    </button>
+  );
+
   return (
     <aside className={"sidebar" + (folded ? " folded" : "") + (typing ? " typing" : "")}>
       <div className="sidebar-top" ref={top}>
@@ -180,12 +188,6 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
           {!q && !inArchiveView && activeSpace && (
             <button className="space-row" onClick={() => setSpaceInfo(true)}><Icon name="space" size={18} /> {t("sidebar.manageSpace")}</button>
           )}
-          {!q && !inArchiveView && active === "all" && archived.length > 0 && (
-            <button className="space-row archive-row" onClick={() => setArchive(true)}>
-              <Icon name="archive" size={18} /> {t("archive")} <small>{num(archived.length)}</small>
-              {unreadIn("archive") > 0 && <span className="badge muted">{num(unreadIn("archive"))}</span>}
-            </button>
-          )}
         </>}
       </div>
       {inCalls ? <div className="calls-pane"><CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /></div> : <>
@@ -200,7 +202,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} onScroll={onList} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} onScroll={onList} components={TOP_SPACE} context={archiveRow} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -358,7 +360,7 @@ function useTopHeight() {
   }, []);
   return top;
 }
-const TOP_SPACE = { Header: () => <div className="top-space" /> };
+const TOP_SPACE = { Header: ({ context }: { context?: ReactNode }) => <><div className="top-space" />{context}</> };
 /** Telegram: the search folds away on phones; with a mouse (desktop, Telegram Desktop) it stays */
 /** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
  *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */
