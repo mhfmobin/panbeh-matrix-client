@@ -295,8 +295,8 @@ button:disabled { opacity: 0.6; cursor: default; }
   content: ""; position: absolute; z-index: -1; inset: 0 0 8px; /* 0 at the last pill's lower edge, not past it (Telegram's) */ pointer-events: none;
   background: linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.65) 60%, transparent);
 }
-:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.55) 60%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.55) 60%, transparent); } }
+:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.45) 60%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.45) 60%, transparent); } }
 .room-top .room-head { min-height: 0; padding: 0; gap: 8px; background: none; border: 0; }
 .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) { /* :is() outranks .pinned-bar's own solid background further down */
   background: color-mix(in srgb, var(--panel) 85%, transparent);
