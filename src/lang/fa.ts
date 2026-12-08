@@ -1139,7 +1139,7 @@ export default {
   "set.editName": "ویرایش نام",
   "set.security": "امنیت",
   "set.recoveryRow": "بازیابی رمزنگاری",
-  "set.keywords": "کلمه‌های کلیدی",
+  "notify.keywords": "کلمه‌های کلیدی",
   "set.version": "پنبه {v}",
   "notify.delivery": "دریافت",
   "dl.card": "دانلود خودکار",

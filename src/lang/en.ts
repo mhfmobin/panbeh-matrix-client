@@ -1178,7 +1178,7 @@ export default {
   "set.editName": "Edit name",
   "set.security": "Security",
   "set.recoveryRow": "Encryption recovery",
-  "set.keywords": "Keywords",
+  "notify.keywords": "Keywords",
   "set.version": "Panbeh {v}",
   "notify.delivery": "Delivery",
   "dl.card": "Auto-download",
