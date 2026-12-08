@@ -229,7 +229,10 @@ button:disabled { opacity: 0.6; cursor: default; }
 @media (prefers-reduced-transparency: reduce) { .sidebar-top { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .top-space { height: var(--top-h, 0px); }
 .sidebar > .room-list.scroll, .list-swipe > .skeleton-list { padding-top: var(--top-h, 0px); }
-.list-swipe > .empty-list { margin-top: calc(var(--top-h, 0px) + 40px); }
+/* touch: every list can be pushed up by the search's height, however few chats it has, so the search folds in a short folder too (the blank end is Telegram's too) */
+@media (hover: none), (pointer: coarse) { .sidebar [data-viewport-type="element"] > :last-child { min-height: calc(100% + 44px - var(--top-h, 0px)); }
+  .empty-scroll > div { min-height: calc(100% + 44px); } }
+.list-swipe > .empty-scroll { padding-top: var(--top-h, 0px); }
 .calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {

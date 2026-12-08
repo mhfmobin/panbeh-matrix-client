@@ -59,15 +59,32 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   useEffect(() => { if (!archived.length) setArchive(false); }, [archived.length]); // last one unarchived
   // Telegram: the search moves up with the list and fades, the tabs following it; --fold (0..FOLD_AT px, unitless) is how
   // far it has gone, set straight from the scroll position (state per frame would lag the finger)
-  const stRef = useRef(0);
+  // Each list keeps its own scroll position, and the fold is always where the list on screen is: opening a folder shows
+  // its search the way that folder was left
+  const listKey = inArchiveView ? "archive" : active;
+  const pos = useRef(new Map<string, number>());
   const setFold = (st: number) => {
-    stRef.current = st;
     top.current?.parentElement?.style.setProperty("--fold", String(FOLDS && !typing ? Math.min(Math.max(st, 0), FOLD_AT) : 0));
     setAtTop(st < FOLD_AT);
   };
-  const onList = (e: React.UIEvent<HTMLElement>) => setFold(e.currentTarget.scrollTop);
-  useLayoutEffect(() => setFold(stRef.current), [typing]); // typing shows it whole; done, it goes back to where the list is
-  useEffect(() => setFold(0), [active, inArchiveView, inCalls, q.length >= 2]); // a new list starts at its top (an empty one never says so)
+  const onList = (e: React.UIEvent<HTMLElement>) => {
+    const st = e.currentTarget.scrollTop;
+    if (q.length < 2) pos.current.set(listKey, st);
+    setFold(st);
+  };
+  useLayoutEffect(() => {
+    const saved = inCalls || q.length >= 2 ? 0 : pos.current.get(listKey) ?? 0;
+    setFold(saved);
+    // a short list has not grown its spare scroll yet when the list mounts, so its saved position can be clamped away:
+    // put it back once laid out, and let the fold follow where the list really is
+    const raf = requestAnimationFrame(() => {
+      const sc = top.current?.parentElement?.querySelector<HTMLElement>("[data-virtuoso-scroller], .room-list.scroll");
+      if (!sc) return;
+      if (saved && sc.scrollTop !== saved) sc.scrollTop = saved;
+      setFold(sc.scrollTop);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [listKey, inCalls, typing, q.length >= 2]);
   const shown = rows.filter((r) => (q ? normalize(r.room.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)));
   const unreadIn = (id: string) => listed.filter((r) => isUnread(r) && inFolder(r, id)).length;
   const unreadChats = listed.filter((r) => isUnread(r) && !r.muted).length;
@@ -198,11 +215,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         </div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
-          {snap ? <SnapList rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
+          {snap ? <SnapList key={listKey} top={pos.current.get(listKey) ?? 0} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
-            : shown.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} onScroll={onList} components={TOP_SPACE} context={archiveRow} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : shown.length === 0 ? <EmptyList onScroll={onList} />
+            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} key={listKey} initialScrollTop={pos.current.get(listKey) ?? 0} data={shown} onScroll={onList} components={TOP_SPACE} context={archiveRow} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -405,10 +422,14 @@ function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick
   );
 }
 
-function SnapList({ rows, selected, onSelect, onScroll }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onScroll?: (e: React.UIEvent<HTMLElement>) => void }) {
+/** An empty folder still scrolls (the search folds in it too), so it sits in a scroller like the lists do. */
+const EmptyList = ({ onScroll }: { onScroll?: (e: React.UIEvent<HTMLElement>) => void }) =>
+  <div className="room-list scroll empty-scroll" onScroll={onScroll}><div><p className="empty-list">{t("sidebar.empty")}</p></div></div>;
+
+function SnapList({ rows, selected, onSelect, onScroll, top = 0 }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onScroll?: (e: React.UIEvent<HTMLElement>) => void; top?: number }) {
   const scroll = useScrollbar();
-  return rows.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={rows} onScroll={onScroll} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+  return rows.length === 0 ? <EmptyList onScroll={onScroll} />
+    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} initialScrollTop={top} data={rows} onScroll={onScroll} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
 }
 
 /** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
