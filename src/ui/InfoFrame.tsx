@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { t } from "../i18n.ts";
+import { Icon, type IconName } from "../icons.tsx";
+import { ContextMenu } from "./common.tsx";
+import { useDismiss } from "./useDismiss.ts";
+
+/** The page frame shared by the info screens and Settings: a portalled stack of full-screen `.ti-page`s. */
+export type FrameNav = { back: () => void };
+
+/** The stack. Esc (and Android back, which sends Esc to the topmost overlay) goes back one page. `closing` plays the slide-out. */
+export function FrameStack({ children, closing, className = "" }: { children: ReactNode; closing: boolean; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const open = [...document.querySelectorAll("[role=dialog], [role=menu], [role=listbox]")].filter((el) => !el.closest(".closing"));
+      const top = box.current?.lastElementChild;
+      if (!top || open[open.length - 1] !== top) return;
+      e.preventDefault();
+      (top.querySelector(".ti-bar [data-back]") as HTMLButtonElement | null)?.click();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+  return createPortal(
+    <div ref={box} className={"ti-stack" + (closing ? " closing" : "") + (className && " " + className)}>{children}</div>,
+    document.body,
+  );
+}
+
+/** One page of the stack: focus when on top, inert below, slides out before `onBack` runs (the first page leaves with the whole stack, so no delay). */
+export function FramePage({ top, first, still, onBack, children }: { top: boolean; first: boolean; still?: boolean; onBack: () => void; children: (back: () => void) => ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const [closing, back] = useDismiss(onBack, first ? 0 : 280);
+  useEffect(() => { if (top) ref.current?.focus({ preventScroll: true }); }, [top]);
+  return (
+    <section ref={ref} className={"ti-page" + (closing ? " closing" : "") + (still ? " still" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
+      {children(first ? onBack : back)}
+    </section>
+  );
+}
+
+/** Top bar: back, then the title that fades in as the hero scrolls away (`plain`: always shown), then the page's buttons.
+ *  Not plain: Telegram's floating frosted pills (back circle, title pill, one pill for the buttons) over a shade.
+ *  `centred` (Settings sub-pages): the title is plain centred text that turns into the pill as the page scrolls. */
+export function Bar({ nav, title, sub, avatar, plain, centred, children }: { nav: FrameNav; title: string; sub?: string; avatar?: ReactNode; plain?: boolean; centred?: boolean; children?: ReactNode }) {
+  return (
+    <header className={"ti-bar" + (plain ? " plain" : "") + (centred ? " st-bar" : "")}>
+      <button className="icon-btn" data-back onClick={nav.back} aria-label={t("common.back")}><Icon name="back" /></button>
+      <div className="ti-title">
+        {avatar}
+        {plain && !sub ? <h2 dir="auto">{title}</h2> : <div><b dir="auto">{title}</b>{sub && <small>{sub}</small>}</div>}
+      </div>
+      {children && <div className="ti-ends">{children}</div>}
+    </header>
+  );
+}
+
+/** Scrolls under the bar; sets --p (0 → 1 over the first 150px) on the page for the hero → bar hand-over. */
+export function Scroll({ children, onScroll, sref }: { children: ReactNode; onScroll?: (top: number) => void; sref?: React.RefObject<HTMLDivElement | null> }) {
+  const own = useRef<HTMLDivElement>(null), ref = sref ?? own;
+  return (
+    <div className="ti-scroll" ref={ref} onScroll={(e) => {
+      const y = e.currentTarget.scrollTop;
+      e.currentTarget.parentElement!.style.setProperty("--p", Math.min(y / 150, 1).toFixed(3));
+      onScroll?.(y);
+    }}>{children}</div>
+  );
+}
+
+export function Row({ icon, title, sub, onClick, end, className = "", disabled }: { icon?: IconName; title: ReactNode; sub?: ReactNode; onClick?: (e: React.MouseEvent) => void; end?: ReactNode; className?: string; disabled?: boolean }) {
+  const inner = <>{icon && <Icon name={icon} size={22} />}<span><b>{title}</b>{sub && <small>{sub}</small>}</span>{end}</>;
+  return onClick ? <button className={"ti-row " + className} onClick={onClick} disabled={disabled}>{inner}</button> : <div className={"ti-row " + className}>{inner}</div>;
+}
+
+/** A context menu for a tile or row: at the element, or at the pointer. */
+export function useMenu() {
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ReactNode } | null>(null);
+  const open = (e: { clientX: number; clientY: number; currentTarget: EventTarget }, items: ReactNode) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect?.();
+    setMenu({ x: r ? r.left + r.width / 2 : e.clientX, y: r ? r.bottom : e.clientY, items });
+  };
+  const ui = menu && <ContextMenu x={menu.x} y={menu.y} target=".ti-page button" onClose={() => setMenu(null)}><div onClick={() => setMenu(null)}>{menu.items}</div></ContextMenu>;
+  return [open, ui] as const;
+}
+export const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName; label: string; danger?: boolean; check?: boolean; onClick: () => void }) => (
+  <button role={check === undefined ? "menuitem" : "menuitemradio"} aria-checked={check} className={danger ? "danger-item" : undefined} onClick={onClick}>
+    {check === undefined ? <Icon name={icon ?? "info"} /> : <span className="menu-check">{check && <Icon name="check" />}</span>} {label}
+  </button>
+);
+

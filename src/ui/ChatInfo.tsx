@@ -1,6 +1,5 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { ClientEvent, EventType, RoomEvent, RoomStateEvent, type HierarchyRoom, type Room } from "matrix-js-sdk";
 import { addToSpace, canEditPacks, client, dmPeer, findDM, isDirect, openDM, removeFromSpace, roomPacks, setBlocked, setRoomAvatar, spaceChildren } from "../matrix.ts";
 import { matrixToLink, viaServers } from "../uri.ts";
@@ -10,6 +9,7 @@ import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, RoomAvatar, roomAvatarMxc, toast } from "./common.tsx";
 import { useSlider } from "./useSlider.ts";
 import { useDismiss } from "./useDismiss.ts";
+import { Bar, FramePage, FrameStack, Item, Row, Scroll, useMenu } from "./InfoFrame.tsx";
 import { useLongPress } from "./useLongPress.ts";
 import { ChatForm, joinOrKnock, startDM, UserPicker, type Person } from "./NewChat.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
@@ -37,7 +37,6 @@ const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["fil
 
 type Pg = { kind: "main" | "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
 type Nav = { push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
-type Menu = { x: number; y: number; items: ReactNode };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
 export function RoomInfo({ room, onClose, onSearch }: { room: Room; onClose: () => void; onSearch?: () => void }) {
@@ -54,82 +53,34 @@ function InfoStack({ room, first, onClose, onSearch, onLeave }: { room?: Room; f
   useEffect(() => { room?.loadMembersIfNeeded().catch(() => {}); }, [room]); // spaces open here without Room.tsx loading them
   const [pages, setPages] = useState<Pg[]>([first]);
   const [closing, close] = useDismiss(onClose, 300);
-  const box = useRef<HTMLDivElement>(null);
   const nav: Nav = {
     push: (p) => setPages((s) => [...s, p]),
     back: () => (pages.length > 1 ? setPages((s) => s.slice(0, -1)) : close()),
     leave: () => { close(); onLeave?.(); },
     onSearch: onSearch && (() => { close(); onSearch(); }),
   };
-  useEffect(() => { // Esc (and Android back, which sends Esc to the topmost overlay) goes back one page
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const open = [...document.querySelectorAll("[role=dialog], [role=menu], [role=listbox]")].filter((el) => !el.closest(".closing"));
-      const top = box.current?.lastElementChild;
-      if (!top || open[open.length - 1] !== top) return;
-      e.preventDefault();
-      (top.querySelector(".ti-bar [data-back]") as HTMLButtonElement | null)?.click();
-    };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, []);
-  return createPortal(
-    <div ref={box} className={"ti-stack" + (closing ? " closing" : "")}>
+  return (
+    <FrameStack closing={closing}>
       {pages.map((p, i) => (
         <Page key={i + p.kind + ("id" in p ? p.id : "")} pg={p} room={room} nav={nav} top={i === pages.length - 1} first={i === 0} />
       ))}
-    </div>,
-    document.body,
+    </FrameStack>
   );
 }
 
 // ---------- one page ----------
 
 function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; top: boolean; first: boolean }) {
-  const ref = useRef<HTMLElement>(null);
-  const [closing, back] = useDismiss(nav.back, first ? 0 : 280); // the first page leaves with the whole stack
-  const pnav = { ...nav, back: first ? nav.back : back };
-  useEffect(() => { if (top) ref.current?.focus({ preventScroll: true }); }, [top]);
-  const body = !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} />
-    : pg.kind === "user" ? <UserPage userId={pg.id} room={room} nav={pnav} />
-    : <SubPage pg={pg} room={room!} nav={pnav} />;
   return (
-    <section ref={ref} className={"ti-page" + (closing ? " closing" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
-      {body}
-    </section>
+    <FramePage top={top} first={first} onBack={nav.back}>
+      {(back) => {
+        const pnav = { ...nav, back }; // the first page leaves with the whole stack (back is nav.back then)
+        return !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} />
+          : pg.kind === "user" ? <UserPage userId={pg.id} room={room} nav={pnav} />
+          : <SubPage pg={pg} room={room!} nav={pnav} />;
+      }}
+    </FramePage>
   );
-}
-
-/** Top bar: back, then the title that fades in as the hero scrolls away (`plain`: always shown), then the page's buttons.
- *  Not plain: Telegram's floating frosted pills (back circle, title pill, one pill for the buttons) over a shade. */
-function Bar({ nav, title, sub, avatar, plain, children }: { nav: Nav; title: string; sub?: string; avatar?: ReactNode; plain?: boolean; children?: ReactNode }) {
-  return (
-    <header className={"ti-bar" + (plain ? " plain" : "")}>
-      <button className="icon-btn" data-back onClick={nav.back} aria-label={t("common.back")}><Icon name="back" /></button>
-      <div className="ti-title">
-        {avatar}
-        {plain && !sub ? <h2 dir="auto">{title}</h2> : <div><b dir="auto">{title}</b>{sub && <small>{sub}</small>}</div>}
-      </div>
-      {children && <div className="ti-ends">{children}</div>}
-    </header>
-  );
-}
-
-/** Scrolls under the bar; sets --p (0 → 1 over the first 150px) on the page for the hero → bar hand-over. */
-function Scroll({ children, onScroll, sref }: { children: ReactNode; onScroll?: (top: number) => void; sref?: React.RefObject<HTMLDivElement | null> }) {
-  const own = useRef<HTMLDivElement>(null), ref = sref ?? own;
-  return (
-    <div className="ti-scroll" ref={ref} onScroll={(e) => {
-      const y = e.currentTarget.scrollTop;
-      e.currentTarget.parentElement!.style.setProperty("--p", Math.min(y / 150, 1).toFixed(3));
-      onScroll?.(y);
-    }}>{children}</div>
-  );
-}
-
-function Row({ icon, title, sub, onClick, end, className = "" }: { icon?: IconName; title: ReactNode; sub?: ReactNode; onClick?: (e: React.MouseEvent) => void; end?: ReactNode; className?: string }) {
-  const inner = <>{icon && <Icon name={icon} size={22} />}<span><b>{title}</b>{sub && <small>{sub}</small>}</span>{end}</>;
-  return onClick ? <button className={"ti-row " + className} onClick={onClick}>{inner}</button> : <div className={"ti-row " + className}>{inner}</div>;
 }
 
 const Tiles = ({ list }: { list: ([IconName, string, (e: React.MouseEvent) => void, boolean?] | false)[] }) => (
@@ -210,22 +161,6 @@ function Tabs<K extends string>({ tabs, tab, setTab, children }: { tabs: [K, str
     </>
   );
 }
-
-/** A context menu for a tile or row: at the element, or at the pointer. */
-function useMenu() {
-  const [menu, setMenu] = useState<Menu | null>(null);
-  const open = (e: { clientX: number; clientY: number; currentTarget: EventTarget }, items: ReactNode) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect?.();
-    setMenu({ x: r ? r.left + r.width / 2 : e.clientX, y: r ? r.bottom : e.clientY, items });
-  };
-  const ui = menu && <ContextMenu x={menu.x} y={menu.y} target=".ti-page button" onClose={() => setMenu(null)}><div onClick={() => setMenu(null)}>{menu.items}</div></ContextMenu>;
-  return [open, ui] as const;
-}
-const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName; label: string; danger?: boolean; check?: boolean; onClick: () => void }) => (
-  <button role={check === undefined ? "menuitem" : "menuitemradio"} aria-checked={check} className={danger ? "danger-item" : undefined} onClick={onClick}>
-    {check === undefined ? <Icon name={icon ?? "info"} /> : <span className="menu-check">{check && <Icon name="check" />}</span>} {label}
-  </button>
-);
 
 /** Pick several people, then invite them all at once; the ones that fail stay selected so you can see who. */
 function InviteMembers({ room, onDone }: { room: Room; onDone: () => void }) {

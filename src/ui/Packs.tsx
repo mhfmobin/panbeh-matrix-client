@@ -9,6 +9,7 @@ import { ContextMenu, errText, Select, Sheet, toast } from "./common.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 import { useSlider } from "./useSlider.ts";
 import { EmoteImg } from "./Emoji.tsx";
+import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 
 const KIND: Record<Usage, string> = { emoticon: t("packs.emoji"), sticker: t("packs.sticker") };
 const TICK = [ClientEvent.AccountData, RoomStateEvent.Events];
@@ -18,7 +19,7 @@ const withTint = <T extends { [TINT]?: Tint }>(o: T, t: Tint): T => { const { [T
 
 /** A pack's images: add, rename, delete, or take one into mine. `use`: list only images usable that way and mark new ones so
  *  (my emoji and my stickers share the one personal pack); `mine`: it's that personal pack. */
-function PackGrid({ load, save, use, editable, mine }: { load: () => PackContent; save: (c: PackContent) => Promise<unknown>; use?: Usage; editable: boolean; mine?: boolean }) {
+function PackGrid({ load, save, use, editable, mine, st }: { load: () => PackContent; save: (c: PackContent) => Promise<unknown>; use?: Usage; editable: boolean; mine?: boolean; st?: boolean }) {
   useTick(client, TICK);
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; code: string } | null>(null);
@@ -78,15 +79,8 @@ function PackGrid({ load, save, use, editable, mine }: { load: () => PackContent
   const take = (code: string) =>
     addToMyPack(code, c.images![code], kind).then(() => toast(kind === "sticker" ? t("packs.addedSticker") : t("packs.addedEmoji")), (e) => alertDialog(errText(e)));
 
-  return (
-    <>
-      {tints && <>
-        <label className="select-row">{t("packs.tint")}
-          <Select value={c.pack?.[TINT] ?? "auto"} options={TINTS} disabled={busy} onChange={tintPack} />
-        </label>
-        <p className="muted">{t("packs.tintHint")}</p>
-      </>}
-      <div className="gif-grid pack-grid">
+  const grid = (
+    <div className="gif-grid pack-grid">
         {list.map(([code, i]) => (
           <button key={code} title={`:${code}:`} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, code })}>
             <EmoteImg url={i.url} alt="" className="" sticker={kind === "sticker"} /><small dir="ltr">:{code}:</small>
@@ -100,8 +94,22 @@ function PackGrid({ load, save, use, editable, mine }: { load: () => PackContent
           </label>
         )}
       </div>
-      {!list.length && !editable && <p className="muted">{t("packs.empty")}</p>}
-      {editable && full && <p className="muted">{t("packs.full", { count: PACK_CAP[kind] })}</p>}
+  );
+
+  return (
+    <>
+      {tints && st && <Card hint={t("packs.tintHint")}>
+        <SelectRow title={t("packs.tint")} value={c.pack?.[TINT] ?? "auto"} options={TINTS} disabled={busy} onChange={tintPack} />
+      </Card>}
+      {tints && !st && <>
+        <label className="select-row">{t("packs.tint")}
+          <Select value={c.pack?.[TINT] ?? "auto"} options={TINTS} disabled={busy} onChange={tintPack} />
+        </label>
+        <p className="muted">{t("packs.tintHint")}</p>
+      </>}
+      {st ? <Card pad>{grid}</Card> : grid}
+      {!list.length && !editable && <p className={st ? "ti-note" : "muted"}>{t("packs.empty")}</p>}
+      {editable && full && <p className={st ? "ti-note" : "muted"}>{t("packs.full", { count: PACK_CAP[kind] })}</p>}
       {editable && list.length > 0 && (
         <div className="row-actions"><button className="warn" disabled={busy} onClick={() => void removeAll()}><Icon name="trash" /> {t("packs.deleteAll")}</button></div>
       )}
@@ -133,17 +141,20 @@ export function MyPacks() {
         <button className={use === "emoticon" ? "on" : ""} onClick={() => setUse("emoticon")}>{t("packs.myEmoji")}</button>
         <button className={use === "sticker" ? "on" : ""} onClick={() => setUse("sticker")}>{t("packs.myStickers")}</button>
       </div>
-      <PackGrid key={use} load={personalPack} save={putPersonalPack} use={use} editable mine />
-      <p className="muted">{use === "sticker" ? t("packs.stickerHelp")
+      <PackGrid key={use} load={personalPack} save={putPersonalPack} use={use} editable mine st />
+      <p className="ti-note">{use === "sticker" ? t("packs.stickerHelp")
         : <>{t("packs.emojiHelpA")}<bdi>{t("packs.codeName")}</bdi>{t("packs.emojiHelpB")}</>}</p>
-      {global.length > 0 && <h3>{t("packs.roomPacks")}</h3>}
-      {global.map((p) => <GlobalSwitch key={p.key} pack={p} sub={client.getRoom(p.roomId!)?.name} />)}
+      {global.length > 0 && <Card title={t("packs.roomPacks")}>
+        {global.map((p) => <GlobalSwitch key={p.key} pack={p} sub={client.getRoom(p.roomId!)?.name} st />)}
+      </Card>}
     </>
   );
 }
 
-function GlobalSwitch({ pack, sub }: { pack: Pack; sub?: string }) {
+function GlobalSwitch({ pack, sub, st }: { pack: Pack; sub?: string; st?: boolean }) {
   const [busy, setBusy] = useState(false);
+  const change = (on: boolean) => { setBusy(true); setPackGlobal(pack, on).catch((er) => alertDialog(errText(er))).finally(() => setBusy(false)); };
+  if (st) return <SwitchRow title={sub ? pack.name : t("packs.global")} sub={sub ?? t("packs.globalHint")} checked={isPackGlobal(pack)} disabled={busy} onChange={change} />;
   return (
     <label className="switch-row"><span>{sub ? pack.name : t("packs.global")}<small>{sub ?? t("packs.globalHint")}</small></span>
       <input type="checkbox" role="switch" disabled={busy} checked={isPackGlobal(pack)}

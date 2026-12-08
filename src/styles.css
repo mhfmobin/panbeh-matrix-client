@@ -728,11 +728,6 @@ button.user-row:hover { background: var(--hover); }
 .scheduled-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .scheduled-actions { display: flex; align-items: center; gap: 2px; }
 .scheduled-actions .row-btn { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: auto; }
-.dl-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 2px; }
-.dl-row > b { font-weight: 500; }
-.dl-chips { flex-basis: 100%; display: flex; gap: 6px; }
-.dl-chips button { min-height: 30px; padding: 0 12px; border-radius: 15px; background: var(--hover); color: var(--muted); font-size: calc(13px * var(--text-scale)); transition: background 0.2s, color 0.2s; }
-.dl-chips button.on { background: var(--accent); color: #fff; }
 .switch-row, .select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
 .switch-row span { display: grid; }
 .switch-row small, .select-row { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
@@ -1801,6 +1796,15 @@ img.tint {
 :root[data-theme="dark"] .ti-stack { --ti-sep: var(--bg); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ti-stack { --ti-sep: var(--bg); } }
 .ti-stack.closing { animation: ti-out var(--dur-slow) var(--ease-out) forwards; }
+/* Settings: a 420px panel on the start edge (right in Farsi, next to the sidebar gear) over a dim backdrop, like the old sheet; sub-pages still push forward */
+@media (min-width: 421px) {
+  .ti-stack.st { inset-inline: 0 auto; width: 420px; box-shadow: calc(var(--fwd) * 4px) 0 30px rgba(0, 0, 0, 0.2); animation-name: st-in; }
+  .ti-stack.st.closing { animation-name: st-out; }
+}
+@keyframes st-in { from { transform: translateX(calc(var(--fwd) * -100%)); } }
+@keyframes st-out { to { transform: translateX(calc(var(--fwd) * -100%)); } }
+.st-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(0, 0, 0, 0.35); animation: fade 0.18s; }
+.st-backdrop.closing { animation: fade-out 0.18s var(--ease-out) forwards; pointer-events: none; }
 @media (min-width: 701px) { /* beside the chat, on its forward side, like Telegram Desktop */
   .ti-stack { --ti-from: calc(var(--fwd) * 100%); inset-inline-start: auto; width: min(420px, 100%); box-shadow: calc(var(--fwd) * -4px) 0 30px rgba(0, 0, 0, 0.2); }
 }
@@ -1987,3 +1991,148 @@ button.ti-row:active { background: var(--hover); }
   .ti-stack, .ti-stack.closing, .ti-page + .ti-page, .ti-page.closing, .ti-panel.slide-l, .ti-panel.slide-r { animation: none; }
   .ti-page, .ti-tabs.ready::after, .ti-av, .ti-av .avatar { transition: none; }
 }
+
+/* ---------- settings ---------- */
+/* Settings pages are the info screen's pages: .ti-page/.ti-bar/.ti-card; below only what is Settings' own */
+.ti-page.still { animation: none; }
+.st-h { margin: 18px 32px 4px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
+.ti-card + .ti-note, .st-sub > .ti-note { padding-inline: 32px; }
+.st-sub { padding: 64px 0 14px; } /* the page scrolls under the floating bar */
+.st-sub form h3:not(.st-h) { margin: 24px 0 10px; color: var(--accent); font-size: calc(14px * var(--text-scale)); }
+.st-sub .form .error { margin: 0; }
+.st-sub > .ti-card + h3.st-h, .st-sub > .ti-note + h3.st-h { margin-top: 18px; }
+.st-sub > button.primary, .st-sub > button.danger, .st-sub > form > button.primary { width: calc(100% - 24px); margin: 12px 12px 0; }
+.st-sub > button.secondary, .st-sub > form > button.secondary { width: calc(100% - 24px); margin-inline: 12px; min-height: 44px; margin-top: 8px; border-radius: 12px; font-weight: 600; color: var(--accent); background: var(--hover); }
+/* main page: hero camera badge, coloured squares (--c), account rows */
+.ti-page .ti-hero .ti-av > button { position: relative; }
+.st-cam { position: absolute; inset-block-end: 2px; inset-inline-end: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; border: 3px solid var(--ti-sep); box-sizing: content-box; margin: -3px; pointer-events: none; }
+.st-hero .sub { unicode-bidi: isolate; }
+.st-hero .ti-name { max-width: 100%; }
+.st-hero h1 { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-sq { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--c); color: #fff; }
+.ti-stack { --st-dark: #1c1c1e; } /* GitHub's square: near-black, lightened in dark mode so it stays visible */
+:root[data-theme="dark"] .ti-stack { --st-dark: #4a4a50; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ti-stack { --st-dark: #4a4a50; } }
+.st-main { padding-block: 10px; }
+.st-acc { padding-block: 6px; min-height: 60px; }
+.st-acc .avatar { flex: none; }
+.st-acc > svg { flex: none; color: var(--accent); }
+.st-acc:disabled { opacity: 1; }
+.st-acc > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.st-acc > span > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.st-acc.accent > span > b { color: var(--accent); }
+.ti-row.ti-red b { color: var(--danger); }
+.st-ver { margin: 18px 20px 0; text-align: center; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.st-hero { grid-template-columns: minmax(0, 1fr); padding-bottom: 6px; } /* a long name ellipsizes instead of widening the page */
+
+/* sub-pages: header (G1A), card rows, inset dividers (G3A), outline icons (G4A), value rows (G5A) */
+.st-pad { padding: 12px 16px; }
+.st-sub > p.muted { margin-inline: 32px; }
+.st-sub > .segmented { margin: 4px 12px 14px; }
+.st-sub > .qr { margin-top: 16px; }
+.st-sub > .qr-link { margin: 14px 32px 4px; }
+.ti-bar.st-bar:not(.plain)::after { content: ""; flex: none; width: 48px; } /* balances the back circle: the title centres on the page */
+.ti-bar.st-bar:not(.plain) > .ti-title {
+  flex: 0 1 auto; max-width: calc(100% - 128px); margin-inline: auto; align-self: center; justify-content: center; min-height: 40px;
+  opacity: 1; transform: none; padding: 0 16px;
+  background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 78%), transparent);
+  box-shadow: 0 1px 6px rgb(0 0 0 / calc(var(--p, 0) * 0.12));
+  -webkit-backdrop-filter: blur(calc(var(--p, 0) * 18px)) saturate(1.4); backdrop-filter: blur(calc(var(--p, 0) * 18px)) saturate(1.4);
+}
+.st-bar .ti-title b { text-align: center; }
+/* with buttons at the end: no spacer; the end pill hugs the edge like the back circle, the title is centred on the screen out of the flow */
+.ti-bar.st-bar:not(.plain):has(> .ti-ends)::after { display: none; }
+.ti-bar.st-bar:not(.plain):has(> .ti-ends) { position: relative; }
+.ti-bar.st-bar:not(.plain) > .ti-ends { margin-inline-start: auto; }
+.ti-bar.st-bar:not(.plain):has(> .ti-ends) > .ti-title { position: absolute; inset-inline: 0; top: 50%; transform: translateY(-50%); margin-inline: auto; width: fit-content; max-width: calc(100% - 240px); }
+@media (prefers-reduced-transparency: reduce) { .ti-bar.st-bar:not(.plain) > .ti-title { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 100%), transparent); } }
+.st-sub .ti-row { position: relative; }
+/* dividers inset 16px on both sides, as in the chat info member list */
+.st-sub .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; }
+.st-sub .ti-row:not(.ti-red, .ti-bad, .ti-ok, .accent) > svg:first-child { color: var(--text); }
+.st-sub .ti-row:disabled, .st-sub .ti-row.off { opacity: 0.5; }
+.st-sub .ti-row > span > small { overflow-wrap: anywhere; }
+.st-sub .ti-row .row-btn { padding-inline: 8px; }
+.st-sub .ti-row .avatar { flex: none; }
+.ti-bar:not(.plain) > .ti-ends .st-save { width: auto; color: var(--accent); min-width: 48px; padding: 0 18px; font-size: calc(15px * var(--text-scale)); font-weight: 600; }
+.ti-bar:not(.plain) > .ti-ends .st-save:disabled { color: var(--muted); opacity: 0.5; }
+.st-input { padding-block: 0; }
+.st-input > input { flex: 1; min-width: 0; min-height: 56px; border: 0; background: none; padding: 0; font: inherit; color: var(--text); outline: none; }
+.ti-note.error { color: #e53935; }
+.ti-note.st-warn { padding: 12px 20px 4px; color: var(--text); }
+label.ti-row:has(> input[type="file"]) { cursor: pointer; }
+.st-sub code.recovery-key { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.st-radio { cursor: pointer; }
+.st-radio > input { flex: none; margin: 0; width: 22px; height: 22px; accent-color: var(--accent); }
+.st-switch { cursor: pointer; }
+.st-switch > input[role="switch"] { margin: 0; } /* the browser's checkbox margin would push it off the value rows' end edge */
+.st-switch.off { cursor: default; }
+.st-sub .ti-row:has(> input[role="switch"]:disabled) { opacity: 0.5; cursor: default; }
+/* a choice row is one control: the Select's button sits at the end, its ::after covers the whole row (the row is the positioned box) */
+.st-pick .select.plain {
+  flex: 0 1 auto; max-width: 50%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--accent);
+  font-size: calc(14px * var(--text-scale)); outline: none;
+}
+.st-pick .select.plain::after { content: ""; position: absolute; inset: 0; }
+.st-pick .select.plain > span { max-width: 100%; }
+.st-pick:has(.select.plain:active) { background: var(--hover); }
+.st-pick:has(.select.plain:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.st-pick:has(.select.plain:disabled) { opacity: 0.5; }
+/* auto-download: a row per kind (tap area, thin divider, switch) and the size-limit slider */
+.st-sub .ti-row.st-sr { padding-inline: 0 20px; gap: 0; }
+.st-sr .st-mn { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 16px; padding: 8px 20px; text-align: start; }
+.st-sr .st-mn:active { background: var(--hover); }
+.st-sr .st-mn > svg { flex: none; }
+.st-sr .st-mn > span { flex: 1; min-width: 0; display: grid; }
+.st-sr .st-mn b { font-weight: 400; }
+.st-sr .st-mn small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.st-sr > input[role="switch"] { margin: 0; }
+.st-sr .vd { flex: none; width: 1px; height: 32px; background: var(--border); margin-inline-end: 20px; }
+.st-sz { display: block; padding-block: 10px 12px; }
+.st-sz .text-size { padding: 0; margin: 0; }
+.st-ticks { display: flex; justify-content: space-between; padding: 4px 11px 0; font-size: calc(12px * var(--text-scale)); color: var(--muted); } /* 11px = the thumb's radius: stops sit under the thumb's centres */
+.st-ticks > span { width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.st-sub .ti-card > .card { margin: 0; border-radius: 0; border: 0; background: none; padding: 12px 20px; } /* the recovery form sits in its card as plain content */
+.st-sub .ti-row > span > small { text-align: var(--start); }
+/* chats & appearance: theme thumbnails (C2A) */
+.st-themes { display: flex; gap: 10px; padding: 12px 16px 4px; }
+.st-th { flex: 1; display: grid; gap: 8px; justify-items: center; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
+.st-th.on { color: var(--text); font-weight: 600; }
+.st-th .pv { position: relative; width: 100%; aspect-ratio: 0.72; border-radius: 12px; overflow: hidden; border: 2px solid var(--border); box-sizing: border-box; }
+.st-th.on .pv { border-color: var(--accent); }
+.st-th .h { position: absolute; inset: 0; }
+.st-th .h.l { background: #dfe7ee; --o: #fff; }
+.st-th .h.d { background: #0f1419; --o: #2b2f34; }
+.st-th .h.half { clip-path: inset(0 0 0 50%); }
+:root[dir="rtl"] .st-th .h.half { clip-path: inset(0 50% 0 0); }
+.st-th .h u { position: absolute; height: 14%; border-radius: 8px; width: 62%; }
+.st-th .h u:nth-child(1) { top: 16%; inset-inline-start: 8%; background: var(--o); }
+.st-th .h u:nth-child(2) { top: 38%; inset-inline-end: 8%; background: var(--accent); width: 54%; }
+.st-th .h u:nth-child(3) { top: 60%; inset-inline-start: 8%; background: var(--o); width: 48%; }
+.st-themes + .swatches { margin: 14px 16px; padding-inline: 4px; justify-content: space-between; } /* the selected ring overhangs the circle by 3px */
+.st-th:focus-visible .pv { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-wp { padding: 0 16px 12px; }
+.st-pad .text-size-preview { margin-bottom: 0; }
+.st-add { gap: 8px; padding-block: 10px; }
+.st-add input { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--hover); }
+.st-add button { flex: none; min-height: 42px; padding: 0 16px; }
+/* devices: round platform icon (--c), tappable rows, the bottom sheet */
+.st-rd { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #fff; }
+.ti-row > .st-rd { color: #fff; }
+.st-dev > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.st-dev > span > small { text-align: start; }
+.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; }
+.st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-up 0.2s ease-out; outline: none; }
+.st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
+.st-sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 10px; }
+.st-sheet .ti-row { min-height: 48px; }
+.st-sheet .ti-row > em { color: var(--text); min-width: 0; overflow-wrap: anywhere; text-align: end; }
+.st-dh { display: flex; align-items: center; gap: 14px; padding: 6px 20px 10px; }
+.st-dh > span { display: grid; min-width: 0; }
+.st-dh > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.st-bu { display: flex; gap: 10px; padding: 10px 16px 0; }
+.st-bu button { flex: 1; min-height: 44px; border-radius: 12px; font-weight: 600; }
+.st-bu .pr { background: var(--accent); color: #fff; }
+.st-bu .dn { background: color-mix(in srgb, #e53935 12%, transparent); color: #e53935; }
+.st-sub > form.ti-card { display: grid; gap: 10px; }
+.st-out > svg:first-child { margin-inline: 9px; } /* centred under the 40px platform circle above */
