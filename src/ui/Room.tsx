@@ -16,8 +16,8 @@ import { Composer, DropZone, type Mode } from "./Composer.tsx";
 import { takeShared } from "../drafts.ts";
 import { loadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
-import { ReactedBy, RoomInfo, SeenBy } from "./RoomInfo.tsx";
-import { UserProfile } from "./Profile.tsx";
+import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
+import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
 import { ForwardSheet } from "./Forward.tsx";
 import { pendingJump, SearchSheet } from "./Search.tsx";
 import { MediaViewer, timelineMedia } from "./Media.tsx";
@@ -220,7 +220,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
         </aside>
       )}
       {search !== null && <SearchSheet key={search} room={room} initial={search} onJump={(id, server) => searchJump(id, server ? 50 : undefined)} onClose={() => setSearch(null)} />}
-      {info && <RoomInfo room={room} onClose={() => setInfo(false)} />}
+      {info && <RoomInfo room={room} onClose={() => setInfo(false)} onSearch={() => setSearch("")} />}
       {seenFor && <SeenBy room={room} ev={seenFor} onClose={() => setSeenFor(null)} />}
       {reactionsFor && <ReactedBy room={room} ev={reactionsFor} onClose={() => setReactionsFor(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}
