@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft } from "./logic.ts";
-import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg } from "./logic.ts";
+import { MXID_SRC, profileGap, extractLinks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -591,4 +591,22 @@ test("safeFileName keeps saves in their folder", () => {
   assert.equal(safeFileName("a\\b:c\n.txt"), "a_b_c_.txt");
   assert.equal(safeFileName(""), "file");
   assert.equal(safeFileName("x".repeat(300)).length, 200);
+});
+
+test("MXID_SRC finds user IDs, not addresses or their punctuation", () => {
+  const ids = (s: string) => [...s.matchAll(new RegExp(MXID_SRC, "giu"))].map((m) => m[0]);
+  assert.deepEqual(ids("hi @ali:example.org."), ["@ali:example.org"]);
+  assert.deepEqual(ids("(@ali:example.org)، @b:localhost: hi #r:x.org !id:x.org #tag:word #py: hi"), ["@ali:example.org", "@b:localhost", "#r:x.org", "!id:x.org"]);
+  assert.deepEqual(ids("@ali:example.org:8448 @c:[::1]:8448 @d:1.2.3.4"), ["@ali:example.org:8448", "@c:[::1]:8448", "@d:1.2.3.4"]);
+  assert.deepEqual(ids("ali@example.org @ali @ali: hi @ali:example.org@x"), []);
+  assert.deepEqual(ids("سلام @ali:example.org خوبی"), ["@ali:example.org"]);
+  assert.deepEqual(extractLinks("@ali:example.org and example.com"), ["https://example.com"]);
+});
+
+test("profileGap: only a 404 means the user is missing", () => {
+  assert.equal(profileGap({ errcode: "M_NOT_FOUND", httpStatus: 404 }), "missing");
+  assert.equal(profileGap({ httpStatus: 404 }), "missing");
+  assert.equal(profileGap({ errcode: "M_FORBIDDEN", httpStatus: 403 }), "unknown");
+  assert.equal(profileGap({ errcode: "M_UNKNOWN", httpStatus: 500 }), "unknown");
+  assert.equal(profileGap(new TypeError("Failed to fetch")), "unknown");
 });

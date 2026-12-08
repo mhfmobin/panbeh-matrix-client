@@ -135,6 +135,10 @@ export function normalizeServer(input: string) {
 /** Full Matrix user ID, e.g. "@alice:example.org" (worth a direct profile lookup). */
 export const isUserId = (s: string) => /^@[^\s:]+:[^\s:]+(:\d+)?$/.test(s.trim());
 
+/** A failed profile lookup: the server says there's no such user ("missing"), or it can't say (down, federation, lookups limited). */
+export const profileGap = (e: unknown): "missing" | "unknown" =>
+  (e as { errcode?: string })?.errcode === "M_NOT_FOUND" || (e as { httpStatus?: number })?.httpStatus === 404 ? "missing" : "unknown";
+
 /** The SDK's RoomNameState, structurally (count includes us). */
 type NameState = { name: string } | { names: string[]; count: number; subtype?: "Inviting" } | { oldName?: string };
 
@@ -411,6 +415,11 @@ export const LINK_SRC =
 /** A #hashtag (needs the u flag): letters/digits/_ with at least one letter, ZWNJ only inside; not a#b, url/#frag, &#38;#1; or a #room:alias. */
 export const HASHTAG_SRC =
   "(?<![\\p{L}\\p{N}\\p{M}_#&/])#(?=[\\p{N}_]*\\p{L})(?:[\\p{L}\\p{N}\\p{M}_]|\\u200c(?=[\\p{L}\\p{N}\\p{M}_]))+(?![\\p{L}\\p{N}\\p{M}_]|:[\\p{L}\\p{N}])";
+/** A Matrix ID in text (needs the iu flags): @user:server, #alias:server or !room:server. The server is a dotted name, localhost,
+ *  an IPv4 or [IPv6], with an optional port. Not inside a word or address (ali@x.org), not its trailing punctuation,
+ *  and a "#tag:word" is still a hashtag. */
+export const MXID_SRC =
+  "(?<![\\p{L}\\p{N}\\p{M}_@#!&.\\/:=+-])[@#!][a-z0-9._=\\/+-]+:(?:\\[[0-9a-f:.]+\\]|(?:[a-z0-9-]+\\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|localhost)(?::\\d{1,5})?(?![\\p{L}\\p{N}\\p{M}_@-]|\\.[\\p{L}\\p{N}])";
 /** The hashtags in text, without the "#", as written. */
 export const hashtagsOf = (text: string) => [...text.matchAll(new RegExp(HASHTAG_SRC, "gu"))].map((m) => m[0].slice(1));
 /** The tag when `term` is exactly one hashtag ("#tag"), normalized; else null. */
@@ -421,7 +430,9 @@ export const soleHashtag = (term: string) => {
 /** href for a link found by LINK_SRC: scheme-less ones get https://. */
 export const linkHref = (u: string) => (/^(?:https?:|matrix:)/i.test(u) ? u : "https://" + u);
 /** Distinct web links in text (same pattern as the bubble's linkify), as hrefs. */
-export const extractLinks = (text: string) => [...new Set((text.match(new RegExp(LINK_SRC, "gi")) ?? []).map(linkHref))];
+export const extractLinks = (text: string) => [...new Set((noMxids(text).match(new RegExp(LINK_SRC, "gi")) ?? []).map(linkHref))];
+/** Text with its user IDs blanked: the server in @ali:example.org is not a link; nor a user ID a direction. */
+export const noMxids = (text: string) => text.replace(new RegExp(MXID_SRC, "giu"), " ");
 /** Links in a message's own text, not in the quoted reply fallback. */
 export const contentLinks = (c: Record<string, unknown>) => extractLinks(String(c.body ?? "").replace(/^(> .*\n)+\n?/, ""));
 
@@ -573,7 +584,7 @@ export function fitSize(w: number, h: number, max = 1280) {
 /** Direction of a message's text the way dir=auto picks it (first letter), but the same everywhere: WebViews disagree on text
  *  with no letters (numbers, emoji), and the time/ticks have to sit on the side the text leaves free. */
 export function textDir(s: string): "rtl" | "ltr" {
-  const letter = /\p{L}/u.exec(s)?.[0];
+  const letter = /\p{L}/u.exec(noMxids(s))?.[0]; // an ID in the text is Latin whatever the sentence is
   return letter && /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(letter) ? "rtl" : "ltr";
 }
 

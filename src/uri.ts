@@ -68,7 +68,9 @@ export function viaServers(userIds: string[]): string[] {
   return [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s]) => s);
 }
 
+/** An encoded id with its sigil and colon back as typed (`@a:x.org`, not `%40a%3Ax.org`): all that is safe in a link's path. */
+const readable = (s: string) => s.replace(/%40|%3A|%21|%24|^%23/gi, (m) => decodeURIComponent(m));
 /** `https://matrix.to/#/<id>[/<$event>][?via=…]`: the inverse of fromMatrixTo. */
 export const matrixToLink = (id: string, eventId?: string, via: string[] = []) =>
-  "https://matrix.to/#/" + encodeURIComponent(id) + (eventId ? "/" + encodeURIComponent(eventId) : "")
+  "https://matrix.to/#/" + readable(encodeURIComponent(id)) + (eventId ? "/" + readable(encodeURIComponent(eventId)) : "")
   + (via.length ? "?" + new URLSearchParams(via.map((v) => ["via", v])) : "");
