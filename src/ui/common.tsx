@@ -333,8 +333,10 @@ export function ContextMenu({ x, y, target, onClose, children }: { x: number; y:
 }
 
 /** Dropdown in the app's menu style (a bottom sheet on phones): Android WebView's native picker looks foreign. */
-export function Select<T extends string | number>({ value, options, onChange, disabled }:
-  { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean }) {
+export function Select<T extends string | number>({ value, options, onChange, disabled, plain, label }:
+  { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean;
+    /** The value as accent text, no box or chevron (a settings row; the popup anchors under the text). `label` names the row for screen readers. */
+    plain?: boolean; label?: string }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   const [closing, close] = useDismiss(() => setAt(null), 150);
   const menu = useRef<HTMLDivElement>(null);
@@ -354,9 +356,10 @@ export function Select<T extends string | number>({ value, options, onChange, di
   const pick = (v: T) => { setAt(null); if (v !== value) onChange(v); };
   return (
     <>
-      <button type="button" className="select" disabled={disabled} aria-haspopup="listbox" aria-expanded={!!at}
-        onClick={(e) => { e.preventDefault(); setAt(e.currentTarget.getBoundingClientRect()); }}>
-        <span>{options.find(([v]) => v === value)?.[1] ?? String(value)}</span><Icon name="down" size={18} />
+      <button type="button" className={"select" + (plain ? " plain" : "")} disabled={disabled} aria-haspopup="listbox" aria-expanded={!!at}
+        aria-label={label ? `${label}: ${options.find(([v]) => v === value)?.[1] ?? value}` : undefined}
+        onClick={(e) => { e.preventDefault(); setAt((plain ? e.currentTarget.firstElementChild! : e.currentTarget).getBoundingClientRect()); }}>
+        <span>{options.find(([v]) => v === value)?.[1] ?? String(value)}</span>{!plain && <Icon name="down" size={18} />}
       </button>
       {at && createPortal(
         <div className={"chat-menu-backdrop msg-menu-backdrop select-backdrop" + (closing ? " closing" : "")} onClick={close}>

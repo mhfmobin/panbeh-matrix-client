@@ -8,7 +8,7 @@ import { accountManageUrl, addAccount, client, sessions, switchAccount, deleteDe
 import { useTick } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, errText, formatSize, me, Select } from "./common.tsx";
-import { Bar, FramePage, FrameStack, Item, Scroll, useMenu, type FrameNav } from "./InfoFrame.tsx";
+import { Bar, FramePage, FrameStack, Item, Row as FrameRow, Scroll, useMenu, type FrameNav } from "./InfoFrame.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCache.ts";
 import { dropIndex, indexLoaded } from "../searchIndex.ts";
@@ -94,10 +94,31 @@ const ACCOUNT: [View, IconName, string, string][] = [
 ];
 
 /** A row that opens another page of settings. */
-const Row = ({ icon, label, hint, onClick }: { icon: IconName; label: string; hint?: string; onClick: () => void }) => (
-  <button className="user-row" onClick={onClick}>
-    <span className="device-box"><Icon name={icon} /></span><span><b>{label}</b>{hint && <small>{hint}</small>}</span>
-  </button>
+const Row = ({ icon, label, hint, onClick }: { icon: IconName; label: string; hint?: string; onClick: () => void }) => <FrameRow icon={icon} title={label} sub={hint} onClick={onClick} />;
+
+/** A row whose current value shows as accent text at the end; the whole row is the button. */
+export const ValueRow = ({ icon, title, sub, value, onClick }: { icon?: IconName; title: ReactNode; sub?: ReactNode; value: ReactNode; onClick: (e: React.MouseEvent) => void }) =>
+  <FrameRow icon={icon} title={title} sub={sub} onClick={onClick} end={<em>{value}</em>} />;
+
+/** A choice row: the value as accent text at the end. The row is one control (the Select's button, stretched over it), so tapping anywhere,
+ *  or Enter/Space on it, opens the popup. */
+export function SelectRow<T extends string | number>({ icon, title, sub, value, options, onChange, disabled }:
+  { icon?: IconName; title: string; sub?: ReactNode; value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean }) {
+  return (
+    <div className={"ti-row st-pick" + (disabled ? " off" : "")}>
+      {icon && <Icon name={icon} size={22} />}<span><b>{title}</b>{sub && <small>{sub}</small>}</span>
+      <Select plain label={title} value={value} options={options} onChange={onChange} disabled={disabled} />
+    </div>
+  );
+}
+
+/** A switch row: today's `label` (tapping the text toggles), card style. */
+export const SwitchRow = ({ icon, title, sub, checked, disabled, onChange }:
+  { icon?: IconName; title: ReactNode; sub?: ReactNode; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) => (
+  <label className={"ti-row st-switch" + (disabled ? " off" : "")}>
+    {icon && <Icon name={icon} size={22} />}<span><b>{title}</b>{sub && <small>{sub}</small>}</span>
+    <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+  </label>
 );
 
 const VERSION = import.meta.env.VITE_APP_VERSION ?? "dev";
@@ -163,57 +184,51 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     const nav: FrameNav = { back };
     const page = (title: string, body: ReactNode) => <SubPage nav={nav} title={title}>{body}</SubPage>;
     if (v.startsWith("autodl")) return page(t("set.autoDl"), <AutoDownload prefs={prefs} set={set} />);
-    if (v === "language") return page(t("settings.language"), <div className="user-row">
-      <span className="device-box"><Icon name="globe" /></span><span><b>{t("settings.language")}</b></span>
-      <Select value={lang} options={LANGS} onChange={setLang} />
-    </div>);
+    if (v === "language") return page(t("settings.language"), <Card><SelectRow icon="globe" title={t("settings.language")} value={lang} options={LANGS} onChange={setLang} /></Card>);
     if (v === "emoji") return page(t("packs.both"), <MyPacks />);
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
-    if (v === "password") return page(t("set.changePassword"), isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />);
-    if (v === "keys") return page(t("set.keys"), <Keys />);
+    if (v === "password") return page(t("set.changePassword"), <Card pad>{isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />}</Card>);
+    if (v === "keys") return page(t("set.keys"), <Card pad><Keys /></Card>);
     if (v === "blocked") return page(t("set.blocked"), <Blocked />);
-    if (v === "deactivate") return page(t("set.deactivate"), isOAuth() ? <AccountPage action="org.matrix.account_deactivate" /> : <Deactivate />);
+    if (v === "deactivate") return page(t("set.deactivate"), <Card pad>{isOAuth() ? <AccountPage action="org.matrix.account_deactivate" /> : <Deactivate />}</Card>);
 
     if (v === "chats") return page(t("set.chats"), <>
-      <h3>{t("set.appearance")}</h3>
-      <TextSize value={prefs.textSize} onChange={(v) => set({ textSize: v })} />
-      <div className="segmented" data-pill ref={pill}>
-        {(Object.keys(THEMES) as Prefs["theme"][]).map((t) => (
-          <button key={t} className={prefs.theme === t ? "on" : ""} onClick={() => set({ theme: t })}>{THEMES[t]}</button>
-        ))}
-      </div>
-      <div className="swatches" role="radiogroup" aria-label={t("set.accent")}>
-        {ACCENTS.map((a) => (
-          <button key={a} role="radio" aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? "on" : ""} style={{ background: a }} onClick={() => set({ accent: a })} />
-        ))}
-      </div>
-      <div className="wallpapers">
-        {Object.entries(WALLPAPERS).map(([w, label]) => (
-          <button key={w} data-wallpaper={w} className={"wallpaper-thumb" + (prefs.wallpaper === w ? " on" : "")} onClick={() => set({ wallpaper: w })}>
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
-      <h3>{t("chats")}</h3>
-      <label className="switch-row"><span>{t("set.previews")}<small>{t("set.previewsHint")}</small></span>
-        <input type="checkbox" role="switch" checked={prefs.previews} onChange={(e) => set({ previews: e.target.checked })} /></label>
-      <label className="switch-row"><span>{t("set.previewsEncrypted")}<small>{t("set.previewsEncryptedHint")}</small></span>
-        <input type="checkbox" role="switch" disabled={!prefs.previews} checked={prefs.previews && prefs.previewsEncrypted} onChange={(e) => set({ previewsEncrypted: e.target.checked })} /></label>
-      <label className="switch-row"><span>{t("set.enterSends")}<small>{t("set.enterSendsHint")}</small></span>
-        <input type="checkbox" role="switch" checked={prefs.enterSends} onChange={(e) => set({ enterSends: e.target.checked })} /></label>
-      {isNative && <label className="switch-row"><span>{t("set.askSave")}<small>{t("set.askSaveHint")}</small></span>
-        <input type="checkbox" role="switch" checked={prefs.askSave} onChange={(e) => set({ askSave: e.target.checked })} /></label>}
-      <label className="switch-row"><span>{t("set.quickReact")}<small>{t("set.quickReactHint")}</small></span>
-        <input type="checkbox" role="switch" checked={!quick.off} onChange={(e) => saveQuick({ ...quick, off: !e.target.checked })} /></label>
-      {!quick.off && <button className="select-row" onClick={(e) => setQuickPick(e.currentTarget.getBoundingClientRect())}>
-        {t("set.quickReactEmoji")}<span className="quick-emoji"><ReactionKey k={quick.key} /></span></button>}
+      <Card title={t("set.appearance")} pad>
+        <TextSize value={prefs.textSize} onChange={(v) => set({ textSize: v })} />
+        <div className="segmented" data-pill ref={pill}>
+          {(Object.keys(THEMES) as Prefs["theme"][]).map((t) => (
+            <button key={t} className={prefs.theme === t ? "on" : ""} onClick={() => set({ theme: t })}>{THEMES[t]}</button>
+          ))}
+        </div>
+        <div className="swatches" role="radiogroup" aria-label={t("set.accent")}>
+          {ACCENTS.map((a) => (
+            <button key={a} role="radio" aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? "on" : ""} style={{ background: a }} onClick={() => set({ accent: a })} />
+          ))}
+        </div>
+        <div className="wallpapers">
+          {Object.entries(WALLPAPERS).map(([w, label]) => (
+            <button key={w} data-wallpaper={w} className={"wallpaper-thumb" + (prefs.wallpaper === w ? " on" : "")} onClick={() => set({ wallpaper: w })}>
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+      <Card title={t("chats")}>
+        <SwitchRow title={t("set.previews")} sub={t("set.previewsHint")} checked={prefs.previews} onChange={(on) => set({ previews: on })} />
+        <SwitchRow title={t("set.previewsEncrypted")} sub={t("set.previewsEncryptedHint")} disabled={!prefs.previews} checked={prefs.previews && prefs.previewsEncrypted} onChange={(on) => set({ previewsEncrypted: on })} />
+        <SwitchRow title={t("set.enterSends")} sub={t("set.enterSendsHint")} checked={prefs.enterSends} onChange={(on) => set({ enterSends: on })} />
+        {isNative && <SwitchRow title={t("set.askSave")} sub={t("set.askSaveHint")} checked={prefs.askSave} onChange={(on) => set({ askSave: on })} />}
+        <SwitchRow title={t("set.quickReact")} sub={t("set.quickReactHint")} checked={!quick.off} onChange={(on) => saveQuick({ ...quick, off: !on })} />
+        {!quick.off && <ValueRow title={t("set.quickReactEmoji")} value={<span className="quick-emoji"><ReactionKey k={quick.key} /></span>} onClick={(e) => setQuickPick(e.currentTarget.getBoundingClientRect())} />}
+      </Card>
       {quickPick && createPortal(
         <div className="react-picker over-sheet" style={pickerAt(quickPick)}>
           <EmojiPanel onEmoji={(k, custom) => { saveQuick(custom ? { key: custom.img.url, shortcode: k } : { key: k }); setQuickPick(null); }} onClose={() => setQuickPick(null)} />
         </div>,
         document.body)}
-      <h3>{t("packs.both")}</h3>
-      <Row icon="smile" label={t("packs.both")} hint={t("set.emojiHint")} onClick={() => setView("emoji")} />
+      <Card title={t("packs.both")}>
+        <Row icon="smile" label={t("packs.both")} hint={t("set.emojiHint")} onClick={() => setView("emoji")} />
+      </Card>
     </>);
 
     if (v === "notify") return page(t("notify.title"), <>
@@ -222,18 +237,15 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     </>);
 
     if (v === "privacy") return page(t("set.privacy"), <>
-      <h3>{t("set.privacyH")}</h3>
-      <Row icon="lock" label={t("lock.title")} hint={lockConf() ? t("mute.on") : t("set.lockOffHint")} onClick={() => setView("lock")} />
-      <label className="switch-row"><span>{t("set.lastSeen")}<small>{t("set.lastSeenHint")}</small></span>
-        <input type="checkbox" role="switch" checked={prefs.shareLastSeen} onChange={(e) => { set({ shareLastSeen: e.target.checked }); void setShareLastSeen(e.target.checked); }} /></label>
-      <label className="switch-row"><span>{t("set.searchIndex")}<small>{t("set.searchIndexHint")}</small></span>
-        <input type="checkbox" role="switch" checked={prefs.searchIndex} onChange={(e) => { set({ searchIndex: e.target.checked }); if (e.target.checked) indexLoaded(); else void dropIndex(); }} /></label>
-      <Row icon="user" label={t("set.blocked")} onClick={() => setView("blocked")} />
-      <h3>{t("set.encryption")}</h3>
-      <Encryption onChange={onSecurityChange} />
-      <label className="switch-row"><span>{t("set.signedOnly")}<small>{t("set.signedOnlyHint")}</small></span>
-        <input type="checkbox" role="switch" checked={prefs.strictDevices} onChange={async (e) => {
-          const on = e.target.checked;
+      <Card title={t("set.privacyH")}>
+        <Row icon="lock" label={t("lock.title")} hint={lockConf() ? t("mute.on") : t("set.lockOffHint")} onClick={() => setView("lock")} />
+        <SwitchRow title={t("set.lastSeen")} sub={t("set.lastSeenHint")} checked={prefs.shareLastSeen} onChange={(on) => { set({ shareLastSeen: on }); void setShareLastSeen(on); }} />
+        <SwitchRow title={t("set.searchIndex")} sub={t("set.searchIndexHint")} checked={prefs.searchIndex} onChange={(on) => { set({ searchIndex: on }); if (on) indexLoaded(); else void dropIndex(); }} />
+        <Row icon="user" label={t("set.blocked")} onClick={() => setView("blocked")} />
+      </Card>
+      <Card title={t("set.encryption")}>
+        <Encryption onChange={onSecurityChange} />
+        <SwitchRow title={t("set.signedOnly")} sub={t("set.signedOnlyHint")} checked={prefs.strictDevices} onChange={async (on) => {
           if (on) { // the SDK refuses to encrypt from an unverified device in this mode
             const mine = await client.getCrypto()?.getDeviceVerificationStatus(me(), client.getDeviceId()!);
             if (!mine?.signedByOwner) return void alertDialog(t("set.signedOnlyVerifyFirst"));
@@ -241,42 +253,39 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
           }
           set({ strictDevices: on });
           applyIsolation(on);
-        }} /></label>
-      <Row icon="file" label={t("set.keys")} hint={t("set.keysHint")} onClick={() => setView("keys")} />
-      <Row icon="screen" label={t("set.sessions")} hint={t("set.sessionsHint")} onClick={() => setView("devices")} />
+        }} />
+        <Row icon="file" label={t("set.keys")} hint={t("set.keysHint")} onClick={() => setView("keys")} />
+        <Row icon="screen" label={t("set.sessions")} hint={t("set.sessionsHint")} onClick={() => setView("devices")} />
+      </Card>
     </>);
 
     if (v === "data") return page(t("set.data"), <>
-      <h3>{t("set.storage")}</h3>
-      <Row icon="download" label={t("set.autoDl")} hint={t("set.autoDlHint")} onClick={() => setView("autodl")} />
-      <Storage prefs={prefs} set={set} />
-      <h3>{t("set.quality")}</h3>
-      <label className="select-row">{t("set.camQ")}
-        <Select value={prefs.camQuality} options={CAM_Q} onChange={(v) => set({ camQuality: v })} /></label>
-      {!isNative && <label className="select-row">{t("call.share")}
-        <Select value={prefs.screenQuality} options={SCREEN_Q} onChange={(v) => set({ screenQuality: v })} /></label>}
-      <label className="select-row">{t("voice.videoMessage")}
-        <Select value={prefs.noteQuality} options={NOTE_Q} onChange={(v) => set({ noteQuality: v })} /></label>
-      <label className="select-row">{t("set.audioQ")}
-        <Select value={prefs.audioQuality} options={AUDIO_Q} onChange={(v) => set({ audioQuality: v })} /></label>
-      <label className="select-row">{t("set.lowData")}
-        <Select value={prefs.lowData} options={LOW_DATA} onChange={(v) => set({ lowData: v })} /></label>
-      <p className="muted">{t("set.qualityHint")}</p>
+      <Card title={t("set.storage")} hint={t("set.cacheHint")}>
+        <Row icon="download" label={t("set.autoDl")} hint={t("set.autoDlHint")} onClick={() => setView("autodl")} />
+        <Storage prefs={prefs} set={set} />
+      </Card>
+      <Card title={t("set.quality")} hint={t("set.qualityHint")}>
+        <SelectRow title={t("set.camQ")} value={prefs.camQuality} options={CAM_Q} onChange={(v) => set({ camQuality: v })} />
+        {!isNative && <SelectRow title={t("call.share")} value={prefs.screenQuality} options={SCREEN_Q} onChange={(v) => set({ screenQuality: v })} />}
+        <SelectRow title={t("voice.videoMessage")} value={prefs.noteQuality} options={NOTE_Q} onChange={(v) => set({ noteQuality: v })} />
+        <SelectRow title={t("set.audioQ")} value={prefs.audioQuality} options={AUDIO_Q} onChange={(v) => set({ audioQuality: v })} />
+        <SelectRow title={t("set.lowData")} value={prefs.lowData} options={LOW_DATA} onChange={(v) => set({ lowData: v })} />
+      </Card>
     </>);
 
-    if (v === "account") return page(t("set.account"), ACCOUNT.map(([v, icon, label, hint]) => <Row key={v} icon={icon} label={label} hint={hint} onClick={() => setView(v)} />));
+    if (v === "account") return page(t("set.account"), <Card>{ACCOUNT.map(([v, icon, label, hint]) => <Row key={v} icon={icon} label={label} hint={hint} onClick={() => setView(v)} />)}</Card>);
 
     if (v === "app") return page(t("set.app"), <>
-      {isDesktop && <Autostart />}
-      {canUpdate ? <Updates /> : <p className="muted">{t("app.name")} <span dir="ltr">{VERSION}</span></p>}
-      {notes && <Row icon="info" label={t("notes.row")} onClick={() => showNotes()} />}
-      <h3>{t("set.dev")}</h3>
-      <label className="switch-row"><span>{t("set.dev")}<small>{t("set.devHint")}</small></span>
-        <input type="checkbox" role="switch" checked={prefs.dev} onChange={(e) => set({ dev: e.target.checked })} /></label>
-      {prefs.dev && (
-        <label className="switch-row"><span>{t("set.legacyCalls")}<small>{t("set.legacyCallsHint")}</small></span>
-          <input type="checkbox" role="switch" checked={prefs.legacyCalls} onChange={(e) => set({ legacyCalls: e.target.checked })} /></label>
-      )}
+      {(isDesktop || canUpdate || notes) && <Card>
+        {isDesktop && <Autostart />}
+        {canUpdate && <Updates />}
+        {notes && <Row icon="info" label={t("notes.row")} onClick={() => showNotes()} />}
+      </Card>}
+      {!canUpdate && <p className="ti-note">{t("app.name")} <span dir="ltr">{VERSION}</span></p>}
+      <Card title={t("set.dev")}>
+        <SwitchRow title={t("set.dev")} sub={t("set.devHint")} checked={prefs.dev} onChange={(on) => set({ dev: on })} />
+        {prefs.dev && <SwitchRow title={t("set.legacyCalls")} sub={t("set.legacyCallsHint")} checked={prefs.legacyCalls} onChange={(on) => set({ legacyCalls: on })} />}
+      </Card>
     </>);
 
     return <MainPage nav={nav} profile={profile} menu={menu} go={go} hint={{ chats: t("set.chatsHint", { theme: THEMES[prefs.theme] }), notify: prefs.notify ? t("mute.on") : t("common.off"),
@@ -344,13 +353,9 @@ function Notifications(props: { prefs: Prefs; set: (p: Partial<Prefs>) => void }
 
 const KindSwitches = ({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) => (
   <>
-    <label className="switch-row"><span>{t("set.dms")}</span>
-      <input type="checkbox" role="switch" checked={prefs.notifyDMs} onChange={(e) => set({ notifyDMs: e.target.checked })} /></label>
-    <label className="switch-row"><span>{t("folder.groups")}<small>{t("set.groupsHint")}</small></span>
-      <input type="checkbox" role="switch" checked={prefs.notifyGroups} onChange={(e) => set({ notifyGroups: e.target.checked })} /></label>
-    <label className="select-row">{t("set.notifyContent")}
-      <Select value={prefs.notifyPreview} options={PREVIEWS} onChange={(v) => set({ notifyPreview: v })} />
-    </label>
+    <SwitchRow title={t("set.dms")} checked={prefs.notifyDMs} onChange={(on) => set({ notifyDMs: on })} />
+    <SwitchRow title={t("folder.groups")} sub={t("set.groupsHint")} checked={prefs.notifyGroups} onChange={(on) => set({ notifyGroups: on })} />
+    <SelectRow title={t("set.notifyContent")} value={prefs.notifyPreview} options={PREVIEWS} onChange={(v) => set({ notifyPreview: v })} />
   </>
 );
 const PREVIEWS: [Prefs["notifyPreview"], string][] = [["all", t("set.pvAll")], ["name", t("set.pvName")], ["none", t("set.pvNone")]];
@@ -379,43 +384,21 @@ function AndroidNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<P
   };
   const on = prefs.notify && st.permission === "granted";
   return (
-    <>
-      <label className="switch-row"><span>{t("set.notifyNew")}<small>{t("set.notifyNewAndroid")}</small></span>
-        <input type="checkbox" role="switch" checked={on} onChange={(e) => toggle(e.target.checked)} /></label>
+    <Card hint={on ? t("set.bgHint") : st.permission === "denied" ? t("set.notifyDeniedAndroid") : undefined}>
+      <SwitchRow title={t("set.notifyNew")} sub={t("set.notifyNewAndroid")} checked={on} onChange={toggle} />
       {on && <KindSwitches prefs={prefs} set={set} />}
-      {on && (
-        <button className="user-row" onClick={() => void openNotifySettings()}>
-          <span className="device-box"><Icon name="bell" /></span>
-          <span><b>{t("set.sound")}</b><small>{t("set.soundHint")}</small></span>
-        </button>
-      )}
-      {on && <>
-        <label className="select-row">{t("set.bg")}
-          <Select value={st.interval} options={INTERVALS} onChange={(m) => { setSt({ ...st, interval: m }); void setBackgroundInterval(m); }} />
-        </label>
-        <p className="muted">{t("set.bgHint")}</p>
-      </>}
-      {on && st.batteryOptimized && (
-        <button className="user-row" onClick={() => requestBatteryExemption()}>
-          <span className="device-box"><Icon name="bell" /></span>
-          <span><b>{t("set.battery")}</b><small>{t("set.batteryHint")}</small></span>
-        </button>
-      )}
-      {on && !st.fullScreen && (
-        <button className="user-row" onClick={() => requestFullScreen()}>
-          <span className="device-box"><Icon name="phone" /></span>
-          <span><b>{t("set.fullScreen")}</b><small>{t("set.fullScreenHint")}</small></span>
-        </button>
-      )}
-      {st.permission === "denied" && <p className="muted">{t("set.notifyDeniedAndroid")}</p>}
-    </>
+      {on && <Row icon="bell" label={t("set.sound")} hint={t("set.soundHint")} onClick={() => void openNotifySettings()} />}
+      {on && <SelectRow title={t("set.bg")} value={st.interval} options={INTERVALS} onChange={(m) => { setSt({ ...st, interval: m }); void setBackgroundInterval(m); }} />}
+      {on && st.batteryOptimized && <Row icon="bell" label={t("set.battery")} hint={t("set.batteryHint")} onClick={() => requestBatteryExemption()} />}
+      {on && !st.fullScreen && <Row icon="phone" label={t("set.fullScreen")} hint={t("set.fullScreenHint")} onClick={() => requestFullScreen()} />}
+    </Card>
   );
 }
 
 function WebNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
   const supported = "Notification" in window;
   const [perm, setPerm] = useState(supported ? Notification.permission : "denied");
-  if (!supported) return <p className="muted">{t("set.noNotify")}</p>;
+  if (!supported) return <p className="ti-note">{t("set.noNotify")}</p>;
   const toggle = async (want: boolean) => {
     if (want && perm !== "granted") {
       const p = await Notification.requestPermission(); // must run inside the click
@@ -426,13 +409,11 @@ function WebNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs
   };
   const on = prefs.notify && perm === "granted";
   return (
-    <>
-      <label className="switch-row"><span>{t("set.notifyNew")}<small>{isDesktop ? t("set.notifyNewDesktop") : t("set.notifyNewWeb")}</small></span>
-        <input type="checkbox" role="switch" checked={on} onChange={(e) => toggle(e.target.checked)} /></label>
+    <Card hint={perm === "denied" ? t("set.notifyDeniedWeb") : undefined}>
+      <SwitchRow title={t("set.notifyNew")} sub={isDesktop ? t("set.notifyNewDesktop") : t("set.notifyNewWeb")} checked={on} onChange={toggle} />
       {/* local only: turning the server's message rules off would also zero the unread badges */}
       {on && <KindSwitches prefs={prefs} set={set} />}
-      {perm === "denied" && <p className="muted">{t("set.notifyDeniedWeb")}</p>}
-    </>
+    </Card>
   );
 }
 
@@ -443,14 +424,9 @@ function Storage({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => voi
   useEffect(refresh, []);
   return (
     <>
-      <label className="select-row">{t("set.cache")}
-        <Select value={prefs.cacheMB} options={CACHE_MB} onChange={(v) => { set({ cacheMB: v }); void cacheTrim().then(refresh); }} />
-      </label>
-      <button className="user-row" disabled={!used} onClick={() => confirmDialog(t("set.clearCacheQ")).then((y) => { if (y) void cacheClear().then(refresh); })}>
-        <span className="device-box"><Icon name="trash" /></span>
-        <span><b>{t("set.clearCache")}</b><small>{used === undefined ? "…" : t("set.used", { size: formatSize(used) })}</small></span>
-      </button>
-      <p className="muted">{t("set.cacheHint")}</p>
+      <SelectRow title={t("set.cache")} value={prefs.cacheMB} options={CACHE_MB} onChange={(v) => { set({ cacheMB: v }); void cacheTrim().then(refresh); }} />
+      <FrameRow icon="trash" title={t("set.clearCache")} sub={used === undefined ? "…" : t("set.used", { size: formatSize(used) })} disabled={!used}
+        onClick={() => confirmDialog(t("set.clearCacheQ")).then((y) => { if (y) void cacheClear().then(refresh); })} />
     </>
   );
 }
@@ -466,8 +442,7 @@ function AutoDownload({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) =
   return (
     <>
       {DL_NETS.map(([net, title]) => (
-        <section key={net}>
-          <h3>{title}</h3>
+        <Card key={net} title={title} hint={net === "wifi" ? <>{t("dl.rest")} {isNative ? t("dl.meteredAndroid") : t("dl.desktopWifi")}</> : undefined}>
           {DL_KINDS.map(([kind, label]) => {
             const r = prefs.autoDl[net][kind];
             return (
@@ -481,9 +456,8 @@ function AutoDownload({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) =
               </div>
             );
           })}
-        </section>
+        </Card>
       ))}
-      <p className="muted">{t("dl.rest")} {isNative ? t("dl.meteredAndroid") : t("dl.desktopWifi")}</p>
     </>
   );
 }
@@ -493,8 +467,7 @@ function Autostart() {
   const [on, setOn] = useState<boolean>();
   useEffect(() => { getAutostart().then(setOn, () => {}); }, []);
   return on !== undefined && (
-    <label className="switch-row"><span>{t("set.autostart")}<small>{t("set.autostartHint")}</small></span>
-      <input type="checkbox" role="switch" checked={on} onChange={(e) => setAutostart(e.target.checked).then(setOn, (err) => alertDialog(errText(err)))} /></label>
+    <SwitchRow title={t("set.autostart")} sub={t("set.autostartHint")} checked={on} onChange={(v) => setAutostart(v).then(setOn, (err) => alertDialog(errText(err)))} />
   );
 }
 
@@ -533,13 +506,10 @@ function Updates() {
   return (
     <>
       {auto !== undefined && (
-        <label className="switch-row"><span>{t(isBazaar ? "update.bazaarAuto" : "update.auto")}<small>{t(isBazaar ? "update.bazaarAutoHint" : "update.autoHint")}</small></span>
-          <input type="checkbox" role="switch" checked={auto} onChange={(e) => setAutoUpdate(e.target.checked).then(setAuto, (err) => alertDialog(errText(err)))} /></label>
+        <SwitchRow title={t(isBazaar ? "update.bazaarAuto" : "update.auto")} sub={t(isBazaar ? "update.bazaarAutoHint" : "update.autoHint")} checked={auto}
+          onChange={(on) => setAutoUpdate(on).then(setAuto, (err) => alertDialog(errText(err)))} />
       )}
-      <button className="user-row" disabled={u.status === "checking" || u.status === "downloading"} onClick={click}>
-        <span className="device-box"><Icon name="download" /></span>
-        <span><b>{t("app.name")} {ver(version)}</b><small>{status[u.status]}</small></span>
-      </button>
+      <FrameRow icon="download" title={`${t("app.name")} ${ver(version)}`} sub={status[u.status]} disabled={u.status === "checking" || u.status === "downloading"} onClick={click} />
     </>
   );
 }
@@ -581,12 +551,9 @@ function PushRules() {
   };
   return (
     <>
-      {roomRules.length > 0 && (
-        <label className="switch-row"><span>{t("set.roomMention")}<small>{t("set.roomMentionHint")}</small></span>
-          <input type="checkbox" role="switch" checked={roomRules.some((r) => r.enabled)} disabled={busy}
-            onChange={(e) => act(() => Promise.all(roomRules.map((r) => client.setPushRuleEnabled("global", PushRuleKind.Override, r.rule_id, e.target.checked))))} /></label>
-      )}
-      <form className="form keywords" onSubmit={add}>
+      {roomRules.length > 0 && <Card><SwitchRow title={t("set.roomMention")} sub={t("set.roomMentionHint")} checked={roomRules.some((r) => r.enabled)} disabled={busy}
+        onChange={(on) => act(() => Promise.all(roomRules.map((r) => client.setPushRuleEnabled("global", PushRuleKind.Override, r.rule_id, on))))} /></Card>}
+      <Card pad><form className="form keywords" onSubmit={add}>
         <small className="muted">{t("set.keywordsHint")}</small>
         {keywords.length > 0 && (
           <div className="chips">
@@ -603,7 +570,7 @@ function PushRules() {
           <input value={word} onChange={(e) => setWord(e.target.value)} placeholder={t("set.newKeyword")} aria-label={t("set.newKeyword")} />
           <button className="primary" disabled={busy || !word.trim()}>{t("common.add")}</button>
         </div>
-      </form>
+      </form></Card>
     </>
   );
 }
@@ -719,23 +686,23 @@ function MainPage({ nav, profile: pr, menu, go, hint }: { nav: FrameNav; profile
   );
 }
 
-/** A group of rows: title (accent, above), the rounded card, and a small muted hint under it. */
-export function Card({ title, hint, children }: { title?: string; hint?: ReactNode; children: ReactNode }) {
+/** A group of rows: title (accent, above), the rounded card, and a small muted hint under it. `pad`: for loose content (forms, controls) rather than rows. */
+export function Card({ title, hint, pad, children }: { title?: string; hint?: ReactNode; pad?: boolean; children: ReactNode }) {
   return (
     <>
       {title && <h3 className="st-h">{title}</h3>}
-      <div className="ti-card">{children}</div>
+      <div className={"ti-card" + (pad ? " st-pad" : "")}>{children}</div>
       {hint && <p className="ti-note">{hint}</p>}
     </>
   );
 }
 
-/** A sub-page: plain bar and the page's body (restyled page by page). */
+/** A sub-page: back circle and a centred title (a frosted pill once scrolled), then cards on the ground. */
 function SubPage({ nav, title, children }: { nav: FrameNav; title: string; children: ReactNode }) {
   return (
     <>
-      <Bar nav={nav} title={title} plain />
-      <Scroll><div className="ti-body st-sub">{children}</div><div className="ti-gap" /></Scroll>
+      <Bar nav={nav} title={title} centred />
+      <Scroll><div className="st-sub">{children}</div><div className="ti-gap" /></Scroll>
     </>
   );
 }
@@ -860,8 +827,8 @@ function Devices() {
     const tr = trust[d.device_id];
     const verified = !!tr?.crossSigningVerified;
     return (
-      <div key={d.device_id} className="user-row">
-        <span className="device-box"><Icon name="lock" /></span>
+      <div key={d.device_id} className="ti-row">
+        <Icon name="lock" size={22} />
         <span>
           <b>{d.display_name ?? d.device_id}</b>
           {tr !== undefined && <small className={"trust" + (verified ? " ok" : "")}>{verified ? t("dev.verified") : tr ? t("dev.unverified") : t("dev.noE2ee")}</small>}
@@ -876,9 +843,8 @@ function Devices() {
 
   return (
     <>
-      {mine && <><h3>{t("dev.this")}</h3>{row(mine)}</>}
-      {others.length > 0 && <h3>{t("dev.others")}</h3>}
-      {others.map((d) => row(d, true))}
+      {mine && <Card title={t("dev.this")}>{row(mine)}</Card>}
+      {others.length > 0 && <Card title={t("dev.others")}>{others.map((d) => row(d, true))}</Card>}
       {others.length > 0 && (oauth
         ? <button className="primary" onClick={() => manage()}>{t("dev.manage")}</button>
         : <button className="danger" disabled={busy} onClick={() => confirmDialog(t("dev.signOutOthersQ"), { danger: true }).then((y) => y && void remove(others.map((d) => d.device_id)))}>{t("dev.signOutOthers")}</button>)}
@@ -1016,17 +982,17 @@ function Blocked() {
   const [busy, setBusy] = useState(false);
   const ids = client.getIgnoredUsers();
   const unblock = (id: string) => { setBusy(true); setBlocked(id, false).catch((e) => alertDialog(errText(e))).finally(() => setBusy(false)); };
-  if (!ids.length) return <p className="muted">{t("set.noBlocked")}</p>;
-  return ids.map((id) => {
+  if (!ids.length) return <p className="ti-note">{t("set.noBlocked")}</p>;
+  return <Card>{ids.map((id) => {
     const u = client.getUser(id);
     return (
-      <div key={id} className="user-row">
+      <div key={id} className="ti-row">
         <Avatar mxc={u?.avatarUrl} name={u?.displayName ?? id} id={id} size={42} />
         <span><b>{u?.displayName ?? id}</b><small dir="ltr">{id}</small></span>
         <button className="row-btn" disabled={busy} onClick={() => unblock(id)}>{t("profile.unblock")}</button>
       </div>
     );
-  });
+  })}</Card>;
 }
 
 function Deactivate() {

@@ -42,10 +42,11 @@ export function FramePage({ top, first, still, onBack, children }: { top: boolea
 }
 
 /** Top bar: back, then the title that fades in as the hero scrolls away (`plain`: always shown), then the page's buttons.
- *  Not plain: Telegram's floating frosted pills (back circle, title pill, one pill for the buttons) over a shade. */
-export function Bar({ nav, title, sub, avatar, plain, children }: { nav: FrameNav; title: string; sub?: string; avatar?: ReactNode; plain?: boolean; children?: ReactNode }) {
+ *  Not plain: Telegram's floating frosted pills (back circle, title pill, one pill for the buttons) over a shade.
+ *  `centred` (Settings sub-pages): the title is plain centred text that turns into the pill as the page scrolls. */
+export function Bar({ nav, title, sub, avatar, plain, centred, children }: { nav: FrameNav; title: string; sub?: string; avatar?: ReactNode; plain?: boolean; centred?: boolean; children?: ReactNode }) {
   return (
-    <header className={"ti-bar" + (plain ? " plain" : "")}>
+    <header className={"ti-bar" + (plain ? " plain" : "") + (centred ? " st-bar" : "")}>
       <button className="icon-btn" data-back onClick={nav.back} aria-label={t("common.back")}><Icon name="back" /></button>
       <div className="ti-title">
         {avatar}
@@ -68,9 +69,9 @@ export function Scroll({ children, onScroll, sref }: { children: ReactNode; onSc
   );
 }
 
-export function Row({ icon, title, sub, onClick, end, className = "" }: { icon?: IconName; title: ReactNode; sub?: ReactNode; onClick?: (e: React.MouseEvent) => void; end?: ReactNode; className?: string }) {
+export function Row({ icon, title, sub, onClick, end, className = "", disabled }: { icon?: IconName; title: ReactNode; sub?: ReactNode; onClick?: (e: React.MouseEvent) => void; end?: ReactNode; className?: string; disabled?: boolean }) {
   const inner = <>{icon && <Icon name={icon} size={22} />}<span><b>{title}</b>{sub && <small>{sub}</small>}</span>{end}</>;
-  return onClick ? <button className={"ti-row " + (className && " " + className)} onClick={onClick}>{inner}</button> : <div className={"ti-row " + className}>{inner}</div>;
+  return onClick ? <button className={"ti-row " + className} onClick={onClick} disabled={disabled}>{inner}</button> : <div className={"ti-row " + className}>{inner}</div>;
 }
 
 /** A context menu for a tile or row: at the element, or at the pointer. */
