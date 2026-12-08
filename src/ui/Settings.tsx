@@ -41,7 +41,7 @@ const CAM_Q: [Prefs["camQuality"], string][] = [["360", res(360)], ["540", res(5
 const SCREEN_Q: [Prefs["screenQuality"], string][] = [["720", t("set.fps", { res: res(720), fps: 15 })], ["1080", t("set.fps", { res: res(1080), fps: 15 })], ["1080hi", t("set.fps", { res: res(1080), fps: 30 })]];
 const NOTE_Q: [Prefs["noteQuality"], string][] = [["384", res(384)], ["480", res(480)], ["640", res(640)]];
 const AUDIO_Q: [Prefs["audioQuality"], string][] = [["low", t("set.qLow")], ["normal", t("set.qNormal")], ["high", t("set.qHigh")]];
-const CACHE_MB: [number, string][] = [[250, formatSize(250 << 20)], [500, formatSize(500 << 20)], [1024, formatSize(1 << 30)], [2048, formatSize(2 << 30)], [5120, formatSize(5 * 2 ** 30)]];
+const CACHE_MB: [number, string][] = [[250, formatSize(250 << 20)], [500, formatSize(500 << 20)], [1024, formatSize(1 << 30)], [2048, formatSize(2 * 2 ** 30)], [5120, formatSize(5 * 2 ** 30)]];
 const LOW_DATA: [Prefs["lowData"], string][] = [["off", t("common.off")], ["auto", t("set.lowDataAuto")], ["on", t("packs.tintAlways")]];
 
 // the Android app defaults to notifying: it asks for permission on first start. The desktop app needs no permission.
@@ -78,13 +78,13 @@ export function applyPrefs(p = loadPrefs()) {
 
 const NETS = ["mobile", "wifi"] as const, KINDS: DlKind[] = ["photos", "videos", "files", "gifs", "voice"];
 export type View = "main" | "chats" | "notify" | "privacy" | "data" | "account" | "app"
-  | "devices" | "password" | "keys" | "blocked" | "deactivate" | "link" | "lock" | "autodl" | "emoji"
+  | "devices" | "password" | "keys" | "blocked" | "deactivate" | "link" | "lock" | "emoji"
   | "language" | "devices-main" | "link-main" | `autodl-${typeof NETS[number]}` | `autodl-${typeof NETS[number]}-${DlKind}`;
 /** Opens Settings from anywhere (main.tsx owns it). */
 export let openSettings = (_v: View) => {};
 export const setSettingsOpener = (f: (v: View) => void) => { openSettings = f; };
 /** Where a page's back goes; the rest go to the main page. `devices-main` and `link-main` are the same pages opened from the main page, so back returns there. */
-const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", autodl: "data", emoji: "chats", link: "account", password: "account", deactivate: "account",
+const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", emoji: "chats", link: "account", password: "account", deactivate: "account",
   ...Object.fromEntries(NETS.flatMap((n) => [[`autodl-${n}`, "data"], ...KINDS.map((k) => [`autodl-${n}-${k}`, `autodl-${n}`])])) };
 
 /** A row that opens another page of settings. */
@@ -165,9 +165,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const [menu, menuUi] = useMenu();
   const [closing, close] = useDismiss(onClose, 300);
   const full = viewChain(view, PARENT, "main");
-  const asSheet = view === "link" || view === "link-main"; // this still opens as a sheet over the page below (until it gets a page of its own)
-  const chain = asSheet ? full.slice(0, -1) : full;
-  const sheet = !asSheet ? null : <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={() => setView(PARENT[view] ?? "main")} />;
+  const chain = full;
   const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
   settled.current = settled.current.filter((v) => chain.includes(v)); // a page that has left the stack slides in again next time
   const go = setView;
@@ -190,11 +188,12 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       </label>))}</Card>);
     if (v === "emoji") return page(t("packs.both"), <MyPacks />);
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
-    if (v === "password") return page(t("set.changePassword"), <Card pad>{isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />}</Card>);
+    if (v === "password") return page(t("set.changePassword"), isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />);
+    if (v === "link" || v === "link-main") return <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={back} frame={(title, body) => page(title, body)} />;
     if (v === "lock") return <LockSettings onClose={back} frame={(title, body) => page(title, body)} />;
     if (v === "keys") return page(t("set.keys"), <Keys />);
     if (v === "blocked") return page(t("set.blocked"), <Blocked />);
-    if (v === "deactivate") return page(t("set.deactivate"), <Card pad>{isOAuth() ? <AccountPage action="org.matrix.account_deactivate" /> : <Deactivate />}</Card>);
+    if (v === "deactivate") return page(t("set.deactivate"), isOAuth() ? <AccountPage action="org.matrix.account_deactivate" /> : <Deactivate />);
 
     if (v === "chats") return page(t("set.chats"), <>
       <Card title={t("set.appearance")} pad>
@@ -311,7 +310,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     <FrameStack closing={closing} className={chain.length > 2 ? "st" : ""}>
       {chain.map((v, i) => (
         <FramePage key={v} top={i === chain.length - 1} first={i === 0} still={settled.current.includes(v)} onBack={i === 0 ? close : () => setView(PARENT[v] ?? "main")}>
-          {(back) => <>{render(v, back)}{i === chain.length - 1 && sheet}</>}
+          {(back) => render(v, back)}
         </FramePage>
       ))}
       {menuUi}
@@ -1012,9 +1011,8 @@ function AccountPage({ action }: { action: string }) {
   };
   return (
     <>
-      <p className="muted">{t("acc.onServer")}</p>
+      <Card pad hint={noUrl ? t("acc.noUrl") : undefined}><p>{t("acc.onServer")}</p></Card>
       <button className="primary" onClick={open}>{t("acc.open")}</button>
-      {noUrl && <p className="muted">{t("acc.noUrl")}</p>}
     </>
   );
 }
@@ -1050,14 +1048,18 @@ function ChangePassword() {
     });
   };
   return (
-    <form className="form" onSubmit={submit}>
-      <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder={t("acc.current")} autoComplete="current-password" required />
-      <input type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder={t("acc.new")} autoComplete="new-password" required minLength={8} />
-      <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} placeholder={t("acc.again")} autoComplete="new-password" required />
-      {error && <p className="error">{error}</p>}
-      {done && <p className="card ok"><Icon name="check" size={16} /> {done}</p>}
-      <button className="primary" disabled={busy}>{busy ? t("common.working") : t("acc.change")}</button>
-    </form>
+    <>
+      <form id="pw-form" onSubmit={submit}>
+        <Card>
+          <label className="ti-row st-input"><input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder={t("acc.current")} autoComplete="current-password" required /></label>
+          <label className="ti-row st-input"><input type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder={t("acc.new")} autoComplete="new-password" required minLength={8} /></label>
+          <label className="ti-row st-input"><input type="password" value={again} onChange={(e) => setAgain(e.target.value)} placeholder={t("acc.again")} autoComplete="new-password" required /></label>
+          {error && <p className="ti-note error">{error}</p>}
+          {done && <div className="ti-row st-ok"><p className="card ok"><Icon name="check" size={16} /> {done}</p></div>}
+        </Card>
+      </form>
+      <button className="primary" form="pw-form" disabled={busy}>{busy ? t("common.working") : t("acc.change")}</button>
+    </>
   );
 }
 
@@ -1153,11 +1155,14 @@ function Deactivate() {
     });
   };
   return (
-    <form className="form" onSubmit={submit}>
-      <p className="card">{t("acc.deactivateAbout")}</p>
-      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("rec.accountPassword")} autoComplete="current-password" required />
-      {error && <p className="error">{error}</p>}
-      <button className="danger" disabled={busy}>{busy ? t("common.working") : t("acc.deactivate")}</button>
-    </form>
+    <>
+      <form id="deact-form" onSubmit={submit}>
+        <Card hint={t("acc.deactivateAbout")}>
+          <label className="ti-row st-input"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("rec.accountPassword")} autoComplete="current-password" required /></label>
+          {error && <p className="ti-note error">{error}</p>}
+        </Card>
+      </form>
+      <button className="danger" form="deact-form" disabled={busy}>{busy ? t("common.working") : t("acc.deactivate")}</button>
+    </>
   );
 }

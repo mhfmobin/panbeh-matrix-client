@@ -1997,6 +1997,7 @@ button.ti-row:active { background: var(--hover); }
 .ti-hero .sub { unicode-bidi: isolate; }
 .ti-hero .ti-name { max-width: 100%; }
 .ti-hero h1 { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ti-hero h1:has(> svg) { display: inline-flex; overflow: visible; white-space: normal; } /* the info screen's lock + name: as before */
 .st-sq { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--c); color: #fff; }
 .ti-stack { --st-dark: #1c1c1e; } /* GitHub's square: near-black, lightened in dark mode so it stays visible */
 :root[data-theme="dark"] .ti-stack { --st-dark: #4a4a50; }
@@ -2016,6 +2017,9 @@ button.ti-row:active { background: var(--hover); }
 /* sub-pages: header (G1A), card rows, inset dividers (G3A), outline icons (G4A), value rows (G5A) */
 .st-pad { padding: 12px 16px; }
 .st-sub > p.muted { margin-inline: 32px; }
+.st-sub > .segmented { margin: 4px 12px 14px; }
+.st-sub > .qr { margin-top: 16px; }
+.st-sub > .qr-link { margin: 14px 32px 4px; }
 .ti-bar.st-bar:not(.plain)::after { content: ""; flex: none; width: 48px; } /* balances the back circle: the title centres on the page */
 .ti-bar.st-bar:not(.plain) > .ti-title {
   flex: 0 1 auto; max-width: calc(100% - 128px); margin-inline: auto; align-self: center; justify-content: center; min-height: 40px;
@@ -2101,8 +2105,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-th:focus-visible .pv { outline: 2px solid var(--accent); outline-offset: 2px; }
 .st-wp { padding: 0 16px 12px; }
 .st-pad .text-size-preview { margin-bottom: 0; }
-.st-add { gap: 8px; }
-.st-add { padding-block: 10px; }
+.st-add { gap: 8px; padding-block: 10px; }
 .st-add input { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--hover); }
 .st-add button { flex: none; min-height: 42px; padding: 0 16px; }
 /* devices: round platform icon (--c), tappable rows, the bottom sheet */
@@ -2111,7 +2114,6 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sub .ti-row.st-dev { --dv: 76px; } /* 20 + 40 + 16 */
 .st-dev > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
 .st-dev > span > small { text-align: start; }
-.st-sheet { --danger: #e53935; }
 .st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; }
 .st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-up 0.2s ease-out; outline: none; }
 .st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
