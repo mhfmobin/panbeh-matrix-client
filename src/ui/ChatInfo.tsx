@@ -5,13 +5,13 @@ import { ClientEvent, EventType, RoomEvent, RoomStateEvent, type HierarchyRoom, 
 import { addToSpace, canEditPacks, client, dmPeer, findDM, isDirect, openDM, removeFromSpace, roomPacks, setBlocked, setRoomAvatar, spaceChildren } from "../matrix.ts";
 import { matrixToLink, viaServers } from "../uri.ts";
 import { usePresence, usePromise, useTick } from "../hooks.ts";
-import { HISTORY, normalize, roleLabel, spaceRooms, type MediaKind } from "../logic.ts";
+import { HISTORY, normalize, num, roleLabel, spaceRooms, type MediaKind } from "../logic.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, RoomAvatar, roomAvatarMxc, toast } from "./common.tsx";
 import { useSlider } from "./useSlider.ts";
 import { useDismiss } from "./useDismiss.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { ChatForm, joinOrKnock, startDM, UserPicker } from "./NewChat.tsx";
+import { ChatForm, joinOrKnock, startDM, UserPicker, type Person } from "./NewChat.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
 import { MediaPanel, PhotoViewer } from "./Media.tsx";
 import { Address, Admins, adminsOf, BannedList, canManage, joinRules, KnockRequests, MemberRow, memberOps, Permissions, RoomDetails } from "./Admin.tsx";
@@ -226,6 +226,38 @@ const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName; label:
     {check === undefined ? <Icon name={icon ?? "info"} /> : <span className="menu-check">{check && <Icon name="check" />}</span>} {label}
   </button>
 );
+
+/** Pick several people, then invite them all at once; the ones that fail stay selected so you can see who. */
+function InviteMembers({ room, onDone }: { room: Room; onDone: () => void }) {
+  const [picked, setPicked] = useState<Person[]>([]);
+  const [busy, setBusy] = useState(false);
+  const exclude = [...room.getMembers().filter((m) => m.membership === "join" || m.membership === "invite").map((m) => m.userId), ...picked.map((p) => p.userId)];
+  async function send() {
+    setBusy(true);
+    const res = await Promise.allSettled(picked.map((p) => client.invite(room.roomId, p.userId)));
+    const failed = picked.filter((_, i) => res[i].status === "rejected");
+    setBusy(false);
+    if (!failed.length) { toast(picked.length === 1 ? t("info.invited", { name: bdi(picked[0].name || picked[0].userId) }) : t("info.invitedN", { n: num(picked.length) })); onDone(); return; }
+    setPicked(failed);
+    const why = res.find((r): r is PromiseRejectedResult => r.status === "rejected")!.reason;
+    alertDialog(t("info.inviteFailed", { names: failed.map((p) => bdi(p.name || p.userId)).join(", ") }) + "\n" + errText(why));
+  }
+  return (
+    <>
+      {picked.length > 0 && (
+        <div className="chips">
+          {picked.map((p) => (
+            <button key={p.userId} type="button" className="chip" onClick={() => setPicked(picked.filter((x) => x !== p))} disabled={busy} title={t("common.delete")}>
+              <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={24} /> {p.name} <Icon name="close" size={14} />
+            </button>
+          ))}
+        </div>
+      )}
+      {!busy && <UserPicker exclude={exclude} onPick={(p) => setPicked([...picked, p])} />}
+      {picked.length > 0 && <button className="primary" disabled={busy} onClick={send}>{t("info.inviteN", { n: num(picked.length) })}</button>}
+    </>
+  );
+}
 
 /** busy-free run-and-alert: the server's answer re-renders through useTick */
 const run = (fn: () => Promise<unknown>) => { fn().catch((e) => alertDialog(errText(e))); };
@@ -570,8 +602,7 @@ function SubPage({ pg, room, nav }: { pg: Pg; room: Room; nav: Nav }) {
     case "banned": return plain(t("info.bannedTitle"), room.getMembersWithMembership("ban").length ? <BannedList room={room} onUser={user} /> : <p className="ti-empty">{t("info.noBanned")}</p>);
     case "tech": return plain(t("info.tech"), <RoomDetails room={room} onLeave={nav.leave} />);
     case "packs": return plain(t("info.packs"), <RoomPacks room={room} />);
-    case "invite": return plain(t("info.inviteTitle"), <UserPicker exclude={room.getMembers().filter((m) => m.membership === "join" || m.membership === "invite").map((m) => m.userId)}
-      onPick={(p) => run(async () => { await client.invite(room.roomId, p.userId); toast(t("info.invited", { name: bdi(p.name || p.userId) })); nav.back(); })} />);
+    case "invite": return plain(t("info.inviteTitle"), <InviteMembers room={room} onDone={nav.back} />);
     case "new-group": return plain(t("new.group"), <ChatForm kind="group" space={room.roomId} onDone={(id) => { nav.leave(); location.hash = id; }} />);
     case "add": return plain(t("info.addToSpace"), <AddToSpace room={room} />);
     case "common": return plain(t("info.common"), <CommonList userId={pg.id} nav={nav} />);
