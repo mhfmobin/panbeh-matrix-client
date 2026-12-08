@@ -1,8 +1,8 @@
 import { t } from "../i18n.ts";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EventType, type IPublicRoomsChunkRoom, type Room } from "matrix-js-sdk";
-import { addToSpace, client, createChat, openDM } from "../matrix.ts";
-import { aliasLocalpart, isUserId, num, supportsRestricted } from "../logic.ts";
+import { addToSpace, client, createChat, findDM, openDM } from "../matrix.ts";
+import { aliasLocalpart, isUserId, num, profileGap, supportsRestricted } from "../logic.ts";
 import { usePromise } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, errText, me, Select, Sheet, toast } from "./common.tsx";
@@ -50,11 +50,22 @@ export function NewChat({ activeSpace, onOpen }: { activeSpace?: string; onOpen:
   );
 }
 
+/** A private chat with someone, made only after their profile is found: a user who isn't there (or can't be checked) gets a question first,
+ *  not an empty room nobody can join. `ask`: what to ask even when they're found. Null = they said no. */
+export async function startDM(userId: string, ask?: string): Promise<string | null> {
+  const existing = findDM(userId);
+  if (existing) return existing;
+  let q = ask;
+  try { await client.getProfileInfo(userId); } catch (e) { q = t(profileGap(e) === "missing" ? "dm.missing" : "dm.unchecked", { id: userId }); }
+  if (q && !(await confirmDialog(q, { ok: t("dm.anyway") }))) return null;
+  return openDM(userId);
+}
+
 function NewDM({ onDone }: { onDone: (roomId: string) => void }) {
   const [busy, setBusy] = useState(false);
   const pick = (p: Person) => {
     setBusy(true);
-    openDM(p.userId).then(onDone, (e) => { alertDialog(errText(e)); setBusy(false); });
+    startDM(p.userId).then((id) => (id ? onDone(id) : setBusy(false)), (e) => { alertDialog(errText(e)); setBusy(false); });
   };
   return busy ? <p className="muted">{t("new.creatingChat")}</p> : <UserPicker onPick={pick} />;
 }

@@ -135,6 +135,10 @@ export function normalizeServer(input: string) {
 /** Full Matrix user ID, e.g. "@alice:example.org" (worth a direct profile lookup). */
 export const isUserId = (s: string) => /^@[^\s:]+:[^\s:]+(:\d+)?$/.test(s.trim());
 
+/** A failed profile lookup: the server says there's no such user ("missing"), or it can't say (down, federation, lookups limited). */
+export const profileGap = (e: unknown): "missing" | "unknown" =>
+  (e as { errcode?: string })?.errcode === "M_NOT_FOUND" || (e as { httpStatus?: number })?.httpStatus === 404 ? "missing" : "unknown";
+
 /** The SDK's RoomNameState, structurally (count includes us). */
 type NameState = { name: string } | { names: string[]; count: number; subtype?: "Inviting" } | { oldName?: string };
 

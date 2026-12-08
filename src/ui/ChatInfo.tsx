@@ -11,7 +11,7 @@ import { Avatar, bdi, ContextMenu, copyText, errText, me, RoomAvatar, roomAvatar
 import { useSlider } from "./useSlider.ts";
 import { useDismiss } from "./useDismiss.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { ChatForm, joinOrKnock, UserPicker } from "./NewChat.tsx";
+import { ChatForm, joinOrKnock, startDM, UserPicker } from "./NewChat.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
 import { MediaPanel, PhotoViewer } from "./Media.tsx";
 import { Address, Admins, adminsOf, BannedList, canManage, joinRules, KnockRequests, MemberRow, memberOps, Permissions, RoomDetails } from "./Admin.tsx";
@@ -46,7 +46,7 @@ export function RoomInfo({ room, onClose, onSearch }: { room: Room; onClose: () 
 
 /** Someone's profile, in the same page layout. `onOpened`: we navigated away (to their DM, a call), close what opened us too. */
 export function UserProfile({ userId, room, onClose, onOpened }: { userId: string; room?: Room; onClose: () => void; onOpened?: () => void }) {
-  return <InfoStack room={room} first={{ kind: "user", id: userId }} onClose={onClose} onLeave={onOpened} />;
+  return <InfoStack key={userId} room={room} first={{ kind: "user", id: userId }} onClose={onClose} onLeave={onOpened} />;
 }
 
 function InfoStack({ room, first, onClose, onSearch, onLeave }: { room?: Room; first: Pg; onClose: () => void; onSearch?: () => void; onLeave?: () => void }) {
@@ -498,7 +498,7 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
   const common = commonRooms(userId);
   const verified = trust?.isCrossSigningVerified();
   const sub = !other ? t("info.you") : m?.membership === "invite" ? t("admin.invited") : seen.text ?? undefined;
-  const message = () => run(async () => { location.hash = dm ?? await openDM(userId); nav.leave(); });
+  const message = () => run(async () => { const id = dm ?? await startDM(userId); if (!id) return; location.hash = id; nav.leave(); });
   const call = (video: boolean) => { location.hash = dmRoom!.roomId; nav.leave(); startCall(dmRoom!, video).catch((e) => alertDialog(errText(e))); };
   const more = (e: React.MouseEvent) => menu(e, <>
     {trust?.known && !verified && <Item icon="lock" label={t("profile.verify")} onClick={() => verify(userId)} />}
