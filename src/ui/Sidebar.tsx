@@ -340,11 +340,19 @@ function useTopHeight() {
     if (!el || !side) return;
     // not while the search is folded: the list would move up under the finger, and a list only just taller than the
     // screen would reach its top, unfold, grow, and fold again
-    const set = () => { if (!side.classList.contains("folded")) side.style.setProperty("--top-h", el.offsetHeight + "px"); };
+    // nor while it unfolds: measured frame by frame, the list's top gap would shrink to the folded bar and grow back
+    let moving = false;
+    const set = () => { if (!moving && !side.classList.contains("folded")) side.style.setProperty("--top-h", el.offsetHeight + "px"); };
+    const fold = (e: TransitionEvent) => {
+      if (e.propertyName !== "height" || !(e.target as Element).classList.contains("search")) return;
+      moving = e.type === "transitionrun";
+      set();
+    };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
-    return () => ro.disconnect();
+    for (const t of ["transitionrun", "transitionend", "transitioncancel"]) el.addEventListener(t, fold as EventListener);
+    return () => { ro.disconnect(); for (const t of ["transitionrun", "transitionend", "transitioncancel"]) el.removeEventListener(t, fold as EventListener); };
   }, []);
   return top;
 }

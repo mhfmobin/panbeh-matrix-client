@@ -186,8 +186,8 @@ button:disabled { opacity: 0.6; cursor: default; }
   border-radius: 22px; background: var(--hover); color: var(--muted); border: 2px solid transparent; transition: border-color 0.15s, background 0.15s;
 }
 /* Telegram: scrolled down, the pill closes up and its icon shows in the bar; the icon (or a focus) opens it again */
-.sidebar .search { max-height: 46px; overflow: hidden; transition: border-color 0.15s, background 0.15s, max-height var(--dur-slow) var(--ease-out), margin var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
-.sidebar.folded .search { max-height: 0; min-height: 0; margin-block: 0; opacity: 0; border-width: 0; }
+.sidebar .search { height: 42px; min-height: 0; overflow: hidden; transition: border-color 0.15s, background 0.15s, height var(--dur-slow) var(--ease-out), border-width var(--dur-slow) var(--ease-out), margin var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
+.sidebar.folded .search { height: 0; margin-block: 0; opacity: 0; border-width: 0; }
 .search-icon { width: 0; padding: 0; opacity: 0; overflow: hidden; flex: none; transition: width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folded .search-icon { width: 40px; opacity: 1; }
 .search:focus-within { border-color: var(--accent); background: var(--panel); color: var(--accent); }
