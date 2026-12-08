@@ -194,18 +194,18 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
   const savePos = () => {
     const sc = scroller.current;
     if (thread || !sc || Date.now() < jumpingUntil.current) return;
-    const box = sc.getBoundingClientRect();
+    const box = sc.getBoundingClientRect(), top = box.top + topInset(); // rows under the floating header aren't on screen
     const nodes = [...sc.querySelectorAll<HTMLElement>("[data-index]")]; // Virtuoso's rows, increaseViewportBy beyond the screen
     const last = nodes.find((n) => Number(n.dataset.index) === rows.length - 1);
     const shownTo = box.bottom - (parseFloat(getComputedStyle(sc).getPropertyValue("--composer-h")) || 0); // the composer covers the list's end
     let pos: Pos | null = null;
     if (!atLive || !last || last.getBoundingClientRect().top >= shownTo) {
-      const n = nodes.find((x) => { const r = rows[Number(x.dataset.index)]; return r && r.type !== "day" && r.type !== "unread" && x.getBoundingClientRect().bottom > box.top; });
+      const n = nodes.find((x) => { const r = rows[Number(x.dataset.index)]; return r && r.type !== "day" && r.type !== "unread" && x.getBoundingClientRect().bottom > top; });
       const r = n && rows[Number(n.dataset.index)];
       const ids = r ? (r.type === "notice" ? [r.id] : rowEvents(r)) : [];
       const id = ids.map((x) => byId.get(x)).find((e) => e?.getId()?.startsWith("$"))?.getId(); // a local echo's isn't one yet
       if (!n || !id) return; // nothing on screen (the list closing) or only a local echo: keep the last one
-      pos = { id, off: Math.round(box.top - n.getBoundingClientRect().top) };
+      pos = { id, off: Math.round(top - n.getBoundingClientRect().top) };
     }
     readPos.current = pos;
     clearTimeout(saveT.current);
@@ -434,8 +434,8 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
       const sc = scroller.current, row = sc?.querySelector(`[data-index="${pos}"]`);
       // drawn: put it exactly where it was, resumeOff into it; not yet: Virtuoso scrolls to its top on estimated heights
       // (not with the offset: on a row it hasn't measured, that lands rows away)
-      if (sc && row) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top + resumeOff;
-      else list.current?.scrollToIndex({ index: pos, align: "start" });
+      if (sc && row) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - topInset() + resumeOff;
+      else list.current?.scrollToIndex({ index: pos, align: "start", offset: -topInset() });
     };
     const ts = [150, 400, 800].map((ms) => setTimeout(go, ms));
     return () => ts.forEach(clearTimeout);
@@ -496,7 +496,7 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
       className="timeline"
       data={rows}
       firstItemIndex={firstItemIndex}
-      initialTopMostItemIndex={opensAt >= 0 ? { index: opensAt, align: view.at === resume ? "start" : "center" } : view.n === 0 && divider >= 0 ? { index: divider, align: "start" } : { index: "LAST", align: "end" }}
+      initialTopMostItemIndex={opensAt >= 0 ? { index: opensAt, align: view.at === resume ? "start" : "center", offset: view.at === resume && !thread ? -topInset() : 0 } : view.n === 0 && divider >= 0 ? { index: divider, align: "start", offset: thread ? 0 : -topInset() } : { index: "LAST", align: "end" }}
       alignToBottom
       // my message being sent (local echo) follows even when scrolled up; mine arriving otherwise (another device,
       // or a window linking up with the live end) mustn't yank the reader down
@@ -589,9 +589,12 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
   </>;
 }
 
+/** Height of the chat's floating header (Room's .room-top, --top-h): rows aligned to the top land below it. 0 in a thread. */
+const topInset = () => document.querySelector<HTMLElement>(".room-main > .room-top")?.offsetHeight ?? 0;
+
 type Ctx = { roomId: string; threadId: string | null };
 const COMPONENTS = {
-  Header: () => <div style={{ height: 12 }} />,
+  Header: () => <div style={{ height: "calc(var(--top-h, 0px) + 12px)" }} />, // the floating header (Room) covers the top
   Footer: ({ context }: { context?: Ctx }) => <>{context && <PendingUploads {...context} />}<div style={{ height: "calc(var(--composer-h, 0px) + 8px)" }} /></>,
 };
 

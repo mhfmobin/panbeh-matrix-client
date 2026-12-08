@@ -154,7 +154,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
 /* ---------- app layout ---------- */
-.app { height: 100%; display: grid; grid-template-columns: minmax(300px, 380px) 1fr; overflow: hidden; }
+/* overflow: hidden clips at the padding edge: the app's own top padding (the status bar's height, taken back from #root's) lets
+   the chat list reach up under the status bar */
+.app { margin-top: calc(-1 * env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); height: calc(100% + env(safe-area-inset-top)); box-sizing: border-box; display: grid; grid-template-columns: minmax(300px, 380px) 1fr; overflow: hidden; }
 .main { position: relative; min-width: 0; display: flex; }
 .main > .pill.center { margin: auto; }
 
@@ -171,18 +173,27 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 
 /* ---------- sidebar ---------- */
-.sidebar { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
-.sidebar-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
-.sidebar-head .logo { width: 30px; height: 30px; flex: none; }
+.sidebar { margin-top: calc(-1 * env(safe-area-inset-top)); position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
+.sidebar-head { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 6px 8px; padding-inline-start: 16px; }
+.sidebar-head .logo { width: 30px; height: 30px; flex: none; margin-inline-end: 6px; }
+.sidebar-head > .icon-btn:first-child { margin-inline-start: -8px; } /* the back button in the logo's place */
+.sidebar-title { flex: 1; min-width: 0; margin: 0; font-size: calc(20px * var(--text-scale)); font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* "Updating…" etc. in the logo's place (and under a chat's name): the search box folds to its icon meanwhile */
 .sync-label { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sync-label .spinner.inline { margin: 0; flex: none; }
 .sidebar-head .sync-label { flex: 1; min-height: 30px; font-weight: 600; }
 .room-head-text .sync-label .spinner.inline { width: 10px; height: 10px; border-width: 1.5px; }
 .search {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 14px;
+  flex: none; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 42px; margin: 0 12px 6px; padding: 0 14px;
   border-radius: 22px; background: var(--hover); color: var(--muted); border: 2px solid transparent; transition: border-color 0.15s, background 0.15s;
 }
+/* Telegram: scrolled down, the pill closes up and its icon shows in the bar; the icon (or a focus) opens it again */
+.sidebar .search { height: 38px; min-height: 0; margin-bottom: calc(6px - var(--fold, 0) * 1px); transform: translateY(calc(var(--fold, 0) * -1px)); opacity: calc(1 - var(--fold, 0) / 36); transition: border-color 0.15s, background 0.15s; }
+.sidebar.typing .search { transition: border-color 0.15s, background 0.15s, margin var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
+.sidebar.folded .search { pointer-events: none; }
+.sidebar-head { position: relative; z-index: 1; } /* the title stays over the search as it slides up under it */
+.search-icon { width: 0; padding: 0; opacity: 0; overflow: hidden; flex: none; transition: width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
+.folded .search-icon { width: 40px; opacity: 1; }
 .search:focus-within { border-color: var(--accent); background: var(--panel); color: var(--accent); }
 .search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font-size: calc(15px * var(--text-scale)); }
 .search .icon-btn { width: 28px; height: 28px; margin-inline-end: -8px; color: var(--muted); }
@@ -193,46 +204,78 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .banner.warn { background: color-mix(in srgb, #f5a623 18%, transparent); color: #c77700; }
 .banner.danger { background: color-mix(in srgb, #e53935 15%, transparent); color: #d32f2f; }
-.banner.identity span { flex: 1; }
 .banner.identity button { color: inherit; font-weight: 600; white-space: nowrap; }
+.banner.identity { animation: pop 0.2s ease-out; }
+.banner.identity.leaving { animation: pop-out 0.2s ease-in forwards; pointer-events: none; }
+.banner.identity button:not(.info) { padding-top: 2px; } /* Vazirmatn's tall descent space sits the letters high in their line */
+.banner.identity .info { display: flex; padding: 2px; margin-inline-end: auto; } /* right after the text; the buttons keep the far end */
+.banner.identity .verify { display: none; } /* phones: no room, it's in the info popup */
+@media (min-width: 520px) { .banner.identity .verify { display: block; } }
+.banner.identity .what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; text-align: start; }
 .banner.live-loc span { flex: 1; }
 .banner.live-loc button { color: inherit; font-weight: 600; }
 .banner.update { position: relative; overflow: hidden; }
 .banner.update i { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 0.3s; }
+.sidebar .banner { border-radius: 22px; padding-inline: 16px; } /* as round as the search and the tabs pill */
 
+/* Telegram: the tabs sit in one pill; the chosen tab's own filled pill (.folder-indicator) slides between them */
 .folders {
-  display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--border); flex: none;
+  display: flex; gap: 2px; margin: 4px 12px 8px; padding: 3px; border-radius: 22px; background: var(--hover); flex: none;
   overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; -webkit-overflow-scrolling: touch;
 }
 .folders::-webkit-scrollbar { display: none; }
-.folders button { flex: none; }
+.folders button { flex: none; display: inline-flex; align-items: center; } /* the count's circle on the label's middle, not its baseline */
 .list-swipe { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
-.folders { padding-inline-end: 28px; mask-image: linear-gradient(to var(--start), transparent, #000 28px); }
-.folders button {
-  position: relative; padding: 10px 12px 12px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
-  border-radius: 10px 10px 0 0; transition: color 0.15s, background 0.15s;
+/* Telegram: the bar, search, banner and tabs float over the list, which scrolls under them frosted; --top-h (Sidebar.tsx
+   useTopHeight) is their height, the space every list keeps above its first row */
+.sidebar-top {
+  position: absolute; inset-inline: 0; top: 0; padding-top: env(safe-area-inset-top); z-index: 5; display: flex; flex-direction: column; /* the sidebar reaches up under the status bar (below), so the bar frosts it and the list scrolls under both */
+  background: color-mix(in srgb, var(--panel) 88%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
 }
-@media (hover: hover) { .folders button:hover { background: var(--hover); } } /* touch: :hover sticks to the last tapped tab */
+@media (prefers-reduced-transparency: reduce) { .sidebar-top { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.top-space { height: var(--top-h, 0px); }
+.sidebar > .room-list.scroll, .list-swipe > .skeleton-list { padding-top: var(--top-h, 0px); }
+/* touch: every list can be pushed up by the search's height, however few chats it has, so the search folds in a short folder too (the blank end is Telegram's too) */
+@media (hover: none), (pointer: coarse) { .sidebar [data-viewport-type="element"] > :last-child { min-height: calc(100% + 44px - var(--top-h, 0px)); }
+  .empty-scroll > div { min-height: calc(100% + 44px); } }
+.list-swipe > .empty-scroll { padding-top: var(--top-h, 0px); }
+.calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
+/* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
+.folders button {
+  position: relative; z-index: 1; padding: 6px 9px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
+  border-radius: 20px; transition: color 0.15s, background 0.15s;
+}
+@media (hover: hover) { .folders button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } } /* touch: :hover sticks to the last tapped tab */
 .folders button.on { color: var(--accent); }
 /* reordering: the bar stops scrolling under the finger, the held tab floats above its neighbours */
 .folders.sorting { touch-action: none; user-select: none; -webkit-user-select: none; }
 .folders button { -webkit-touch-callout: none; }
-.folders button.dragging { z-index: 2; background: var(--hover); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); transition: none !important; }
+.folders button.dragging { z-index: 2; background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); transition: none !important; }
 .folders { position: relative; }
-.folder-indicator { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: 0; pointer-events: none; }
+.folder-indicator { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 0; pointer-events: none; }
+.calls-tabs button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); } /* no sliding pill there */
 .folder-indicator.ready { transition: transform var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folder-badge, .badge {
   display: inline-grid; place-items: center; min-width: calc(20px * var(--text-scale)); height: calc(20px * var(--text-scale)); padding: 0 6px; border-radius: calc(10px * var(--text-scale));
   background: var(--muted); color: var(--panel); font-size: calc(12px * var(--text-scale)); font-weight: 600;
 }
-.folder-badge { margin-inline-start: 6px; }
+.folder-badge { margin-inline-start: 6px; line-height: 1; position: relative; top: -1px; } /* on the pill's middle: Vazirmatn's line box sits a little low */
 .folders button.on .folder-badge, .badge { background: var(--accent); color: #fff; }
 
 .room-list { flex: 1; overflow-x: hidden; }
+/* Telegram: the scrollbar shows only while scrolling or under the mouse, and runs below the frosted top, not behind it.
+   The ::-webkit-scrollbar rules (they allow the track's margin) apply only once the standard scrollbar-* are back to auto */
+.room-list { scrollbar-width: auto; scrollbar-color: auto; }
+.room-list::-webkit-scrollbar-track { margin-top: var(--top-h, 0px); }
+.room-list::-webkit-scrollbar { width: 4px; }
+/* the thumb fades: its colour is a registered property, which can transition (a scrollbar's own styles can't) */
+@property --thumb { syntax: "<color>"; inherits: true; initial-value: transparent; }
+.room-list { --thumb: transparent; transition: --thumb 0.6s var(--ease-out); }
+.room-list:hover, .room-list.scrolling { --thumb: color-mix(in srgb, var(--muted) 26%, transparent); transition-duration: 0.2s; }
+.room-list::-webkit-scrollbar-thumb { background: var(--thumb); }
 .empty-list { color: var(--muted); text-align: center; margin-top: 40px; font-size: calc(15px * var(--text-scale)); }
 .room-item {
-  display: flex; align-items: center; gap: 12px; width: calc(100% - 16px); margin: 0 8px; padding: 9px 10px;
+  display: flex; align-items: center; gap: 12px; width: calc(100% - 8px); margin: 0 4px; padding: 6px 8px;
   border-radius: 12px; text-align: start; transition: background 0.2s, color 0.2s;
 }
 @media (hover: hover) { .room-item:hover { background: var(--hover); } }
@@ -279,6 +322,54 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-head-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-head-text span { font-size: calc(12px * var(--text-scale)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-head-text span.typing, .room-preview.typing { color: var(--accent); }
+
+/* Telegram chat screen: the header and the bars under it float over the messages (Room's .room-top, --top-h) on a shade,
+   as frosted pills. Frost: the chat list's recipe (.sidebar-top) */
+.room-main { position: relative; }
+.room-top { position: absolute; z-index: 6; top: 0; inset-inline: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; pointer-events: none; }
+.room-top > * { pointer-events: auto; }
+.room-top::before { /* the shade: messages scroll into it */
+  content: ""; position: absolute; z-index: -1; inset: 0 0 8px; /* 0 at the last pill's lower edge, not past it (Telegram's) */ pointer-events: none;
+  background: linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.78) 25%, rgb(255 255 255 / 0.62) 45%, rgb(255 255 255 / 0.42) 65%, rgb(255 255 255 / 0.2) 82%, rgb(255 255 255 / 0.06) 94%, transparent); /* eased: no hard edge where it ends */
+}
+:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.5) 25%, rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.27) 65%, rgb(0 0 0 / 0.13) 82%, rgb(0 0 0 / 0.04) 94%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.5) 25%, rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.27) 65%, rgb(0 0 0 / 0.13) 82%, rgb(0 0 0 / 0.04) 94%, transparent); } }
+.room-top .room-head { min-height: 0; padding: 0; gap: 8px; background: none; border: 0; }
+.room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) { /* :is() outranks .pinned-bar's own solid background further down */
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+}
+.room-top .room-head-text b { text-overflow: clip; }
+.room-top .room-head-text b.long[dir="rtl"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.room-top .room-head-text b.long[dir="ltr"] { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+.room-top .pinned-bar { border: 0; border-radius: 25px; min-height: 50px; box-sizing: border-box; padding: 4px 6px; padding-inline-start: 14px; }
+.room-top .pinned-main { padding: 2px 6px; gap: 8px; }
+.room-top .pinned-ticks { margin-block: 3px; }
+.room-top .pinned-main:hover { background: none; }
+.room-top .pinned-text { font-size: calc(13px * var(--text-scale)); line-height: 1.35; }
+.room-top .pinned-text b { font-size: calc(12px * var(--text-scale)); }
+.room-top .pinned-bar > .icon-btn { width: 36px; height: 36px; }
+.pinned-thumb { width: 32px; height: 32px; flex: none; align-self: center; border-radius: 6px; object-fit: cover; }
+.room-top .room-head .back { width: 48px; height: 48px; border-radius: 50%; flex: none; }
+.room-top .room-head-info { min-height: 48px; border-radius: 24px; padding: 0 4px; padding-inline-end: 16px; gap: 10px; }
+.room-top .room-head-info:hover { background: color-mix(in srgb, var(--hover) 85%, transparent); }
+.room-head-end { flex: none; display: flex; border-radius: 24px; }
+.room-head-end .icon-btn { width: 48px; height: 48px; color: var(--text); }
+.room-top .select-bar > * { border-radius: 24px; min-height: 48px; }
+.room-top .select-bar > .icon-btn { width: 48px; flex: none; }
+.room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }
+.room-top :is(.banner, .call-bar, .now-playing, .predecessor) { margin: 0; border: 0; border-radius: 18px; }
+.room-top .banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
+.room-top .banner.warn { background: color-mix(in srgb, #f5a623 18%, var(--panel)); }
+.room-top .banner.danger { background: color-mix(in srgb, #e53935 15%, var(--panel)); }
+@media (prefers-reduced-transparency: reduce) {
+  .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) {
+    background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+.timeline { scroll-padding-top: var(--top-h, 0px); }
+.room-main:has(> .invite) .invite { margin-top: calc(var(--top-h, 0px) + 16px); }
 .room-preview .draft { color: #e53935; }
 .room-item.active .room-preview .draft { color: inherit; font-weight: 600; }
 
@@ -290,10 +381,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .row { max-width: 760px; margin: 0 auto; display: flow-root; } /* flow-root: child margins count toward the measured height */
 
-.pill {
+.pill { /* day chips and service lines: frosted dark, both themes (Telegram's) */
   width: fit-content; max-width: calc(100% - 24px); margin: 6px auto; padding: 4px 10px; border-radius: 14px; /* the bubbles' gutter: big text wraps short of the edges */
-  background: var(--pill); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 500; text-align: center;
+  background: rgb(0 0 0 / 0.32); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 500; text-align: center;
 }
+@media (prefers-reduced-transparency: reduce) { .pill { background: rgb(0 0 0 / 0.55); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .pill.day { position: relative; margin: 10px auto; }
 
 /* ---------- messages ---------- */
@@ -317,6 +410,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 .msg.mine:not(.first) .bubble { border-top-right-radius: 6px; }
 .msg.mine:not(.last) .bubble { border-bottom-right-radius: 6px; }
 .msg.mine.last .bubble { border-bottom-right-radius: 4px; }
+/* Telegram's tail on the last bubble of a run (not on media, whose box clips it, nor on a bare jumbo emoji) */
+.msg.last .bubble:not(.media):not(:has(> .msg-text.jumbo)) { --tail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 17'%3E%3Cpath d='M9 0C9 8 6 14 0 17h9z'/%3E%3C/svg%3E"); }
+.msg.last .bubble:not(.media):not(:has(> .msg-text.jumbo))::before {
+  content: ""; position: absolute; bottom: 0; width: 9px; height: 17px; background: inherit; pointer-events: none;
+  -webkit-mask: var(--tail) no-repeat; mask: var(--tail) no-repeat;
+}
+.msg.theirs.last .bubble:not(.media):not(:has(> .msg-text.jumbo)) { border-bottom-left-radius: 0; }
+.msg.theirs.last .bubble:not(.media):not(:has(> .msg-text.jumbo))::before { left: -8px; }
+.msg.mine.last .bubble:not(.media):not(:has(> .msg-text.jumbo)) { border-bottom-right-radius: 0; }
+.msg.mine.last .bubble:not(.media):not(:has(> .msg-text.jumbo))::before { right: -8px; transform: scaleX(-1); }
 
 .msg-sender { font-size: calc(14px * var(--text-scale)); font-weight: 600; margin-bottom: 2px; }
 .msg-text { margin: 0; white-space: pre-wrap; }
@@ -402,11 +505,14 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .file-row small { color: var(--muted); }
 .file-icon { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; flex: none; }
 
-.reply-quote {
-  display: grid; margin: 2px 0 4px; padding: 3px 8px; border-inline-start: 3px solid var(--accent); border-radius: 6px;
+.reply-quote { /* --q: the quoted sender's colour (bar, name, tint); in my own bubbles their text colour */
+  display: grid; margin: 2px 0 4px; padding: 3px 8px; border-inline-start: 3px solid var(--q, var(--accent)); border-radius: 6px;
   border-start-start-radius: 4px; border-end-start-radius: 4px;
-  background: color-mix(in srgb, currentColor 6%, transparent); font-size: calc(14px * var(--text-scale)); min-width: 0;
+  background: color-mix(in srgb, var(--q, currentColor) 14%, transparent); font-size: calc(14px * var(--text-scale)); min-width: 0;
 }
+.reply-quote > b { color: var(--q, inherit); }
+.msg.mine .reply-quote { border-inline-start-color: currentColor; background: color-mix(in srgb, currentColor 12%, transparent); }
+.msg.mine .reply-quote > b { color: inherit; }
 .reply-quote > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 
 :root[dir="rtl"] :is(.reactions, .thread-link) { direction: rtl; } /* the page's direction back, inside the physically LTR row */
@@ -419,6 +525,24 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .reactions button { color: var(--accent); }
 .reactions button span { font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .reactions button.on { background: var(--accent); color: #fff; }
+/* inside the bubble (Telegram's): on the time's line; the ::after keeps the time's room at the row's end, as .msg-text's does */
+.bubble > .reactions { direction: inherit; margin: 6px 0 2px; }
+.bubble > .reactions::after { content: ""; width: calc(44px * var(--text-scale)); }
+.msg.mine .bubble > .reactions::after { width: calc(62px * var(--text-scale)); }
+.bubble.edited > .reactions::after { width: calc(112px * var(--text-scale)); }
+.msg.mine .bubble.edited > .reactions::after { width: calc(130px * var(--text-scale)); }
+.bubble:has(> .reactions) > .msg-text::after { display: none; }
+.bubble:has(> .reactions) > .msg-meta { bottom: 14px; }
+.bubble > .reactions button { box-shadow: none; background: color-mix(in srgb, var(--accent) 14%, transparent); min-height: 30px; }
+.bubble > .reactions button.on { background: var(--accent); }
+.bubble > .reactions button:has(.rx-faces) { padding-inline-end: 4px; }
+/* a bare jumbo emoji has no bubble behind it: chips keep their own */
+.bubble:has(> .msg-text.jumbo):not(:has(> .msg-sender, > .reply-quote, > .fwd-from)) > .reactions button:not(.on) { background: var(--bubble-in); box-shadow: var(--shadow); }
+.rx-faces { display: inline-flex; font-style: normal; }
+.rx-faces .avatar { border: 1.5px solid var(--bubble-in); margin-inline-start: -7px; font-size: 11px !important; }
+.rx-faces .avatar:first-child { margin-inline-start: 0; }
+.msg.mine .rx-faces .avatar { border-color: var(--bubble-out); }
+.reactions button.on .rx-faces .avatar { border-color: var(--accent); }
 
 .thread-link {
   display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 4px 10px; border-radius: 14px;
@@ -457,7 +581,10 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .composer-field { /* pill: emoji | text | attach */
   flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: end; padding-inline: 4px;
   background: var(--panel); border-radius: 18px; box-shadow: var(--shadow);
+  /* frosted like the header pills: messages show faintly through */
+  background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 }
+@media (prefers-reduced-transparency: reduce) { .composer-field { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .composer-field > .composer-mode { grid-column: 1 / -1; }
 /* shown while text in the box is selected: markdown markers around it */
 .composer-field > .format-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px 0; animation: mode-in 0.2s var(--ease-out); }
@@ -470,7 +597,7 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 }
 .send-btn {
   width: 54px; height: 54px; flex: none; display: grid; place-items: center; border-radius: 50%;
-  background: var(--panel); color: var(--muted); box-shadow: var(--shadow); transition: background 0.18s, color 0.18s, transform 0.18s;
+  background: var(--accent); color: #fff; box-shadow: var(--shadow); transition: background 0.18s, color 0.18s, transform 0.18s; /* the mic too (Telegram's) */
 }
 .send-btn.ready { background: var(--accent); color: #fff; }
 .send-btn:disabled { opacity: 1; }
@@ -966,8 +1093,10 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 .sm-foot { display: grid; justify-items: center; gap: 8px; padding: 16px 0; min-height: 8px; }
 /* ---------- chat list menu / quick switch ---------- */
 .badge.dot { min-width: 12px; width: 12px; height: 12px; padding: 0; }
-.room-pin { display: flex; color: var(--muted); transform: rotate(45deg); }
-.room-item.active .room-pin { color: rgba(255, 255, 255, 0.85); }
+/* Telegram: a pinned chat's time sits in a small pill with the pin */
+.room-time.pinned { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; background: var(--hover); }
+.pin-mark { display: flex; transform: rotate(45deg); }
+.room-item.active .room-time.pinned { background: rgba(255, 255, 255, 0.18); }
 .archive-row small { color: var(--muted); font-weight: 400; }
 .archive-row .badge { margin-inline-start: auto; }
 .archive-title { margin: 4px 20px 6px; font-size: calc(17px * var(--text-scale)); }
@@ -1200,7 +1329,7 @@ img.tint {
   position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 60; transform: translateX(-50%);
   padding: 8px 16px; border-radius: 18px; background: var(--pill); color: #fff; font-size: calc(14px * var(--text-scale)); pointer-events: none; animation: pop 0.15s ease-out;
 }
-.date-float { position: absolute; top: 8px; left: 50%; z-index: 3; margin: 0; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.date-float { position: absolute; top: calc(var(--top-h, 0px) + 8px); left: 50%; z-index: 3; margin: 0; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 .date-float.show { opacity: 1; }
 
 /* ---------- phones: slightly smaller messages, composer sized to its text ---------- */
