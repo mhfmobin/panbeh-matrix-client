@@ -201,6 +201,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   const mine = ev.getSender() === me();
   const [deleting, setDeleting] = useState(false);
   const items = album ?? [ev];
+  const reactions = items.map((e) => <Reactions key={e.getTxnId() ?? e.getId()} ev={e} room={room} />);
   const remove = () => void confirmDialog(album ? t("msg.deleteN", { count: album.length }) : t("msg.deleteQ"), { danger: true }).then((y) => { // the bubble shrinks away, then the redaction removes the row
     if (!y) return;
     setDeleting(true);
@@ -341,6 +342,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
           {replyTo && <ReplyQuote room={room} id={replyTo} onJump={actions.jump} />}
           <Body ev={ev} room={room} onView={actions.view} onUser={actions.profile} album={album} framed={!!(replyTo || fwd || (!mine && group && first))} />
           <LinkPreview ev={ev} />
+          {!media && reactions /* Telegram's: inside the bubble, on the time's line */}
           <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}>
             {pinned && <Icon name="pin" size={12} />}
             {ev.replacingEvent() && <span>{t("msg.edited")}</span>}
@@ -349,7 +351,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
             {mine && <Ticks ev={ev} room={room} />}
           </span>
         </div>
-        {items.map((e) => <Reactions key={e.getTxnId() ?? e.getId()} ev={e} room={room} />)}
+        {media && reactions /* no bubble around a picture to hold them */}
         {thread && thread.length > 0 && (
           <button className="thread-link" onClick={() => actions.thread?.(ev)}>
             <Icon name="thread" size={15} /> {t("thread.replies", { count: thread.length })}
@@ -910,9 +912,9 @@ function ReplyQuote({ room, id, onJump }: { room: Room; id: string; onJump?: (id
   const ev = usePromise(local ? null : loadEvent(room, id)) ?? local;
   const go = onJump && ((e: { stopPropagation(): void }) => { e.stopPropagation(); onJump(id); });
   return (
-    <div className="reply-quote" dir="auto" style={{ borderColor: ev ? colorFor(ev.getSender()!) : undefined }}
+    <div className="reply-quote" dir="auto" style={ev ? { "--q": colorFor(ev.getSender()!) } as CSSProperties : undefined}
       role={go && "button"} tabIndex={go && 0} onClick={go} onKeyDown={(e) => e.key === "Enter" && go?.(e)}>
-      <b dir="auto" style={{ color: ev ? colorFor(ev.getSender()!) : undefined }}>{ev ? senderName(ev) : t("msg.reply")}</b>
+      <b dir="auto">{ev ? senderName(ev) : t("msg.reply")}</b>
       <span>{ev ? <PreviewText ev={ev} /> : t("msg.originalNotLoaded")}</span>
     </div>
   );
@@ -980,22 +982,26 @@ function Reactions({ ev, room }: { ev: MatrixEvent; room: Room }) {
     mineBefore.current = mine;
   }, [mine]);
   if (!list?.length) return null;
+  // Telegram's: while the message has 3 reactions or fewer in all, each chip shows who reacted instead of a count
+  const faces = list.reduce((n, [, set]) => n + set.size, 0) <= 3;
   return (
     <div className="reactions" ref={box}>
       {list.map(([key, set]) => (
-        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} added={!initial.current!.has(key)} />
+        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} added={!initial.current!.has(key)} faces={faces} />
       ))}
     </div>
   );
 }
 
-function ReactionChip({ room, ev, emoji, users, added }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; added: boolean }) {
+function ReactionChip({ room, ev, emoji, users, added, faces }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; added: boolean; faces: boolean }) {
   const bump = useChange(users.length);
   const mineToo = users.some((e) => e.getSender() === me());
   return (
     <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => toggleReaction(room, ev, emoji)}
       onContextMenu={emoji.startsWith("mxc://") ? (e) => { e.preventDefault(); e.stopPropagation(); grab(shortcodeOf(users[0]) || "emoji", emoji, "emoticon"); } : undefined}>
-      <ReactionKey k={emoji} ev={users[0]} />{users.length > 1 && <> <span className={bump ? "bump" : undefined}>{num(users.length)}</span></>}
+      <ReactionKey k={emoji} ev={users[0]} />
+      {faces ? <i className="rx-faces">{users.map((e) => <Avatar key={e.getId() ?? e.getTxnId()} mxc={senderMember(e)?.getMxcAvatarUrl()} name={senderName(e)} id={e.getSender()!} size={22} />)}</i>
+        : users.length > 1 && <> <span className={bump ? "bump" : undefined}>{num(users.length)}</span></>}
     </button>
   );
 }

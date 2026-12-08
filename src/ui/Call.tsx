@@ -38,29 +38,32 @@ export async function start(room: Room, video: boolean, legacy?: boolean) {
   await call(room, video, true, legacy);
 }
 
-/** Voice and video buttons for the room header: with an SFU, or in a DM with developer options on (legacy calls need none). */
-export function CallButtons({ room }: { room: Room }) {
+/** Calls from the chat header: with an SFU, or in a DM with developer options on (legacy calls need none).
+ *  legacy: developer options in a DM with an SFU, where an old-style call is picked by hand. */
+export function useCalls(room: Room) {
   const sfu = usePromise(ourTransport());
-  const [menu, setMenu] = useState<{ x: number; y: number; video: boolean } | null>(null);
+  const dm = isDirect(room), dev = loadPrefs().dev;
+  return { ok: !!sfu || (dm && dev), legacy: dm && !!sfu && dev, start: (video: boolean, legacy?: boolean) => run(start(room, video, legacy)) };
+}
+
+/** The 📞 in a DM's header; developer options: right-click / long-press picks a legacy call. Video is in the ⋮ menu. */
+export function CallButton({ room }: { room: Room }) {
+  const calls = useCalls(room);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [menuShown, menuClosing] = useExit(!!menu);
   const lastMenu = useRef(menu);
   if (menu) lastMenu.current = menu;
   const m = menu ?? lastMenu.current;
-  const dm = isDirect(room), dev = loadPrefs().dev;
-  if (!sfu && !(dm && dev)) return null;
-  // developer options, right-click / long-press in a DM: pick a legacy call by hand
-  const pick = (video: boolean) => dm && sfu && dev ? (e: React.MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, video }); } : undefined;
+  if (!calls.ok) return null;
+  const pick = calls.legacy ? (e: React.MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined;
   return (
     <>
-      <button className="icon-btn" onClick={() => run(start(room, false))} onContextMenu={pick(false)} title={t("call.voice")} aria-label={t("call.voice")}><Icon name="phone" /></button>
-      <button className="icon-btn" onClick={() => run(start(room, true))} onContextMenu={pick(true)} title={t("call.video")} aria-label={t("call.video")}><Icon name="video" /></button>
+      <button className="icon-btn" onClick={() => calls.start(false)} onContextMenu={pick} title={t("call.voice")} aria-label={t("call.voice")}><Icon name="phone" /></button>
       {menuShown && m && (
         <div className={"chat-menu-backdrop msg-menu-backdrop" + (menuClosing ? " closing" : "")} onClick={() => setMenu(null)}>
           <div className="chat-menu msg-menu" role="menu" style={{ left: Math.max(8, Math.min(m.x - 260, innerWidth - 268)), top: m.y }}>
-            <button role="menuitem" onClick={() => { setMenu(null); run(start(room, m.video, false)); }}>
-              <Icon name={m.video ? "video" : "phone"} /> {t("call.call")}</button>
-            <button role="menuitem" onClick={() => { setMenu(null); run(start(room, m.video, true)); }}>
-              <Icon name={m.video ? "video" : "phone"} /> {t("call.legacy")}</button>
+            <button role="menuitem" onClick={() => { setMenu(null); calls.start(false, false); }}><Icon name="phone" /> {t("call.call")}</button>
+            <button role="menuitem" onClick={() => { setMenu(null); calls.start(false, true); }}><Icon name="phone" /> {t("call.legacy")}</button>
           </div>
         </div>
       )}
