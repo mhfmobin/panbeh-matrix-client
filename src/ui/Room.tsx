@@ -1,5 +1,5 @@
 import { rtl, t } from "../i18n.ts";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
 import { addDirect, client, dmPeer, isDirect, loadEvent } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
@@ -52,6 +52,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const jumper = useRef<Jumper>(null);
   const mainRef = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null);
   useTopInset(mainRef, topRef);
+  const slid = useAfterSlide(mainRef);
   const threadJumper = useRef<Jumper>(null);
   useEffect(() => { // Ctrl+F (Sidebar's shortcuts)
     const open = (e: Event) => { if (room.getMyMembership() !== KnownMembership.Invite) setSearch((e as CustomEvent<string | undefined>).detail ?? ""); }; // detail: a tapped #hashtag
@@ -205,7 +206,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <Invite room={room} />
         ) : (
           <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
-            <Timeline room={room} actions={actions} jumpRef={jumper} />
+            {slid ? <Timeline room={room} actions={actions} jumpRef={jumper} /> : <div className="room-opening" />}
             <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
           </DropZone>
         )}
@@ -294,6 +295,25 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
       </div>
     </section>
   );
+}
+
+/** Phones: the chat slides in with its messages left out, and they're put in once it has stopped. Built in the slide's
+ *  first frame, they held that frame (and the ones after it) back, and the slide jumped to its end. No slide running
+ *  (wide screens, a chat replacing another): at once, before the first paint. */
+function useAfterSlide(main: RefObject<HTMLDivElement | null>) {
+  const [done, setDone] = useState(false);
+  useLayoutEffect(() => {
+    let on = true;
+    // canceled (back, or back and in again, mid-slide): the slide that took its place
+    const wait = () => {
+      const slide = main.current?.closest(".main")?.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "transform");
+      if (!slide) { if (on) setDone(true); return; }
+      slide.finished.then(() => { if (on) setDone(true); }, () => { if (on) wait(); });
+    };
+    wait();
+    return () => { on = false; };
+  }, []);
+  return done;
 }
 
 /** The header and the bars under it float over the messages: their height, as --top-h on the chat, is where the

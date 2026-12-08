@@ -164,10 +164,17 @@ button:disabled { opacity: 0.6; cursor: default; }
   /* minmax(0, …): a plain 1fr would grow to the tab row's full width and push the page off-screen */
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   /* both panes share the cell and slide like a navigation stack; the hidden one is inert (visibility) once the slide ends */
-  .sidebar, .main { grid-area: 1 / 1; transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out), visibility 0s linear var(--dur-slow), translate var(--dur-slow) var(--ease-out), filter var(--dur-slow) var(--ease-out); }
+  .sidebar, .main { grid-area: 1 / 1; transition: transform var(--dur-slow) var(--ease-out), visibility 0s linear var(--dur-slow), translate var(--dur-slow) var(--ease-out); }
   /* the chat comes in from the right and leaves to the right in RTL too (not mirrored) */
   .main { z-index: 1; box-shadow: -6px 0 24px rgba(0, 0, 0, 0.12); }
-  .app.room-open .sidebar { transform: translateX(-28%); opacity: 0.6; visibility: hidden; }
+  .app.room-open .sidebar { transform: translateX(-28%); visibility: hidden; }
+  /* the screen underneath fades and dims with a shade over it, not opacity or filter on the screen itself: those made the
+     whole screen (frosted bars and all) be drawn apart and blended back in on every frame of the slide.
+     ::before: the list fading under an open chat (opacity 0.6 on the page's colour); ::after: dimmed under a settings page */
+  .sidebar::before, .sidebar::after, .main::after { content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none; opacity: 0; transition: opacity var(--dur-slow) var(--ease-out); }
+  .sidebar::before { background: var(--panel); }
+  .sidebar::after, .main::after { background: #000; }
+  .app.room-open .sidebar::before { opacity: 0.4; }
   .app:not(.room-open) .main { transform: translateX(100%); visibility: hidden; }
   .app:not(.room-open) .sidebar, .app.room-open .main { transition-delay: 0s; visibility: visible; }
 }
@@ -1810,15 +1817,18 @@ img.tint {
 }
 /* the chat (or the list, for a space) slides aside and dims under it, like the list under an open chat */
 @media (max-width: 700px) {
-  body:has(> .ti-stack:not(.closing)) :is(.app.room-open .main, .app:not(.room-open) .sidebar) { translate: -24%; filter: brightness(0.8); }
+  body:has(> .ti-stack:not(.closing)) :is(.app.room-open .main, .app:not(.room-open) .sidebar) { translate: -24%; }
+  body:has(> .ti-stack:not(.closing)) :is(.app.room-open .main, .app:not(.room-open) .sidebar)::after { opacity: 0.2; } /* = brightness(0.8) */
 }
 .ti-page {
   position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); background: var(--ti-sep); pointer-events: auto; outline: none;
-  transition: translate var(--dur-slow) var(--ease-out), filter var(--dur-slow) var(--ease-out);
+  transition: translate var(--dur-slow) var(--ease-out);
 }
+.ti-page::after { content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none; background: #000; opacity: 0; transition: opacity var(--dur-slow) var(--ease-out); }
 .ti-page + .ti-page { animation: ti-in var(--dur-slow) var(--ease-out); }
 .ti-page.closing { animation: ti-out 0.28s var(--ease-out) forwards; }
-.ti-page:has(~ .ti-page:not(.closing)) { translate: calc(var(--ti-from) * -0.24); filter: brightness(0.75); }
+.ti-page:has(~ .ti-page:not(.closing)) { translate: calc(var(--ti-from) * -0.24); }
+.ti-page:has(~ .ti-page:not(.closing))::after { opacity: 0.25; } /* = brightness(0.75), as a shade: see .sidebar::before */
 @keyframes ti-in { from { transform: translateX(var(--ti-from)); } }
 @keyframes ti-out { to { transform: translateX(var(--ti-from)); } }
 
@@ -1989,7 +1999,7 @@ button.ti-row:active { background: var(--hover); }
 
 @media (prefers-reduced-motion: reduce) {
   .ti-stack, .ti-stack.closing, .ti-page + .ti-page, .ti-page.closing, .ti-panel.slide-l, .ti-panel.slide-r { animation: none; }
-  .ti-page, .ti-tabs.ready::after, .ti-av, .ti-av .avatar { transition: none; }
+  .ti-page, .ti-page::after, .ti-tabs.ready::after, .ti-av, .ti-av .avatar { transition: none; }
 }
 
 /* ---------- settings ---------- */
@@ -2136,3 +2146,10 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-bu .dn { background: color-mix(in srgb, #e53935 12%, transparent); color: #e53935; }
 .st-sub > form.ti-card { display: grid; gap: 10px; }
 .st-out > svg:first-child { margin-inline: 9px; } /* centred under the 40px platform circle above */
+
+/* a screen sliding (motion.ts): the frosted bars keep their tint but drop the blur until it stops. Re-blurring what's
+   behind them on every frame was the slides' stutter on phones. */
+:root.moving :is(.sidebar-top, .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor),
+  .pill, .composer-field, .emoji-float > *, .ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends), .ti-bar.st-bar:not(.plain) > .ti-title, .ti-tabs) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
