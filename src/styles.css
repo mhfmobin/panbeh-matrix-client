@@ -230,7 +230,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {
-  position: relative; z-index: 1; padding: 6px 8px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
+  position: relative; z-index: 1; padding: 6px 9px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
   border-radius: 20px; transition: color 0.15s, background 0.15s;
 }
 @media (hover: hover) { .folders button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } } /* touch: :hover sticks to the last tapped tab */
