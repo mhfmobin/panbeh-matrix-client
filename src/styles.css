@@ -154,7 +154,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
 /* ---------- app layout ---------- */
-.app { height: 100%; display: grid; grid-template-columns: minmax(300px, 380px) 1fr; overflow: hidden; }
+/* overflow: hidden clips at the padding edge: the app's own top padding (the status bar's height, taken back from #root's) lets
+   the chat list reach up under the status bar */
+.app { margin-top: calc(-1 * env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); height: calc(100% + env(safe-area-inset-top)); box-sizing: border-box; display: grid; grid-template-columns: minmax(300px, 380px) 1fr; overflow: hidden; }
 .main { position: relative; min-width: 0; display: flex; }
 .main > .pill.center { margin: auto; }
 
