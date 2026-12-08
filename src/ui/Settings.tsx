@@ -156,6 +156,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const sheet = !asSheet ? null : view === "lock" ? <LockSettings onClose={() => setView(PARENT[view] ?? "main")} />
     : <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={() => setView(PARENT[view] ?? "main")} />;
   const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
+  settled.current = settled.current.filter((v) => chain.includes(v)); // a page that has left the stack slides in again next time
   const go = setView;
   // one page of the stack; `back` is the page's own (slide out, then its parent; the main page closes everything)
   const render = (v: View, back: () => void): ReactNode => {
