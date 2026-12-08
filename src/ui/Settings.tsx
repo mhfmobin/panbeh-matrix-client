@@ -7,7 +7,7 @@ import { CryptoEvent, type DeviceVerificationStatus } from "matrix-js-sdk/lib/cr
 import { accountManageUrl, addAccount, client, sessions, switchAccount, deleteDevices, deviceManageUrl, isOAuth, logout, NeedsPassword, quickReaction, recoveryState, setBlocked, setMyAvatar, setQuickReaction, setShareLastSeen, applyIsolation, setupRecovery, unlock, withPassword, type Quick } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
-import { Avatar, errText, formatSize, me, Select } from "./common.tsx";
+import { copyText, toast, Avatar, errText, formatSize, me, Select } from "./common.tsx";
 import { Bar, FramePage, FrameStack, Item, Row as FrameRow, Scroll, useMenu, type FrameNav } from "./InfoFrame.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCache.ts";
@@ -20,7 +20,7 @@ import { decryptKeyFile, encryptKeyFile } from "../keyfile.ts";
 import { showVerification } from "./Verify.tsx";
 import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAutoUpdate, installUpdate, isDesktop, setAutostart, setAutoUpdate, useUpdate, type Update } from "../desktop.ts";
 import { isBazaar, isNative, nativeCancelAll, nativeStatus, openNotifySettings, requestBatteryExemption, requestFullScreen, requestNotifyPermission, saveFile, setBackgroundInterval, setBackgroundService, sysFontScale } from "../native.ts";
-import { alertDialog, confirmDialog, editAvatar } from "./dialog.tsx";
+import { alertDialog, choiceDialog, confirmDialog, editAvatar } from "./dialog.tsx";
 import { LinkSheet } from "./LinkSheet.tsx";
 import { MyPacks } from "./Packs.tsx";
 import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
@@ -87,11 +87,6 @@ export const setSettingsOpener = (f: (v: View) => void) => { openSettings = f; }
 /** Where a page's back goes; the rest go to the main page. `devices-main` and `link-main` are the same pages opened from the main page, so back returns there. */
 const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", autodl: "data", emoji: "chats", link: "account", password: "account", deactivate: "account",
   ...Object.fromEntries(NETS.flatMap((n) => [[`autodl-${n}`, "data"], ...KINDS.map((k) => [`autodl-${n}-${k}`, `autodl-${n}`])])) };
-const ACCOUNT: [View, IconName, string, string][] = [
-  ["link", "link", t("set.myLinkQr"), t("set.myLinkHint")],
-  ["password", "lock", t("set.changePassword"), ""],
-  ["deactivate", "trash", t("set.deactivate"), t("set.deactivateHint")],
-];
 
 /** A row that opens another page of settings. */
 const Row = ({ icon, label, hint, onClick }: { icon: IconName; label: string; hint?: string; onClick: () => void }) => <FrameRow icon={icon} title={label} sub={hint} onClick={onClick} />;
@@ -184,7 +179,11 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     const nav: FrameNav = { back };
     const page = (title: string, body: ReactNode) => <SubPage nav={nav} title={title}>{body}</SubPage>;
     if (v.startsWith("autodl")) return page(t("set.autoDl"), <AutoDownload prefs={prefs} set={set} />);
-    if (v === "language") return page(t("settings.language"), <Card><SelectRow icon="globe" title={t("settings.language")} value={lang} options={LANGS} onChange={setLang} /></Card>);
+    if (v === "language") return page(t("settings.language"), <Card>{LANGS.map(([l, own]) => (
+      <label key={l} className="ti-row st-radio">
+        <input type="radio" name="lang" checked={l === lang} onChange={() => l !== lang && setLang(l)} />
+        <span><b>{own}</b><small>{t(`lang.${l}`)}</small></span>
+      </label>))}</Card>);
     if (v === "emoji") return page(t("packs.both"), <MyPacks />);
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
     if (v === "password") return page(t("set.changePassword"), <Card pad>{isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />}</Card>);
@@ -273,7 +272,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       </Card>
     </>);
 
-    if (v === "account") return page(t("set.account"), <Card>{ACCOUNT.map(([v, icon, label, hint]) => <Row key={v} icon={icon} label={label} hint={hint} onClick={() => setView(v)} />)}</Card>);
+    if (v === "account") return <AccountView nav={nav} profile={profile} go={setView} />;
 
     if (v === "app") return page(t("set.app"), <>
       {(isDesktop || canUpdate || notes) && <Card>
@@ -588,8 +587,10 @@ function useProfile() {
   useEffect(() => { client.getProfileInfo(me()).then(keep, () => {}); }, []);
   const act = async (fn: () => Promise<ProfileInfo>) => {
     setBusy(true);
-    try { keep({ ...profile, ...(await fn()) }); } catch (e) { alertDialog(errText(e)); }
+    let ok = true;
+    try { keep({ ...profile, ...(await fn()) }); } catch (e) { ok = false; alertDialog(errText(e)); }
     setBusy(false);
+    return ok;
   };
   return {
     profile, busy,
@@ -598,6 +599,10 @@ function useProfile() {
     removePhoto: () => confirmDialog(t("set.removeAvatarQ"), { danger: true }).then((y) => y && void act(async () => (await client.setAvatarUrl(""), { avatar_url: undefined }))),
   };
 }
+
+const signOut = () => void confirmDialog(t("set.signOutQ"), { danger: true }).then((y) => y && void logout());
+/** Set by ⋮ → Edit name: the Account page it opens puts the cursor in the name field (opened from the Account row, it doesn't). */
+let focusName = false;
 
 /** A main-page row: a coloured rounded square with a white glyph (Telegram), title, optional subtitle. */
 function SqRow({ icon, c, title, sub, red, onClick }: { icon: IconName; c: string; title: string; sub?: string; red?: boolean; onClick: () => void }) {
@@ -617,9 +622,8 @@ function MainPage({ nav, profile: pr, menu, go, hint }: { nav: FrameNav; profile
     <Item icon="camera" label={t("info.changePhoto")} onClick={() => file.current?.click()} />
     {profile.avatar_url && <Item icon="trash" danger label={t("info.removePhoto")} onClick={() => void pr.removePhoto()} />}
   </>);
-  const signOut = () => void confirmDialog(t("set.signOutQ"), { danger: true }).then((y) => y && void logout());
   const more = (e: React.MouseEvent) => menu(e, <>
-    <Item icon="edit" label={t("set.editName")} onClick={() => go("account")} />
+    <Item icon="edit" label={t("set.editName")} onClick={() => { focusName = true; go("account"); }} />
     <Item icon="camera" label={t("info.changePhoto")} onClick={() => file.current?.click()} />
     <Item icon="plus" label={t("set.addAccount")} onClick={addAccount} />
     <Item icon="logout" danger label={t("set.signOut")} onClick={signOut} />
@@ -698,12 +702,55 @@ export function Card({ title, hint, pad, children }: { title?: string; hint?: Re
 }
 
 /** A sub-page: back circle and a centred title (a frosted pill once scrolled), then cards on the ground. */
-function SubPage({ nav, title, children }: { nav: FrameNav; title: string; children: ReactNode }) {
+function SubPage({ nav, title, children, end }: { nav: FrameNav; title: string; children: ReactNode; end?: ReactNode }) {
   return (
     <>
-      <Bar nav={nav} title={title} centred />
+      <Bar nav={nav} title={title} centred>{end}</Bar>
       <Scroll><div className="st-sub">{children}</div><div className="ti-gap" /></Scroll>
     </>
+  );
+}
+
+/** Account: the name (with Save in the bar), the Matrix ID, link, password, deactivate, sign out. Leaving with an unsaved name asks first:
+ *  every way out (the back circle, Esc / Android back, closing Settings) goes through the bar's back. */
+function AccountView({ nav, profile: pr, go }: { nav: FrameNav; profile: ReturnType<typeof useProfile>; go: (v: View) => void }) {
+  const saved = pr.profile.displayname ?? "";
+  const [name, setName] = useState(saved);
+  const input = useRef<HTMLInputElement>(null);
+  const dirty = name.trim() !== "" && name.trim() !== saved;
+  const save = () => pr.saveName(name.trim());
+  useEffect(() => { if (focusName) input.current?.focus(); focusName = false; }, []);
+  const back = async () => {
+    if (dirty) {
+      const a = await choiceDialog(t("set.saveNameQ"), { ok: t("common.save"), cancel: t("common.discard") });
+      if (!a) return; // dismissed: stay
+      if (a === "ok" && !await save()) return; // failed: the error is shown, stay with the name
+    }
+    nav.back();
+  };
+  return (
+    <SubPage nav={{ back: () => void back() }} title={t("set.account")}
+      end={<button className="icon-btn st-save ti-save" disabled={!dirty || pr.busy} onClick={() => void save()}>{t("common.save")}</button>}>
+      <Card title={t("set.yourName")}>
+        <label className="ti-row st-input">
+          <input ref={input} dir="auto" value={name} maxLength={255} placeholder={t("set.yourName")} aria-label={t("set.yourName")} onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && dirty) { e.preventDefault(); void save(); } }} />
+        </label>
+      </Card>
+      <Card title={t("set.yourInfo")}>
+        <FrameRow icon="copy" title={<bdi dir="ltr">{me()}</bdi>} sub={t("set.matrixIdHint")} onClick={() => copyText(me()).then(() => toast(t("msg.copied")), () => alertDialog(t("admin.copyFailed")))} />
+        <Row icon="link" label={t("set.myLinkQr")} hint={t("set.myLinkHint")} onClick={() => go("link")} />
+      </Card>
+      <Card>
+        <Row icon="lock" label={t("set.changePassword")} onClick={() => go("password")} />
+      </Card>
+      <Card>
+        <FrameRow className="ti-red" icon="trash" title={t("set.deactivate")} sub={t("set.deactivateHint")} onClick={() => go("deactivate")} />
+      </Card>
+      <Card>
+        <FrameRow className="ti-red" icon="logout" title={t("set.signOut")} onClick={signOut} />
+      </Card>
+    </SubPage>
   );
 }
 

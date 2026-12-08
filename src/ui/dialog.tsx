@@ -5,20 +5,20 @@ import { pushBack } from "../back.ts";
 import { reducedMotion } from "./useDismiss.ts";
 import type { Room } from "matrix-js-sdk";
 
-type Opts = { ok?: string; danger?: boolean; body?: ReactNode }; // body: shown instead of the text, which still names the dialog
+type Opts = { ok?: string; cancel?: string; danger?: boolean; body?: ReactNode }; // body: shown instead of the text, which still names the dialog
 /** filter: applied as the user types, so disallowed characters never appear; hint: a line under the field. */
 type Input = { placeholder?: string; value?: string; filter?: (v: string) => string; hint?: string };
 
-function Dialog({ text, ok, danger, body, cancel, input, done }: Opts & { text: string; cancel: boolean; input?: Input; done: (v: boolean, value: string) => void }) {
+function Dialog({ text, ok, danger, body, cancel, cancelLabel, input, done }: Omit<Opts, "cancel"> & { text: string; cancel: boolean; cancelLabel?: string; input?: Input; done: (v: boolean, value: string) => void }) {
   const [closing, setClosing] = useState(false);
   const [value, setValue] = useState(input?.value ?? "");
   const left = useRef(false);
-  const finish = (v: boolean) => { // let the exit animation play before the root unmounts
+  const finish = (v: boolean, val = value) => { // let the exit animation play before the root unmounts
     if (left.current) return;
     left.current = true;
-    if (reducedMotion()) return done(v, value);
+    if (reducedMotion()) return done(v, val);
     setClosing(true);
-    setTimeout(() => done(v, value), 150);
+    setTimeout(() => done(v, val), 150);
   };
   useEffect(() => pushBack(() => { finish(false); }), []);
   return (
@@ -32,7 +32,7 @@ function Dialog({ text, ok, danger, body, cancel, input, done }: Opts & { text: 
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } }} />}
         {input?.hint && <small className="muted">{input.hint}</small>}
         <div className="modal-actions">
-          {cancel && <button onClick={() => finish(false)}>{t("common.cancel")}</button>}
+          {cancel && <button onClick={() => cancelLabel ? finish(true, "\0cancel") : finish(false)}>{cancelLabel ?? t("common.cancel")}</button>}
           <button className={danger ? "danger" : "primary"} autoFocus={!input} onClick={() => finish(true)}>{ok ?? (cancel ? t("common.confirm") : t("common.ok"))}</button>
         </div>
       </div>
@@ -45,12 +45,15 @@ function show(text: string, cancel: boolean, o: Opts = {}, input?: Input) {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
     const done = (v: boolean, value: string) => { root.unmount(); host.remove(); resolve(v ? value : null); };
-    root.render(<Dialog text={text} cancel={cancel} input={input} done={done} {...o} />);
+    const { cancel: cancelLabel, ...rest } = o;
+    root.render(<Dialog text={text} cancel={cancel} cancelLabel={cancelLabel} input={input} done={done} {...rest} />);
   });
 }
 
 /** In-app replacement for window.confirm. */
 export const confirmDialog = (text: string, o?: Opts) => show(text, true, o).then((v) => v !== null);
+/** Three ways out: "ok", "cancel" (the button labelled `o.cancel`), or null (dismissed: backdrop, Esc, back). */
+export const choiceDialog = (text: string, o: Opts & { cancel: string }) => show(text, true, o).then((v) => (v === null ? null : v === "\0cancel" ? "cancel" as const : "ok" as const));
 /** In-app replacement for window.prompt: the trimmed text, "" if left empty, null if cancelled. */
 export const promptDialog = (text: string, o?: Opts & Input) => show(text, true, o, o ?? {}).then((v) => v?.trim() ?? null);
 /** In-app replacement for window.alert. */

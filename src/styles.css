@@ -2040,6 +2040,12 @@ button.ti-row:active { background: var(--hover); }
 .st-sub .ti-row > span > small { overflow-wrap: anywhere; }
 .st-sub .ti-row .row-btn { padding-inline: 8px; }
 .st-sub .ti-row .avatar { flex: none; }
+.ti-bar:not(.plain) > .ti-ends .st-save { width: auto; color: var(--accent); min-width: 48px; padding: 0 18px; font-size: calc(15px * var(--text-scale)); font-weight: 600; }
+.ti-bar:not(.plain) > .ti-ends .st-save:disabled { color: var(--muted); opacity: 0.5; }
+.st-input { padding-block: 0; }
+.st-input > input { flex: 1; min-width: 0; min-height: 56px; border: 0; background: none; padding: 0; font: inherit; color: var(--text); outline: none; }
+.st-radio { cursor: pointer; }
+.st-radio > input { flex: none; margin: 0; width: 22px; height: 22px; accent-color: var(--accent); }
 .st-switch { cursor: pointer; }
 .st-switch > input[role="switch"] { margin: 0; } /* the browser's checkbox margin would push it off the value rows' end edge */
 .st-switch.off { cursor: default; }
