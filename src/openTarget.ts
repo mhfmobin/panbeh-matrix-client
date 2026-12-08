@@ -4,6 +4,7 @@ import { errText } from "./ui/common.tsx";
 import { requestJump } from "./ui/Search.tsx";
 import { parseMatrixHash, parseMatrixLink, type Target } from "./uri.ts";
 import { alertDialog, confirmDialog } from "./ui/dialog.tsx";
+import { joinOrKnock } from "./ui/NewChat.tsx";
 
 /** Links that arrived before the first sync (cold start): the Shell drains them once it can navigate. */
 const queue: string[] = [];
@@ -47,7 +48,8 @@ export async function openTarget(to: Target) {
       const r = await client.getRoomIdForAlias(to.id);
       via = via.length ? via : r.servers;
     }
-    roomId = (await client.joinRoom(to.id, via.length ? { viaServers: via } : undefined)).roomId;
+    roomId = (await joinOrKnock(to.id, via.length ? via : undefined))?.roomId; // a room that needs approval offers to ask
+    if (!roomId) return;
   }
   location.hash = roomId;
   if (to.eventId) requestJump(roomId, to.eventId);

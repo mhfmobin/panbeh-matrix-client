@@ -413,7 +413,7 @@ export default {
   "new.join": "Join a chat",
   "new.chat": "New chat",
   "new.creatingChat": "Creating chat…",
-  "new.userPlaceholder": "Name or ID, like @alice:example.org",
+  "new.userPlaceholder": "Name or ID, like @ali:example.org",
   "new.searchUser": "Search users",
   "new.noUser": "No users found. Enter the full ID.",
   "new.notAddedToSpace": "Created, but couldn't be added to the space",

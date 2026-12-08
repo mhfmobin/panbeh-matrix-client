@@ -10,7 +10,7 @@ import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGi
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
 import { chainOf, usePromise } from "../hooks.ts";
 import { threadUnread } from "../chats.ts";
-import { HASHTAG_SRC, LINK_SRC, blurhashDecode, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
+import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
 import { Avatar, colorFor, copyText, errText, formatSize, isGroupChat, me, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
 import { AudioPlayer, NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
@@ -116,11 +116,11 @@ DOMPurify.addHook("afterSanitizeAttributes", (n) => {
   n.setAttribute("target", "_blank");
   n.setAttribute("rel", "noreferrer noopener");
   const href = n.getAttribute("href") ?? "";
-  const m = /^https:\/\/matrix\.to\/#\/([@#!][^/?]+)$/.exec(href);
-  if (!m || !pillRoom) { if (href) n.setAttribute("title", href); return; } // where it really goes, whatever the text says
-  let id = m[1];
-  try { id = decodeURIComponent(id); } catch { /* keep as is */ }
-  const name = id.startsWith("@") ? pillRoom.getMember(id)?.name : linkedRoom(id)?.name;
+  const m = /^https:\/\/matrix\.to\/#\/([^/?]+)$/.exec(href);
+  let id = m?.[1] ?? "";
+  try { id = decodeURIComponent(id); } catch { /* keep as is */ } // Element and others send %40user%3Aserver
+  if (!m || !/^[@#!]/.test(id) || !pillRoom) { if (href) n.setAttribute("title", href); return; } // where it really goes, whatever the text says
+  const name = pillOf(id, pillRoom).name;
   n.className = "mention" + (id === me() ? " me" : "");
   n.setAttribute("data-mxid", id);
   n.setAttribute("data-name", name ?? id);
@@ -177,10 +177,22 @@ function grab(code: string, url: string, use: Usage, info?: Record<string, unkno
 const linkedRoom = (id: string) =>
   id.startsWith("!") ? client.getRoom(id) : client.getRooms().find((r) => r.getCanonicalAlias() === id || r.getAltAliases().includes(id));
 
-function openRoomPill(a: HTMLAnchorElement) {
-  const r = linkedRoom(a.dataset.mxid!);
+/** What a pill shows for an ID: a person (a member here, else anyone we've seen) or a room we're in / know of, by their name and picture.
+ *  Anyone or anywhere else: the ID itself, with a letter in a colour. */
+function pillOf(id: string, room: Room) {
+  if (id.startsWith("@")) {
+    const m = room.getMember(id), u = client.getUser(id);
+    return { name: m?.name ?? u?.displayName, mxc: m?.getMxcAvatarUrl() ?? u?.avatarUrl };
+  }
+  const r = linkedRoom(id);
+  return { name: r?.name, mxc: r?.getMxcAvatarUrl() };
+}
+
+/** A room pill: one we're in opens; any other goes through the in-app link flow (join, or ask to be let in). */
+function openRoomPill(id: string, href: string) {
+  const r = linkedRoom(id);
   if (r?.getMyMembership() === "join") location.hash = r.roomId;
-  else window.open(a.href, "_blank", "noopener");
+  else handleIncomingLink(href);
 }
 
 /** album: photos/videos shown as one grid; `ev` is the one that speaks for them (caption, time, menu) and the actions cover all. */
@@ -419,7 +431,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
   const rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
   const caption = c.msgtype !== "m.audio" && captionOf(c) && (rich
     ? <div className="msg-text caption" dir={textDir(c.body)}><Html html={rich} room={room} onUser={onUser} /></div>
-    : <p className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body)}</p>);
+    : <p className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body, room, onUser)}</p>);
   const minW = framed || caption ? FRAMED_MIN_W : undefined;
   if (album) return <><AlbumGrid evs={album} room={room} onView={onView} />{caption}</>;
   if (c.msgtype === "m.image" || ev.getType() === EventType.Sticker) return <><Image c={c} onView={() => onView(ev)} auto={ev.getType() === EventType.Sticker || autoDl(room, isGif(c) ? "gifs" : "photos", c)} minW={minW} />{caption}</>;
@@ -440,7 +452,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
     return <div className={"msg-text" + (emote ? " emote" : jumbo ? " jumbo" : "")} dir={textDir(emote + stripReplyFallback(String(c.body ?? "")))}>{emote}<Html html={html} room={room} onUser={onUser} big={jumbo} /></div>;
   }
   const text = emote + stripReplyFallback(String(c.body ?? ""));
-  return <p dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{linkify(text)}</p>;
+  return <p dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{linkify(text, room, onUser)}</p>;
 }
 
 /** Messages refused for who sent them (Settings › Privacy › only verified devices), or kept from this unverified device. */
@@ -505,19 +517,29 @@ export function cleanHtml(html: string, room: Room) {
 /** Opens search for a hashtag: Room listens for this, as for Ctrl+F. */
 const openHashtag = (tag: string) => dispatchEvent(new CustomEvent("panbeh-search", { detail: tag }));
 
-/** Hashtags in sanitized HTML's text (not in links or code) become the same buttons as in plain text. */
+/** Hashtags and user IDs in sanitized HTML's text (not in links or code) become the same buttons and pills as in plain text. */
 function tagHtml(html: string) {
-  if (!html.includes("#")) return html;
+  if (!/[#@!]/.test(html)) return html;
   const t = document.createElement("template");
   t.innerHTML = html;
   const walk = document.createTreeWalker(t.content, NodeFilter.SHOW_TEXT), texts: Text[] = [];
   while (walk.nextNode()) if (!walk.currentNode.parentElement?.closest("a, code, pre")) texts.push(walk.currentNode as Text);
-  const re = new RegExp(`(${HASHTAG_SRC})`, "u");
+  const re = new RegExp(`(${HASHTAG_SRC}|${MXID_SRC})`, "iu");
   for (const n of texts) {
     const parts = n.data.split(re);
     if (parts.length < 2) continue;
     n.replaceWith(...parts.map((p, i) => {
       if (!(i % 2)) return p;
+      if (/^[@#!]/.test(p) && p.includes(":")) { // after the hook above, so what it makes for a link: the pill, its current name
+        const a = document.createElement("a");
+        a.href = "https://matrix.to/#/" + p;
+        a.target = "_blank";
+        a.rel = "noreferrer noopener";
+        a.className = "mention" + (p === me() ? " me" : "");
+        a.dataset.mxid = p;
+        a.dataset.name = a.textContent = (pillRoom ? pillOf(p, pillRoom).name : undefined) ?? p;
+        return a;
+      }
       const b = document.createElement("button");
       b.type = "button";
       b.className = "hashtag";
@@ -555,7 +577,7 @@ function Html({ html, room, onUser, big = false }: { html: string; room: Room; o
       av.style.background = colorFor(id);
       av.textContent = [...(a.dataset.name ?? "").replace(/^[@#!]/, "")][0]?.toUpperCase() ?? "?";
       a.prepend(av);
-      const mxc = id.startsWith("@") ? room.getMember(id)?.getMxcAvatarUrl() : linkedRoom(id)?.getMxcAvatarUrl();
+      const mxc = pillOf(id, room).mxc;
       avatarUrl(mxc, 40)?.then((u) => {
         const img = document.createElement("img");
         img.src = u;
@@ -624,16 +646,29 @@ function Html({ html, room, onUser, big = false }: { html: string; room: Room; o
     e.preventDefault();
     e.stopPropagation();
     if (a.dataset.mxid!.startsWith("@")) onUser(a.dataset.mxid!);
-    else openRoomPill(a);
+    else openRoomPill(a.dataset.mxid!, a.href);
   };
   return <span ref={ref} onClick={onClick} dangerouslySetInnerHTML={{ __html: shown }} />;
 }
 
-const LINKIFY_RE = new RegExp(`(${LINK_SRC}|${HASHTAG_SRC}|matrix:[^\\s<]+[^\\s<.,;:!?)"'])`, "giu");
+const LINKIFY_RE = new RegExp(`(${MXID_SRC}|${LINK_SRC}|${HASHTAG_SRC}|matrix:[^\\s<]+[^\\s<.,;:!?)"'])`, "giu");
 
-function linkify(text: string) {
+/** A Matrix ID typed in plain text: the same pill as in a formatted message (current name, picture, opens the profile / room). */
+function Mention({ id, room, onUser }: { id: string; room: Room; onUser: (id: string) => void }) {
+  const { name: n, mxc } = pillOf(id, room), name = n ?? id, href = "https://matrix.to/#/" + id;
+  const img = usePromise(useMemo(() => avatarUrl(mxc, 40) ?? null, [mxc]));
+  return (
+    <a className={"mention" + (id === me() ? " me" : "")} href={href} data-mxid={id} target="_blank" rel="noreferrer noopener"
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (id.startsWith("@")) onUser(id); else openRoomPill(id, href); }}>
+      <span className="mention-av" style={{ background: colorFor(id) }}>{img ? <img src={img} alt="" /> : [...name.replace(/^[@#!]/, "")][0]?.toUpperCase() ?? "?"}</span>{name}
+    </a>
+  );
+}
+
+function linkify(text: string, room: Room, onUser: (id: string) => void) {
   return text.split(LINKIFY_RE).map((part, i) => {
     if (!(i % 2)) return part;
+    if (/^[@#!]/.test(part) && part.includes(":")) return <Mention key={i} id={part} room={room} onUser={onUser} />;
     if (part.startsWith("#")) return <button key={i} type="button" className="hashtag" onClick={(e) => { e.stopPropagation(); openHashtag(part); }}>{part}</button>;
     if (part.startsWith("matrix:") && !parseMatrixLink(part)) return part;
     return <a key={i} href={linkHref(part)} target="_blank" rel="noreferrer noopener" onClick={parseMatrixLink(part) ? (e) => { e.preventDefault(); handleIncomingLink(part); } : undefined}>{part}</a>;
