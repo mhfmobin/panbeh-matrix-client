@@ -1919,10 +1919,10 @@ button.ti-row:active { background: var(--hover); }
 .ti-body { margin: 12px 12px 0; padding: 8px 12px; border-radius: 18px; background: var(--panel); }
 .ti-body:has(> :first-child.form), .ti-body > .form { padding-inline: 8px; }
 .ti-list { padding-inline: 12px; }
-/* Telegram: a tab's list is one card; rows are flush, dividers start after the avatar */
+/* Telegram: a tab's list is one card; rows are flush, dividers inset 16px on both sides */
 .ti-panel .ti-list { margin: 0 12px 8px; padding: 4px 0; border-radius: 18px; background: var(--panel); }
 .ti-panel .ti-list > .user-row { position: relative; gap: 14px; padding: 7px 16px; border-radius: 0; }
-.ti-panel .ti-list > .user-row + .user-row::before { content: ""; position: absolute; top: 0; inset-inline: 72px 0; border-top: 1px solid var(--border); }
+.ti-panel .ti-list > .user-row + .user-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); }
 .ti-panel .ti-list > h3 { margin: 8px 16px 4px; }
 .ti-panel .ti-list > .ti-empty { padding-block: 24px; }
 /* the role as a tinted pill at the end; "online" in accent */
