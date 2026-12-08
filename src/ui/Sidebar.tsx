@@ -350,7 +350,7 @@ function useTopHeight() {
     const el = top.current, side = el?.parentElement;
     if (!el || !side) return;
     // not while typing: the search unfolds over a moment, and the list's top gap would shrink and grow back with it
-    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", el.getBoundingClientRect().height + (Number(side.style.getPropertyValue("--fold")) || 0) + "px"); };
+    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + (Number(side.style.getPropertyValue("--fold")) || 0) + "px"); };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
