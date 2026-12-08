@@ -2030,10 +2030,16 @@ button.ti-row:active { background: var(--hover); }
   -webkit-backdrop-filter: blur(calc(var(--p, 0) * 18px)) saturate(1.4); backdrop-filter: blur(calc(var(--p, 0) * 18px)) saturate(1.4);
 }
 .st-bar .ti-title b { text-align: center; }
+/* with buttons at the end: no spacer; the end pill hugs the edge like the back circle, the title is centred on the screen out of the flow */
+.ti-bar.st-bar:not(.plain):has(> .ti-ends)::after { display: none; }
+.ti-bar.st-bar:not(.plain):has(> .ti-ends) { position: relative; }
+.ti-bar.st-bar:not(.plain) > .ti-ends { margin-inline-start: auto; }
+.ti-bar.st-bar:not(.plain):has(> .ti-ends) > .ti-title { position: absolute; inset-inline: 0; top: 50%; transform: translateY(-50%); margin-inline: auto; width: fit-content; max-width: calc(100% - 240px); }
 @media (prefers-reduced-transparency: reduce) { .ti-bar.st-bar:not(.plain) > .ti-title { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 100%), transparent); } }
 .st-sub .ti-row { position: relative; --dv: 20px; }
 .st-sub .ti-row:has(> svg:first-child) { --dv: 58px; } /* 20 padding + 22 icon + 16 gap: the text start */
 .st-sub .ti-row:has(> .avatar:first-child) { --dv: 78px; }
+.st-sub .ti-row.st-radio { --dv: 58px; } /* 20 padding + 22 radio + 16 gap */
 .st-sub .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--dv) 0; border-top: 1px solid var(--border); pointer-events: none; }
 .st-sub .ti-row:not(.ti-red, .ti-bad, .ti-ok, .accent) > svg:first-child { color: var(--text); }
 .st-sub .ti-row:disabled, .st-sub .ti-row.off { opacity: 0.5; }

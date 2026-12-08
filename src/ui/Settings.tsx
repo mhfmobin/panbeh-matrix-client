@@ -716,6 +716,8 @@ function SubPage({ nav, title, children, end }: { nav: FrameNav; title: string; 
 function AccountView({ nav, profile: pr, go }: { nav: FrameNav; profile: ReturnType<typeof useProfile>; go: (v: View) => void }) {
   const saved = pr.profile.displayname ?? "";
   const [name, setName] = useState(saved);
+  const edited = useRef(false);
+  useEffect(() => { if (!edited.current) setName(saved); }, [saved]); // the server's copy arrives after an empty cache
   const input = useRef<HTMLInputElement>(null);
   const dirty = name.trim() !== "" && name.trim() !== saved;
   const save = () => pr.saveName(name.trim());
@@ -736,7 +738,7 @@ function AccountView({ nav, profile: pr, go }: { nav: FrameNav; profile: ReturnT
       end={<button className="icon-btn st-save ti-save" disabled={!dirty || pr.busy} onClick={() => void save()}>{t("common.save")}</button>}>
       <Card title={t("set.yourName")}>
         <label className="ti-row st-input">
-          <input ref={input} dir="auto" value={name} maxLength={255} placeholder={t("set.yourName")} aria-label={t("set.yourName")} onChange={(e) => setName(e.target.value)}
+          <input ref={input} dir="auto" value={name} maxLength={255} placeholder={t("set.yourName")} aria-label={t("set.yourName")} onChange={(e) => { edited.current = true; setName(e.target.value); }}
             onKeyDown={(e) => { if (e.key === "Enter" && dirty) { e.preventDefault(); void save(); } }} />
         </label>
       </Card>
