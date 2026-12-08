@@ -58,7 +58,7 @@ export async function startDM(userId: string, ask?: string): Promise<string | nu
   let q = ask;
   try { await client.getProfileInfo(userId); } catch (e) {
     if (profileGap(e) === "missing") { alertDialog(t("dm.missing", { id: userId })); return null; }
-    q = t("dm.unchecked", { id: userId });
+    q = t("dm.unchecked", { id: userId, server: userId.slice(userId.indexOf(":") + 1) });
   }
   if (q && !(await confirmDialog(q, { ok: t("dm.anyway") }))) return null;
   return openDM(userId);
