@@ -179,7 +179,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       </div>
       {inCalls ? <div className="calls-pane"><CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /></div> : <>
       {q.length >= 2 ? (
-        <div className="room-list scroll" onScroll={(e) => setAtTop(e.currentTarget.scrollTop <= 0)}>
+        <div className="room-list scroll" onScroll={(e) => setAtTop(e.currentTarget.scrollTop <= FOLD_AT)}>
           {shown.length === 0 ? <p className="empty-list">{t("quick.none")}</p> : shown.map((r) => <div key={r.id}>{item(r)}</div>)}
           <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); onSelect(roomId); setQuery(""); }} />
         </div>
@@ -189,7 +189,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} atTopStateChange={setAtTop} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} onScroll={(e) => setAtTop(e.currentTarget.scrollTop <= FOLD_AT)} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -358,6 +358,9 @@ function useTopHeight() {
 }
 const TOP_SPACE = { Header: () => <div className="top-space" /> };
 /** Telegram: the search folds away on phones; with a mouse (desktop, Telegram Desktop) it stays */
+/** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
+ *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */
+const FOLD_AT = 48;
 const FOLDS = matchMedia("(hover: none), (pointer: coarse)").matches;
 /** Telegram: the list's scrollbar shows while it scrolls (and a while after) or under the mouse, hidden otherwise */
 function useScrollbar() {
@@ -401,7 +404,7 @@ function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick
 function SnapList({ rows, selected, onSelect, onAtTop }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onAtTop?: (atTop: boolean) => void }) {
   const scroll = useScrollbar();
   return rows.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={rows} atTopStateChange={onAtTop} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={rows} onScroll={onAtTop && ((e) => onAtTop(e.currentTarget.scrollTop <= FOLD_AT))} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
 }
 
 /** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
