@@ -1073,7 +1073,7 @@ export default {
   "update.bazaarAutoHint": "بازار نسخه‌های تازه را هر روز دریافت و نصب می‌کند",
   "set.roomMentionHint": "پیام‌هایی که همه‌ی اعضای گروه را صدا می‌زنند",
   "set.roomMention": "نام‌بردن از همه (@room)",
-  "set.keywordsHint": "کلیدواژه‌ها: پیام‌های شامل این کلمه‌ها مثل نام‌بردن از شما اعلان می‌شوند",
+  "set.keywordsHint": "پیام‌های شامل این کلمه‌ها مثل نام‌بردن از شما اعلان می‌شوند",
   "set.removeKeyword": "حذف {w}",
   "set.newKeyword": "کلیدواژه‌ی تازه",
   "set.removeAvatarQ": "عکس پروفایل حذف شود؟",

@@ -360,12 +360,13 @@ function Notifications(props: { prefs: Prefs; set: (p: Partial<Prefs>) => void }
   return isNative ? <AndroidNotifications {...props} /> : <WebNotifications {...props} />;
 }
 
-const KindSwitches = ({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) => (
-  <>
-    <SwitchRow title={t("set.dms")} checked={prefs.notifyDMs} onChange={(on) => set({ notifyDMs: on })} />
-    <SwitchRow title={t("folder.groups")} sub={t("set.groupsHint")} checked={prefs.notifyGroups} onChange={(on) => set({ notifyGroups: on })} />
+/** "Chats": which chats notify and what the notification shows; only while notifications are on. */
+const KindCard = ({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) => (
+  <Card title={t("chats")}>
+    <SwitchRow icon="user" title={t("set.dms")} checked={prefs.notifyDMs} onChange={(on) => set({ notifyDMs: on })} />
+    <SwitchRow icon="group" title={t("folder.groups")} sub={t("set.groupsHint")} checked={prefs.notifyGroups} onChange={(on) => set({ notifyGroups: on })} />
     <SelectRow title={t("set.notifyContent")} value={prefs.notifyPreview} options={PREVIEWS} onChange={(v) => set({ notifyPreview: v })} />
-  </>
+  </Card>
 );
 const PREVIEWS: [Prefs["notifyPreview"], string][] = [["all", t("set.pvAll")], ["name", t("set.pvName")], ["none", t("set.pvNone")]];
 
@@ -393,14 +394,18 @@ function AndroidNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<P
   };
   const on = prefs.notify && st.permission === "granted";
   return (
-    <Card hint={on ? t("set.bgHint") : st.permission === "denied" ? t("set.notifyDeniedAndroid") : undefined}>
-      <SwitchRow title={t("set.notifyNew")} sub={t("set.notifyNewAndroid")} checked={on} onChange={toggle} />
-      {on && <KindSwitches prefs={prefs} set={set} />}
-      {on && <Row icon="bell" label={t("set.sound")} hint={t("set.soundHint")} onClick={() => void openNotifySettings()} />}
-      {on && <SelectRow title={t("set.bg")} value={st.interval} options={INTERVALS} onChange={(m) => { setSt({ ...st, interval: m }); void setBackgroundInterval(m); }} />}
-      {on && st.batteryOptimized && <Row icon="bell" label={t("set.battery")} hint={t("set.batteryHint")} onClick={() => requestBatteryExemption()} />}
-      {on && !st.fullScreen && <Row icon="phone" label={t("set.fullScreen")} hint={t("set.fullScreenHint")} onClick={() => requestFullScreen()} />}
-    </Card>
+    <>
+      <Card title={t("notify.title")} hint={!on && st.permission === "denied" ? t("set.notifyDeniedAndroid") : undefined}>
+        <SwitchRow title={t("set.notifyNew")} sub={t("set.notifyNewAndroid")} checked={on} onChange={toggle} />
+      </Card>
+      {on && <KindCard prefs={prefs} set={set} />}
+      {on && <Card title={t("notify.delivery")} hint={t("set.bgHint")}>
+        <Row icon="bell" label={t("set.sound")} hint={t("set.soundHint")} onClick={() => void openNotifySettings()} />
+        <SelectRow title={t("set.bg")} value={st.interval} options={INTERVALS} onChange={(m) => { setSt({ ...st, interval: m }); void setBackgroundInterval(m); }} />
+        {st.batteryOptimized && <Row icon="info" label={t("set.battery")} hint={t("set.batteryHint")} onClick={() => requestBatteryExemption()} />}
+        {!st.fullScreen && <Row icon="phone" label={t("set.fullScreen")} hint={t("set.fullScreenHint")} onClick={() => requestFullScreen()} />}
+      </Card>}
+    </>
   );
 }
 
@@ -418,11 +423,13 @@ function WebNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs
   };
   const on = prefs.notify && perm === "granted";
   return (
-    <Card hint={perm === "denied" ? t("set.notifyDeniedWeb") : undefined}>
-      <SwitchRow title={t("set.notifyNew")} sub={isDesktop ? t("set.notifyNewDesktop") : t("set.notifyNewWeb")} checked={on} onChange={toggle} />
+    <>
+      <Card title={t("notify.title")} hint={perm === "denied" ? t("set.notifyDeniedWeb") : undefined}>
+        <SwitchRow title={t("set.notifyNew")} sub={isDesktop ? t("set.notifyNewDesktop") : t("set.notifyNewWeb")} checked={on} onChange={toggle} />
+      </Card>
       {/* local only: turning the server's message rules off would also zero the unread badges */}
-      {on && <KindSwitches prefs={prefs} set={set} />}
-    </Card>
+      {on && <KindCard prefs={prefs} set={set} />}
+    </>
   );
 }
 
@@ -560,26 +567,21 @@ function PushRules() {
   };
   return (
     <>
-      {roomRules.length > 0 && <Card><SwitchRow title={t("set.roomMention")} sub={t("set.roomMentionHint")} checked={roomRules.some((r) => r.enabled)} disabled={busy}
-        onChange={(on) => act(() => Promise.all(roomRules.map((r) => client.setPushRuleEnabled("global", PushRuleKind.Override, r.rule_id, on))))} /></Card>}
-      <Card pad><form className="form keywords" onSubmit={add}>
-        <small className="muted">{t("set.keywordsHint")}</small>
-        {keywords.length > 0 && (
-          <div className="chips">
-            {keywords.map((r) => (
-              <span key={r.rule_id} className="chip">
-                <button type="button" className="plain" disabled={busy} aria-label={t("set.removeKeyword", { w: r.pattern ?? "" })}
-                  onClick={() => act(() => client.deletePushRule("global", PushRuleKind.ContentSpecific, r.rule_id))}><Icon name="close" size={16} /></button>
-                {r.pattern}
-              </span>
-            ))}
+      <Card title={t("notify.keywords")} hint={t("set.keywordsHint")}>
+        {roomRules.length > 0 && <SwitchRow title={t("set.roomMention")} sub={t("set.roomMentionHint")} checked={roomRules.some((r) => r.enabled)} disabled={busy}
+          onChange={(on) => act(() => Promise.all(roomRules.map((r) => client.setPushRuleEnabled("global", PushRuleKind.Override, r.rule_id, on))))} />}
+        {keywords.map((r) => (
+          <div key={r.rule_id} className="ti-row">
+            <span><b dir="auto">{r.pattern}</b></span>
+            <button type="button" className="row-btn" disabled={busy} aria-label={t("set.removeKeyword", { w: r.pattern ?? "" })}
+              onClick={() => act(() => client.deletePushRule("global", PushRuleKind.ContentSpecific, r.rule_id))}><Icon name="close" size={18} /></button>
           </div>
-        )}
-        <div className="form-head">
+        ))}
+        <form className="ti-row form-head st-add" onSubmit={add}>
           <input value={word} onChange={(e) => setWord(e.target.value)} placeholder={t("set.newKeyword")} aria-label={t("set.newKeyword")} />
           <button className="primary" disabled={busy || !word.trim()}>{t("common.add")}</button>
-        </div>
-      </form></Card>
+        </form>
+      </Card>
     </>
   );
 }

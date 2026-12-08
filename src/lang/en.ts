@@ -1111,7 +1111,7 @@ export default {
   "update.bazaarAutoHint": "Bazaar downloads and installs new versions daily",
   "set.roomMentionHint": "Messages that notify everyone in the group",
   "set.roomMention": "Mention everyone (@room)",
-  "set.keywordsHint": "Keywords: messages containing these words notify you like a mention",
+  "set.keywordsHint": "Messages containing these words notify you like a mention",
   "set.removeKeyword": "Remove {w}",
   "set.newKeyword": "New keyword",
   "set.removeAvatarQ": "Remove your profile photo?",

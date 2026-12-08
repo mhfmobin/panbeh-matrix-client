@@ -2093,3 +2093,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-th:focus-visible .pv { outline: 2px solid var(--accent); outline-offset: 2px; }
 .st-wp { padding: 0 16px 12px; }
 .st-pad .text-size-preview { margin-bottom: 0; }
+.st-add { gap: 8px; }
+.st-add { padding-block: 10px; }
+.st-add input { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--hover); }
+.st-add button { flex: none; min-height: 42px; padding: 0 16px; }
