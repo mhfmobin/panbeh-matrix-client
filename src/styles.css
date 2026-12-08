@@ -979,7 +979,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .room-muted { display: flex; color: var(--muted); }
 
 /* ---------- now playing ---------- */
-.now-playing { flex: none; position: relative; display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.now-playing { flex: none; position: relative; overflow: hidden; /* clips the progress line to the rounded pill */ display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .now-playing-text { flex: 1; min-width: 0; display: grid; padding: 2px 8px; border-radius: 10px; text-align: start; font-size: calc(14px * var(--text-scale)); }
 .now-playing-text:hover { background: var(--hover); }
 .now-playing-text b { font-size: calc(13px * var(--text-scale)); color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
