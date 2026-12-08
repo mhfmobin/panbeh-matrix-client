@@ -716,6 +716,34 @@ export function shouldAutoDl(rules: DlRules, kind: DlKind, isDM: boolean, size?:
   return !("maxMB" in r) || !r.maxMB || !size || size <= r.maxMB * 1024 * 1024;
 }
 
+/** Size-limit slider stops in MB; 0 = no limit (last). */
+export const DL_STEPS = [1, 5, 10, 50, 100, 0] as const;
+/** Slider index for a stored limit: smallest step not below it; above 100 or 0 = no limit. */
+export function dlStep(maxMB: number): number {
+  if (!maxMB) return DL_STEPS.length - 1;
+  const i = DL_STEPS.findIndex((s) => s !== 0 && s >= maxMB);
+  return i < 0 ? DL_STEPS.length - 1 : i;
+}
+export const dlOn = (who: DlWho) => who.dm || who.group;
+
+/** Immutable update of one kind's rule on one network. */
+export function setDlKind(a: AutoDl, net: keyof AutoDl, kind: DlKind, patch: Partial<DlWho & { maxMB: number }>): AutoDl {
+  return { ...a, [net]: { ...a[net], [kind]: { ...a[net][kind], ...patch } } };
+}
+
+export function devicePlatform(name: string | undefined): "android" | "web" | "desktop" | "other" {
+  const n = (name ?? "").toLowerCase();
+  const has = (...w: string[]) => w.some((x) => n.includes(x));
+  return has("android") ? "android" : has("web", "chrome", "firefox", "safari", "browser") ? "web" : has("desktop", "windows", "mac", "linux", "electron") ? "desktop" : "other";
+}
+
+/** [root, …, v] following `parent`; a view with no parent hangs off root. */
+export function viewChain<V extends string>(v: V, parent: Partial<Record<V, V>>, root: V): V[] {
+  const out: V[] = [];
+  for (let c: V | undefined = v; c && c !== root && !out.includes(c); c = parent[c] ?? root) out.unshift(c);
+  return [root, ...out];
+}
+
 // ---------- blurhash (MSC2448: info["xyz.amorgan.blurhash"]) ----------
 
 const B83 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";

@@ -13,7 +13,7 @@ import { dropIndex, indexLoaded } from "../searchIndex.ts";
 import { LockSettings } from "./Lock.tsx";
 import { lockConf } from "../lock.ts";
 import { useSlider } from "./useSlider.ts";
-import { clock, mergeAutoDl, num, stamp, textScale, TEXT_SIZE, type AutoDl, type DlKind } from "../logic.ts";
+import { clock, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, type AutoDl, type DlKind } from "../logic.ts";
 import { decryptKeyFile, encryptKeyFile } from "../keyfile.ts";
 import { showVerification } from "./Verify.tsx";
 import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAutoUpdate, installUpdate, isDesktop, setAutostart, setAutoUpdate, useUpdate, type Update } from "../desktop.ts";
@@ -462,8 +462,8 @@ const DL_NETS: [keyof AutoDl, string][] = [["mobile", t("dl.mobile")], ["wifi", 
 
 /** What downloads by itself, per network, kind of media and kind of chat; the rest waits for a tap. */
 function AutoDownload({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
-  const put = (net: keyof AutoDl, kind: DlKind, patch: object) =>
-    set({ autoDl: { ...prefs.autoDl, [net]: { ...prefs.autoDl[net], [kind]: { ...prefs.autoDl[net][kind], ...patch } } } });
+  const put = (net: keyof AutoDl, kind: DlKind, patch: Parameters<typeof setDlKind>[3]) =>
+    set({ autoDl: setDlKind(prefs.autoDl, net, kind, patch) });
   return (
     <>
       {DL_NETS.map(([net, title]) => (

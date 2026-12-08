@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft } from "./logic.ts";
 import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -591,4 +591,33 @@ test("safeFileName keeps saves in their folder", () => {
   assert.equal(safeFileName("a\\b:c\n.txt"), "a_b_c_.txt");
   assert.equal(safeFileName(""), "file");
   assert.equal(safeFileName("x".repeat(300)).length, 200);
+});
+
+test("dlStep maps stored MB to a slider index", () => {
+  assert.equal(dlStep(10), 2); assert.equal(dlStep(0), 5); assert.equal(dlStep(7), 2); assert.equal(dlStep(500), 5); assert.equal(dlStep(1), 0);
+});
+
+test("dlOn is true when any chat kind is on", () => {
+  assert.equal(dlOn({ dm: false, group: true }), true);
+  assert.equal(dlOn({ dm: false, group: false }), false);
+});
+
+test("setDlKind updates one kind without mutating", () => {
+  const before = JSON.stringify(AUTO_DL_DEFAULT);
+  const r = setDlKind(AUTO_DL_DEFAULT, "mobile", "videos", { dm: false, group: false });
+  assert.deepEqual(r.mobile.videos, { dm: false, group: false, maxMB: 10 });
+  assert.deepEqual(r.wifi, AUTO_DL_DEFAULT.wifi);
+  assert.equal(JSON.stringify(AUTO_DL_DEFAULT), before);
+});
+
+test("devicePlatform guesses from the device name", () => {
+  assert.equal(devicePlatform("Panbeh Android"), "android");
+  assert.equal(devicePlatform("Panbeh Web (Chrome, Linux)"), "web");
+  assert.equal(devicePlatform("Panbeh Desktop"), "desktop");
+  assert.equal(devicePlatform(undefined), "other");
+});
+
+test("viewChain walks parents up to the root", () => {
+  assert.deepEqual(viewChain("autodl-mobile-videos", { "autodl-mobile-videos": "autodl-mobile", "autodl-mobile": "data" }, "main"), ["main", "data", "autodl-mobile", "autodl-mobile-videos"]);
+  assert.deepEqual(viewChain("main", {}, "main"), ["main"]);
 });
