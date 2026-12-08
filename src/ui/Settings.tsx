@@ -719,7 +719,10 @@ function AccountView({ nav, profile: pr, go }: { nav: FrameNav; profile: ReturnT
   const input = useRef<HTMLInputElement>(null);
   const dirty = name.trim() !== "" && name.trim() !== saved;
   const save = () => pr.saveName(name.trim());
-  useEffect(() => { if (focusName) input.current?.focus(); focusName = false; }, []);
+  useEffect(() => { // after the frame's own focus of the page, and the menu's return of focus
+    if (focusName) setTimeout(() => input.current?.focus(), 350);
+    focusName = false;
+  }, []);
   const back = async () => {
     if (dirty) {
       const a = await choiceDialog(t("set.saveNameQ"), { ok: t("common.save"), cancel: t("common.discard") });
