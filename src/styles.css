@@ -1989,13 +1989,13 @@ button.ti-row:active { background: var(--hover); }
 /* Settings pages are the info screen's pages: .ti-page/.ti-bar/.ti-card; below only what is Settings' own */
 .ti-page.still { animation: none; }
 .st-h { margin: 18px 32px 4px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
-.ti-card + .ti-note { padding-inline: 32px; }
+.ti-card + .ti-note, .st-sub > .ti-note { padding-inline: 32px; }
 .st-sub { padding: 64px 0 14px; } /* the page scrolls under the floating bar */
-.st-sub form h3 { margin: 24px 0 10px; color: var(--accent); font-size: calc(14px * var(--text-scale)); }
+.st-sub form h3:not(.st-h) { margin: 24px 0 10px; color: var(--accent); font-size: calc(14px * var(--text-scale)); }
 .st-sub .form .error { margin: 0; }
 .st-sub > .ti-card + h3.st-h, .st-sub > .ti-note + h3.st-h { margin-top: 18px; }
-.st-sub > button.primary, .st-sub > button.danger { width: calc(100% - 24px); margin: 12px 12px 0; }
-.st-sub > button.secondary { width: calc(100% - 24px); margin-inline: 12px; min-height: 44px; margin-top: 8px; border-radius: 12px; font-weight: 600; color: var(--accent); background: var(--hover); }
+.st-sub > button.primary, .st-sub > button.danger, .st-sub > form > button.primary { width: calc(100% - 24px); margin: 12px 12px 0; }
+.st-sub > button.secondary, .st-sub > form > button.secondary { width: calc(100% - 24px); margin-inline: 12px; min-height: 44px; margin-top: 8px; border-radius: 12px; font-weight: 600; color: var(--accent); background: var(--hover); }
 /* main page: hero camera badge, coloured squares (--c), account rows */
 .ti-page .ti-hero .ti-av > button { position: relative; }
 .st-cam { position: absolute; inset-block-end: 2px; inset-inline-end: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; border: 3px solid var(--ti-sep); box-sizing: content-box; margin: -3px; pointer-events: none; }
@@ -2050,6 +2050,11 @@ button.ti-row:active { background: var(--hover); }
 .ti-bar:not(.plain) > .ti-ends .st-save:disabled { color: var(--muted); opacity: 0.5; }
 .st-input { padding-block: 0; }
 .st-input > input { flex: 1; min-width: 0; min-height: 56px; border: 0; background: none; padding: 0; font: inherit; color: var(--text); outline: none; }
+.ti-note.error { color: #e53935; }
+.st-ok { padding-block: 6px; }
+.st-ok .card { width: 100%; }
+label.ti-row:has(> input[type="file"]) { cursor: pointer; }
+.st-sub code.recovery-key { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .st-radio { cursor: pointer; }
 .st-radio > input { flex: none; margin: 0; width: 22px; height: 22px; accent-color: var(--accent); }
 .st-switch { cursor: pointer; }

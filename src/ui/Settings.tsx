@@ -165,13 +165,15 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const [menu, menuUi] = useMenu();
   const [closing, close] = useDismiss(onClose, 300);
   const full = viewChain(view, PARENT, "main");
-  const asSheet = view === "lock" || view === "link" || view === "link-main"; // these still open as sheets over the page below (until they get pages of their own)
+  const asSheet = view === "link" || view === "link-main"; // this still opens as a sheet over the page below (until it gets a page of its own)
   const chain = asSheet ? full.slice(0, -1) : full;
-  const sheet = !asSheet ? null : view === "lock" ? <LockSettings onClose={() => setView(PARENT[view] ?? "main")} />
-    : <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={() => setView(PARENT[view] ?? "main")} />;
+  const sheet = !asSheet ? null : <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={() => setView(PARENT[view] ?? "main")} />;
   const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
   settled.current = settled.current.filter((v) => chain.includes(v)); // a page that has left the stack slides in again next time
   const go = setView;
+  useTick(client, [ClientEvent.AccountData]); // the blocked count
+  const [devCount, setDevCount] = useState<number | null>(null);
+  useEffect(() => { if (view === "privacy") client.getDevices().then((r) => setDevCount(r.devices.length), () => {}); }, [view === "privacy"]);
   // one page of the stack; `back` is the page's own (slide out, then its parent; the main page closes everything)
   const render = (v: View, back: () => void): ReactNode => {
     const nav: FrameNav = { back };
@@ -185,7 +187,8 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     if (v === "emoji") return page(t("packs.both"), <MyPacks />);
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
     if (v === "password") return page(t("set.changePassword"), <Card pad>{isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />}</Card>);
-    if (v === "keys") return page(t("set.keys"), <Card pad><Keys /></Card>);
+    if (v === "lock") return <LockSettings onClose={back} frame={(title, body) => page(title, body)} />;
+    if (v === "keys") return page(t("set.keys"), <Keys />);
     if (v === "blocked") return page(t("set.blocked"), <Blocked />);
     if (v === "deactivate") return page(t("set.deactivate"), <Card pad>{isOAuth() ? <AccountPage action="org.matrix.account_deactivate" /> : <Deactivate />}</Card>);
 
@@ -242,14 +245,17 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     </>);
 
     if (v === "privacy") return page(t("set.privacy"), <>
+      <Card title={t("set.security")}>
+        <ValueRow icon="lock" title={t("lock.title")} value={lockConf() ? t("mute.on") : t("common.off")} onClick={() => setView("lock")} />
+        <ValueRow icon="hand" title={t("set.blocked")} value={num(client.getIgnoredUsers().length)} onClick={() => setView("blocked")} />
+        <Row icon="file" label={t("set.keys")} onClick={() => setView("keys")} />
+        <ValueRow icon="screen" title={t("set.devices")} value={devCount === null ? "" : num(devCount)} onClick={() => setView("devices")} />
+      </Card>
       <Card title={t("set.privacyH")}>
-        <Row icon="lock" label={t("lock.title")} hint={lockConf() ? t("mute.on") : t("set.lockOffHint")} onClick={() => setView("lock")} />
         <SwitchRow title={t("set.lastSeen")} sub={t("set.lastSeenHint")} checked={prefs.shareLastSeen} onChange={(on) => { set({ shareLastSeen: on }); void setShareLastSeen(on); }} />
         <SwitchRow title={t("set.searchIndex")} sub={t("set.searchIndexHint")} checked={prefs.searchIndex} onChange={(on) => { set({ searchIndex: on }); if (on) indexLoaded(); else void dropIndex(); }} />
-        <Row icon="user" label={t("set.blocked")} onClick={() => setView("blocked")} />
       </Card>
-      <Card title={t("set.encryption")}>
-        <Encryption onChange={onSecurityChange} />
+      <Encryption onChange={onSecurityChange}>
         <SwitchRow title={t("set.signedOnly")} sub={t("set.signedOnlyHint")} checked={prefs.strictDevices} onChange={async (on) => {
           if (on) { // the SDK refuses to encrypt from an unverified device in this mode
             const mine = await client.getCrypto()?.getDeviceVerificationStatus(me(), client.getDeviceId()!);
@@ -259,9 +265,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
           set({ strictDevices: on });
           applyIsolation(on);
         }} />
-        <Row icon="file" label={t("set.keys")} hint={t("set.keysHint")} onClick={() => setView("keys")} />
-        <Row icon="screen" label={t("set.sessions")} hint={t("set.sessionsHint")} onClick={() => setView("devices")} />
-      </Card>
+      </Encryption>
     </>);
 
     if (v === "data") return page(t("set.data"), <>
@@ -765,7 +769,8 @@ function AccountView({ nav, profile: pr, go }: { nav: FrameNav; profile: ReturnT
   );
 }
 
-function Encryption({ onChange }: { onChange: () => void }) {
+/** The recovery status / setup / unlock form as a card (the hint, a borderless input row, the button under the card), then `children` (more rows) in the same card. */
+function Encryption({ onChange, children }: { onChange: () => void; children?: ReactNode }) {
   const [state, setState] = useState<"ok" | "unlock" | "setup" | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -801,27 +806,29 @@ function Encryption({ onChange }: { onChange: () => void }) {
     try { showVerification(await client.getCrypto()!.requestOwnUserVerification()); } catch (e) { setError(errText(e)); }
   };
 
-  if (newKey) return (
-    <div className="card">
-      <p>{t("rec.keepKey")}</p>
-      <code className="recovery-key" dir="ltr">{newKey}</code>
-      <button onClick={() => navigator.clipboard.writeText(newKey)}>{t("common.copy")}</button>
-    </div>
-  );
-  if (!state) return <p className="muted">{t("update.checking")}</p>;
-  if (state === "ok") return <p className="card ok"><Icon name="lock" size={16} /> {t("rec.ok")}</p>;
+  const form = state === "unlock" || state === "setup";
   return (
-    <form className="card" onSubmit={submit}>
-      <p>{state === "unlock"
-        ? t("rec.unlockHint")
-        : t("rec.setupHint") + (oauth ? "" : " " + t("rec.confirmPassword"))}</p>
-      {!(oauth && state === "setup") && <input type={state === "setup" ? "password" : "text"} value={input} onChange={(e) => setInput(e.target.value)}
-        placeholder={state === "unlock" ? t("rec.keyPlaceholder") : t("rec.accountPassword")} required autoComplete="off"
-        // a key is Latin letters and digits in groups: a phone keyboard's autocorrect turned groups into words, its capitals changed letters
-        dir={state === "unlock" ? "auto" : undefined} autoCapitalize="off" autoCorrect="off" spellCheck={false} />}
-      {error && <p className="error">{error}</p>}
-      <button className="primary" disabled={busy}>{busy ? t("common.working") : state === "unlock" ? t("rec.unlock") : t("rec.setup")}</button>
-      {state === "unlock" && <button type="button" onClick={otherDevice}>{t("rec.otherDevice")}</button>}
+    <form id="rec-form" onSubmit={submit}>
+      <Card title={t("set.encryption")}>
+        {newKey ? <>
+          <p className="ti-note">{t("rec.keepKey")}</p>
+          <div className="ti-row"><code className="recovery-key" dir="ltr">{newKey}</code></div>
+          <button type="button" className="ti-row accent" onClick={() => navigator.clipboard.writeText(newKey)}><span><b>{t("common.copy")}</b></span></button>
+        </>
+        : !state ? <p className="ti-note">{t("update.checking")}</p>
+        : state === "ok" ? <div className="ti-row ti-ok"><Icon name="lock" size={22} /><span><b>{t("rec.ok")}</b></span></div>
+        : <>
+          <p className="ti-note">{state === "unlock" ? t("rec.unlockHint") : t("rec.setupHint") + (oauth ? "" : " " + t("rec.confirmPassword"))}</p>
+          {!(oauth && state === "setup") && <label className="ti-row st-input"><input type={state === "setup" ? "password" : "text"} value={input} onChange={(e) => setInput(e.target.value)}
+            placeholder={state === "unlock" ? t("rec.keyPlaceholder") : t("rec.accountPassword")} required autoComplete="off"
+            // a key is Latin letters and digits in groups: a phone keyboard's autocorrect turned groups into words, its capitals changed letters
+            dir={state === "unlock" ? "auto" : undefined} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>}
+          {error && <p className="ti-note error">{error}</p>}
+        </>}
+        {children}
+      </Card>
+      {form && !newKey && <button className="primary" form="rec-form" disabled={busy}>{busy ? t("common.working") : state === "unlock" ? t("rec.unlock") : t("rec.setup")}</button>}
+      {state === "unlock" && !newKey && <button type="button" className="secondary" onClick={otherDevice}>{t("rec.otherDevice")}</button>}
     </form>
   );
 }
@@ -1012,25 +1019,33 @@ function Keys() {
       return t("keys.imported", { count: JSON.parse(json).length });
     });
   };
+  const pw = (value: string, set: (v: string) => void, placeholder: string, auto: string) =>
+    <label className="ti-row st-input"><input type="password" value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} autoComplete={auto} required /></label>;
+  const status = (f: ReturnType<typeof useForm>) => <>
+    {f.error && <p className="ti-note error">{f.error}</p>}
+    {f.done && <div className="ti-row st-ok"><p className="card ok"><Icon name="check" size={16} /> {f.done}</p></div>}
+  </>;
   return (
     <>
-      <p className="muted">{t("keys.about")}</p>
-      <form className="form" onSubmit={exportKeys}>
-        <h3>{t("keys.export")}</h3>
-        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder={t("keys.pass")} autoComplete="new-password" required />
-        <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} placeholder={t("keys.passAgain")} autoComplete="new-password" required />
-        {ex.error && <p className="error">{ex.error}</p>}
-        {ex.done && <p className="card ok"><Icon name="check" size={16} /> {ex.done}</p>}
-        <button className="primary" disabled={ex.busy}>{ex.busy ? t("keys.encrypting") : t("keys.save")}</button>
+      <form id="keys-export" onSubmit={exportKeys}>
+        <Card title={t("keys.save")} hint={t("keys.about")}>
+          {pw(pass, setPass, t("keys.pass"), "new-password")}
+          {pw(again, setAgain, t("keys.passAgain"), "new-password")}
+          {status(ex)}
+        </Card>
       </form>
-      <form className="form" onSubmit={importKeys}>
-        <h3>{t("keys.importH")}</h3>
-        <input type="file" accept=".txt,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required aria-label={t("keys.file")} />
-        <input type="password" value={inPass} onChange={(e) => setInPass(e.target.value)} placeholder={t("keys.filePass")} autoComplete="off" required />
-        {im.error && <p className="error">{im.error}</p>}
-        {im.done && <p className="card ok"><Icon name="check" size={16} /> {im.done}</p>}
-        <button className="primary" disabled={im.busy}>{im.busy ? (progress ? t("keys.importing", { progress }) : t("preview.decrypting")) : t("keys.import")}</button>
+      <button className="primary" form="keys-export" disabled={ex.busy}>{ex.busy ? t("keys.encrypting") : t("keys.save")}</button>
+      <form id="keys-import" onSubmit={importKeys}>
+        <Card title={t("keys.import")}>
+          {/* the whole row is the label over a hidden file input, so no browser file widget shows */}
+          <label className="ti-row"><Icon name="file" size={22} /><span><b>{t("keys.pickFile")}</b></span>
+            {file && <em dir="ltr">{file.name}</em>}
+            <input type="file" hidden accept=".txt,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label={t("keys.file")} /></label>
+          {pw(inPass, setInPass, t("keys.filePass"), "off")}
+          {status(im)}
+        </Card>
       </form>
+      <button className="primary" form="keys-import" disabled={im.busy || !file}>{im.busy ? (progress ? t("keys.importing", { progress }) : t("preview.decrypting")) : t("keys.import")}</button>
     </>
   );
 }
@@ -1046,7 +1061,7 @@ function Blocked() {
     return (
       <div key={id} className="ti-row">
         <Avatar mxc={u?.avatarUrl} name={u?.displayName ?? id} id={id} size={42} />
-        <span><b>{u?.displayName ?? id}</b><small dir="ltr">{id}</small></span>
+        <span><b><bdi>{u?.displayName ?? id}</bdi></b><small dir="ltr">{id}</small></span>
         <button className="row-btn" disabled={busy} onClick={() => unblock(id)}>{t("profile.unblock")}</button>
       </div>
     );

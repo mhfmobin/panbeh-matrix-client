@@ -7,7 +7,8 @@ import { logoutAll } from "../matrix.ts";
 import { checkPin, lockConf, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, waitLeft } from "../lock.ts";
 import { num } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { Select, Sheet, toast } from "./common.tsx";
+import { Sheet, toast } from "./common.tsx";
+import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import logo from "../logo.svg";
 
 const MIN = 4, MAX = 8;
@@ -127,7 +128,8 @@ export function LockScreen() {
 const AFTER: [number, string][] = [[0, t("lock.now")], [1, t("lock.after", { span: t("span.minutes", { count: 1 }) })], [5, t("lock.after", { span: t("span.minutes", { count: 5 }) })], [60, t("lock.after", { span: t("span.hours", { count: 1 }) })]];
 
 /** Settings › App lock: set a PIN; once there is one, the current PIN first, then timing, fingerprint, change, remove. */
-export function LockSettings({ onClose }: { onClose: () => void }) {
+export function LockSettings({ onClose, frame = (title, body) => <Sheet title={title} onClose={onClose}>{body}</Sheet> }:
+  { onClose: () => void; frame?: (title: string, body: ReactNode) => ReactNode }) {
   const [conf, setConf] = useState(lockConf);
   const [step, setStep] = useState<"verify" | "new" | "repeat" | "options">(conf ? "verify" : "new");
   const [first, setFirst] = useState("");
@@ -138,8 +140,7 @@ export function LockSettings({ onClose }: { onClose: () => void }) {
   const refresh = () => setConf(lockConf());
   const wrong = () => { setShake((n) => n + 1); navigator.vibrate?.(200); };
 
-  return (
-    <Sheet title={t("lock.title")} onClose={onClose}>
+  return frame(t("lock.title"), <>
       {step === "verify" && conf && (
         <PinPad title={t("lock.current")} len={conf.len} shake={shake} disabled={wait > 0}
           sub={wait > 0 ? t("lock.wait", { count: wait }) : undefined}
@@ -157,19 +158,12 @@ export function LockSettings({ onClose }: { onClose: () => void }) {
           }} />
       )}
       {step === "options" && conf && <>
-        <p className="muted">{t("lock.about")}</p>
-        <label className="select-row">{t("lock.auto")}
-          <Select value={conf.after} options={AFTER} onChange={(v) => { setLockOpts({ after: v }); refresh(); }} />
-        </label>
-        {bioOk && (
-          <label className="switch-row"><span>{t("lock.bio")}</span>
-            <input type="checkbox" role="switch" checked={conf.bio} onChange={(e) => { setLockOpts({ bio: e.target.checked }); refresh(); }} /></label>
-        )}
-        <button className="user-row" onClick={() => setStep("new")}>
-          <span className="device-box"><Icon name="lock" /></span><span><b>{t("lock.change")}</b></span>
-        </button>
+        <Card hint={t("lock.about")}>
+          <SelectRow icon="clock" title={t("lock.auto")} value={conf.after} options={AFTER} onChange={(v) => { setLockOpts({ after: v }); refresh(); }} />
+          {bioOk && <SwitchRow icon="fingerprint" title={t("lock.bio")} checked={conf.bio} onChange={(on) => { setLockOpts({ bio: on }); refresh(); }} />}
+          <button className="ti-row" onClick={() => setStep("new")}><Icon name="lock" size={22} /><span><b>{t("lock.change")}</b></span></button>
+        </Card>
         <button className="danger" onClick={() => { removeLock(); onClose(); toast(t("lock.off")); }}>{t("lock.turnOff")}</button>
       </>}
-    </Sheet>
-  );
+  </>);
 }
