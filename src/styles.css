@@ -287,10 +287,10 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top > * { pointer-events: auto; }
 .room-top::before { /* the shade: messages scroll into it */
   content: ""; position: absolute; z-index: -1; inset: 0 0 8px; /* 0 at the last pill's lower edge, not past it (Telegram's) */ pointer-events: none;
-  background: linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.18) 50%, transparent);
+  background: linear-gradient(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.3) 50%, transparent);
 }
-:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.15) 50%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.15) 50%, transparent); } }
+:root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.25) 50%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.25) 50%, transparent); } }
 .room-top .room-head { min-height: 0; padding: 0; gap: 8px; background: none; border: 0; }
 .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) { /* :is() outranks .pinned-bar's own solid background further down */
   background: color-mix(in srgb, var(--panel) 85%, transparent);
