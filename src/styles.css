@@ -2105,3 +2105,26 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-add { padding-block: 10px; }
 .st-add input { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--hover); }
 .st-add button { flex: none; min-height: 42px; padding: 0 16px; }
+/* devices: round platform icon (--c), tappable rows, the bottom sheet */
+.st-rd { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #fff; }
+.ti-row > .st-rd { color: #fff; }
+.st-sub .ti-row.st-dev { --dv: 76px; } /* 20 + 40 + 16 */
+.st-dev > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.st-dev > span > small { text-align: start; }
+.st-sheet { --danger: #e53935; }
+.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; }
+.st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-up 0.2s ease-out; outline: none; }
+.st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
+.st-sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 10px; }
+.st-sheet .ti-row { min-height: 48px; }
+.st-sheet .ti-row > em { color: var(--text); min-width: 0; overflow-wrap: anywhere; text-align: end; }
+.st-dh { display: flex; align-items: center; gap: 14px; padding: 6px 20px 10px; }
+.st-dh > span { display: grid; min-width: 0; }
+.st-dh > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.st-bu { display: flex; gap: 10px; padding: 10px 16px 0; }
+.st-bu button { flex: 1; min-height: 44px; border-radius: 12px; font-weight: 600; }
+.st-bu .pr { background: var(--accent); color: #fff; }
+.st-bu .dn { background: color-mix(in srgb, #e53935 12%, transparent); color: #e53935; }
+.st-sub > form.ti-card { display: grid; gap: 10px; }
+.st-sub .ti-row.st-out { --dv: 76px; }
+.st-out > svg:first-child { margin-inline: 9px; } /* centred under the 40px platform circle above */

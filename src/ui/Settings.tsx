@@ -14,7 +14,7 @@ import { CACHE_MB_DEFAULT, cacheClear, cacheSize, cacheTrim } from "../mediaCach
 import { dropIndex, indexLoaded } from "../searchIndex.ts";
 import { LockSettings } from "./Lock.tsx";
 import { lockConf } from "../lock.ts";
-import { clock, DL_STEPS, dlOn, dlStep, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, viewChain, type AutoDl, type DlKind } from "../logic.ts";
+import { clock, DL_STEPS, dlOn, dlStep, devicePlatform, mergeAutoDl, num, setDlKind, stamp, textScale, TEXT_SIZE, viewChain, type AutoDl, type DlKind } from "../logic.ts";
 import { decryptKeyFile, encryptKeyFile } from "../keyfile.ts";
 import { showVerification } from "./Verify.tsx";
 import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAutoUpdate, installUpdate, isDesktop, setAutostart, setAutoUpdate, useUpdate, type Update } from "../desktop.ts";
@@ -873,6 +873,39 @@ function Encryption({ onChange, children }: { onChange: () => void; children?: R
 }
 
 type Device = { device_id: string; display_name?: string; last_seen_ts?: number; last_seen_ip?: string };
+const PLAT: Record<ReturnType<typeof devicePlatform>, [IconName, string]> = { android: ["phone", "#3fb950"], web: ["globe", "#e0578b"], desktop: ["screen", "#3390ec"], other: ["lock", "#8e8e93"] };
+const PlatIcon = ({ d, size = 22 }: { d: Device; size?: number }) => {
+  const [icon, c] = PLAT[devicePlatform(d.display_name)];
+  return <i className="st-rd" style={{ "--c": c } as CSSProperties}><Icon name={icon} size={size} /></i>;
+};
+
+/** A device's details and its Verify / Sign out buttons, as a bottom sheet (portalled to body: the 420px Settings panel doesn't clip it). */
+function DeviceSheet({ d, state, busy, onVerify, onSignOut, onClose }: { d: Device; state: ReactNode; busy: boolean; onVerify?: () => void; onSignOut: () => void; onClose: () => void }) {
+  const [closing, close] = useDismiss(onClose, 180);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+    addEventListener("keydown", onKey, true); // before the page stack's own Esc handler
+    return () => removeEventListener("keydown", onKey, true);
+  }, [close]);
+  const L = (k: string, v: string) => <div className="ti-row"><span><b>{k}</b></span><em dir="ltr">{v}</em></div>;
+  return createPortal(
+    <div className={"chat-menu-backdrop st-dev-backdrop" + (closing ? " closing" : "")} onClick={close}>
+      <div className="st-sheet" role="dialog" aria-label={d.display_name ?? d.device_id} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
+        <div className="grab" />
+        <div className="st-dh"><PlatIcon d={d} /><span><b>{d.display_name ?? d.device_id}</b>{state}</span></div>
+        {L(t("dev.id"), d.device_id)}
+        {d.last_seen_ip && L(t("dev.ip"), d.last_seen_ip)}
+        {d.last_seen_ts ? <div className="ti-row"><span><b>{t("dev.lastSeen")}</b></span><em>{stamp(d.last_seen_ts)}</em></div> : null}
+        <div className="st-bu">
+          {onVerify && <button className="pr" disabled={busy} onClick={() => { close(); onVerify(); }}>{t("dev.verify")}</button>}
+          <button className="dn" disabled={busy} onClick={() => { close(); onSignOut(); }}>{t("common.signOut")}</button>
+        </div>
+      </div>
+    </div>,
+    document.body);
+}
 
 function Devices() {
   const [list, setList] = useState<Device[] | null>(null);
@@ -882,6 +915,7 @@ function Devices() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [noUrl, setNoUrl] = useState(false);
+  const [sel, setSel] = useState<string | null>(null); // the device whose sheet is open
   const oauth = isOAuth();
   const refresh = () => client.getDevices().then((r) => setList(r.devices), (e) => setError(errText(e)));
   useEffect(() => {
@@ -927,41 +961,41 @@ function Devices() {
   if (!list) return <p className="muted">{error || t("common.loading")}</p>;
   const mine = list.find((d) => d.device_id === client.getDeviceId());
   const others = list.filter((d) => d !== mine).sort((a, b) => (b.last_seen_ts ?? 0) - (a.last_seen_ts ?? 0));
-  const row = (d: Device, out?: boolean) => {
+  const state = (d: Device) => {
     const tr = trust[d.device_id];
-    const verified = !!tr?.crossSigningVerified;
-    return (
-      <div key={d.device_id} className="ti-row">
-        <Icon name="lock" size={22} />
-        <span>
-          <b>{d.display_name ?? d.device_id}</b>
-          {tr !== undefined && <small className={"trust" + (verified ? " ok" : "")}>{verified ? t("dev.verified") : tr ? t("dev.unverified") : t("dev.noE2ee")}</small>}
-          <small>{d.last_seen_ts ? stamp(d.last_seen_ts) : ""} {d.last_seen_ip && <bdi dir="ltr">{d.last_seen_ip}</bdi>}</small>
-          <small className="id" dir="ltr">{d.device_id}</small>
-        </span>
-        {out && tr && !verified && <button className="row-btn" disabled={busy} onClick={() => verify(d.device_id)}>{t("dev.verify")}</button>}
-        {out && <button className="row-btn" disabled={busy} onClick={() => (oauth ? manage(d.device_id) : remove([d.device_id]))}>{t("common.signOut")}</button>}
-      </div>
-    );
+    return tr === undefined ? null : <small className={"trust" + (tr?.crossSigningVerified ? " ok" : tr ? " bad" : "")}>{tr?.crossSigningVerified ? t("dev.verified") : tr ? t("dev.unverified") : t("dev.noE2ee")}</small>;
   };
+  const row = (d: Device, tap?: boolean) => {
+    const inner = <><PlatIcon d={d} /><span><b>{d.display_name ?? d.device_id}</b>{state(d)}<small>{d.last_seen_ts ? stamp(d.last_seen_ts) : ""}</small></span></>;
+    return tap ? <button key={d.device_id} className="ti-row st-dev" onClick={() => setSel(d.device_id)}>{inner}</button> : <div key={d.device_id} className="ti-row st-dev">{inner}</div>;
+  };
+  const open = others.find((d) => d.device_id === sel);
 
   return (
     <>
-      {mine && <Card title={t("dev.this")}>{row(mine)}</Card>}
+      {mine && <Card title={t("dev.this")}>
+        {row(mine)}
+        {others.length > 0 && (oauth
+          ? <FrameRow icon="screen" title={t("dev.manage")} onClick={() => manage()} className="accent st-out" />
+          : <FrameRow icon="logout" title={t("dev.signOutOthers")} className="ti-red st-out" disabled={busy} onClick={() => confirmDialog(t("dev.signOutOthersQ"), { danger: true }).then((y) => y && void remove(others.map((d) => d.device_id)))} />)}
+      </Card>}
+      {!mine && others.length > 0 && (oauth
+        ? <Card><FrameRow icon="screen" title={t("dev.manage")} onClick={() => manage()} className="accent st-out" /></Card>
+        : <Card><FrameRow icon="logout" title={t("dev.signOutOthers")} className="ti-red st-out" disabled={busy} onClick={() => confirmDialog(t("dev.signOutOthersQ"), { danger: true }).then((y) => y && void remove(others.map((d) => d.device_id)))} /></Card>)}
       {others.length > 0 && <Card title={t("dev.others")}>{others.map((d) => row(d, true))}</Card>}
-      {others.length > 0 && (oauth
-        ? <button className="primary" onClick={() => manage()}>{t("dev.manage")}</button>
-        : <button className="danger" disabled={busy} onClick={() => confirmDialog(t("dev.signOutOthersQ"), { danger: true }).then((y) => y && void remove(others.map((d) => d.device_id)))}>{t("dev.signOutOthers")}</button>)}
-      {noUrl && <p className="muted">{t("dev.noUrl")}</p>}
+      {noUrl && <p className="ti-note">{t("dev.noUrl")}</p>}
       {pending && (
-        <form className="card form" onSubmit={(e) => { e.preventDefault(); remove(pending, password); }}>
+        <form className="ti-card st-pad form" onSubmit={(e) => { e.preventDefault(); remove(pending, password); }}>
           <p>{t("dev.enterPassword")}</p>
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("rec.accountPassword")} autoComplete="current-password" required autoFocus />
           <button className="primary" disabled={busy}>{t("common.confirm")}</button>
           <button type="button" onClick={() => { setPending(null); setPassword(""); }}>{t("common.cancel")}</button>
         </form>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="ti-note error">{error}</p>}
+      {open && <DeviceSheet d={open} state={state(open)} busy={busy}
+        onVerify={trust[open.device_id] && !trust[open.device_id]!.crossSigningVerified ? () => verify(open.device_id) : undefined}
+        onSignOut={() => (oauth ? manage(open.device_id) : remove([open.device_id]))} onClose={() => setSel(null)} />}
     </>
   );
 }
