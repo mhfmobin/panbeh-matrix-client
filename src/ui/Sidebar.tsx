@@ -40,7 +40,8 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const status = useSyncStatus();
   const [searching, setSearching] = useState(false);
   const [atTop, setAtTop] = useState(true);
-  const folded = FOLDS && !atTop && !searching && !query; // Telegram: scrolled down, the search folds into an icon in the bar
+  const typing = searching || !!query;
+  const folded = FOLDS && !atTop && !typing; // Telegram: scrolled down, the search folds into an icon in the bar
   const scroll = useScrollbar();
   const searchInput = useRef<HTMLInputElement>(null);
   const top = useTopHeight();
@@ -56,7 +57,17 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const inArchiveView = archive && !q && archived.length > 0;
   const inCalls = calls && !q;
   useEffect(() => { if (!archived.length) setArchive(false); }, [archived.length]); // last one unarchived
-  useEffect(() => setAtTop(true), [active, inArchiveView, inCalls, q.length >= 2]); // a new list starts at its top (an empty one never says so)
+  // Telegram: the search moves up with the list and fades, the tabs following it; --fold (0..FOLD_AT px, unitless) is how
+  // far it has gone, set straight from the scroll position (state per frame would lag the finger)
+  const stRef = useRef(0);
+  const setFold = (st: number) => {
+    stRef.current = st;
+    top.current?.parentElement?.style.setProperty("--fold", String(FOLDS && !typing ? Math.min(Math.max(st, 0), FOLD_AT) : 0));
+    setAtTop(st < FOLD_AT);
+  };
+  const onList = (e: React.UIEvent<HTMLElement>) => setFold(e.currentTarget.scrollTop);
+  useLayoutEffect(() => setFold(stRef.current), [typing]); // typing shows it whole; done, it goes back to where the list is
+  useEffect(() => setFold(0), [active, inArchiveView, inCalls, q.length >= 2]); // a new list starts at its top (an empty one never says so)
   const shown = rows.filter((r) => (q ? normalize(r.room.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)));
   const unreadIn = (id: string) => listed.filter((r) => isUnread(r) && inFolder(r, id)).length;
   const unreadChats = listed.filter((r) => isUnread(r) && !r.muted).length;
@@ -130,7 +141,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   );
 
   return (
-    <aside className={"sidebar" + (folded ? " folded" : "")}>
+    <aside className={"sidebar" + (folded ? " folded" : "") + (typing ? " typing" : "")}>
       <div className="sidebar-top" ref={top}>
         <header className="sidebar-head">
           {inArchiveView || inCalls
@@ -179,17 +190,17 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       </div>
       {inCalls ? <div className="calls-pane"><CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /></div> : <>
       {q.length >= 2 ? (
-        <div className="room-list scroll" onScroll={(e) => setAtTop(e.currentTarget.scrollTop <= FOLD_AT)}>
+        <div className="room-list scroll" onScroll={onList}>
           {shown.length === 0 ? <p className="empty-list">{t("quick.none")}</p> : shown.map((r) => <div key={r.id}>{item(r)}</div>)}
           <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); onSelect(roomId); setQuery(""); }} />
         </div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
-          {snap ? <SnapList rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onAtTop={setAtTop} />
+          {snap ? <SnapList rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} onScroll={(e) => setAtTop(e.currentTarget.scrollTop <= FOLD_AT)} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={shown} onScroll={onList} components={TOP_SPACE} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
         </div>
       )}
       </>}
@@ -332,27 +343,18 @@ function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTM
 }
 
 /** The frosted top (bar, search, banner, tabs) floats over the list: its height, as --top-h on the sidebar, is the
- *  space the lists leave above their first row. */
+ *  space the lists leave above their first row. The search's fold is added back: the list does not move with it. */
 function useTopHeight() {
   const top = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = top.current, side = el?.parentElement;
     if (!el || !side) return;
-    // not while the search is folded: the list would move up under the finger, and a list only just taller than the
-    // screen would reach its top, unfold, grow, and fold again
-    // nor while it unfolds: measured frame by frame, the list's top gap would shrink to the folded bar and grow back
-    let moving = false;
-    const set = () => { if (!moving && !side.classList.contains("folded")) side.style.setProperty("--top-h", el.offsetHeight + "px"); };
-    const fold = (e: TransitionEvent) => {
-      if (e.propertyName !== "height" || !(e.target as Element).classList.contains("search")) return;
-      moving = e.type === "transitionrun";
-      set();
-    };
+    // not while typing: the search unfolds over a moment, and the list's top gap would shrink and grow back with it
+    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", el.getBoundingClientRect().height + (Number(side.style.getPropertyValue("--fold")) || 0) + "px"); };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
-    for (const t of ["transitionrun", "transitionend", "transitioncancel"]) el.addEventListener(t, fold as EventListener);
-    return () => { ro.disconnect(); for (const t of ["transitionrun", "transitionend", "transitioncancel"]) el.removeEventListener(t, fold as EventListener); };
+    return () => ro.disconnect();
   }, []);
   return top;
 }
@@ -360,7 +362,7 @@ const TOP_SPACE = { Header: () => <div className="top-space" /> };
 /** Telegram: the search folds away on phones; with a mouse (desktop, Telegram Desktop) it stays */
 /** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
  *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */
-const FOLD_AT = 48;
+const FOLD_AT = 48; // the search pill (42px) and the 6px under it
 const FOLDS = matchMedia("(hover: none), (pointer: coarse)").matches;
 /** Telegram: the list's scrollbar shows while it scrolls (and a while after) or under the mouse, hidden otherwise */
 function useScrollbar() {
@@ -401,10 +403,10 @@ function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick
   );
 }
 
-function SnapList({ rows, selected, onSelect, onAtTop }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onAtTop?: (atTop: boolean) => void }) {
+function SnapList({ rows, selected, onSelect, onScroll }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onScroll?: (e: React.UIEvent<HTMLElement>) => void }) {
   const scroll = useScrollbar();
   return rows.length === 0 ? <p className="empty-list">{t("sidebar.empty")}</p>
-    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={rows} onScroll={onAtTop && ((e) => onAtTop(e.currentTarget.scrollTop <= FOLD_AT))} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
+    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} data={rows} onScroll={onScroll} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
 }
 
 /** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
