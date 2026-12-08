@@ -2046,11 +2046,9 @@ button.ti-row:active { background: var(--hover); }
 .ti-bar.st-bar:not(.plain) > .ti-ends { margin-inline-start: auto; }
 .ti-bar.st-bar:not(.plain):has(> .ti-ends) > .ti-title { position: absolute; inset-inline: 0; top: 50%; transform: translateY(-50%); margin-inline: auto; width: fit-content; max-width: calc(100% - 240px); }
 @media (prefers-reduced-transparency: reduce) { .ti-bar.st-bar:not(.plain) > .ti-title { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 100%), transparent); } }
-.st-sub .ti-row { position: relative; --dv: 20px; }
-.st-sub .ti-row:has(> svg:first-child) { --dv: 58px; } /* 20 padding + 22 icon + 16 gap: the text start */
-.st-sub .ti-row:has(> .avatar:first-child) { --dv: 78px; }
-.st-sub .ti-row.st-radio { --dv: 58px; } /* 20 padding + 22 radio + 16 gap */
-.st-sub .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--dv) 0; border-top: 1px solid var(--border); pointer-events: none; }
+.st-sub .ti-row { position: relative; }
+/* dividers inset 16px on both sides, as in the chat info member list */
+.st-sub .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; }
 .st-sub .ti-row:not(.ti-red, .ti-bad, .ti-ok, .accent) > svg:first-child { color: var(--text); }
 .st-sub .ti-row:disabled, .st-sub .ti-row.off { opacity: 0.5; }
 .st-sub .ti-row > span > small { overflow-wrap: anywhere; }
@@ -2081,7 +2079,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-pick:has(.select.plain:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .st-pick:has(.select.plain:disabled) { opacity: 0.5; }
 /* auto-download: a row per kind (tap area, thin divider, switch) and the size-limit slider */
-.st-sub .ti-row.st-sr { --dv: 58px; padding-inline: 0 20px; gap: 0; }
+.st-sub .ti-row.st-sr { padding-inline: 0 20px; gap: 0; }
 .st-sr .st-mn { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 16px; padding: 8px 20px; text-align: start; }
 .st-sr .st-mn:active { background: var(--hover); }
 .st-sr .st-mn > svg { flex: none; }
@@ -2121,7 +2119,6 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 /* devices: round platform icon (--c), tappable rows, the bottom sheet */
 .st-rd { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #fff; }
 .ti-row > .st-rd { color: #fff; }
-.st-sub .ti-row.st-dev { --dv: 76px; } /* 20 + 40 + 16 */
 .st-dev > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
 .st-dev > span > small { text-align: start; }
 .st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; }
@@ -2138,5 +2135,4 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-bu .pr { background: var(--accent); color: #fff; }
 .st-bu .dn { background: color-mix(in srgb, #e53935 12%, transparent); color: #e53935; }
 .st-sub > form.ti-card { display: grid; gap: 10px; }
-.st-sub .ti-card .ti-row.st-out { --dv: 76px; }
 .st-out > svg:first-child { margin-inline: 9px; } /* centred under the 40px platform circle above */
