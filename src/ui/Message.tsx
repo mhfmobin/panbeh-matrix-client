@@ -612,7 +612,7 @@ function Html({ html, room, onUser, big = false }: { html: string; room: Room; o
     if (pre) {
       e.preventDefault();
       e.stopPropagation();
-      void copyMessages((pre.querySelector("code") ?? pre).textContent ?? "");
+      void copyMessages((pre.querySelector("code") ?? pre).textContent?.replace(/\n$/, "") ?? "");
       return;
     }
     const em = t.closest<HTMLElement>('span.emote[data-mxc^="mxc://"]');
