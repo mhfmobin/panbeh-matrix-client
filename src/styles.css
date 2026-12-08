@@ -171,7 +171,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 
 /* ---------- sidebar ---------- */
-.sidebar { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
+.sidebar { margin-top: calc(-1 * env(safe-area-inset-top)); position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
 .sidebar-head { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 6px 8px; padding-inline-start: 16px; }
 .sidebar-head .logo { width: 30px; height: 30px; flex: none; margin-inline-end: 6px; }
 .sidebar-head > .icon-btn:first-child { margin-inline-start: -8px; } /* the back button in the logo's place */
@@ -221,7 +221,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* Telegram: the bar, search, banner and tabs float over the list, which scrolls under them frosted; --top-h (Sidebar.tsx
    useTopHeight) is their height, the space every list keeps above its first row */
 .sidebar-top {
-  position: absolute; inset-inline: 0; top: calc(-1 * env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); z-index: 5; display: flex; flex-direction: column; /* reaches up under the status bar: one frosted bar with it */
+  position: absolute; inset-inline: 0; top: 0; padding-top: env(safe-area-inset-top); z-index: 5; display: flex; flex-direction: column; /* the sidebar reaches up under the status bar (below), so the bar frosts it and the list scrolls under both */
   background: color-mix(in srgb, var(--panel) 88%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
 }
 @media (prefers-reduced-transparency: reduce) { .sidebar-top { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
