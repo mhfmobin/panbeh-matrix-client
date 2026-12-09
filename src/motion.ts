@@ -3,7 +3,7 @@
    phones' GPUs could do in a frame, so the slides stuttered. The class is on from the first slide's start to the end of
    the last one still running. */
 
-const SCREENS = ".sidebar, .main, .ti-stack, .ti-page";
+const SCREENS = ".sidebar, .main, .ti-stack, .ti-page, .thread-panel";
 let watching = false;
 
 const sliding = () => document.getAnimations().filter((a) => a.playState === "running"
