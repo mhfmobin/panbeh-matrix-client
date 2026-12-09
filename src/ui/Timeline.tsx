@@ -595,7 +595,7 @@ const topInset = () => document.querySelector<HTMLElement>(".room-main > .room-t
 type Ctx = { roomId: string; threadId: string | null };
 const COMPONENTS = {
   Header: () => <div style={{ height: "calc(var(--top-h, 0px) + 12px)" }} />, // the floating header (Room) covers the top
-  Footer: ({ context }: { context?: Ctx }) => <>{context && <PendingUploads {...context} />}<div style={{ height: "calc(var(--composer-h, 0px) + 8px)" }} /></>,
+  Footer: ({ context }: { context?: Ctx }) => <>{context && <PendingUploads {...context} />}<div className="tl-foot" style={{ height: "calc(var(--composer-h, 0px) + 8px)" }} /></>,
 };
 
 function PendingUploads({ roomId, threadId }: Ctx) {

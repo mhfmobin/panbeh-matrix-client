@@ -549,16 +549,18 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .reactions button.on .rx-faces .avatar { border-color: var(--accent); }
 
 /* Slack-style replies row (the page's direction, not the bubble's: Persian text makes the bubble rtl in English): inside the root's bubble, or a frosted pill under a picture */
-.thr-row { direction: ltr; display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 7px; padding: 7px 0 0; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); color: var(--accent); font-size: calc(12.5px * var(--text-scale)); text-align: start; min-height: 36px; box-sizing: border-box; }
+.thr-row { /* a fixed 43px with its margin (it never wraps): the bubble's meta lifts by exactly that, whatever the text scale */
+  direction: ltr; display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 7px; padding: 7px 0 0; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); color: var(--accent); font-size: calc(12.5px * var(--text-scale)); text-align: start; height: 36px; box-sizing: border-box; }
 .thr-row b { font-weight: 600; flex: none; }
 .thr-row .when { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .thr-row .rx-faces .avatar { border-color: var(--bubble-in); }
 .thr-row .badge { flex: none; }
-.bubble:has(> .thr-row) > .msg-meta { bottom: 43px; } /* the time stays on the last text line, above the row */
-.bubble:has(> .thr-row):has(> .reactions) > .msg-meta { bottom: 57px; }
-.msg.mine .thr-row { color: inherit; } .msg.mine .thr-row .when { color: var(--out-meta); }
-.msg.mine .thr-row .rx-faces .avatar { border-color: var(--bubble-out); }
-.thr-pill { margin-top: 4px; padding: 5px 12px; min-height: 38px; border-radius: 20px; border-top: 0; font-size: calc(13px * var(--text-scale)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
+.bubble:has(> .thr-row) > .msg-meta { bottom: calc(5px + 43px); } /* the time stays on the last text line, above the row (43px = the row and its margin) */
+.bubble:has(> .thr-row):has(> .reactions) > .msg-meta { bottom: calc(14px + 43px); }
+.msg.mine .thr-row:not(.thr-pill) { color: inherit; } .msg.mine .thr-row:not(.thr-pill) .when { color: var(--out-meta); }
+.msg.mine .thr-row:not(.thr-pill) .rx-faces .avatar { border-color: var(--bubble-out); }
+.thr-row.thr-pill .rx-faces .avatar { border-color: var(--panel); } /* on the frosted panel, in mine or others' messages */
+.thr-pill { margin-top: 4px; padding: 5px 12px; height: 38px; border-radius: 20px; border-top: 0; font-size: calc(13px * var(--text-scale)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
 
 .msg-actions { /* a failed message's resend/delete; everything else is in the right-click / long-press menu */
   position: relative; display: flex; gap: 2px; align-self: center; padding: 2px; border-radius: 18px;
@@ -1230,6 +1232,9 @@ img.tint {
   position: absolute; right: 16px; bottom: calc(var(--composer-h, 0px) + 12px); z-index: 5; display: flex; flex-direction: column; gap: 12px;
   pointer-events: none;
 }
+.tl-foot { box-sizing: content-box; }
+.timeline-wrap:has(.tl-fab:not(.jump-bottom)) .tl-foot { padding-top: 50px; } /* the unread 🧵/@ buttons float over the last row: room for one (46px + gaps), */
+.timeline-wrap:has(.tl-fab:not(.jump-bottom) ~ .tl-fab:not(.jump-bottom)) .tl-foot { padding-top: 108px; } /* or both */
 .tl-fab {
   position: relative; display: grid; place-items: center; width: 46px; height: 46px; pointer-events: auto;
   border-radius: 50%; background: var(--panel); color: var(--muted); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
