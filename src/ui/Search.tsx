@@ -1,12 +1,11 @@
 import { t } from "../i18n.ts";
-import { createContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { EventTimeline, KnownMembership, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, isEncrypted, searchOlder, searchServer } from "../matrix.ts";
 import { isMessage } from "../hooks.ts";
 import { backfill, backfillDone, indexOn, searchIndex } from "../searchIndex.ts";
 import { hashtagsOf, matchRange, normalize, soleHashtag, stamp } from "../logic.ts";
-import { Icon } from "../icons.tsx";
-import { Avatar, previewText, senderMember, senderName, Sheet } from "./common.tsx";
+import { Avatar, previewText, senderMember, senderName } from "./common.tsx";
 import { useSlider } from "./useSlider.ts";
 
 /** A search result waiting for its room to open; `requestJump` also pings an already-open Room. */
@@ -31,7 +30,7 @@ export function scanLoaded(room: Room, term: string): MatrixEvent[] {
   return merge(evs.filter((e) => isMessage(e) && normalize(previewText(e)).includes(t)));
 }
 
-function ResultRow({ ev, term, showRoom, onClick }: { ev: MatrixEvent; term: string; showRoom?: boolean; onClick: () => void }) {
+function ResultRow({ ev, term, showRoom, tag, onClick }: { ev: MatrixEvent; term: string; showRoom?: boolean; tag?: boolean; onClick: () => void }) {
   const text = previewText(ev);
   const hit = matchRange(text, term.trim());
   const name = senderName(ev);
@@ -39,7 +38,7 @@ function ResultRow({ ev, term, showRoom, onClick }: { ev: MatrixEvent; term: str
     <button className="user-row result-row" onClick={onClick}>
       <Avatar mxc={senderMember(ev)?.getMxcAvatarUrl()} name={name} id={ev.getSender()!} size={42} />
       <span>
-        <b>{showRoom ? `${client.getRoom(ev.getRoomId())?.name} · ${name}` : name}</b>
+        <b>{showRoom ? `${client.getRoom(ev.getRoomId())?.name} · ${name}` : name}{tag && <span className="result-thread">🧵 {t("search.inThread")}</span>}</b>
         <small dir="auto">
           {!hit ? text : <>{text.slice(0, hit[0])}<mark>{text.slice(...hit)}</mark>{text.slice(hit[1])}</>}
         </small>
@@ -132,34 +131,29 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
 
 const ServerFailed = () => <p className="muted">{t("search.serverFailed")}</p>;
 
-export function SearchSheet({ room, initial = "", onJump, onClose }: { room: Room; initial?: string; onJump: (eventId: string, fromServer: boolean) => void; onClose: () => void }) {
-  const [q, setQ] = useState(initial);
-  const [all, setAll] = useState(false); // across all chats
+/** The results as a list in place of the chat: this chat's matches (thread replies tagged) or, switched, every chat's. */
+export function SearchList({ s, onPick, onPickGlobal }: { s: ChatSearch; onPick: (i: number) => void; onPickGlobal: (roomId: string, eventId: string) => void }) {
+  const [all, setAll] = useState(false);
   const pill = useSlider<HTMLDivElement>();
-  const enc = isEncrypted(room);
-  const cs = useChatSearch(room, q);
-  const res = cs.matches;
+  const term = useContext(SearchCtx)?.term ?? "";
+  const res = s.matches;
   return (
-    <Sheet title={t("search.inChat")} onClose={onClose}>
-      <div className="picker">
-        <label className="search">
-          <Icon name="search" size={16} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("common.search")} aria-label={t("search.inChat")} autoFocus={!initial} />
-        </label>
+    <div className="search-list scroll">
+      <div className="search-list-in">
         <div className="segmented" data-pill ref={pill}>
           <button className={all ? "" : "on"} onClick={() => setAll(false)}>{t("search.thisChat")}</button>
           <button className={all ? "on" : ""} onClick={() => setAll(true)}>{t("search.allChats")}</button>
         </div>
-        {all ? <MessageResults term={q} onPick={(roomId, eventId) => { onClose(); requestJump(roomId, eventId); location.hash = roomId; }} /> : <>
-        {cs.note && <p className="muted">{cs.note === "indexed" ? t("search.indexed") : t("search.loadedOnly")}</p>}
-        {cs.ready && !res && <p className="muted">{t("search.searching")}</p>}
-        {cs.failed && <ServerFailed />}
-        {res?.length === 0 && <p className="muted">{t("search.none")}</p>}
-        {res?.map((ev) => <ResultRow key={ev.getId()} ev={ev} term={q} onClick={() => { onClose(); onJump(ev.getId()!, !enc); }} />)}
-        {cs.ready && cs.more && <button className="primary" disabled={cs.paging} onClick={cs.older}>{cs.paging ? t("search.searching") : t("search.older")}</button>}
+        {all ? <MessageResults term={term} onPick={onPickGlobal} /> : <>
+          {s.note && <p className="muted">{s.note === "indexed" ? t("search.indexed") : t("search.loadedOnly")}</p>}
+          {s.ready && !res && <p className="muted">{t("search.searching")}</p>}
+          {s.failed && <ServerFailed />}
+          {res?.length === 0 && <p className="muted">{t("search.none")}</p>}
+          {res?.map((ev, i) => <ResultRow key={ev.getId()} ev={ev} term={term} tag={!!ev.threadRootId && ev.threadRootId !== ev.getId()} onClick={() => onPick(i)} />)}
+          {s.ready && s.more && <button className="primary" disabled={s.paging} onClick={() => void s.older()}>{s.paging ? t("search.searching") : t("search.older")}</button>}
         </>}
       </div>
-    </Sheet>
+    </div>
   );
 }
 

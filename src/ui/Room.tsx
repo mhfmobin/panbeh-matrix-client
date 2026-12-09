@@ -20,7 +20,7 @@ import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
 import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
 import { ForwardSheet } from "./Forward.tsx";
-import { pendingJump, SearchCtx, useChatSearch, type SearchMark } from "./Search.tsx";
+import { pendingJump, requestJump, SearchCtx, SearchList, useChatSearch, type SearchMark } from "./Search.tsx";
 import { MediaViewer, timelineMedia } from "./Media.tsx";
 import { Predecessor, Upgraded } from "./Admin.tsx";
 import { liveBeacons, onBeaconChange, sharingIn, stopSharing, useLiveLocation } from "../liveLocation.ts";
@@ -200,6 +200,11 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
     return jumper.current?.(id, maxPages) ?? false;
   }
 
+  const pickRow = (i: number) => { // a row in the list: back to the timeline at that match (a thread reply opens its thread)
+    const id = matches[i]?.getId();
+    setSearch((s) => s && { ...s, i, list: false });
+    if (id) requestAnimationFrame(() => void searchJump(id)); // also when it was already current: the user lands on it
+  };
   const searchJump = async (id: string, maxPages?: number) => { if (!(await jump(id, maxPages))) alertDialog(t("room.tooOld")); };
   // a result picked in the sidebar: on mount (room just opened) and via event (room already open)
   const jumpRef = useRef(searchJump);
@@ -279,7 +284,12 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <Invite room={room} />
         ) : (
           <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
-            <SearchCtx.Provider value={mark}><Timeline room={room} actions={actions} jumpRef={jumper} /></SearchCtx.Provider>
+            <SearchCtx.Provider value={mark}>
+              <div className="search-tl" inert={!!search?.list}>{/* stays mounted under the list: it keeps its scroll place */}
+                <Timeline room={room} actions={actions} jumpRef={jumper} />
+              </div>
+              {search?.list && <SearchList s={cs} onPick={pickRow} onPickGlobal={(roomId, eventId) => { setSearch(null); requestJump(roomId, eventId); location.hash = roomId; }} />}
+            </SearchCtx.Provider>
             <div hidden={!!search} ref={composerBox}>{/* stays mounted: the draft and files survive */}
               <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
             </div>
