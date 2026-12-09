@@ -585,7 +585,7 @@ function ThreadStrip({ hit, term, open }: { hit: NonNullable<SearchMark["threadH
   const from = r ? Math.max(0, r[0] - 20) : 0;
   return (
     <div className="search-strip">
-      <span className="search-strip-label"><Icon name="thread" size={14} /> {t("search.inThread")} · <b dir="auto">{senderName(hit.reply)}</b>:</span>
+      <span className="search-strip-label"><Icon name="thread" size={14} /> {t("search.inThread")} · <b dir="auto">{senderName(hit.reply)}</b><i>:</i></span>
       <span className="search-strip-line" dir="auto">
         {r ? <>{from > 0 && "…"}{text.slice(from, r[0])}<b className="hit">{text.slice(...r)}</b>{text.slice(r[1])}</> : text}
       </span>
