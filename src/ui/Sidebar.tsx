@@ -1,6 +1,6 @@
 import { rtl, t } from "../i18n.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { client, dmPeer, emoteMap, seenBy } from "../matrix.ts";
@@ -62,10 +62,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   // The search's state (folded or not) belongs to the bar, not to a folder: it stays as it is when the folder changes, and
   // the new list is put where it fits (a folded bar needs the list scrolled past the search, an open one needs it at the top).
   // Each list still remembers how far it was scrolled; foldRef is the bar's state.
-  // the list follows the tab a moment later: the tab (and its sliding pill) answer the tap first, and the new folder's list
-  // is built in a render React can pause for frames, not in the one that starts the pill moving
-  const listActive = useDeferredValue(active);
-  const listKey = inArchiveView ? "archive" : listActive;
+  const listKey = inArchiveView ? "archive" : active;
   const pos = useRef(new Map<string, number>());
   const foldRef = useRef(0);
   const searchList = q.length >= 2 || inCalls; // search results and calls are nobody's folder: they leave the bar's state alone
@@ -102,7 +99,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     });
     return () => cancelAnimationFrame(raf);
   }, [listKey, inCalls, typing, searchList]);
-  const shown = rows.filter((r) => (q ? normalize(r.room.name).includes(q) : inFolder(r, inArchiveView ? "archive" : listActive)));
+  const shown = rows.filter((r) => (q ? normalize(r.room.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)));
   const unreadIn = (id: string) => listed.filter((r) => isUnread(r) && inFolder(r, id)).length;
   const unreadChats = listed.filter((r) => isUnread(r) && !r.muted).length;
   useEffect(() => { // saved as it's shown, for the next open
@@ -175,7 +172,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   );
 
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
-  const archiveRow = !q && !inArchiveView && listActive === "all" && archived.length > 0 && (
+  const archiveRow = !q && !inArchiveView && active === "all" && archived.length > 0 && (
     <button className="space-row archive-row" onClick={() => setArchive(true)}>
       <Icon name="archive" size={18} /> {t("archive")} <small>{num(archived.length)}</small>
       {unreadIn("archive") > 0 && <span className="badge muted">{num(unreadIn("archive"))}</span>}
@@ -232,7 +229,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         </div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
-          {snap ? <SnapList key={listKey} top={startTop(listKey)} onScrollEnd={onEnd} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : listActive)))} selected={selected} onSelect={onSelect} onScroll={onList} />
+          {snap ? <SnapList key={listKey} top={startTop(listKey)} onScrollEnd={onEnd} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
             : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <EmptyList onScroll={onList} />
