@@ -19,7 +19,7 @@ import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
 import { captionOf, EDITABLE } from "./Composer.tsx";
 import { reducedMotion } from "./useDismiss.ts";
-import { SearchCtx } from "./Search.tsx";
+import { SearchCtx, type SearchMark } from "./Search.tsx";
 import { MessageMenu } from "./MessageMenu.tsx";
 import { thumbFor } from "./Media.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
@@ -203,7 +203,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   const mark = useContext(SearchCtx); // one read; the highlight is each text span's own effect
   const id = ev.getId();
   const current = !!mark?.currentId && (mark.currentId === id || !!album?.some((e) => e.getId() === mark.currentId));
-  const strip = mark?.threadHit?.rootId === id ? mark!.threadHit : null; // the root carries the strip
+  const strip = mark && mark.threadHit?.rootId === id ? mark.threadHit : null; // the root carries the strip
   const [fullPicker, setFullPicker] = useState<DOMRect | null>(null); // the button that opened it
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null); // touch screens have no hover: a tap (or right-click) opens this
   const [sel, setSel] = useState(""); // what was selected inside this message when its menu opened (the menu's focus can collapse it)
@@ -437,7 +437,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
   const rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
   const caption = c.msgtype !== "m.audio" && captionOf(c) && (rich
     ? <div className="msg-text caption" dir={textDir(c.body)}><Html html={rich} room={room} onUser={onUser} /></div>
-    : <Plain className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body, room, onUser)}</Plain>);
+    : <Plain text={c.body} className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body, room, onUser)}</Plain>);
   const minW = framed || caption ? FRAMED_MIN_W : undefined;
   if (album) return <><AlbumGrid evs={album} room={room} onView={onView} />{caption}</>;
   if (c.msgtype === "m.image" || ev.getType() === EventType.Sticker) return <><Image c={c} onView={() => onView(ev)} auto={ev.getType() === EventType.Sticker || autoDl(room, isGif(c) ? "gifs" : "photos", c)} minW={minW} />{caption}</>;
@@ -458,7 +458,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
     return <div className={"msg-text" + (emote ? " emote" : jumbo ? " jumbo" : "")} dir={textDir(emote + stripReplyFallback(String(c.body ?? "")))}>{emote}<Html html={html} room={room} onUser={onUser} big={jumbo} /></div>;
   }
   const text = emote + stripReplyFallback(String(c.body ?? ""));
-  return <Plain dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{linkify(text, room, onUser)}</Plain>;
+  return <Plain text={text} dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{linkify(text, room, onUser)}</Plain>;
 }
 
 /** Messages refused for who sent them (Settings › Privacy › only verified devices), or kept from this unverified device. */
@@ -572,14 +572,14 @@ function useMarks(ref: RefObject<HTMLElement | null>, dep: unknown) {
   }, [ref, term, dep]);
 }
 
-function Plain({ className, dir, children }: { className: string; dir: "rtl" | "ltr"; children: React.ReactNode }) {
+function Plain({ text, className, dir, children }: { text: string; className: string; dir: "rtl" | "ltr"; children: React.ReactNode }) {
   const ref = useRef<HTMLParagraphElement>(null);
-  useMarks(ref, children);
+  useMarks(ref, text); // the text, not the children: linkify() makes new elements every render
   return <p ref={ref} dir={dir} className={className}>{children}</p>;
 }
 
 /** Under the thread's root: where in its replies the match is, with the hit in the accent colour. */
-function ThreadStrip({ hit, term, open }: { hit: NonNullable<import("./Search.tsx").SearchMark["threadHit"]>; term: string; open: (id: string) => void }) {
+function ThreadStrip({ hit, term, open }: { hit: NonNullable<SearchMark["threadHit"]>; term: string; open: (id: string) => void }) {
   const text = previewText(hit.reply), r = matchRanges(text, term.trim(), 1)[0];
   const from = r ? Math.max(0, r[0] - 20) : 0;
   return (
