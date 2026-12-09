@@ -1,5 +1,5 @@
 import { rtl, t } from "../i18n.ts";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { handleIncomingLink } from "../openTarget.ts";
@@ -10,15 +10,16 @@ import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGi
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
 import { chainOf, usePromise } from "../hooks.ts";
 import { threadUnread } from "../chats.ts";
-import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
+import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
-import { Avatar, colorFor, copyText, errText, formatSize, isGroupChat, me, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
+import { Avatar, colorFor, copyText, errText, formatSize, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
 import { AudioPlayer, NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
 import { PollBody } from "./Poll.tsx";
 import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
 import { captionOf, EDITABLE } from "./Composer.tsx";
 import { reducedMotion } from "./useDismiss.ts";
+import { SearchCtx } from "./Search.tsx";
 import { MessageMenu } from "./MessageMenu.tsx";
 import { thumbFor } from "./Media.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
@@ -199,6 +200,10 @@ function openRoomPill(id: string, href: string) {
 type Props = { ev: MatrixEvent; room: Room; first: boolean; last: boolean; actions: Actions; flash?: boolean; enter?: boolean; album?: MatrixEvent[] };
 
 export function Message({ ev, room, first, last, actions, flash, enter, album }: Props) {
+  const mark = useContext(SearchCtx); // one read; the highlight is each text span's own effect
+  const id = ev.getId();
+  const current = !!mark?.currentId && (mark.currentId === id || !!album?.some((e) => e.getId() === mark.currentId));
+  const strip = mark?.threadHit?.rootId === id ? mark!.threadHit : null; // the root carries the strip
   const [fullPicker, setFullPicker] = useState<DOMRect | null>(null); // the button that opened it
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null); // touch screens have no hover: a tap (or right-click) opens this
   const [sel, setSel] = useState(""); // what was selected inside this message when its menu opened (the menu's focus can collapse it)
@@ -301,7 +306,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   };
 
   return (
-    <div ref={row} className={`msg ${mine ? "mine" : "theirs"}${first ? " first" : ""}${last ? " last" : ""}${failed ? " failed" : ""}${flash ? " flash" : ""}${enter ? " enter" : ""}${deleting ? " deleting" : ""}${selecting ? " selecting" : ""}${selected ? " selected" : ""}${held ? " held" : ""}`}
+    <div ref={row} className={`msg ${mine ? "mine" : "theirs"}${first ? " first" : ""}${last ? " last" : ""}${failed ? " failed" : ""}${flash ? " flash" : ""}${enter ? " enter" : ""}${deleting ? " deleting" : ""}${selecting ? " selecting" : ""}${selected ? " selected" : ""}${held ? " held" : ""}${current ? " search-current" : ""}`}
       onPointerDown={down} onPointerMove={move} onPointerUp={() => end(false)} onPointerCancel={() => end(true)}
       onContextMenu={(e) => {
         if (!inside(e)) return;
@@ -364,6 +369,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
           </span>
         </div>
         {media && reactions /* no bubble around a picture to hold them */}
+        {strip && mark && <ThreadStrip hit={strip} term={mark.term} open={mark.open} />}
         {thread && thread.length > 0 && (
           <button className="thread-link" onClick={() => actions.thread?.(ev)}>
             <Icon name="thread" size={15} /> {t("thread.replies", { count: thread.length })}
@@ -431,7 +437,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
   const rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
   const caption = c.msgtype !== "m.audio" && captionOf(c) && (rich
     ? <div className="msg-text caption" dir={textDir(c.body)}><Html html={rich} room={room} onUser={onUser} /></div>
-    : <p className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body, room, onUser)}</p>);
+    : <Plain className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body, room, onUser)}</Plain>);
   const minW = framed || caption ? FRAMED_MIN_W : undefined;
   if (album) return <><AlbumGrid evs={album} room={room} onView={onView} />{caption}</>;
   if (c.msgtype === "m.image" || ev.getType() === EventType.Sticker) return <><Image c={c} onView={() => onView(ev)} auto={ev.getType() === EventType.Sticker || autoDl(room, isGif(c) ? "gifs" : "photos", c)} minW={minW} />{caption}</>;
@@ -452,7 +458,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
     return <div className={"msg-text" + (emote ? " emote" : jumbo ? " jumbo" : "")} dir={textDir(emote + stripReplyFallback(String(c.body ?? "")))}>{emote}<Html html={html} room={room} onUser={onUser} big={jumbo} /></div>;
   }
   const text = emote + stripReplyFallback(String(c.body ?? ""));
-  return <p dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{linkify(text, room, onUser)}</p>;
+  return <Plain dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{linkify(text, room, onUser)}</Plain>;
 }
 
 /** Messages refused for who sent them (Settings › Privacy › only verified devices), or kept from this unverified device. */
@@ -550,6 +556,46 @@ function tagHtml(html: string) {
   return t.innerHTML;
 }
 
+/** The chat search's word highlight: one shared Highlight, each text span adds its own ranges and takes exactly those away. */
+let marks: Highlight | undefined;
+function useMarks(ref: RefObject<HTMLElement | null>, dep: unknown) {
+  const term = useContext(SearchCtx)?.term.trim() ?? "";
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || term.length < 2 || typeof Highlight === "undefined" || !CSS.highlights) return;
+    marks ??= CSS.highlights.get("search") as Highlight | undefined ?? (CSS.highlights.set("search", new Highlight()), CSS.highlights.get("search") as Highlight);
+    const mine: Range[] = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    // ponytail: a match split across two text nodes (over a <b> edge) isn't highlighted; join the nodes' text if it matters
+    for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null)
+      for (const [a, b] of matchRanges(n.data, term)) { const r = new Range(); r.setStart(n, a); r.setEnd(n, b); marks.add(r); mine.push(r); }
+    return () => mine.forEach((r) => marks!.delete(r));
+  }, [ref, term, dep]);
+}
+
+function Plain({ className, dir, children }: { className: string; dir: "rtl" | "ltr"; children: React.ReactNode }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useMarks(ref, children);
+  return <p ref={ref} dir={dir} className={className}>{children}</p>;
+}
+
+/** Under the thread's root: where in its replies the match is, with the hit in the accent colour. */
+function ThreadStrip({ hit, term, open }: { hit: NonNullable<import("./Search.tsx").SearchMark["threadHit"]>; term: string; open: (id: string) => void }) {
+  const text = previewText(hit.reply), r = matchRanges(text, term.trim(), 1)[0];
+  const from = r ? Math.max(0, r[0] - 20) : 0;
+  return (
+    <div className="search-strip">
+      <span className="search-strip-line" dir="auto">
+        <Icon name="thread" size={14} /> {t("search.inThread")} · <b>{senderName(hit.reply)}</b>:{" "}
+        {r ? <>{from > 0 && "…"}{text.slice(from, r[0])}<b className="hit">{text.slice(...r)}</b>{text.slice(r[1])}</> : text}
+      </span>
+      <span className="search-strip-end">
+        {hit.of > 1 && <span className="muted">{t("search.nOfThread", { n: num(hit.nth), m: num(hit.of) })}</span>}
+        <button onClick={(e) => { e.stopPropagation(); open(hit.reply.getId()!); }}>{t("search.open")}</button>
+      </span>
+    </div>
+  );
+}
+
 /** Sanitized HTML; gives mention pills their avatars and opens them in-app. */
 /** Message HTML with its emoji as Apple's pictures (the JSX runtime's job everywhere else); code stays as typed. */
 export function emojiHtml(html: string, big: boolean) {
@@ -606,6 +652,7 @@ function Html({ html, room, onUser, big = false }: { html: string; room: Room; o
       pre.append(b);
     });
   }, [html, room]);
+  useMarks(ref, shown); // after the effects above, which add nodes
   const onClick = (e: MouseEvent) => {
     const t = e.target as HTMLElement;
     const pre = t.closest(".code-copy")?.parentElement;
