@@ -40,19 +40,28 @@ export function buildRows(msgs: Msg[], now = Date.now(), unreadAfter?: string): 
     else units.push({ m, ids: [m.id] });
   }
   const rows: Row[] = [];
+  // Keys must be unique: React duplicates or drops rows that share one (a phone showed a column of one day's pill).
+  // Server order isn't time order: a server with a skewed clock (or a bridge, an import) goes back a day, and the same
+  // event can turn up twice. A repeat gets a suffix; the first keeps its plain key, so the usual rows stay put.
+  const used = new Map<string, number>();
+  const push = (r: Row) => {
+    const n = used.get(r.key) ?? 0;
+    used.set(r.key, n + 1);
+    rows.push(n ? { ...r, key: `${r.key}~${n}` } as Row : r);
+  };
   let prevDay = "";
   units.forEach(({ m, ids }, i) => {
     if (day(m.ts) !== prevDay) {
       prevDay = day(m.ts);
-      rows.push({ type: "day", key: "day-" + prevDay, label: dayLabel(m.ts, now) });
+      push({ type: "day", key: "day-" + prevDay, label: dayLabel(m.ts, now) });
     }
     const prev = units[i - 1]?.m, next = units[i + 1]?.m;
     // the divider splits a burst
     const first = !groups(prev, m) || prev?.id === unreadAfter, last = !groups(m, next) || m.id === unreadAfter;
-    if (m.kind === "notice") rows.push({ type: "notice", key: m.id, id: m.id });
-    else if (ids.length > 1) rows.push({ type: "album", key: ids[0], id: m.id, ids, first, last });
-    else rows.push({ type: "msg", key: m.id, id: m.id, first, last });
-    if (m.id === unreadAfter && i < units.length - 1) rows.push({ type: "unread", key: "unread" });
+    if (m.kind === "notice") push({ type: "notice", key: m.id, id: m.id });
+    else if (ids.length > 1) push({ type: "album", key: ids[0], id: m.id, ids, first, last });
+    else push({ type: "msg", key: m.id, id: m.id, first, last });
+    if (m.id === unreadAfter && i < units.length - 1) push({ type: "unread", key: "unread" });
   });
   return rows;
 }
