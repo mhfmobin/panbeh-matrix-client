@@ -191,6 +191,7 @@ export default {
   "profile.unblock": "Unblock",
   "profile.block": "Block",
   "loc.title": "Location",
+  "composer.location": "Location", // the attach bar's short label
   "loc.mine": "My location",
   "loc.locating": "Finding your location…",
   "loc.drag": "Drag the map to put the pin where you want.",

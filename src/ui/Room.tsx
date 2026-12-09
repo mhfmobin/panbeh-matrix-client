@@ -25,6 +25,7 @@ import { Predecessor, Upgraded } from "./Admin.tsx";
 import { liveBeacons, onBeaconChange, sharingIn, stopSharing, useLiveLocation } from "../liveLocation.ts";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { useExit } from "./useDismiss.ts";
+import { isMuted, setMuted } from "../notify.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
 
@@ -313,6 +314,7 @@ function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
   const calls = useCalls(room);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const dm = isDirect(room);
+  const muted = isMuted(room); // read when the menu renders: it's only on screen while open
   const pick = (f: () => void) => () => { setAt(null); f(); };
   return (
     <>
@@ -322,6 +324,9 @@ function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
       </button>
       {at && (
         <ContextMenu x={at.x} y={at.y} target=".room-more" onClose={() => setAt(null)}>
+          {/* Telegram's: mute on top */}
+          <button role="menuitem" onClick={pick(() => void setMuted(room, !muted).catch((e) => alertDialog(errText(e))))}>
+            <Icon name={muted ? "bell" : "bellOff"} /> {muted ? t("chat.unmute") : t("chat.mute")}</button>
           {calls.ok && !dm && <button role="menuitem" onClick={pick(() => calls.start(false))}><Icon name="phone" /> {t("call.voice")}</button>}
           {calls.ok && <button role="menuitem" onClick={pick(() => calls.start(true))}><Icon name="video" /> {t("call.video")}</button>}
           {calls.legacy && <button role="menuitem" onClick={pick(() => calls.start(true, true))}><Icon name="video" /> {t("call.legacyVideo")}</button>}
