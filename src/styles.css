@@ -397,7 +397,10 @@ button:disabled { opacity: 0.6; cursor: default; }
 .search-steps > * { pointer-events: auto; }
 .search-step { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); }
 .search-step:disabled { opacity: 0.45; }
-.msg.search-current .bubble { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the found message: its bubble a shade off, lighter on dark, darker on light, no outline */
+.msg.search-current .bubble { filter: brightness(0.9); }
+:root[data-theme="dark"] .msg.search-current .bubble { filter: brightness(1.2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .msg.search-current .bubble { filter: brightness(1.2); } }
 ::highlight(search) { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; }
 ::highlight(search-mine) { background: color-mix(in srgb, var(--out-text) 22%, transparent); color: inherit; } /* the accent bubble would swallow the accent mix; --out-text contrasts with the bubble in both themes */
 .search-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 12px; border-radius: 14px; font-size: calc(13px * var(--text-scale)); }
