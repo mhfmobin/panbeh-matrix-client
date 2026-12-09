@@ -2218,3 +2218,13 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .tcard-foot .when { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .tcard-foot .rx-faces .avatar { border-color: var(--bubble-in); }
 .chat-menu .badge { margin-inline-start: auto; }
+
+/* search before typing: frequent chats row + recent rows */
+.frequent { display: flex; gap: 4px; padding: 8px 8px 10px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.frequent-item { flex: none; width: 70px; display: grid; justify-items: center; gap: 4px; padding: 4px 0; border-radius: 12px; font-size: calc(12px * var(--text-scale)); }
+.frequent-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+@media (hover: hover) { .frequent-item:hover { background: var(--hover); } }
+.recent-band { display: flex; align-items: center; justify-content: space-between; }
+.recent-band button { color: var(--accent); font: inherit; font-weight: 500; }
+.recent-row { padding-inline: 16px; border-radius: 0; }
+.recent-row small { color: var(--muted); }

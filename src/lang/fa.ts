@@ -248,6 +248,8 @@ export default {
   "media.searchOlder": "جستجوی پیام‌های قدیمی‌تر",
   "search.messages": "پیام‌ها",
   "search.chats": "گفتگوها",
+  "search.recent": "اخیر",
+  "search.clearAll": "پاک کردن همه",
   "emoji.smileys": "شکلک‌ها",
   "emoji.people": "آدم‌ها",
   "emoji.nature": "حیوانات و طبیعت",

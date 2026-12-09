@@ -1,3 +1,4 @@
+import { bumpOpen } from "../searchRecent.ts";
 import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
@@ -39,6 +40,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   // ponytail: whole member list per opened room; fetch single profiles instead if huge rooms get slow
   useEffect(() => { room.loadMembersIfNeeded().catch(() => {}); }, [room]);
   useEffect(() => { loadThreads(room).catch(() => {}); }, [room]); // for the unread thread and mention buttons
+  useEffect(() => { bumpOpen(room.roomId); }, [room.roomId]); // feeds the search's frequent chats
   const [mode, setMode] = useState<Mode>(null);
   const [files, setFiles] = useState<File[]>(() => takeShared(room.roomId));
   const [threadId, setThreadId] = useState<string | null>(null);

@@ -259,6 +259,8 @@ export default {
   "media.searchOlder": "Search older messages",
   "search.messages": "Messages",
   "search.chats": "Chats",
+  "search.recent": "Recent",
+  "search.clearAll": "Clear all",
   "emoji.smileys": "Smileys",
   "emoji.people": "People",
   "emoji.nature": "Animals & nature",

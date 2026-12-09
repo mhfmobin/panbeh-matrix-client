@@ -1,6 +1,6 @@
 import { rtl, t } from "../i18n.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject, type TouchEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { client, dmPeer, emoteMap, seenBy } from "../matrix.ts";
@@ -20,6 +20,7 @@ import { Ticks } from "./Message.tsx";
 import { NewChat } from "./NewChat.tsx";
 import { RoomInfo } from "./ChatInfo.tsx";
 import { MessageResults, requestJump } from "./Search.tsx";
+import { addRecent, clearRecent, frequentChats, recentChats } from "../searchRecent.ts";
 import { QuickSwitch } from "./QuickSwitch.tsx";
 import { CallsList } from "./Calls.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
@@ -167,8 +168,8 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     if (b.active !== BASE_FOLDERS[0].id) { b.pick(BASE_FOLDERS[0].id); return true; }
     return false;
   }, { low: true }), []);
-  const item = (r: RoomRow) => (
-    <RoomItem row={r} active={r.id === selected} onClick={() => onSelect(r.id)} onMenu={(x, y) => setMenu({ row: r, x, y })} />
+  const item = (r: RoomRow, fromSearch = false) => (
+    <RoomItem row={r} active={r.id === selected} onClick={() => { if (fromSearch) addRecent(r.id); onSelect(r.id); }} onMenu={(x, y) => setMenu({ row: r, x, y })} />
   );
 
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
@@ -194,7 +195,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         <label className="search">
           <Icon name="search" size={16} />
           <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
-            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
+            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { if (q.length >= 2) addRecent(shown[0].id); onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
           {typing && <button className="icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQuery(""); searchInput.current?.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
         </label>
         {banner}
@@ -224,9 +225,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       {inCalls ? <div className="calls-pane"><CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /></div> : <>
       {q.length >= 2 ? (
         <div className="room-list scroll" onScroll={onList}>
-          {shown.length === 0 ? null : <><h3 className="band">{t("search.chats")}</h3>{shown.map((r) => <div key={r.id}>{item(r)}</div>)}</>}
-          <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); onSelect(roomId); setQuery(""); }} />
+          {shown.length === 0 ? null : <><h3 className="band">{t("search.chats")}</h3>{shown.map((r) => <div key={r.id}>{item(r, true)}</div>)}</>}
+          <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); addRecent(roomId); onSelect(roomId); setQuery(""); }} />
         </div>
+      ) : typing && !inArchiveView ? (
+        <div className="room-list scroll" onScroll={onList}><SearchStart rows={rows} onPick={(id) => { addRecent(id); onSelect(id); setQuery(""); searchInput.current?.blur(); }} /></div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
           {snap ? <SnapList key={listKey} top={startTop(listKey)} onScrollEnd={onEnd} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
@@ -298,6 +301,45 @@ function snapOf(row: RoomRow, userId: string): SnapRow {
       ticks: row.kept?.ticks ?? (mine && last ? (seenBy(room, last).length ? "seen" : "sent") : undefined),
     }),
   };
+}
+
+/** The search before typing: frequent chats in a row, recent ones below. Rooms gone or not joined are skipped. */
+function SearchStart({ rows, onPick }: { rows: RoomRow[]; onPick: (id: string) => void }) {
+  const byId = new Map(rows.filter((r) => !r.invite && !r.room.isSpaceRoom()).map((r) => [r.id, r]));
+  const counted = frequentChats().flatMap((id) => byId.get(id) ?? []);
+  const frequent = counted.length ? counted : [...byId.values()].filter((r) => r.isDM).sort((a, b) => b.ts - a.ts).slice(0, 8);
+  const [recent, setRecent] = useState(recentChats);
+  const list = recent.flatMap((id) => byId.get(id) ?? []);
+  const arrows = (e: ReactKey<HTMLElement>) => {
+    const step = (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0) * (rtl ? -1 : 1);
+    if (!step) return;
+    const btns = [...e.currentTarget.querySelectorAll("button")];
+    btns[btns.indexOf(document.activeElement as HTMLButtonElement) + step]?.focus();
+    e.preventDefault();
+  };
+  return <>
+    {frequent.length > 0 && (
+      <div className="frequent" onKeyDown={arrows} onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollBy({ left: rtl ? -e.deltaY : e.deltaY }); }}>
+        {frequent.map((r) => (
+          <button key={r.id} className="frequent-item" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(r.id)}>
+            <RoomAvatar room={r.room} size={54} /><span>{r.room.name.split(/\s+/)[0]}</span>
+          </button>
+        ))}
+      </div>
+    )}
+    {list.length > 0 && <>
+      <h3 className="band recent-band">{t("search.recent")}<button onMouseDown={(e) => e.preventDefault()} onClick={() => { clearRecent(); setRecent([]); }}>{t("search.clearAll")}</button></h3>
+      {list.map((r) => {
+        const peer = r.isDM ? dmPeer(r.room) : undefined; // the new-chat picker's line: the Matrix id; groups: member count
+        return (
+          <button key={r.id} className="user-row recent-row" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(r.id)}>
+            <RoomAvatar room={r.room} size={42} />
+            <span><b>{r.room.name}</b><small dir={peer ? "ltr" : undefined}>{peer ?? t("room.members", { count: r.room.getJoinedMemberCount() })}</small></span>
+          </button>
+        );
+      })}
+    </>}
+  </>;
 }
 
 function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: boolean; onClick: () => void; onMenu: (x: number, y: number) => void }) {
