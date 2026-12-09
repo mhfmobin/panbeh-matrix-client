@@ -18,7 +18,7 @@ import { Avatar, bdi, ContextMenu, Dots, errText, formattedPlain, useChange, me,
 import { EmoteText } from "./Emoji.tsx";
 import { Ticks } from "./Message.tsx";
 import { NewChat } from "./NewChat.tsx";
-import { RoomInfo } from "./ChatInfo.tsx";
+import { RoomInfo } from "./lazy.tsx";
 import { MessageResults, requestJump } from "./Search.tsx";
 import { QuickSwitch } from "./QuickSwitch.tsx";
 import { CallsList } from "./Calls.tsx";

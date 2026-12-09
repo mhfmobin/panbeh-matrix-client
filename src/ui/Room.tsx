@@ -18,7 +18,7 @@ import { takeShared } from "../drafts.ts";
 import { loadThreads, unreadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
 import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
-import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
+import { RoomInfo, UserProfile } from "./lazy.tsx";
 import { ForwardSheet } from "./Forward.tsx";
 import { pendingJump, SearchSheet } from "./Search.tsx";
 import { MediaViewer, timelineMedia } from "./Media.tsx";

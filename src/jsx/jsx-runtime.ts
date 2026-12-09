@@ -22,11 +22,20 @@ const fallback = (u: string) => "data:image/svg+xml," + encodeURIComponent(
 const ready = new Map<string, string>(), gone = new Set<string>();
 const saving = new Set<string>(), queue: string[] = [];
 let running = 0;
-// all kept ones read at start, in one go (not in Android's background service, which shows nothing), then swapped into
-// the emoji already on screen; only the src changes, as in the error handler below
-const warm = (new URLSearchParams(location.search).has("headless") ? Promise.resolve() : caches.open(EMOJI_CACHE).then((c) => c.matchAll())
-  .then((rs) => Promise.all(rs.map(async (r) => { if (r.status === 404) gone.add(r.url); else if (r.url) ready.set(r.url, URL.createObjectURL(await r.blob())); })))
-  .then(() => { for (const i of document.querySelectorAll<HTMLImageElement>("img.emoji")) { const b = ready.get(i.src); if (b) i.src = b; } }))
+// all kept ones read once the first screen is up and the page is idle (not in Android's background service, which shows
+// nothing), a batch at a time so a full cache (~1,900 after the picker) doesn't hold up the first frames; each batch is
+// swapped into the emoji already on screen, only the src changing, as in the error handler below
+const idle = () => new Promise<void>((r) => (window.requestIdleCallback ?? setTimeout)(() => r(), { timeout: 2000 }));
+const swap = () => { for (const i of document.querySelectorAll<HTMLImageElement>("img.emoji")) { const b = ready.get(i.src); if (b) i.src = b; } };
+const warm = (new URLSearchParams(location.search).has("headless") ? Promise.resolve() : new Promise((r) => setTimeout(r, 300)).then(idle)
+  .then(() => caches.open(EMOJI_CACHE)).then((c) => c.matchAll())
+  .then(async (rs) => {
+    for (let n = 0; n < rs.length; n += 100) {
+      if (n) await idle();
+      await Promise.all(rs.slice(n, n + 100).map(async (r) => { if (r.status === 404) gone.add(r.url); else if (r.url) ready.set(r.url, URL.createObjectURL(await r.blob())); }));
+      swap();
+    }
+  }))
   .catch(() => {}); // no Cache API here (insecure origin): HTTP cache only
 
 /** Keeps the picture at `url` (a CDN one) on the device: from the next render on, the emoji comes from there. */
