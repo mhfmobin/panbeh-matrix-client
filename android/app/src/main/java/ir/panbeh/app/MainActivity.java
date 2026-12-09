@@ -4,11 +4,14 @@ import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.annotation.NonNull;
 import androidx.core.view.ViewCompat;
@@ -16,6 +19,7 @@ import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.getcapacitor.BridgeWebViewClient;
 import java.util.List;
 
 public class MainActivity extends BridgeActivity {
@@ -57,6 +61,7 @@ public class MainActivity extends BridgeActivity {
         SyncService.onActivityCreated();
         boolean call = isCall(getIntent()); // read first: the plugin consumes the launch intent during super.onCreate
         registerPlugin(PanbehPlugin.class);
+        registerPlugin(MediaPlugin.class);
         super.onCreate(savedInstanceState);
         WebView w = bridge.getWebView();
         // the app's own sizes are the source of truth; don't let the system font scale inflate the UI
@@ -66,6 +71,18 @@ public class MainActivity extends BridgeActivity {
             @Override
             public Bitmap getDefaultVideoPoster() {
                 return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+            }
+        });
+        // gallery thumbnails and files (MediaPlugin) are served as GET <app origin>/_media/...; everything else is Capacitor's
+        bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if ("GET".equals(r.getMethod()) && u != null && bridge.getHost().equals(u.getHost()) && bridge.getScheme().equals(u.getScheme())) {
+                    WebResourceResponse m = MediaPlugin.serve(MainActivity.this, u);
+                    if (m != null) return m;
+                }
+                return super.shouldInterceptRequest(view, r);
             }
         });
         // keep the renderer at full priority while hidden, so the sync loop isn't starved in the background
