@@ -131,26 +131,34 @@ function Shell() {
   // left/declined/kicked rooms linger in the SDK; treat them as closed. Joined spaces are folders, not chats.
   const found = roomId && synced ? client.getRoom(roomId) : null;
   const room = found && ["join", "invite"].includes(found.getMyMembership()) && !(found.isSpaceRoom() && found.getMyMembership() === "join") ? found : null;
-  // phones slide the chat away on back: keep it mounted until the slide ends instead of flashing the placeholder
+  // phones slide the chat away on back: it stays mounted, in that same render (an effect would first show the
+  // placeholder for a frame and then mount the chat again, which was the flash), until the slide ends
   const lastRoom = useRef(room);
-  const [leaving, setLeaving] = useState(false);
+  const [, gone] = useState(0);
   useEffect(() => {
-    if (room) { lastRoom.current = room; setLeaving(false); return; }
-    if (!lastRoom.current || !matchMedia("(max-width: 700px)").matches) { lastRoom.current = null; return; }
-    setLeaving(true);
-    const t = setTimeout(() => { lastRoom.current = null; setLeaving(false); }, 350);
+    if (room) { lastRoom.current = room; return; }
+    if (!lastRoom.current) return;
+    const t = setTimeout(() => { lastRoom.current = null; gone((n) => n + 1); }, 350);
     return () => clearTimeout(t);
   }, [room]);
-  // phones: the chat is built while still off-screen and slides in once it's there (building it in the slide's first
-  // frame held the slide back); two frames let Virtuoso place its rows. Wide screens have no slide.
+  const phone = matchMedia("(max-width: 700px)").matches;
+  const shown = room ?? (phone ? lastRoom.current : null);
+  // phones: the chat is built while still off-screen and slides in once its rows are there (building it in the slide's
+  // first frame held the slide back); one more frame lets them settle. Capped, for chats with no rows to wait for.
   const [built, setBuilt] = useState(false);
   useEffect(() => {
     if (!room) { setBuilt(false); return; }
-    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setBuilt(true)); });
+    const t0 = performance.now();
+    let id = 0, seen = false;
+    const next = () => { id = requestAnimationFrame(() => {
+      if (seen || performance.now() - t0 > 300) { setBuilt(true); return; }
+      seen = !!document.querySelector(".main [data-index]");
+      next();
+    }); };
+    next();
     return () => cancelAnimationFrame(id);
   }, [!room]);
-  const slideIn = !!room && (built || !matchMedia("(max-width: 700px)").matches);
-  const shown = room ?? (leaving ? lastRoom.current : null);
+  const slideIn = !!room && (built || !phone);
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
