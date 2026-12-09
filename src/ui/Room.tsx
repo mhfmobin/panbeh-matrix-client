@@ -249,7 +249,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
       {reactionsFor && <ReactedBy room={room} ev={reactionsFor} onClose={() => setReactionsFor(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}
       {forwarding && <ForwardSheet evs={forwarding} onClose={() => setForwarding(null)} onSent={() => setSel(null)} />}
-      {viewing && <MediaViewer items={timelineMedia(room, viewing)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} actions={{ reply: actions.reply, forward: forward1, showAll: () => { setViewing(null); setInfoTab("media"); setInfo(true); } }} />}
+      {viewing && <MediaViewer items={timelineMedia(room, viewing)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} actions={{ reply: !viewing.threadRootId || viewing.isThreadRoot ? actions.reply : undefined, forward: forward1, showAll: () => { setViewing(null); setInfoTab("media"); setInfo(true); } }} />}
     </section>
   );
 }

@@ -9,7 +9,7 @@ import { captionOf } from "./Composer.tsx";
 import { Icon } from "../icons.tsx";
 import { canRedact, ContextMenu, errText, previewText, senderName } from "./common.tsx";
 import { Item } from "./InfoFrame.tsx";
-import { saveFile } from "../native.ts";
+import { isNative, saveFile } from "../native.ts";
 import { FileRow, savedToast } from "./Message.tsx";
 import { AudioPlayer, stopPlayer, trackFor } from "./Voice.tsx";
 import { requestJump } from "./Search.tsx";
@@ -44,14 +44,16 @@ export const thumbFor = (c: Content) =>
 const fileName = (c: Content) => (c.filename ?? c.body ?? "file").replace(/\.hei[cf]$/i, ".jpg"); // a HEIC photo is shown and saved as a JPEG
 const caption = (c: Content) => (c.filename && c.body && c.body !== c.filename ? c.body : undefined);
 
+const menuOpen = () => !!document.querySelector(".chat-menu-backdrop, .modal-backdrop");
+
 type Zoom = { s: number; x: number; y: number };
 const NO_ZOOM: Zoom = { s: 1, x: 0, y: 0 };
 const clampScale = (s: number) => Math.min(6, Math.max(1, s));
 
 /** Zoom and pan for an image stage: wheel, pinch, drag when zoomed, double-click/tap toggles.
  *  Not zoomed, a one-finger sideways drag over 60px calls `onSwipe(dx)`, a downward one (`shouldDismiss`) `onDismiss`;
- *  while it goes `drag` is its dy. Off (`enabled` false) for videos. */
-function useZoom(enabled: boolean, onSwipe?: (dx: number) => void, onDismiss?: () => void) {
+ *  while it goes `drag` is its dy. Not `zoomable` (videos): only the swipes. A pinch never swipes or dismisses. */
+function useZoom(zoomable: boolean, onSwipe?: (dx: number) => void, onDismiss?: () => void) {
   const stage = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(NO_ZOOM);
   const [drag, setDrag] = useState(0);
@@ -65,20 +67,23 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void, onDismiss?: (
   // one pointer pans (when zoomed) or swipes; two pinch. Same formula: old midpoint → new midpoint, scaled by the distance ratio.
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const down = useRef({ x: 0, y: 0, moved: false });
+  const multi = useRef(false); // a second finger touched: no swipe or dismiss until all are up
   const onPointerUp = (e: PointerEvent) => {
-    const wasOne = ptrs.current.size === 1;
+    const wasOne = ptrs.current.size === 1 && !multi.current;
     if (!ptrs.current.delete(e.pointerId)) return;
+    if (!ptrs.current.size) multi.current = false;
     const dx = e.clientX - down.current.x, dy = e.clientY - down.current.y;
-    setDrag(0);
     if (onDismiss && wasOne && shouldDismiss(dy, dx, zoom.s, stage.current?.clientHeight ?? 0)) return onDismiss();
+    setDrag(0);
     if (onSwipe && wasOne && zoom.s === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - down.current.y)) onSwipe(dx);
   };
   const handlers = {
-    onWheel: (e: WheelEvent) => { if (enabled) setZoom((z) => zoomAt(z, z.s * Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY)); },
+    onWheel: (e: WheelEvent) => { if (zoomable) setZoom((z) => zoomAt(z, z.s * Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY)); },
     onPointerDown: (e: PointerEvent) => {
-      if (!enabled) return;
+      if ((e.target as Element).closest("button, input, .vp-bar")) return; // the seek bar mustn't swipe
       ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      down.current = { x: e.clientX, y: e.clientY, moved: false };
+      if (ptrs.current.size > 1) multi.current = true;
+      else down.current = { x: e.clientX, y: e.clientY, moved: false };
     },
     onPointerMove: (e: PointerEvent) => {
       const p = ptrs.current;
@@ -89,7 +94,8 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void, onDismiss?: (
       if (Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 6) down.current.moved = true;
       const mid = (a: typeof after) => ({ x: (a[0].x + (a[1] ?? a[0]).x) / 2, y: (a[0].y + (a[1] ?? a[0]).y) / 2 });
       const dist = (a: typeof after) => (a[1] ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 1);
-      if (onDismiss && after.length < 2 && zoom.s === 1 && Math.abs(e.clientY - down.current.y) > Math.abs(e.clientX - down.current.x)) setDrag(Math.max(0, e.clientY - down.current.y));
+      if (onDismiss && !multi.current && zoom.s === 1 && Math.abs(e.clientY - down.current.y) > Math.abs(e.clientX - down.current.x)) setDrag(Math.max(0, e.clientY - down.current.y));
+      if (!zoomable) return;
       setZoom((z) => {
         if (after.length < 2 && z.s === 1) return z; // not zoomed: a drag is a swipe, handled on release
         const m0 = mid(before), m1 = mid(after);
@@ -97,7 +103,7 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void, onDismiss?: (
       });
     },
     onPointerUp, onPointerCancel: onPointerUp, onPointerLeave: onPointerUp,
-    onDoubleClick: (e: MouseEvent) => { if (enabled) setZoom((z) => (z.s > 1 ? NO_ZOOM : zoomAt(z, 2.5, e.clientX, e.clientY))); },
+    onDoubleClick: (e: MouseEvent) => { if (zoomable) setZoom((z) => (z.s > 1 ? NO_ZOOM : zoomAt(z, 2.5, e.clientX, e.clientY))); },
   };
   return { stage, zoom, drag, reset: () => setZoom(NO_ZOOM), moved: () => down.current.moved, handlers };
 }
@@ -118,7 +124,7 @@ function MoreMenu({ at, url, named, before, after, onClose }: { at: { x: number;
   return (
     <ContextMenu x={at.x} y={at.y} target=".mv-bar .mv-more" onClose={onClose}>
       <div onClick={onClose}>
-        <Item icon="download" label={t("media.save")} onClick={() => void save()} />
+        <Item icon="download" label={isNative ? t("media.save") : t("media.download")} onClick={() => void save()} />
         {before}
         {f && navigator.canShare?.({ files: [f] }) && <Item icon="forward" label={t("common.share")} onClick={() => navigator.share({ files: [f] }).catch(() => { /* cancelled */ })} />}
         {after}
@@ -153,6 +159,7 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
   goRef.current = go;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (menuOpen()) return; // Esc/arrows belong to the open menu or dialog
       if (e.key === "Escape") close();
       else if (e.key === "ArrowLeft") goRef.current(rtl ? 1 : -1);
       else if (e.key === "ArrowRight") goRef.current(rtl ? -1 : 1);
@@ -185,11 +192,11 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
           <b dir="auto">{senderName(ev)}</b>
           <small>{stamp(ev.getTs())}</small>
         </span>
-        {actions.forward && <button className="icon-btn" onClick={() => actions.forward!(ev)} aria-label={t("msg.forward")}><Icon name="forward" /></button>}
+        {actions.forward && <button className="icon-btn" onClick={() => { close(); actions.forward!(ev); }} aria-label={t("msg.forward")}><Icon name="forward" /></button>}
         <button className="icon-btn mv-more" aria-label={t("common.more")} aria-haspopup="menu" disabled={!full}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left + r.width / 2, y: r.bottom }); }}><Icon name="more" /></button>
       </header>
-      {menu && full && <MoreMenu at={menu} url={full} named={() => c.filename ?? c.body ?? "file"} onClose={() => setMenu(null)}
+      {menu && full && <MoreMenu at={menu} url={full} named={() => fileName(c)} onClose={() => setMenu(null)}
         before={<>
           {video && <>
             <div className="mv-speeds" role="group" aria-label={t("media.speed")} dir="ltr">
@@ -216,7 +223,7 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
       {i < items.length - 1 && <button className="icon-btn mv-nav mv-next" onClick={() => go(1)} aria-label={t("media.next")}><Icon name="chevron" size={28} /></button>}
       <footer className="mv-foot">
         {caption(c) && <p className="mv-caption" dir="auto">{caption(c)}</p>}
-        {s1 > s0 && <div className="mv-strip">{items.slice(s0, s1 + 1).map((e, k) => (
+        {s1 > s0 && albumOf(ev)?.startsWith("t:") && <div className="mv-strip">{items.slice(s0, s1 + 1).map((e, k) => (
           <StripThumb key={e.getId()} c={e.getContent()} on={s0 + k === i} onClick={() => { dir.current = s0 + k - i; setId(e.getId()); reset(); }} />
         ))}</div>}
       </footer>
@@ -226,7 +233,7 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
 
 function StripThumb({ c, on, onClick }: { c: Content; on: boolean; onClick: () => void }) {
   const src = usePromise(thumbFor(c));
-  return <button className={on ? "on" : ""} onClick={onClick} aria-label={c.body ?? ""} style={src ? { backgroundImage: `url("${src}")` } : undefined} />;
+  return <button className={on ? "on" : ""} aria-current={on ? "true" : undefined} onClick={onClick} aria-label={c.body ?? ""} style={src ? { backgroundImage: `url("${src}")` } : undefined} />;
 }
 
 const SPEEDS = [0.5, 1, 1.5, 2];
@@ -261,7 +268,7 @@ function VideoPlayer({ src, duration, videoRef: v, bare, setBare }: { src: strin
   return (
     <div ref={box} className={"vp" + (playing ? " playing" : "")} onPointerMove={(e) => { if (e.pointerType === "mouse") { setBare(false); setTick((n) => n + 1); } }}>
       <video ref={v} src={src} autoPlay playsInline
-        onPlay={() => { stopPlayer(); setPlaying(true); }} onPause={() => setPlaying(false)}
+        onPlay={() => { stopPlayer(); setPlaying(true); }} onPause={() => { setPlaying(false); setBare(false); }}
         onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)} />
       <button className="vp-big" onClick={toggle} aria-label={playing ? t("media.pause") : t("media.play")}><Icon name={playing ? "pause" : "play"} size={34} /></button>
@@ -293,7 +300,7 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
   const named = (type: string) => `${name.replace(/[\\/:*?"<>|]/g, "_")}.${type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*/, "") || "jpg"}`;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || menuOpen()) return;
       e.preventDefault();
       e.stopImmediatePropagation(); // mustn't also close the sheet underneath
       close();
