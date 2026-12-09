@@ -53,7 +53,7 @@ const clampScale = (s: number) => Math.min(6, Math.max(1, s));
 /** Zoom and pan for an image stage: wheel, pinch, drag when zoomed, double-click/tap toggles.
  *  Not zoomed, a one-finger sideways drag over 60px calls `onSwipe(dx)`, a downward one (`shouldDismiss`) `onDismiss`;
  *  while it goes `drag` is its dy. Not `zoomable` (videos): only the swipes. A pinch never swipes or dismisses. */
-function useZoom(zoomable: boolean, onSwipe?: (dx: number) => void, onDismiss?: () => void) {
+export function useZoom(zoomable: boolean, onSwipe?: (dx: number) => void, onDismiss?: () => void) {
   const stage = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(NO_ZOOM);
   const [drag, setDrag] = useState(0);

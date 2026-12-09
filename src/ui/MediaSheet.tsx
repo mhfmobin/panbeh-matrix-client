@@ -14,10 +14,11 @@ import { caretOf, EmoteInput, placeCaret } from "./EmoteInput.tsx";
 import { alertDialog, editable, editImage } from "./dialog.tsx";
 import { isSendKey } from "./Settings.tsx";
 import { SchedulePicker } from "./Scheduled.tsx";
+import { PickView } from "./PickView.tsx";
 import { useLongPress } from "./useLongPress.ts";
 
 type Files = (f: (x: File[]) => File[]) => void;
-type Pick = { kind: "gallery"; item: GalleryItem } | { kind: "file"; file: File };
+export type Pick = { kind: "gallery"; item: GalleryItem } | { kind: "file"; file: File };
 const same = (a: Pick, b: Pick) => (a.kind === "gallery" ? b.kind === "gallery" && a.item.id === b.item.id : b.kind === "file" && a.file === b.file);
 const PAGE = 60;
 
@@ -56,6 +57,11 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const [urls, setUrls] = useState<(string | null)[]>([]);
   const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y }) : undefined);
   const cap = useRef<HTMLDivElement>(null);
+  const [view_, setView] = useState<number | null>(null); // the pick view: the tile it opened on
+  const [edited, setEdited] = useState<Record<string, { file: File; url: string }>>({}); // gallery id → its edited photo
+  const editedRef = useRef(edited);
+  editedRef.current = edited;
+  useEffect(() => () => Object.values(editedRef.current).forEach((e) => URL.revokeObjectURL(e.url)), []);
   const seen = useRef(new Set<File>());
 
   // refs: the back handler registers once, so it keeps its place in the back stack under the editor, picker or map opened over the sheet
@@ -106,6 +112,23 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     const e = await editImage(f, { room });
     if (e && e !== f) swap(f, e);
   };
+  /** The pick view's tools: edit that tile; the edited photo takes its place, and is ticked if it wasn't (like Telegram). */
+  async function editPick(pk: Pick, tool: "crop" | "draw" | "adjust") {
+    if (busy) return;
+    const tick = (q: Pick) => setPicks((x) => (x.some((y) => same(y, q)) ? x : [...x, q]));
+    if (pk.kind === "file") {
+      const e = await editImage(pk.file, { room, tool });
+      if (e && e !== pk.file) { swap(pk.file, e); tick({ kind: "file", file: e }); }
+      return;
+    }
+    setBusy(true);
+    try {
+      const f = edited[pk.item.id]?.file ?? await fileOf(pk.item);
+      setBusy(false);
+      const e = await editImage(f, { room, tool });
+      if (e && e !== f) { setEdited((x) => ({ ...x, [pk.item.id]: { file: e, url: URL.createObjectURL(e) } })); tick(pk); }
+    } catch (e) { alertDialog(errText(e)); setBusy(false); }
+  }
   useEffect(() => {
     if (editNext && files.includes(editNext)) { onEditing?.(); void edit(editNext); }
   }, [editNext, files]);
@@ -163,7 +186,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     if (busy || !picked) return;
     setBusy(true);
     try {
-      const list = await Promise.all(picks.map((x) => (x.kind === "file" ? x.file : fileOf(x.item))));
+      const list = await Promise.all(picks.map((x) => (x.kind === "file" ? x.file : edited[x.item.id]?.file ?? fileOf(x.item))));
       if (!closed.current) onSend(list, caption.trim(), asFile, asGif, sendAt);
     } catch (e) { alertDialog(errText(e)); setBusy(false); }
   }
@@ -185,11 +208,13 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
 
   const sheet = size === "sheet";
   const fileTiles = hasGallery ? [...files.keys()].reverse() : [...files.keys()]; // web: in the order added; Android: newest first, like the gallery
+  const tiles: Pick[] = [...fileTiles.map((i): Pick => ({ kind: "file", file: files[i] })), ...(grid ? items.map((item): Pick => ({ kind: "gallery", item })) : [])];
+  const srcOf = (pk: Pick) => (pk.kind === "file" ? urls[files.indexOf(pk.file)] ?? null : pk.item.kind === "video" ? thumbUrl(pk.item.id, 512) : edited[pk.item.id]?.url ?? `/_media/file/${pk.item.id}`);
   const tile = (key: string | number, pk: Pick, body: ReactNode, label: string, extra?: ReactNode) => {
     const n = num(pk);
     return (
       <div key={key} className={"ms-cell" + (n ? " on" : "")}>
-        <button className="ms-tile" aria-label={label} aria-pressed={!!n} onClick={() => toggle(pk)}>{body}</button>
+        <button className="ms-tile" aria-label={label} aria-pressed={!!n} onClick={() => setView(tiles.findIndex((x) => same(x, pk)))}>{body}</button>
         <button className={"ms-pick" + (n ? " on" : "")} aria-hidden tabIndex={-1} onClick={() => toggle(pk)}>{n || ""}</button>
         {extra}
       </div>
@@ -237,7 +262,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
             })}
             {grid && items.map((it) => tile(it.id, { kind: "gallery", item: it },
               <>
-                <img src={thumbUrl(it.id, 256)} alt="" loading="lazy" />
+                <img src={edited[it.id]?.url ?? thumbUrl(it.id, 256)} alt="" loading="lazy" />
                 {it.kind === "video" && <span className="ms-dur"><Icon name="play" size={10} />{it.duration ? fmtDuration(it.duration) : ""}</span>}
               </>, it.name))}
           </div>
@@ -259,6 +284,8 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
         )}
         {emoji && <EmojiPanel room={room} onEmoji={(k, custom) => insertEmoji(custom ? k + " " : k)} onClose={() => setEmoji(false)} />}
       </div>
+      {view_ !== null && <PickView items={tiles} start={view_} srcOf={srcOf} num={num} count={picked} busy={busy} emotes={emoteMap(room)} caption={caption} setCaption={setCaption}
+        onToggle={toggle} onEdit={(pk, tool) => void editPick(pk, tool)} onSend={() => void go()} onClose={() => setView(null)} />}
       {more && (
         <ContextMenu {...more} target=".ms-more" onClose={() => setMore(null)}>
           {hasImage && <button role="menuitemcheckbox" aria-checked={asFile} onClick={() => { setMore(null); setAsFile((x) => !x); }}><Icon name={asFile ? "check" : "file"} /> {t("send.asFile")}</button>}
