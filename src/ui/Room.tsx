@@ -324,10 +324,9 @@ function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
       </button>
       {at && (
         <ContextMenu x={at.x} y={at.y} target=".room-more" onClose={() => setAt(null)}>
-          {/* Telegram's: mute on top, a band under it */}
+          {/* Telegram's: mute on top */}
           <button role="menuitem" onClick={pick(() => void setMuted(room, !muted).catch((e) => alertDialog(errText(e))))}>
             <Icon name={muted ? "bell" : "bellOff"} /> {muted ? t("chat.unmute") : t("chat.mute")}</button>
-          <div className="menu-band" role="separator" />
           {calls.ok && !dm && <button role="menuitem" onClick={pick(() => calls.start(false))}><Icon name="phone" /> {t("call.voice")}</button>}
           {calls.ok && <button role="menuitem" onClick={pick(() => calls.start(true))}><Icon name="video" /> {t("call.video")}</button>}
           {calls.legacy && <button role="menuitem" onClick={pick(() => calls.start(true, true))}><Icon name="video" /> {t("call.legacyVideo")}</button>}

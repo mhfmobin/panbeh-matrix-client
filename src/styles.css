@@ -834,21 +834,21 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
   position: absolute; z-index: 21; padding: 6px; background: var(--panel); border-radius: 14px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); animation: pop 0.14s;
 }
-/* Telegram's attach tabs: big icons over labels in a frosted bar, as wide as the composer */
+/* Telegram's attach tabs: icons over labels in a frosted bar, as wide as its buttons, from the clip's side */
 .attach-menu {
-  position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline: 12px; display: flex; padding: 6px; border-radius: 24px;
+  position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline-start: 12px; width: max-content; max-width: calc(100% - 24px); display: flex; padding: 4px; border-radius: 20px;
   background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
 }
 @media (prefers-reduced-transparency: reduce) { .attach-menu { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .attach-menu > button {
-  flex: 1; min-width: 0; display: grid; justify-items: center; gap: 6px; padding: 10px 2px 8px; border-radius: 18px;
-  font-size: calc(12px * var(--text-scale)); line-height: 1.3; text-align: center; cursor: pointer;
+  flex: none; min-width: 60px; display: grid; justify-items: center; gap: 4px; padding: 8px 8px 6px; border-radius: 16px;
+  font-size: calc(11px * var(--text-scale)); line-height: 1.3; text-align: center; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* one line each: the labels sit level */
 }
 .attach-menu > button:focus-visible { background: var(--hover); outline: none; }
 @media (hover: hover) { .attach-menu > button:hover { background: var(--hover); } }
-.attach-menu svg { width: 28px; height: 28px; color: var(--accent); }
+.attach-menu svg { width: 24px; height: 24px; color: var(--accent); }
 .mention-list { bottom: calc(100% - 2px); inset-inline: 12px; max-height: 290px; overflow-y: auto; }
 .mention-list .user-row.on { background: var(--hover); }
 .user-row > .mention-room { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }
@@ -1126,9 +1126,6 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 @media (hover: hover) { .chat-menu button:hover { background: var(--hover); } } /* touch: a menu opening under the finger mustn't light up an item */
 .chat-menu svg { color: var(--muted); }
 .chat-menu .danger-item, .chat-menu .danger-item svg { color: #e53935; }
-.chat-menu .menu-band { height: 8px; margin: 6px -6px; background: rgb(0 0 0 / 0.07); } /* Telegram's thick gap after the top item */
-:root[data-theme="dark"] .chat-menu .menu-band { background: rgb(0 0 0 / 0.38); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chat-menu .menu-band { background: rgb(0 0 0 / 0.38); } }
 .chat-menu .menu-check { display: inline-flex; width: 20px; height: 20px; flex: none; }
 .quick-list { display: grid; gap: 2px; margin-top: 6px; }
 .quick-list .user-row.on { background: var(--hover); }
