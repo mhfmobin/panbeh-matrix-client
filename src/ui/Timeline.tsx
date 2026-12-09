@@ -353,10 +353,10 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
   // jump to an event (pinned messages): page back until it's loaded, then scroll once its row renders
   const [target, setTarget] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  if (jumpRef) jumpRef.current = async (id, maxPages = 10) => {
+  if (jumpRef) jumpRef.current = async (id, maxPages = 100) => { // maxPages: threads only (the main timeline opens a window); 100 pages = 4000 events
     setLoading(true);
     try {
-      if (thread) { // ponytail: threads page back (maxPages cap, ~40 events each); they're rarely long enough to need windows
+      if (thread) { // ponytail: threads page back (maxPages cap, ~40 events each, stops at the thread's start); rarely long enough to need windows
         for (let page = 0; !live.getEvents().some((e) => e.getId() === id); page++) {
           if (page >= maxPages || !live.getPaginationToken(EventTimeline.BACKWARDS)) return false;
           await client.paginateEventTimeline(live, { backwards: true, limit: 40 });
