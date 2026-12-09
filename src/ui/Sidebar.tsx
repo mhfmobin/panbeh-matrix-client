@@ -195,7 +195,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
           <Icon name="search" size={16} />
           <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
             onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
-          {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
+          {typing && <button className="icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQuery(""); searchInput.current?.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
         </label>
         {banner}
         {inArchiveView && <h2 className="archive-title">{t("archive")}</h2>}
@@ -224,7 +224,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       {inCalls ? <div className="calls-pane"><CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /></div> : <>
       {q.length >= 2 ? (
         <div className="room-list scroll" onScroll={onList}>
-          {shown.length === 0 ? <p className="empty-list">{t("quick.none")}</p> : shown.map((r) => <div key={r.id}>{item(r)}</div>)}
+          {shown.length === 0 ? null : <><h3 className="band">{t("search.chats")}</h3>{shown.map((r) => <div key={r.id}>{item(r)}</div>)}</>}
           <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); onSelect(roomId); setQuery(""); }} />
         </div>
       ) : (

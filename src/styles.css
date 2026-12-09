@@ -193,6 +193,14 @@ button:disabled { opacity: 0.6; cursor: default; }
 .sidebar .search { height: 38px; min-height: 0; margin-bottom: calc(6px - var(--fold, 0) * 1px); transform: translateY(calc(var(--fold, 0) * -1px)); opacity: calc(1 - var(--fold, 0) / 36); transition: border-color 0.15s, background 0.15s; }
 .sidebar.typing .search { transition: border-color 0.15s, background 0.15s, margin var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .sidebar.folded .search { pointer-events: none; }
+/* G2A: searching, the logo bar slides up out of view and the search pill takes the top (the fold's motion); the list's top gap shrinks by the bar */
+.sidebar-top { transition: transform var(--dur-slow) var(--ease-out); }
+.sidebar-head { transition: opacity var(--dur-fast); }
+.sidebar.typing .sidebar-top { transform: translateY(-56px); }
+.sidebar.typing .sidebar-head { opacity: 0; pointer-events: none; }
+.sidebar.typing .banner { display: none; }
+.sidebar.typing > .room-list.scroll, .sidebar.typing .list-swipe > .skeleton-list { padding-top: calc(var(--top-h, 56px) - 56px); }
+.sidebar.typing .top-space { height: calc(var(--top-h, 56px) - 56px); }
 .sidebar-head { position: relative; z-index: 1; } /* the title stays over the search as it slides up under it */
 .search-icon { width: 0; padding: 0; opacity: 0; overflow: hidden; flex: none; transition: width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folded .search-icon { width: 40px; opacity: 1; }
@@ -1087,7 +1095,12 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 /* message search */
 .room-list.scroll { overflow-y: auto; }
 .msg-results { padding: 0 8px 12px; }
-.msg-results h3 { margin: 12px 8px 6px; font-size: calc(14px * var(--text-scale)); color: var(--accent); }
+.msg-results { padding-inline: 0; }
+/* Telegram's tinted band over the chat matches and the message results */
+.band { margin: 0; padding: 6px 16px; background: var(--hover); color: var(--muted); font-size: calc(14px * var(--text-scale)); font-weight: 600; text-align: start; }
+.msg-results .muted { padding-inline: 8px; }
+.room-item-bottom > svg { flex: none; color: var(--muted); }
+.room-preview .hit { font-weight: inherit; }
 .msg-results .muted { text-align: center; }
 .user-row mark { background: none; color: var(--accent); font-weight: 600; }
 .user-row > small { flex: none; font-size: calc(12px * var(--text-scale)); color: var(--muted); }

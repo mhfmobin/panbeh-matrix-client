@@ -247,6 +247,7 @@ export default {
   "search.stepNewer": "نتیجه‌ی جدیدتر",
   "media.searchOlder": "جستجوی پیام‌های قدیمی‌تر",
   "search.messages": "پیام‌ها",
+  "search.chats": "گفتگوها",
   "emoji.smileys": "شکلک‌ها",
   "emoji.people": "آدم‌ها",
   "emoji.nature": "حیوانات و طبیعت",

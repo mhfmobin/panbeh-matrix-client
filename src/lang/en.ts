@@ -258,6 +258,7 @@ export default {
   "search.stepNewer": "Newer match",
   "media.searchOlder": "Search older messages",
   "search.messages": "Messages",
+  "search.chats": "Chats",
   "emoji.smileys": "Smileys",
   "emoji.people": "People",
   "emoji.nature": "Animals & nature",

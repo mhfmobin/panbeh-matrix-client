@@ -4,8 +4,10 @@ import { EventTimeline, KnownMembership, type MatrixEvent, type Room } from "mat
 import { client, isEncrypted, searchOlder, searchServer } from "../matrix.ts";
 import { isMessage } from "../hooks.ts";
 import { backfill, backfillDone, indexOn, searchIndex } from "../searchIndex.ts";
-import { hashtagsOf, matchRange, normalize, soleHashtag, stamp } from "../logic.ts";
-import { Avatar, previewText, senderMember, senderName } from "./common.tsx";
+import { hashtagsOf, listTime, matchRange, matchRanges, mediaKind, normalize, soleHashtag, stamp, type MediaKind } from "../logic.ts";
+import { Avatar, bdi, isGroupChat, previewText, RoomAvatar, senderMember, senderName } from "./common.tsx";
+import { Icon, type IconName } from "../icons.tsx";
+import { Ticks } from "./Message.tsx";
 import { useSlider } from "./useSlider.ts";
 
 /** A search result waiting for its room to open; `requestJump` also pings an already-open Room. */
@@ -30,7 +32,7 @@ export function scanLoaded(room: Room, term: string): MatrixEvent[] {
   return merge(evs.filter((e) => isMessage(e) && normalize(previewText(e)).includes(t)));
 }
 
-function ResultRow({ ev, term, showRoom, tag, onClick }: { ev: MatrixEvent; term: string; showRoom?: boolean; tag?: boolean; onClick: () => void }) {
+function ResultRow({ ev, term, tag, onClick }: { ev: MatrixEvent; term: string; tag?: boolean; onClick: () => void }) {
   const text = previewText(ev);
   const hit = matchRange(text, term.trim());
   const name = senderName(ev);
@@ -38,12 +40,42 @@ function ResultRow({ ev, term, showRoom, tag, onClick }: { ev: MatrixEvent; term
     <button className="user-row result-row" onClick={onClick}>
       <Avatar mxc={senderMember(ev)?.getMxcAvatarUrl()} name={name} id={ev.getSender()!} size={42} />
       <span>
-        <b>{showRoom ? `${client.getRoom(ev.getRoomId())?.name} · ${name}` : name}{tag && <span className="result-thread">🧵 {t("search.inThread")}</span>}</b>
+        <b>{name}{tag && <span className="result-thread">🧵 {t("search.inThread")}</span>}</b>
         <small dir="auto">
           {!hit ? text : <>{text.slice(0, hit[0])}<mark>{text.slice(...hit)}</mark>{text.slice(hit[1])}</>}
         </small>
       </span>
       <small>{stamp(ev.getTs())}</small>
+    </button>
+  );
+}
+
+const KIND_ICON: Record<MediaKind, IconName> = { media: "image", file: "file", audio: "mic", link: "link" };
+
+/** A global result as a chat list row: the chat's avatar and name, ticks and time, "Sender: " (groups) + the text with every hit accented.
+ *  ponytail: the type icon only; a cached thumbnail would need an async cache lookup per row. */
+function MessageRow({ ev, term, onClick }: { ev: MatrixEvent; term: string; onClick: () => void }) {
+  const room = client.getRoom(ev.getRoomId())!;
+  const text = previewText(ev), ranges = matchRanges(text, term.trim());
+  const kind = mediaKind(ev.getType(), ev.getContent());
+  const mine = ev.getSender() === client.getUserId();
+  let at = 0;
+  return (
+    <button className="room-item" onClick={onClick}>
+      <span className="avatar-wrap"><RoomAvatar room={room} size={52} /></span>
+      <div className="room-item-body">
+        <div className="room-item-top">
+          <span className="room-name">{room.name}</span>
+          <span className="room-time">{mine && <Ticks ev={ev} room={room} />}{listTime(ev.getTs())}</span>
+        </div>
+        <div className="room-item-bottom">
+          <span className="room-preview">
+            {isGroupChat(room) && (mine ? t("common.you") : bdi(senderName(ev).split(" ")[0])) + ": "}
+            {ranges.map(([a, b], i) => { const x = <span key={i}>{text.slice(at, a)}<b className="hit">{text.slice(a, b)}</b></span>; at = b; return x; })}{text.slice(at)}
+          </span>
+          {kind && <Icon name={KIND_ICON[kind]} size={16} />}
+        </div>
+      </div>
     </button>
   );
 }
@@ -171,11 +203,11 @@ export function MessageResults({ term, onPick }: { term: string; onPick: (roomId
   const res = found?.evs;
   return (
     <div className="msg-results">
-      <h3>{t("search.messages")}</h3>
+      <h3 className="band">{t("search.messages")}</h3>
       {!res && <p className="muted">{t("search.searching")}</p>}
       {found?.failed && <ServerFailed />}
       {res?.length === 0 && <p className="muted">{t("search.none")}</p>}
-      {res?.map((ev) => <ResultRow key={ev.getId()} ev={ev} term={term} showRoom onClick={() => onPick(ev.getRoomId()!, ev.getId()!)} />)}
+      {res?.map((ev) => <MessageRow key={ev.getId()} ev={ev} term={term} onClick={() => onPick(ev.getRoomId()!, ev.getId()!)} />)}
     </div>
   );
 }
