@@ -140,7 +140,7 @@ export function MediaViewer({ items, start, onClose, onForward }: { items: Matri
   const [s0, s1] = albumSpan(msgs, i);
   return (
     <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("media.viewer")}
-      style={drag ? { background: `rgba(0, 0, 0, ${0.92 * (1 - drag / (stage.current?.clientHeight || 1))})` } : undefined}>
+      style={drag ? { "--fade": 1 - drag / (stage.current?.clientHeight || 1) } as CSSProperties : undefined}>
       <header className="mv-bar">
         <button className="icon-btn" onClick={close} aria-label={t("common.back")}><Icon name="back" /></button>
         <span className="mv-who">
@@ -151,7 +151,7 @@ export function MediaViewer({ items, start, onClose, onForward }: { items: Matri
         <button className="icon-btn" aria-label={t("common.more")}><Icon name="more" /></button>
       </header>
       {items.length > 1 && <span className="mv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
-      <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={() => { if (!moved()) setBare((b) => !b); }}>
+      <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={(e) => { if (!moved() && !(e.target as Element).closest("button, input, .vp-bar")) setBare((b) => !b); }}>
         {video ? (
           full ? <VideoPlayer key={ev.getId()} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
         ) : src ? (
@@ -178,7 +178,7 @@ function StripThumb({ c, on, onClick }: { c: Content; on: boolean; onClick: () =
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 
-/** Our controls over a <video>: tap toggles play; a bar with seek, time, speed, mute, fullscreen that hides while playing.
+/** Our controls over a <video>: the big centre button plays (a tap on the picture toggles the viewer chrome); a bar with seek, time, speed, mute, fullscreen that hides while playing.
  *  `duration` (s) from the event covers files that report none (recorder webm). */
 function VideoPlayer({ src, duration }: { src: string; duration: number }) {
   const v = useRef<HTMLVideoElement>(null);
@@ -208,7 +208,7 @@ function VideoPlayer({ src, duration }: { src: string; duration: number }) {
   const cycle = () => { const s = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; v.current!.playbackRate = s; setSpeed(s); };
   return (
     <div ref={box} className={"vp" + (shown || !playing ? " shown" : "")} onPointerMove={poke}>
-      <video ref={v} src={src} autoPlay playsInline onClick={toggle}
+      <video ref={v} src={src} autoPlay playsInline
         onPlay={() => { stopPlayer(); setPlaying(true); poke(); }} onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)} />
@@ -265,7 +265,7 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
   const src = full ?? thumb;
   return createPortal(
     <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("profile.viewPhoto")}
-      style={drag ? { background: `rgba(0, 0, 0, ${0.92 * (1 - drag / (stage.current?.clientHeight || 1))})` } : undefined}>
+      style={drag ? { "--fade": 1 - drag / (stage.current?.clientHeight || 1) } as CSSProperties : undefined}>
       <header className="mv-bar">
         <button className="icon-btn" onClick={close} aria-label={t("common.back")}><Icon name="back" /></button>
         <span className="mv-who"><b dir="auto">{name}</b></span>

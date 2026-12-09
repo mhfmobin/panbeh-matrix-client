@@ -1063,7 +1063,7 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 .result-row > small { font-size: calc(12px * var(--text-scale)); }
 
 /* ---------- media viewer / shared media ---------- */
-.lightbox { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #000; color: #fff; animation: fade 0.18s; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.lightbox { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: rgb(0 0 0 / var(--fade, 1)); --panel: #212121; --text: #fff; color: #fff; animation: fade 0.18s; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .mv-bar { position: absolute; top: 0; inset-inline: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 12px 28px; background: linear-gradient(rgba(0, 0, 0, 0.55), transparent); }
 .mv-count { position: absolute; z-index: 1; top: calc(60px + env(safe-area-inset-top)); inset-inline: 0; margin-inline: auto; width: max-content; padding: 2px 12px; border-radius: 14px; color: var(--text); font-size: calc(13px * var(--text-scale)); font-variant-numeric: tabular-nums; }
 .mv-foot { position: absolute; bottom: 0; inset-inline: 0; z-index: 1; display: grid; gap: 8px; padding: 28px 12px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); pointer-events: none; }
@@ -1105,7 +1105,7 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 .mv-prev { inset-inline-start: 8px; }
 .mv-next { inset-inline-end: 8px; }
 .mv-caption { margin: 0; max-width: min(640px, 100%); max-height: 25vh; overflow-y: auto; text-align: start; white-space: pre-wrap; }
-.mv-bar, .mv-count, .mv-foot, .mv-nav { transition: opacity 0.2s; }
+.mv-bar, .mv-count, .mv-foot, .mv-nav { opacity: var(--fade, 1); transition: opacity 0.2s; }
 .lightbox.bare :is(.mv-bar, .mv-count, .mv-foot, .mv-nav) { opacity: 0; pointer-events: none; }
 .lightbox.bare .mv-foot > * { pointer-events: none; }
 .lightbox:has(.mv-strip) .vp-bar { bottom: 84px; }
