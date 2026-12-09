@@ -1,5 +1,5 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type ReactNode, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { EventStatus, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { avatarUrl, client, historyPage, mediaUrl } from "../matrix.ts";
@@ -145,6 +145,9 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
   // not zoomed, a sideways drag swipes. RTL: dragging right brings in the newer one from the left
   const [bare, setBare] = useState(false); // a tap hides the chrome
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [speed, setSpeed] = useState(1), [loop, setLoop] = useState(false), [muted, setMuted] = useState(false); // kept across videos
+  useEffect(() => { const el = videoRef.current; if (el) { el.playbackRate = speed; el.loop = loop; el.muted = muted; } }, [speed, loop, muted, id, full]);
   const { stage, zoom, drag, reset, moved, handlers } = useZoom(!video, (dx) => goRef.current((dx > 0) === rtl ? 1 : -1), () => close());
   const go = (d: number) => { const n = items[i + d]; if (n) { dir.current = d; setId(n.getId()); reset(); } };
   goRef.current = go;
@@ -188,6 +191,13 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
       </header>
       {menu && full && <MoreMenu at={menu} url={full} named={() => c.filename ?? c.body ?? "file"} onClose={() => setMenu(null)}
         before={<>
+          {video && <>
+            <div className="mv-speeds" role="group" aria-label={t("media.speed")} dir="ltr">
+              {SPEEDS.map((x) => <button key={x} className={x === speed ? "on" : ""} aria-pressed={x === speed} onClick={(e) => { e.stopPropagation(); setSpeed(x); }}>{num(x)}×</button>)}
+            </div>
+            <Item label={t("media.loop")} check={loop} onClick={() => setLoop(!loop)} />
+            <Item icon={muted ? "mute" : "speaker"} label={muted ? t("media.unmute") : t("media.mute")} onClick={() => setMuted(!muted)} />
+          </>}
           {actions.showAll && <Item icon="image" label={t("media.showAll")} onClick={actions.showAll} />}
           {onJump && <Item icon="search" label={t("media.showInChat")} onClick={() => { close(); onJump(ev); }} />}
           {actions.reply && <Item icon="reply" label={t("msg.reply")} onClick={() => { close(); actions.reply!(ev); }} />}
@@ -196,7 +206,7 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
       {items.length > 1 && <span className="mv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={(e) => { if (!moved() && !(e.target as Element).closest("button, input, .vp-bar")) setBare((b) => !b); }}>
         {video ? (
-          full ? <VideoPlayer key={ev.getId()} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
+          full ? <VideoPlayer key={ev.getId()} videoRef={videoRef} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
         ) : src ? (
           <img key={dir.current ? ev.getId() : "first"} src={src} alt={c.body ?? ""} draggable={false} className={(zoom.s > 1 ? "zoomed" : "") + (dir.current ? " slide" : "")}
             style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`, "--dir": dir.current } as CSSProperties} />
@@ -219,18 +229,15 @@ function StripThumb({ c, on, onClick }: { c: Content; on: boolean; onClick: () =
   return <button className={on ? "on" : ""} onClick={onClick} aria-label={c.body ?? ""} style={src ? { backgroundImage: `url("${src}")` } : undefined} />;
 }
 
-const SPEEDS = [1, 1.5, 2, 0.5];
+const SPEEDS = [0.5, 1, 1.5, 2];
 
-/** Our controls over a <video>: the big centre button plays (a tap on the picture toggles the viewer chrome); a bar with seek, time, speed, mute, fullscreen that hides while playing.
+/** Our controls over a <video>: the big centre button plays (a tap on the picture toggles the viewer chrome); a bar with play, seek, time, fullscreen. Speed, loop and mute live in the viewer's ⋮ menu.
  *  `duration` (s) from the event covers files that report none (recorder webm). */
-function VideoPlayer({ src, duration }: { src: string; duration: number }) {
-  const v = useRef<HTMLVideoElement>(null);
+function VideoPlayer({ src, duration, videoRef: v }: { src: string; duration: number; videoRef: RefObject<HTMLVideoElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [dur, setDur] = useState(duration);
-  const [muted, setMuted] = useState(false);
-  const [speed, setSpeed] = useState(1);
   const [shown, setShown] = useState(true);
   const [full, setFull] = useState(false);
   const hideT = useRef(0);
@@ -248,25 +255,18 @@ function VideoPlayer({ src, duration }: { src: string; duration: number }) {
     return () => { clearTimeout(hideT.current); document.removeEventListener("fullscreenchange", onFs); removeEventListener("keydown", onKey); };
   }, []);
   const seek = (t: number) => { v.current!.currentTime = t; setPos(t); };
-  const cycle = () => { const s = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; v.current!.playbackRate = s; setSpeed(s); };
   return (
-    <div ref={box} className={"vp" + (shown || !playing ? " shown" : "")} onPointerMove={poke}>
+    <div ref={box} className={"vp" + (shown || !playing ? " shown" : "") + (playing ? " playing" : "")} onPointerMove={poke}>
       <video ref={v} src={src} autoPlay playsInline
         onPlay={() => { stopPlayer(); setPlaying(true); poke(); }} onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)} />
-      {!playing && <button className="vp-big" onClick={toggle} aria-label={t("media.play")}><Icon name="play" size={34} /></button>}
+      <button className="vp-big" onClick={toggle} aria-label={playing ? t("media.pause") : t("media.play")}><Icon name={playing ? "pause" : "play"} size={34} /></button>
       <div className="vp-bar" dir="ltr">
-        <button className="icon-btn" onClick={toggle} aria-label={playing ? t("media.pause") : t("media.play")}><Icon name={playing ? "pause" : "play"} /></button>
-        <span className="vp-time">{fmtDuration(pos * 1000)}</span>
         <input type="range" min={0} max={dur || 0} step="any" value={Math.min(pos, dur)} onChange={(e) => seek(+e.target.value)} aria-label={t("media.position")} />
-        <span className="vp-time">{fmtDuration(dur * 1000)}</span>
-        <button className="speed" onClick={cycle} aria-label={t("media.speed")}>{num(speed)}×</button>
-        <button className="icon-btn" onClick={() => { v.current!.muted = !muted; setMuted(!muted); }} aria-label={muted ? t("media.unmute") : t("media.mute")}>
-          <Icon name={muted ? "mute" : "speaker"} />
-        </button>
+        <span className="vp-time">{fmtDuration(pos * 1000)} / {fmtDuration(dur * 1000)}</span>
         {document.fullscreenEnabled && (
-          <button className="icon-btn" aria-label={full ? t("media.exitFull") : t("media.full")}
+          <button className="icon-btn vp-full" aria-label={full ? t("media.exitFull") : t("media.full")}
             onClick={() => (full ? document.exitFullscreen() : box.current!.requestFullscreen()).catch(() => {})}>
             <Icon name={full ? "shrink" : "expand"} />
           </button>

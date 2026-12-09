@@ -7,7 +7,8 @@
       "تنظیمات با ظاهری تازه: صفحهٔ اصلی با نام و عکس شما، بخش‌های گرد و رنگی، و صفحه‌هایی جدا برای حساب، زبان، گفتگوها، حریم خصوصی، اعلان‌ها، داده و دستگاه‌ها؛ بارگیری خودکار برای هر شبکه و هر نوع فایل جدا تنظیم می‌شود",
       "دکمه‌ها و ردیف‌ها با لمس موج می‌زنند: موج از جای انگشت پخش می‌شود (در دکمه‌های گرد از وسط)، تا انگشت روی صفحه است می‌ماند، و با پیمایش فهرست نمی‌آید؛ اگر حرکت کمتر را در سیستم روشن کرده باشید، فقط رنگ دکمه تغییر می‌کند",
       "پیوست با نوار شیشه‌ای کوچکی از دکمه‌ها بالای نوار نوشتن باز می‌شود، و بی‌صدا کردن گفتگو در منوی ⋮ آمد",
-      "رشته‌های گفتگو ظاهری تازه گرفتند: زیر هر پیام می‌بینید چه کسانی پاسخ داده‌اند و آخرین پاسخ کی بوده، و همهٔ رشته‌های یک گفتگو در منوی ⋮ فهرست شده‌اند"
+      "رشته‌های گفتگو ظاهری تازه گرفتند: زیر هر پیام می‌بینید چه کسانی پاسخ داده‌اند و آخرین پاسخ کی بوده، و همهٔ رشته‌های یک گفتگو در منوی ⋮ فهرست شده‌اند",
+      "نمایشگر عکس و ویدیو از نو طراحی شد: نوار بالا با منوی ⋮، نوار تصاویر آلبوم، پنهان‌شدن نوارها با یک ضربه، بستن با کشیدن به پایین، و کنترل‌های ویدیو با دکمهٔ پخش بزرگ، سرعت، تکرار و بی‌صدا در منو"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -16,7 +17,8 @@
       "Settings in the new look: a main page with your name and photo, rounded colourful sections, and separate pages for account, language, chats, privacy, notifications, data and devices; auto-download is set per network and per kind of file",
       "Buttons and rows ripple when you tap them: the ripple spreads from your finger (from the centre on round buttons), stays while you hold, and doesn't flash while you scroll; with reduced motion turned on in your system, the button just darkens",
       "Attach opens a small frosted bar of buttons above the composer, and Mute is now in the chat's ⋮ menu",
-      "Threads got a new look: under each message you see who replied and when the last reply came, and a chat's threads are listed in the ⋮ menu"
+      "Threads got a new look: under each message you see who replied and when the last reply came, and a chat's threads are listed in the ⋮ menu",
+      "The photo and video viewer was redesigned: a top bar with a ⋮ menu, an album strip, tap to hide the bars, swipe down to close, and video controls with a big play button and speed, loop and mute in the menu"
     ]
   },
   "0.12.2": {

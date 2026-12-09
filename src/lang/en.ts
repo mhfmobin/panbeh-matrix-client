@@ -309,6 +309,7 @@ export default {
   "media.play": "Play",
   "media.position": "Playback position",
   "media.speed": "Playback speed",
+  "media.loop": "Loop",
   "voice.message": "Voice message",
   "voice.slideCancel": "Slide to cancel",
   "voice.micDenied": "Couldn't access the microphone. Allow it in your browser or app settings.",

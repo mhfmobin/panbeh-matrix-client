@@ -297,6 +297,7 @@ export default {
   "media.play": "پخش",
   "media.position": "موقعیت پخش",
   "media.speed": "سرعت پخش",
+  "media.loop": "تکرار",
   "voice.message": "پیام صوتی",
   "voice.slideCancel": "برای لغو بکشید",
   "voice.micDenied": "دسترسی به میکروفون ممکن نشد. اجازه‌ی میکروفون را در تنظیمات مرورگر یا برنامه بدهید.",
