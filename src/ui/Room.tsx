@@ -89,8 +89,10 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
     markHit.current = curRoot ? { rootId: curRoot, reply: cur, nth: mates.indexOf(cur) + 1, of: mates.length } : null;
   }
   const [tooOld, setTooOld] = useState(false);
+  const skipJump = useRef<string | null>(null);
   useEffect(() => { // jump when the current match changes (older() appends don't change it)
     if (!curId) return;
+    if (skipJump.current === curId) { skipJump.current = null; return; } // a list row tap: pickRow does the jump
     let live = true;
     (async () => {
       const ok = await jumper.current?.(curRoot ?? curId, curRoot || isEncrypted(room) ? undefined : 50).catch(() => false);
@@ -201,9 +203,11 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   }
 
   const pickRow = (i: number) => { // a row in the list: back to the timeline at that match (a thread reply opens its thread)
-    const id = matches[i]?.getId();
+    const ev = matches[i], id = ev?.getId();
+    if (id && id !== curId) skipJump.current = id; // the effect would jump too
     setSearch((s) => s && { ...s, i, list: false });
-    if (id) requestAnimationFrame(() => void searchJump(id)); // also when it was already current: the user lands on it
+    const reply = !!ev?.threadRootId && ev.threadRootId !== id;
+    if (id) requestAnimationFrame(() => void searchJump(id, reply || isEncrypted(room) ? undefined : 50)); // also when it was already current: the user lands on it
   };
   const searchJump = async (id: string, maxPages?: number) => { if (!(await jump(id, maxPages))) alertDialog(t("room.tooOld")); };
   // a result picked in the sidebar: on mount (room just opened) and via event (room already open)
