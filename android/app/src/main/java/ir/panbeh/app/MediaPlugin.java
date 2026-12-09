@@ -5,6 +5,7 @@ import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -27,7 +28,6 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -155,18 +155,33 @@ public class MediaPlugin extends Plugin {
         }
     }
 
+    private static Long num(PluginCall call, String key) {
+        Object o = call.getData().opt(key);
+        if (o instanceof Number) return ((Number) o).longValue();
+        if (o instanceof String && ((String) o).matches("[0-9]{1,18}")) return Long.parseLong((String) o); // ids travel as strings
+        return null;
+    }
+
     @PluginMethod
     public void list(PluginCall call) {
         String album = call.getString("album");
-        Long before = call.getLong("before");
-        int limit = Math.max(1, Math.min(call.getInt("limit", 60), 500));
+        // JSON numbers arrive as Integer or Long; PluginCall.getLong/getInt only accept their exact type
+        Long before = num(call, "before");
+        Long beforeId = num(call, "beforeId");
+        Long lim = num(call, "limit");
+        int limit = (int) Math.max(1, Math.min(lim == null ? 60 : lim, 500));
         StringBuilder sel = new StringBuilder(KINDS);
         java.util.ArrayList<String> args = new java.util.ArrayList<>();
         if (album != null) {
             sel.append(" AND ").append(MediaStore.Images.Media.BUCKET_ID).append(" = ?");
             args.add(album);
         }
-        if (before != null) {
+        if (before != null && beforeId != null) { // (date, id) cursor: items sharing a second don't fall between pages
+            sel.append(" AND (date_added < ? OR (date_added = ? AND _id < ?))");
+            args.add(String.valueOf(before));
+            args.add(String.valueOf(before));
+            args.add(String.valueOf(beforeId));
+        } else if (before != null) {
             sel.append(" AND date_added < ?");
             args.add(String.valueOf(before));
         }
@@ -218,12 +233,10 @@ public class MediaPlugin extends Plugin {
             ContentResolver cr = ctx.getContentResolver();
             boolean video;
             String mime;
-            long size;
-            try (Cursor q = cr.query(FILES, new String[] {"media_type", "mime_type", "_size"}, "_id = ? AND " + KINDS, new String[] {String.valueOf(id)}, null)) {
+            try (Cursor q = cr.query(FILES, new String[] {"media_type", "mime_type"}, "_id = ? AND " + KINDS, new String[] {String.valueOf(id)}, null)) {
                 if (q == null || !q.moveToFirst()) return status(404, "Not Found");
                 video = q.getInt(0) == 3;
                 mime = q.getString(1) == null ? "application/octet-stream" : q.getString(1);
-                size = q.getLong(2);
             }
             Uri item = ContentUris.withAppendedId(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
             Map<String, String> h = new HashMap<>();
@@ -245,10 +258,11 @@ public class MediaPlugin extends Plugin {
                 h.put("Cache-Control", "max-age=86400");
                 return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new ByteArrayInputStream(o.toByteArray()));
             }
-            InputStream in = cr.openInputStream(item);
-            if (in == null) return status(404, "Not Found");
-            if (size > 0) h.put("Content-Length", String.valueOf(size));
-            return new WebResourceResponse(mime, null, 200, "OK", h, in);
+            AssetFileDescriptor fd = cr.openAssetFileDescriptor(item, "r");
+            if (fd == null) return status(404, "Not Found");
+            long len = fd.getLength(); // the real length; MediaStore's _size can be stale
+            if (len >= 0) h.put("Content-Length", String.valueOf(len));
+            return new WebResourceResponse(mime, null, 200, "OK", h, new AssetFileDescriptor.AutoCloseInputStream(fd));
         } catch (Exception e) {
             return status(500, "Error");
         }

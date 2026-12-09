@@ -4,7 +4,7 @@ import type { GalleryState } from "./logic.ts";
 
 export type { GalleryState } from "./logic.ts";
 
-/** One photo or video of the phone's library. `date` is in seconds (MediaStore DATE_ADDED, the unit `before` pages by). */
+/** One photo or video of the phone's library. `date` is in seconds (MediaStore DATE_ADDED). Page with `before = last.date, beforeId = last.id`. */
 export type GalleryItem = { id: string; kind: "image" | "video"; mime: string; date: number; w: number; h: number; duration?: number; name: string };
 export type GalleryAlbum = { id: string; name: string; count: number; cover: string };
 
@@ -12,7 +12,7 @@ type MediaPlugin = {
   status(): Promise<{ state: GalleryState }>;
   request(): Promise<{ state: GalleryState }>;
   albums(): Promise<{ albums: GalleryAlbum[] }>;
-  list(o: { album?: string; before?: number; limit: number }): Promise<{ items: GalleryItem[] }>;
+  list(o: { album?: string; before?: number; beforeId?: string; limit: number }): Promise<{ items: GalleryItem[] }>;
   openSettings(): Promise<void>;
   pickMore(): Promise<{ state: GalleryState }>;
 };
@@ -26,7 +26,7 @@ const no = () => Promise.reject(new Error("no gallery"));
 export const galleryStatus = (): Promise<GalleryState> => (hasGallery ? plugin.status().then((r) => r.state) : no());
 export const galleryRequest = (): Promise<GalleryState> => (hasGallery ? plugin.request().then((r) => r.state) : no());
 export const galleryAlbums = (): Promise<GalleryAlbum[]> => (hasGallery ? plugin.albums().then((r) => r.albums) : no());
-export const galleryList = (o: { album?: string; before?: number; limit: number }): Promise<GalleryItem[]> =>
+export const galleryList = (o: { album?: string; before?: number; beforeId?: string; limit: number }): Promise<GalleryItem[]> =>
   hasGallery ? plugin.list(o).then((r) => r.items) : no();
 export const galleryOpenSettings = (): Promise<void> => (hasGallery ? plugin.openSettings() : no());
 export const galleryPickMore = (): Promise<GalleryState> => (hasGallery ? plugin.pickMore().then((r) => r.state) : no());
