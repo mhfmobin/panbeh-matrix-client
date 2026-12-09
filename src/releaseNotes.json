@@ -4,13 +4,15 @@
       "فهرست گفتگوها ظاهری تازه گرفت: نوار بالا با نام پنبه، جستجویی که با پایین رفتن فهرست جمع می‌شود، زبانه‌های پوشه در یک قاب، و نوار بالای شیشه‌ای",
       "صفحهٔ گفتگو ظاهری تازه گرفت: نوار بالا و پیام سنجاق‌شده شناورند و پیام‌ها زیرشان رد می‌شوند، تماس و جستجو در منوی ⋮ هستند (در گفتگوی دونفره دکمهٔ تماس کنار آن می‌ماند)، واکنش‌ها داخل حباب پیام‌اند و تا سه نفر عکس واکنش‌دهنده‌ها را نشان می‌دهند، حباب‌ها دنباله دارند، و نوار نوشتن شیشه‌ای است",
       "صفحهٔ اطلاعات گفتگو و نمایه از نو طراحی شد: عکس بزرگ که با کشیدن به پایین تمام‌صفحه می‌شود، دکمه‌های بی‌صدا، تماس و جستجو زیر آن، کارت‌های گرد برای اطلاعات و اعضا با نقش هر نفر، دعوت عضو در کارت خودش، و زبانه‌های اعضا، عکس و ویدیو، فایل، پیوند و صدا که با کشیدن به کنار عوض می‌شوند؛ تنظیمات گروه با دکمهٔ ✎ باز می‌شود",
-      "تنظیمات با ظاهری تازه: صفحهٔ اصلی با نام و عکس شما، بخش‌های گرد و رنگی، و صفحه‌هایی جدا برای حساب، زبان، گفتگوها، حریم خصوصی، اعلان‌ها، داده و دستگاه‌ها؛ بارگیری خودکار برای هر شبکه و هر نوع فایل جدا تنظیم می‌شود"
+      "تنظیمات با ظاهری تازه: صفحهٔ اصلی با نام و عکس شما، بخش‌های گرد و رنگی، و صفحه‌هایی جدا برای حساب، زبان، گفتگوها، حریم خصوصی، اعلان‌ها، داده و دستگاه‌ها؛ بارگیری خودکار برای هر شبکه و هر نوع فایل جدا تنظیم می‌شود",
+      "دکمه‌ها و ردیف‌ها با لمس موج می‌زنند: موج از جای انگشت پخش می‌شود (در دکمه‌های گرد از وسط)، تا انگشت روی صفحه است می‌ماند، و با پیمایش فهرست نمی‌آید؛ اگر حرکت کمتر را در سیستم روشن کرده باشید، فقط رنگ دکمه تغییر می‌کند"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
       "A fresh chat screen: the top bar and the pinned message float, with messages passing under them; calls and search are in the ⋮ menu (one-on-one chats keep a call button beside it); reactions sit inside the bubble and show who reacted while there are three or fewer; bubbles have tails; and the message bar is frosted",
       "Redesigned chat and profile info: a big photo you can pull down to fill the screen, Mute, Call and Search buttons under it, rounded cards for details and members with each person's role, Invite in its own card, and Members, Media, Files, Links and Voice tabs you can swipe between; group settings open from ✎",
-      "Settings in the new look: a main page with your name and photo, rounded colourful sections, and separate pages for account, language, chats, privacy, notifications, data and devices; auto-download is set per network and per kind of file"
+      "Settings in the new look: a main page with your name and photo, rounded colourful sections, and separate pages for account, language, chats, privacy, notifications, data and devices; auto-download is set per network and per kind of file",
+      "Buttons and rows ripple when you tap them: the ripple spreads from your finger (from the centre on round buttons), stays while you hold, and doesn't flash while you scroll; with reduced motion turned on in your system, the button just darkens"
     ]
   },
   "0.12.2": {
