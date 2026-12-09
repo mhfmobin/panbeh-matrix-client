@@ -13,7 +13,7 @@ import { threadSummary } from "../chats.ts";
 import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
-import { Avatar, colorFor, copyText, errText, formatSize, isGroupChat, me, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
+import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
 import { AudioPlayer, NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
 import { PollBody } from "./Poll.tsx";
 import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
@@ -227,7 +227,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   const thread = actions.thread ? room.getThread(ev.getId()!) : null; // thread summaries only in the main timeline
   const sum = thread && thread.length > 0 ? threadSummary(thread) : null;
   const replyTo = ev.getRelation()?.is_falling_back ? undefined : ev.replyEventId; // thread fallback isn't a real reply
-  const canDelete = items.every((e) => e.getSender() === me() || room.currentState.maySendRedactionForEvent(e, me()));
+  const canDelete = items.every((e) => canRedact(room, e));
   const canPin = !!ev.getId() && room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me());
   const pinned = pinnedIds(room).includes(ev.getId()!);
   const fwd = content["app.panbeh.forwarded"] as { sender: string; name?: string } | undefined;

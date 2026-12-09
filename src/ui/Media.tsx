@@ -7,7 +7,7 @@ import { eventsAround, usePromise } from "../hooks.ts";
 import { albumSpan, contentLinks, fmtDuration, isGif, mediaKind, num, shouldDismiss, stamp, type MediaKind, type Msg } from "../logic.ts";
 import { captionOf } from "./Composer.tsx";
 import { Icon } from "../icons.tsx";
-import { ContextMenu, errText, me, previewText, senderName } from "./common.tsx";
+import { canRedact, ContextMenu, errText, previewText, senderName } from "./common.tsx";
 import { Item } from "./InfoFrame.tsx";
 import { saveFile } from "../native.ts";
 import { FileRow, savedToast } from "./Message.tsx";
@@ -104,10 +104,16 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void, onDismiss?: (
 
 /** The viewer's ⋮ menu: Save, `before`, Share (only where the browser can share this very file), `after`. `url` is the loaded file; `named` names it from its type. */
 function MoreMenu({ at, url, named, before, after, onClose }: { at: { x: number; y: number }; url: string; named: (type: string) => string; before?: ReactNode; after?: ReactNode; onClose: () => void }) {
-  const file = useMemo(() => fetch(url).then((r) => r.blob()).then((b) => new File([b], named(b.type), { type: b.type })), [url]);
+  // a failed fetch leaves null: no Share, and Save says why
+  const file = useMemo(() => fetch(url).then((r) => r.blob()).then((b) => new File([b], named(b.type), { type: b.type })).catch((e) => { failed.current = e; return null; }), [url]);
+  const failed = useRef<unknown>(null);
   const f = usePromise(file);
   const save = async () => {
-    try { savedToast(await saveFile(url, (await file).name)); } catch (e) { alertDialog(errText(e)); }
+    try {
+      const x = await file;
+      if (!x) throw failed.current;
+      savedToast(await saveFile(url, x.name));
+    } catch (e) { alertDialog(errText(e)); }
   };
   return (
     <ContextMenu x={at.x} y={at.y} target=".mv-bar .mv-more" onClose={onClose}>
@@ -162,7 +168,6 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
   const msgs: Msg[] = items.map((e) => ({ id: e.getId()!, sender: e.getSender()!, ts: e.getTs(), kind: "msg", album: albumOf(e) }));
   const [s0, s1] = albumSpan(msgs, i);
   const room = client.getRoom(ev.getRoomId());
-  const canDelete = ev.getSender() === me() || !!room?.currentState.maySendRedactionForEvent(ev, me());
   const remove = () => void confirmDialog(t("msg.deleteQ"), { danger: true }).then((y) => {
     if (!y) return;
     client.redactEvent(ev.getRoomId()!, ev.getId()!).catch((e) => alertDialog(errText(e)));
@@ -187,7 +192,7 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
           {onJump && <Item icon="search" label={t("media.showInChat")} onClick={() => { close(); onJump(ev); }} />}
           {actions.reply && <Item icon="reply" label={t("msg.reply")} onClick={() => { close(); actions.reply!(ev); }} />}
         </>}
-        after={canDelete && <Item icon="trash" danger label={t("common.delete")} onClick={remove} />} />}
+        after={canRedact(room, ev) && <Item icon="trash" danger label={t("common.delete")} onClick={remove} />} />}
       {items.length > 1 && <span className="mv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={(e) => { if (!moved() && !(e.target as Element).closest("button, input, .vp-bar")) setBare((b) => !b); }}>
         {video ? (
@@ -331,7 +336,7 @@ async function fetchPage(room: Room, from: string | null): Promise<Page> {
 
 /** Photos/videos, files, links and audio of a chat, newest first, under month headings: the chat info page's media tabs.
  *  One instance serves every tab (it keeps what it fetched); `onJump` closes whatever hosts us. */
-export function MediaPanel({ room, tab, onJump }: { room: Room; tab: MediaKind; onJump: () => void }) {
+export function MediaPanel({ room, tab, onJump, forward }: { room: Room; tab: MediaKind; onJump: () => void; forward?: (ev: MatrixEvent) => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [token, setToken] = useState<string | null | undefined>(undefined); // undefined = first page, null = start of history
   const [busy, setBusy] = useState(false);
@@ -412,7 +417,7 @@ export function MediaPanel({ room, tab, onJump }: { room: Room; tab: MediaKind; 
           : token === null ? (!shown.length && <p className="muted">{t("common.nothingFound")}</p>)
           : autoLeft <= 0 && <button className="ti-more" onClick={() => setAutoLeft(AUTO_PAGES)}>{t("media.searchOlder")}</button>}
       </div>
-      {viewing && <MediaViewer items={[...shown].reverse()} start={viewing} onClose={() => setViewing(null)} onJump={jump} />}
+      {viewing && <MediaViewer items={[...shown].reverse()} start={viewing} onClose={() => setViewing(null)} onJump={jump} actions={{ forward }} />}
     </>
   );
 }

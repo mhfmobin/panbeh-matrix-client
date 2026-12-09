@@ -1,6 +1,6 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ClientEvent, EventType, RoomEvent, RoomStateEvent, type HierarchyRoom, type Room } from "matrix-js-sdk";
+import { ClientEvent, EventType, RoomEvent, RoomStateEvent, type HierarchyRoom, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { addToSpace, canEditPacks, client, dmPeer, findDM, isDirect, openDM, removeFromSpace, roomPacks, setBlocked, setRoomAvatar, spaceChildren } from "../matrix.ts";
 import { matrixToLink, viaServers } from "../uri.ts";
 import { usePresence, usePromise, useTick } from "../hooks.ts";
@@ -35,13 +35,13 @@ const JOIN_DESC: Record<string, string> = { public: t("joinHint.public"), invite
 const MUTE_FOR: [string, string][] = [["on", t("mute.on")], ["1", t("mute.for", { span: t("span.hours", { count: 1 }) })], ["8", t("mute.for", { span: t("span.hours", { count: 8 }) })], ["24", t("mute.for", { span: t("span.days", { count: 1 }) })], ["168", t("mute.for", { span: t("span.weeks", { count: 1 }) })], ["ever", t("mute.ever")]];
 const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["file", t("media.tabFiles")], ["link", t("media.tabLinks")], ["audio", t("media.tabAudio")]];
 
-type Pg = { kind: "main"; tab?: MediaKind } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
+type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
 type Nav = { push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
-/** `tab`: open on that shared-media tab. */
-export function RoomInfo({ room, tab, onClose, onSearch }: { room: Room; tab?: MediaKind; onClose: () => void; onSearch?: () => void }) {
-  return <InfoStack room={room} first={{ kind: "main", tab }} onClose={onClose} onSearch={onSearch} />;
+/** `tab`: open on that shared-media tab. `forward`: the viewer opened from the media tab gets a Forward button. */
+export function RoomInfo({ room, tab, forward, onClose, onSearch }: { room: Room; tab?: MediaKind; forward?: (ev: MatrixEvent) => void; onClose: () => void; onSearch?: () => void }) {
+  return <InfoStack room={room} first={{ kind: "main", tab, forward }} onClose={onClose} onSearch={onSearch} />;
 }
 
 /** Someone's profile, in the same page layout. `onOpened`: we navigated away (to their DM, a call), close what opened us too. */
@@ -76,7 +76,7 @@ function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; to
     <FramePage top={top} first={first} onBack={nav.back}>
       {(back) => {
         const pnav = { ...nav, back }; // the first page leaves with the whole stack (back is nav.back then)
-        return !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} tab0={pg.tab} />
+        return !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} tab0={pg.tab} forward={pg.forward} />
           : pg.kind === "user" ? <UserPage userId={pg.id} room={room} nav={pnav} />
           : <SubPage pg={pg} room={room!} nav={pnav} />;
       }}
@@ -229,7 +229,7 @@ const commonRooms = (userId: string) => client.getRooms().filter((r) => r.getMyM
 
 // ---------- the main page: group, DM, space ----------
 
-function MainPage({ room, nav, tab0 }: { room: Room; nav: Nav; tab0?: MediaKind }) {
+function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: MediaKind; forward?: (ev: MatrixEvent) => void }) {
   const space = room.isSpaceRoom(), dm = isDirect(room) && !space;
   const peer = dm ? dmPeer(room) : undefined;
   const seen = usePresence(peer);
@@ -323,7 +323,7 @@ function MainPage({ room, nav, tab0 }: { room: Room; nav: Nav; tab0?: MediaKind 
             : tab === "common" && peer ? <CommonList userId={peer} nav={nav} /> : null}
           {mediaOn && !space && (
             <div hidden={!MEDIA_TABS.some(([m]) => m === tab)}>
-              <MediaPanel room={room} tab={(MEDIA_TABS.find(([m]) => m === tab)?.[0] ?? "media")} onJump={nav.leave} />
+              <MediaPanel room={room} tab={(MEDIA_TABS.find(([m]) => m === tab)?.[0] ?? "media")} onJump={nav.leave} forward={forward} />
             </div>
           )}
         </Tabs>
