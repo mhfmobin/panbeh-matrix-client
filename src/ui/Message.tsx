@@ -557,18 +557,19 @@ function tagHtml(html: string) {
 }
 
 /** The chat search's word highlight: one shared Highlight, each text span adds its own ranges and takes exactly those away. */
-let marks: Highlight | undefined;
+const marks: Record<string, Highlight> = {}; // "search" for others' bubbles, "search-mine" on the accent ones
 function useMarks(ref: RefObject<HTMLElement | null>, dep: unknown) {
   const term = useContext(SearchCtx)?.term.trim() ?? "";
   useEffect(() => {
     const el = ref.current;
     if (!el || term.length < 2 || typeof Highlight === "undefined" || !CSS.highlights) return;
-    marks ??= CSS.highlights.get("search") as Highlight | undefined ?? (CSS.highlights.set("search", new Highlight()), CSS.highlights.get("search") as Highlight);
+    const name = el.closest(".msg.mine") ? "search-mine" : "search";
+    const hl = marks[name] ??= (CSS.highlights.set(name, new Highlight()), CSS.highlights.get(name) as Highlight);
     const mine: Range[] = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     // ponytail: a match split across two text nodes (over a <b> edge) isn't highlighted; join the nodes' text if it matters
     for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null)
-      for (const [a, b] of matchRanges(n.data, term)) { const r = new Range(); r.setStart(n, a); r.setEnd(n, b); marks.add(r); mine.push(r); }
-    return () => mine.forEach((r) => marks!.delete(r));
+      for (const [a, b] of matchRanges(n.data, term)) { const r = new Range(); r.setStart(n, a); r.setEnd(n, b); hl.add(r); mine.push(r); }
+    return () => mine.forEach((r) => hl.delete(r));
   }, [ref, term, dep]);
 }
 
@@ -584,8 +585,8 @@ function ThreadStrip({ hit, term, open }: { hit: NonNullable<SearchMark["threadH
   const from = r ? Math.max(0, r[0] - 20) : 0;
   return (
     <div className="search-strip">
+      <span className="search-strip-label"><Icon name="thread" size={14} /> {t("search.inThread")} · <b dir="auto">{senderName(hit.reply)}</b>:</span>
       <span className="search-strip-line" dir="auto">
-        <Icon name="thread" size={14} /> {t("search.inThread")} · <b>{senderName(hit.reply)}</b>:{" "}
         {r ? <>{from > 0 && "…"}{text.slice(from, r[0])}<b className="hit">{text.slice(...r)}</b>{text.slice(r[1])}</> : text}
       </span>
       <span className="search-strip-end">
