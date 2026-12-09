@@ -315,7 +315,7 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
   const previewChanged = useChange(preview, 350);
   const mentioned = row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0;
   return (
-    <button className={"room-item" + (active ? " active" : "")} onClick={click(onClick)} {...handlers}>
+    <button className={"room-item" + (active ? " active" : "")} data-room={room.roomId} onClick={click(onClick)} {...handlers}>
       <span className="avatar-wrap"><RoomAvatar room={room} size={52} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
       <div className="room-item-body">
         <div className="room-item-top">

@@ -30,7 +30,7 @@ import { isMuted, setMuted } from "../notify.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
 
-export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
+export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; onBack: () => void }) {
   useTick(client, ["Room.myMembership", "Room.name"]);
   const seen = usePresence(isDirect(room) && room.getMyMembership() === KnownMembership.Join ? dmPeer(room) : undefined);
   const status = useSyncStatus();
@@ -227,7 +227,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <Invite room={room} />
         ) : (
           <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
-            <Timeline room={room} actions={actions} jumpRef={jumper} />
+            <Timeline room={room} actions={actions} jumpRef={jumper} peek={peek} />
             <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
           </DropZone>
         )}

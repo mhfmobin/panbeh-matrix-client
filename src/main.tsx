@@ -130,8 +130,28 @@ function Shell() {
   }, []);
 
   // left/declined/kicked rooms linger in the SDK; treat them as closed. Joined spaces are folders, not chats.
-  const found = roomId && synced ? client.getRoom(roomId) : null;
-  const room = found && ["join", "invite"].includes(found.getMyMembership()) && !(found.isSpaceRoom() && found.getMyMembership() === "join") ? found : null;
+  const usable = (id?: string | null) => {
+    const r = id && synced ? client.getRoom(id) : null;
+    return r && ["join", "invite"].includes(r.getMyMembership()) && !(r.isSpaceRoom() && r.getMyMembership() === "join") ? r : null;
+  };
+  const room = usable(roomId);
+  // phones: a finger down on a chat starts building it off-screen, so the time until the tap lands (~0.1s) is already
+  // spent on it. Dropped when the finger scrolls instead (pointercancel) or holds for the menu; it sends no read receipt.
+  const [peek, setPeek] = useState<string | null>(null);
+  useEffect(() => {
+    let t = 0;
+    const down = (e: PointerEvent) => {
+      const id = (e.target as Element).closest?.<HTMLElement>(".sidebar .room-item")?.dataset.room;
+      if (!id || !matchMedia("(max-width: 700px)").matches) return;
+      setPeek(id);
+      clearTimeout(t);
+      t = window.setTimeout(() => setPeek(null), 450); // a long press (500ms) is the menu, not an open
+    };
+    const cancel = () => { clearTimeout(t); setPeek(null); };
+    addEventListener("pointerdown", down, true);
+    addEventListener("pointercancel", cancel, true);
+    return () => { cancel(); removeEventListener("pointerdown", down, true); removeEventListener("pointercancel", cancel, true); };
+  }, []);
   // phones slide the chat away on back: it stays mounted, in that same render (an effect would first show the
   // placeholder for a frame and then mount the chat again, which was the flash), until the slide ends
   const lastRoom = useRef(room);
@@ -143,7 +163,7 @@ function Shell() {
     return () => clearTimeout(t);
   }, [room]);
   const phone = matchMedia("(max-width: 700px)").matches;
-  const shown = room ?? (phone ? lastRoom.current : null);
+  const shown = room ?? (phone ? usable(peek) ?? lastRoom.current : null);
   // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
   // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
   const [built, setBuilt] = useState(false);
@@ -183,7 +203,7 @@ function Shell() {
           {!room && <CallBar />}
         </>} />
       <main className="main wallpaper" inert={!room && !!shown}>
-        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} />
+        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} />
           : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>
       {share && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
