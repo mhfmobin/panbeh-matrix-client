@@ -45,6 +45,10 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const folded = FOLDS && !atTop && !typing; // Telegram: scrolled down, the search folds into an icon in the bar
   const scroll = useScrollbar();
   const searchInput = useRef<HTMLInputElement>(null);
+  // Touch-and-hold on the pill: focus slides the pill up from under the finger, which cancels the hold (no paste menu). So while
+  // a finger is down the slide waits for it to lift; if Android takes the hold for its paste menu (pointercancel) it waits for typing/paste.
+  const touching = useRef(false), pending = useRef(false);
+  const commitSearching = () => { if (pending.current) { pending.current = false; if (document.activeElement === searchInput.current) setSearching(true); } };
   const top = useTopHeight();
 
   const [order, setOrder] = useFolderOrder();
@@ -194,7 +198,8 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         </header>
         <label className="search">
           <Icon name="search" size={16} />
-          <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
+          <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onPointerDown={(e) => { if (e.pointerType === "touch") { touching.current = true; const up = (ev: PointerEvent) => { touching.current = false; if (ev.type === "pointerup") commitSearching(); }; addEventListener("pointerup", up, { once: true }); addEventListener("pointercancel", up, { once: true }); } }}
+            onFocus={() => { if (touching.current) pending.current = true; else setSearching(true); }} onBlur={() => { pending.current = false; setSearching(false); }} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
             onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { if (q.length >= 2) addRecent(shown[0].id); onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
           {typing && <button className="icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQuery(""); searchInput.current?.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
         </label>
