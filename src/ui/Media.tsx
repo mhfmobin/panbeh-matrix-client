@@ -9,7 +9,7 @@ import { captionOf } from "./Composer.tsx";
 import { Icon } from "../icons.tsx";
 import { canRedact, ContextMenu, errText, previewText, senderName } from "./common.tsx";
 import { Item } from "./InfoFrame.tsx";
-import { isNative, saveFile } from "../native.ts";
+import { canShareFiles, isNative, saveFile, shareFile } from "../native.ts";
 import { FileRow, savedToast } from "./Message.tsx";
 import { AudioPlayer, stopPlayer, trackFor } from "./Voice.tsx";
 import { requestJump } from "./Search.tsx";
@@ -126,7 +126,7 @@ function MoreMenu({ at, url, named, before, after, onClose }: { at: { x: number;
       <div onClick={onClose}>
         <Item icon="download" label={isNative ? t("media.save") : t("media.download")} onClick={() => void save()} />
         {before}
-        {f && navigator.canShare?.({ files: [f] }) && <Item icon="forward" label={t("common.share")} onClick={() => navigator.share({ files: [f] }).catch(() => { /* cancelled */ })} />}
+        {f && canShareFiles() && (isNative || navigator.canShare?.({ files: [f] })) && <Item icon="forward" label={t("common.share")} onClick={() => shareFile(url, f.name, f.type).catch((e) => alertDialog(errText(e)))} />}
         {after}
       </div>
     </ContextMenu>

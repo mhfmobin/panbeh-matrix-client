@@ -48,6 +48,8 @@ interface PanbehPlugin {
   takeLaunchCall(): Promise<Partial<CallAction>>;
   saveOpen(p: { name: string; mime: string; ask: boolean }): Promise<{ id: string | null; picked?: boolean }>;
   saveChunk(p: { id: string; data: string }): Promise<void>;
+  shareOpen(p: { name: string; mime: string }): Promise<{ id: string }>;
+  shareClose(p: { id: string }): Promise<void>;
   saveClose(p: { id: string }): Promise<{ uri?: string }>; // older app builds resolve nothing
   openFile(p: { uri: string; mime: string }): Promise<void>;
   openGeo(p: { lat: number; lon: number; label?: string }): Promise<void>;
@@ -261,15 +263,40 @@ export async function writeSave(t: SaveTarget, url: string, signal?: AbortSignal
     return;
   }
   try {
-    const b = await (await fetch(url)).blob();
-    for (let i = 0; i < b.size; i += CHUNK) {
-      signal?.throwIfAborted();
-      const d = await blobToDataUrl(b.slice(i, i + CHUNK));
-      await plugin.saveChunk({ id: t.id, data: d.slice(d.indexOf(",") + 1) });
-    }
+    await pump(t.id, url, signal);
     t.uri = (await plugin.saveClose({ id: t.id })).uri;
   } catch (e) {
     abortSave(t);
+    throw e;
+  }
+}
+
+/** The file behind a blob/object URL into an opened native stream, in chunks. */
+async function pump(id: string, url: string, signal?: AbortSignal) {
+  const b = await (await fetch(url)).blob();
+  for (let i = 0; i < b.size; i += CHUNK) {
+    signal?.throwIfAborted();
+    const d = await blobToDataUrl(b.slice(i, i + CHUNK));
+    await plugin.saveChunk({ id, data: d.slice(d.indexOf(",") + 1) });
+  }
+}
+
+export const canShareFiles = () => isNative || !!navigator.canShare;
+
+/** The system share sheet for a file: Android's chooser (WebView has no Web Share), the browser's elsewhere. A cancel is not an error. */
+export async function shareFile(url: string, name: string, mime: string) {
+  name = safeFileName(name);
+  if (!isNative) {
+    try { await navigator.share({ files: [new File([await (await fetch(url)).blob()], name, { type: mime })] }); }
+    catch (e) { if ((e as Error).name !== "AbortError") throw e; }
+    return;
+  }
+  const { id } = await plugin.shareOpen({ name, mime: mime || "application/octet-stream" });
+  try {
+    await pump(id, url);
+    await plugin.shareClose({ id });
+  } catch (e) {
+    plugin.saveAbort({ id }).catch(() => {});
     throw e;
   }
 }

@@ -430,7 +430,7 @@ public class PanbehPlugin extends Plugin {
     }
 
     /** A file being written: opened by saveOpen, filled by saveChunk, ended by saveClose or saveAbort. */
-    private static class Save { OutputStream out; Uri uri; File file; boolean picked, pending; }
+    private static class Save { OutputStream out; Uri uri; File file; boolean picked, pending; String mime; }
     private final ConcurrentHashMap<String, Save> saves = new ConcurrentHashMap<>(); // savePicked runs on the main thread, the rest on the plugin thread
 
     /** Opens a downloaded file for writing: Android's "Save as" screen when `ask`, else Downloads (Android 10+: MediaStore, no permission).
@@ -475,6 +475,46 @@ public class PanbehPlugin extends Plugin {
             return;
         }
         call.resolve(opened(sv));
+    }
+
+    /** Opens a cache file for the share sheet: saveChunk fills it, shareClose hands it to Android's chooser. Resolves { id }. */
+    @PluginMethod
+    public void shareOpen(PluginCall call) {
+        String name = call.getString("name", "file").replaceAll("[\\p{Cntrl}/\\\\:]", "_").replaceFirst("^[.\\s]+", ""); // a sender's name: no ../ out of the cache
+        if (name.isEmpty()) name = "file";
+        Save sv = new Save();
+        sv.mime = call.getString("mime", "application/octet-stream");
+        try {
+            File dir = new File(getContext().getCacheDir(), "share");
+            File[] old = dir.listFiles(); // only the latest shared file stays
+            if (old != null) for (File f : old) f.delete();
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("can't create the folder");
+            sv.file = new File(dir, name);
+            sv.out = new FileOutputStream(sv.file);
+        } catch (IOException | RuntimeException e) {
+            drop(sv);
+            call.reject(e.getMessage());
+            return;
+        }
+        call.resolve(opened(sv));
+    }
+
+    @PluginMethod
+    public void shareClose(PluginCall call) {
+        Save sv = saves.remove(call.getString("id", ""));
+        if (sv == null) { call.reject("no such file"); return; }
+        try {
+            sv.out.close();
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", sv.file);
+            Intent send = new Intent(Intent.ACTION_SEND).setType(sv.mime).putExtra(Intent.EXTRA_STREAM, uri)
+                .setClipData(ClipData.newRawUri("", uri)) // the grant reaches the app picked in the chooser
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getActivity().startActivity(Intent.createChooser(send, null));
+            call.resolve();
+        } catch (IOException | RuntimeException e) {
+            drop(sv);
+            call.reject(e.getMessage());
+        }
     }
 
     @ActivityCallback
