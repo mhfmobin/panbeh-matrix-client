@@ -163,20 +163,46 @@ export const aliasLocalpart = (name: string) =>
 /** Search-term folding: case, Arabic/Persian ي ك, and ZWNJ don't matter. */
 export const normalize = (s: string) => s.toLowerCase().replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, "");
 
-/** Where `term` matches `text` (both normalized), as [start, end) in the original text: normalizing drops ZWNJs, which shifts indices. */
-export function matchRange(text: string, term: string): [number, number] | null {
-  const t = normalize(term);
-  if (!t) return null;
+/** `text` folded by normalize(), plus the index in `text` of each char of the result (normalizing drops ZWNJs, which shifts indices). */
+function foldWithMap(text: string) {
   let norm = "";
-  const at: number[] = []; // index in `text` of each char of `norm`
+  const at: number[] = [];
   for (let i = 0; i < text.length; i++) {
     const n = normalize(text[i]);
     norm += n;
     for (let k = 0; k < n.length; k++) at.push(i);
   }
-  const i = norm.indexOf(t);
-  return i < 0 ? null : [at[i], at[i + t.length - 1] + 1];
+  return { norm, at };
 }
+
+/** Where `term` matches `text` (both normalized), as [start, end) in the original text. */
+export function matchRange(text: string, term: string): [number, number] | null {
+  return matchRanges(text, term, 1)[0] ?? null;
+}
+
+/** Every non-overlapping match of `term` in `text`, as [start, end) in the original text. */
+export function matchRanges(text: string, term: string, limit = Infinity): [number, number][] {
+  const t = normalize(term);
+  if (!t) return [];
+  const { norm, at } = foldWithMap(text);
+  const out: [number, number][] = [];
+  for (let i = norm.indexOf(t); i >= 0 && out.length < limit; i = norm.indexOf(t, i + t.length)) out.push([at[i], at[i + t.length - 1] + 1]);
+  return out;
+}
+
+/** Next index when stepping through matches; 0 = newest. Stays put at either end, -1 when there are none. */
+export function stepMatch(i: number, n: number, dir: "older" | "newer"): number {
+  if (n === 0) return -1;
+  const j = dir === "older" ? i + 1 : i - 1;
+  return j < 0 || j >= n ? i : j;
+}
+
+/** `id` first, no duplicates, at most `max`. */
+export const pushRecent = (list: string[], id: string, max = 20) => [id, ...list.filter((x) => x !== id)].slice(0, max);
+
+/** Ids by count, highest first; ties keep insertion order. */
+export const topByCount = (counts: Record<string, number>, max = 8) =>
+  Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, max);
 
 export const stamp = (ts: number, now = Date.now()) => t("time.dayClock", { day: dayLabel(ts, now), time: clock(ts) });
 
