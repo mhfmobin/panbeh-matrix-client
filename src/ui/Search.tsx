@@ -81,28 +81,37 @@ export type ChatSearch = {
 export function useChatSearch(room: Room, term: string): ChatSearch {
   const enc = isEncrypted(room);
   const indexed = enc && indexOn(); // search the local index, and "older" indexes further back instead of loading the timeline
-  const [more, setMore] = useState(() => indexed || !!room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS));
+  const [more, setMore] = useState(() => indexed || !!room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS)); // encrypted chats only
   useEffect(() => { if (indexed) backfillDone(room.roomId).then((d) => setMore(!d), () => {}); }, [room, indexed]);
   const [paging, setPaging] = useState(false);
   const [round, setRound] = useState(0); // bumped after paging: rescan
-  const srv = useRef<{ t: string; events: MatrixEvent[]; next: string | null; total: number | null } | null>(null); // server pages so far, for the current term
+  const srv = useRef<{ k: string; t: string; failed: boolean; events: MatrixEvent[]; next: string | null; total: number | null } | null>(null); // server pages so far, for the current term
+  const req = useRef(0);
+  const [olderFailed, setOlderFailed] = useState(false);
   const found = useResults<{ next: string | null; total: number | null }>(term, async (t, failed) => {
     if (indexed) return { evs: await searchIndex(t, room.roomId).then((ix) => merge([...ix, ...scanLoaded(room, t)]), () => scanLoaded(room, t)), next: null, total: null };
     if (enc) return { evs: scanLoaded(room, t), next: null, total: null };
-    if (srv.current?.t !== t) {
+    const k = room.roomId + "\n" + t;
+    let s = srv.current?.k === k ? srv.current : null;
+    if (!s) {
+      const my = ++req.current;
       // offline: what the device has indexed
-      srv.current = await searchServer(t, room.roomId).then((r) => ({ t, events: r.events, next: r.next, total: r.count }),
-        async () => { failed(); return { t, events: indexOn() ? await searchIndex(t, room.roomId).catch(() => []) : [], next: null, total: null }; });
+      s = await searchServer(t, room.roomId).then((r) => ({ k, t, failed: false, events: r.events, next: r.next, total: r.count }),
+        async () => ({ k, t, failed: true, events: indexOn() ? await searchIndex(t, room.roomId).catch(() => []) : [], next: null, total: null }));
+      if (req.current === my) srv.current = s; // a slower, older request must not overwrite a newer term's cache
     }
+    if (s.failed) failed();
     // the server doesn't fold ي/ك or ZWNJ; the local scan catches loaded messages it misses
-    return { evs: merge([...srv.current.events, ...scanLoaded(room, t)]), next: srv.current.next, total: srv.current.total };
+    return { evs: merge([...s.events, ...scanLoaded(room, t)]), next: s.next, total: s.total };
   }, [round], true);
   const older = async () => {
     setPaging(true);
+    setOlderFailed(false);
     const s = srv.current;
     if (!enc && s?.next) {
       const p = await searchServer(s.t, room.roomId, s.next).catch(() => null);
-      if (p && srv.current === s) srv.current = { ...s, events: [...s.events, ...p.events], next: p.next };
+      if (!p) setOlderFailed(true);
+      else if (srv.current === s) srv.current = { ...s, events: [...s.events, ...p.events], next: p.next };
     } else setMore(await (indexed ? backfill(room) : searchOlder(room)).catch(() => true));
     setPaging(false);
     setRound((r) => r + 1);
@@ -110,7 +119,7 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
   const ready = term.trim().length >= MIN;
   return {
     ready, matches: ready ? found?.evs ?? null : null, total: found?.total ?? null,
-    more: enc ? more : !!found?.next, paging, older, failed: !!found?.failed,
+    more: enc ? more : !!found?.next, paging, older, failed: !!found?.failed || olderFailed,
     note: enc ? (indexed ? "indexed" : "loadedOnly") : null,
   };
 }
