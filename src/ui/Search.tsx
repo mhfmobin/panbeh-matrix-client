@@ -86,7 +86,7 @@ export function SearchSheet({ room, initial = "", onJump, onClose }: { room: Roo
     : enc ? scanLoaded(room, t)
     // the server doesn't fold ي/ك or ZWNJ; the local scan catches loaded messages it misses
     // offline: what the device has indexed
-    : searchServer(t, room.roomId).catch(() => { failed(); return indexOn() ? searchIndex(t, room.roomId).catch(() => []) : []; })
+    : searchServer(t, room.roomId).then((r) => r.events).catch(() => { failed(); return indexOn() ? searchIndex(t, room.roomId).catch(() => []) : []; })
       .then((s) => merge([...s, ...scanLoaded(room, t)]))), [round]);
   const res = found?.evs;
   const older = async () => {
@@ -125,7 +125,7 @@ export function SearchSheet({ room, initial = "", onJump, onClose }: { room: Roo
 export function MessageResults({ term, onPick }: { term: string; onPick: (roomId: string, eventId: string) => void }) {
   const found = useResults(term, async (t, failed) => {
     const joined = client.getRooms().filter((r) => r.getMyMembership() === KnownMembership.Join);
-    const server = (await serverOr(searchServer(t), failed)).filter((e) => joined.some((r) => r.roomId === e.getRoomId()));
+    const server = (await serverOr(searchServer(t).then((r) => r.events), failed)).filter((e) => joined.some((r) => r.roomId === e.getRoomId()));
     const local = joined.filter((r) => !r.isSpaceRoom() && isEncrypted(r)).flatMap((r) => scanLoaded(r, t));
     if (indexOn()) local.push(...(await searchIndex(t).catch(() => [])).filter((e) => joined.some((r) => r.roomId === e.getRoomId())));
     return merge([...server, ...local]).slice(0, 50);
