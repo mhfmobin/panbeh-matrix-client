@@ -1,10 +1,11 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { type MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventStatus, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { avatarUrl, historyPage, mediaUrl } from "../matrix.ts";
 import { eventsAround, usePromise } from "../hooks.ts";
-import { contentLinks, fmtDuration, mediaKind, num, stamp, type MediaKind } from "../logic.ts";
+import { albumSpan, contentLinks, fmtDuration, isGif, mediaKind, num, shouldDismiss, stamp, type MediaKind, type Msg } from "../logic.ts";
+import { captionOf } from "./Composer.tsx";
 import { Icon } from "../icons.tsx";
 import { errText, previewText, senderName } from "./common.tsx";
 import { saveFile } from "../native.ts";
@@ -15,6 +16,15 @@ import { growFrom, takeOrigin, useDismiss } from "./useDismiss.ts";
 import { alertDialog } from "./dialog.tsx";
 
 type Content = Record<string, any>;
+
+/** Album grouping (see buildRows): Panbeh's tag, else uncaptioned photos/videos (not GIFs) that may group by time. */
+export function albumOf(ev: MatrixEvent): string | undefined {
+  const c = ev.getContent();
+  if ((c.msgtype !== "m.image" && c.msgtype !== "m.video") || isGif(c) || c["app.panbeh.video_note"] || ev.status === EventStatus.NOT_SENT) return;
+  const tag = c["app.panbeh.album"]?.id;
+  if (typeof tag === "string") return "t:" + tag;
+  return captionOf(c) || ev.replyEventId ? undefined : "h";
+}
 
 const isVisual = (e: MatrixEvent) => !e.isRedacted() && ["m.image", "m.video"].includes(e.getContent().msgtype ?? "");
 
@@ -38,10 +48,12 @@ const NO_ZOOM: Zoom = { s: 1, x: 0, y: 0 };
 const clampScale = (s: number) => Math.min(6, Math.max(1, s));
 
 /** Zoom and pan for an image stage: wheel, pinch, drag when zoomed, double-click/tap toggles.
- *  Not zoomed, a one-finger sideways drag over 60px calls `onSwipe(dx)`. Off (`enabled` false) for videos. */
-function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
+ *  Not zoomed, a one-finger sideways drag over 60px calls `onSwipe(dx)`, a downward one (`shouldDismiss`) `onDismiss`;
+ *  while it goes `drag` is its dy. Off (`enabled` false) for videos. */
+function useZoom(enabled: boolean, onSwipe?: (dx: number) => void, onDismiss?: () => void) {
   const stage = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(NO_ZOOM);
+  const [drag, setDrag] = useState(0);
   // zoom keeps the point under the cursor/fingers still: t' = p - c - (s'/s)(p - c - t), c = stage center
   const zoomAt = (z: Zoom, s2: number, px: number, py: number, mx = px, my = py): Zoom => {
     const r = stage.current!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -55,7 +67,9 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
   const onPointerUp = (e: PointerEvent) => {
     const wasOne = ptrs.current.size === 1;
     if (!ptrs.current.delete(e.pointerId)) return;
-    const dx = e.clientX - down.current.x;
+    const dx = e.clientX - down.current.x, dy = e.clientY - down.current.y;
+    setDrag(0);
+    if (onDismiss && wasOne && shouldDismiss(dy, dx, zoom.s, stage.current?.clientHeight ?? 0)) return onDismiss();
     if (onSwipe && wasOne && zoom.s === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - down.current.y)) onSwipe(dx);
   };
   const handlers = {
@@ -74,6 +88,7 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
       if (Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 6) down.current.moved = true;
       const mid = (a: typeof after) => ({ x: (a[0].x + (a[1] ?? a[0]).x) / 2, y: (a[0].y + (a[1] ?? a[0]).y) / 2 });
       const dist = (a: typeof after) => (a[1] ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 1);
+      if (onDismiss && after.length < 2 && zoom.s === 1 && Math.abs(e.clientY - down.current.y) > Math.abs(e.clientX - down.current.x)) setDrag(Math.max(0, e.clientY - down.current.y));
       setZoom((z) => {
         if (after.length < 2 && z.s === 1) return z; // not zoomed: a drag is a swipe, handled on release
         const m0 = mid(before), m1 = mid(after);
@@ -83,11 +98,11 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
     onPointerUp, onPointerCancel: onPointerUp, onPointerLeave: onPointerUp,
     onDoubleClick: (e: MouseEvent) => { if (enabled) setZoom((z) => (z.s > 1 ? NO_ZOOM : zoomAt(z, 2.5, e.clientX, e.clientY))); },
   };
-  return { stage, zoom, reset: () => setZoom(NO_ZOOM), moved: () => down.current.moved, handlers };
+  return { stage, zoom, drag, reset: () => setZoom(NO_ZOOM), moved: () => down.current.moved, handlers };
 }
 
 /** Full-screen gallery. `items` oldest first; in RTL "next" (newer) sits on the left. */
-export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEvent[]; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void }) {
+export function MediaViewer({ items, start, onClose, onForward }: { items: MatrixEvent[]; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void; onForward?: (ev: MatrixEvent) => void }) {
   const [id, setId] = useState(start.getId());
   const i = Math.max(0, items.findIndex((e) => e.getId() === id));
   const ev = items[i] ?? start;
@@ -100,7 +115,8 @@ export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEv
   const dir = useRef(0); // which way the last prev/next went: the new item slides in from there
   const goRef = useRef((_d: number) => {});
   // not zoomed, a sideways drag swipes. RTL: dragging right brings in the newer one from the left
-  const { stage, zoom, reset, moved, handlers } = useZoom(!video, (dx) => goRef.current((dx > 0) === rtl ? 1 : -1));
+  const [bare, setBare] = useState(false); // a tap hides the chrome
+  const { stage, zoom, drag, reset, moved, handlers } = useZoom(!video, (dx) => goRef.current((dx > 0) === rtl ? 1 : -1), () => close());
   const go = (d: number) => { const n = items[i + d]; if (n) { dir.current = d; setId(n.getId()); reset(); } };
   goRef.current = go;
   useEffect(() => {
@@ -119,28 +135,23 @@ export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEv
   const [from] = useState(takeOrigin);
   useLayoutEffect(() => { if (from && stage.current) growFrom(stage.current, from); }, []);
 
-  const download = async () => {
-    try {
-      const url = await mediaUrl(c);
-      if (url) savedToast(await saveFile(url, fileName(c)));
-    } catch (e) {
-      alertDialog(errText(e));
-    }
-  };
-
   const src = full ?? thumb;
+  const msgs: Msg[] = items.map((e) => ({ id: e.getId()!, sender: e.getSender()!, ts: e.getTs(), kind: "msg", album: albumOf(e) }));
+  const [s0, s1] = albumSpan(msgs, i);
   return (
-    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "")} role="dialog" aria-label={t("media.viewer")}>
+    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("media.viewer")}
+      style={drag ? { background: `rgba(0, 0, 0, ${0.92 * (1 - drag / (stage.current?.clientHeight || 1))})` } : undefined}>
       <header className="mv-bar">
-        <button className="icon-btn" onClick={close} aria-label={t("common.close")}><Icon name="close" /></button>
+        <button className="icon-btn" onClick={close} aria-label={t("common.back")}><Icon name="back" /></button>
         <span className="mv-who">
           <b dir="auto">{senderName(ev)}</b>
-          <small>{stamp(ev.getTs())}{items.length > 1 && " · " + t("common.nOf", { n: i + 1, total: items.length })}</small>
+          <small>{stamp(ev.getTs())}</small>
         </span>
-        {onJump && <button className="icon-btn" onClick={() => { onClose(); onJump(ev); }} title={t("media.showInChat")} aria-label={t("media.showInChat")}><Icon name="thread" /></button>}
-        <button className="icon-btn" onClick={download} title={t("media.download")} aria-label={t("media.download")}><Icon name="download" /></button>
+        {onForward && <button className="icon-btn" onClick={() => onForward(ev)} aria-label={t("msg.forward")}><Icon name="forward" /></button>}
+        <button className="icon-btn" aria-label={t("common.more")}><Icon name="more" /></button>
       </header>
-      <div className="mv-stage" ref={stage} {...handlers} onClick={(e) => { if (e.target === e.currentTarget && !moved()) close(); }}>
+      {items.length > 1 && <span className="mv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
+      <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={() => { if (!moved()) setBare((b) => !b); }}>
         {video ? (
           full ? <VideoPlayer key={ev.getId()} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
         ) : src ? (
@@ -150,9 +161,19 @@ export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEv
       </div>
       {i > 0 && <button className="icon-btn mv-nav mv-prev" onClick={() => go(-1)} aria-label={t("media.prev")}><Icon name="back" size={28} /></button>}
       {i < items.length - 1 && <button className="icon-btn mv-nav mv-next" onClick={() => go(1)} aria-label={t("media.next")}><Icon name="chevron" size={28} /></button>}
-      {caption(c) && <p className="mv-caption" dir="auto">{caption(c)}</p>}
+      <footer className="mv-foot">
+        {caption(c) && <p className="mv-caption" dir="auto">{caption(c)}</p>}
+        {s1 > s0 && <div className="mv-strip">{items.slice(s0, s1 + 1).map((e, k) => (
+          <StripThumb key={e.getId()} c={e.getContent()} on={s0 + k === i} onClick={() => { dir.current = s0 + k - i; setId(e.getId()); reset(); }} />
+        ))}</div>}
+      </footer>
     </div>
   );
+}
+
+function StripThumb({ c, on, onClick }: { c: Content; on: boolean; onClick: () => void }) {
+  const src = usePromise(thumbFor(c));
+  return <button className={on ? "on" : ""} onClick={onClick} aria-label={c.body ?? ""} style={src ? { backgroundImage: `url("${src}")` } : undefined} />;
 }
 
 const SPEEDS = [1, 1.5, 2, 0.5];
@@ -217,7 +238,8 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
   const full = usePromise(mediaUrl({ url: mxc }));
   const thumb = usePromise(avatarUrl(mxc, 96 * 2)); // the avatar's own cached size, shown until the original loads
   const [closing, close] = useDismiss(onClose, 200);
-  const { stage, zoom, moved, handlers } = useZoom(true);
+  const [bare, setBare] = useState(false);
+  const { stage, zoom, drag, moved, handlers } = useZoom(true, undefined, () => close());
   const [from] = useState(takeOrigin);
   useLayoutEffect(() => { if (from && stage.current) growFrom(stage.current, from); }, []);
   const download = async () => {
@@ -242,13 +264,14 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
   }, [close]);
   const src = full ?? thumb;
   return createPortal(
-    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "")} role="dialog" aria-label={t("profile.viewPhoto")}>
+    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("profile.viewPhoto")}
+      style={drag ? { background: `rgba(0, 0, 0, ${0.92 * (1 - drag / (stage.current?.clientHeight || 1))})` } : undefined}>
       <header className="mv-bar">
-        <button className="icon-btn" onClick={close} aria-label={t("common.close")}><Icon name="close" /></button>
+        <button className="icon-btn" onClick={close} aria-label={t("common.back")}><Icon name="back" /></button>
         <span className="mv-who"><b dir="auto">{name}</b></span>
-        <button className="icon-btn" onClick={download} title={t("common.save")} aria-label={t("common.save")}><Icon name="download" /></button>
+        <button className="icon-btn" onClick={download} aria-label={t("common.more")}><Icon name="more" /></button>
       </header>
-      <div className="mv-stage" ref={stage} {...handlers} onClick={(e) => { if (e.target === e.currentTarget && !moved()) close(); }}>
+      <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={() => { if (!moved()) setBare((b) => !b); }}>
         {src ? <img src={src} alt={name} draggable={false} className={zoom.s > 1 ? "zoomed" : ""}
           style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }} /> : <span className="spinner" />}
       </div>

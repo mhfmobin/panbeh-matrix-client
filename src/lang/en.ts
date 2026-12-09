@@ -350,6 +350,7 @@ export default {
   "common.copy": "Copy",
   "msg.forward": "Forward",
   "common.back": "Back",
+  "common.more": "More",
   "room.info": "Chat info",
   "room.more": "More",
   "loc.mineUntil": "Your live location is on until {time}",

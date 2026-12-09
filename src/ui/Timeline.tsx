@@ -1,14 +1,15 @@
 import { t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { ClientEvent, EventStatus, EventTimeline, NotificationCountType, RoomEvent, RoomStateEvent, ThreadEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
+import { ClientEvent, EventTimeline, NotificationCountType, RoomEvent, RoomStateEvent, ThreadEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
 import { cancelUpload, client, loadEvent, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { buildRows, dayLabel, isGif, mediaBox, num, type Msg, type Row } from "../logic.ts";
+import { buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
 import { FRAMED_MIN_W, Message, ProgressRing, boxStyle, type Actions } from "./Message.tsx";
 import { audioDuration, bdi, formatSize, isVoice, me, noticeText } from "./common.tsx";
 import { AudioPlayer } from "./Voice.tsx";
+import { albumOf } from "./Media.tsx";
 import { captionOf } from "./Composer.tsx";
 import { useAttentive } from "../desktop.ts";
 import { clearLocalUnread, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
@@ -27,14 +28,6 @@ const START = 1_000_000_000;
 const shown = (ev: MatrixEvent) => isMessage(ev) || !!noticeText(ev);
 const rowId = (ev: MatrixEvent) => ev.getTxnId() ?? ev.getId()!; // stable across local echo → remote echo, so rows don't remount
 
-/** Album grouping (see buildRows): Panbeh's tag, else uncaptioned photos/videos (not GIFs) that may group by time. */
-function albumOf(ev: MatrixEvent): string | undefined {
-  const c = ev.getContent();
-  if ((c.msgtype !== "m.image" && c.msgtype !== "m.video") || isGif(c) || c["app.panbeh.video_note"] || ev.status === EventStatus.NOT_SENT) return;
-  const tag = c["app.panbeh.album"]?.id;
-  if (typeof tag === "string") return "t:" + tag;
-  return captionOf(c) || ev.replyEventId ? undefined : "h";
-}
 /** The event an album row speaks for: its captioned item (caption, edits, reply target), else the last. */
 export const albumMain = (evs: MatrixEvent[]) => evs.findLast((e) => captionOf(e.getContent())) ?? evs.at(-1)!;
 const rowEvents = (r: Row) => (r.type === "album" ? r.ids : r.type === "msg" ? [r.id] : []);

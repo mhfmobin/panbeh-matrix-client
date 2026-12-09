@@ -334,6 +334,7 @@ export default {
   "common.copy": "کپی",
   "msg.forward": "هدایت",
   "common.back": "بازگشت",
+  "common.more": "بیشتر",
   "room.info": "اطلاعات گفتگو",
   "room.more": "بیشتر",
   "loc.mineUntil": "موقعیت زنده‌ی شما تا {time} فعال است",
