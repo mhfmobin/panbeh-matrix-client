@@ -141,6 +141,15 @@ function Shell() {
     const t = setTimeout(() => { lastRoom.current = null; setLeaving(false); }, 350);
     return () => clearTimeout(t);
   }, [room]);
+  // phones: the chat is built while still off-screen and slides in once it's there (building it in the slide's first
+  // frame held the slide back); two frames let Virtuoso place its rows. Wide screens have no slide.
+  const [built, setBuilt] = useState(false);
+  useEffect(() => {
+    if (!room) { setBuilt(false); return; }
+    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setBuilt(true)); });
+    return () => cancelAnimationFrame(id);
+  }, [!room]);
+  const slideIn = !!room && (built || !matchMedia("(max-width: 700px)").matches);
   const shown = room ?? (leaving ? lastRoom.current : null);
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
@@ -149,7 +158,7 @@ function Shell() {
 
   return (
     <>
-    <div className={"app" + (room || opening ? " room-open" : "")} inert={locked}>
+    <div className={"app" + (slideIn || opening ? " room-open" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
