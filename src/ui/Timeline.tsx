@@ -496,7 +496,7 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
       className="timeline"
       data={rows}
       firstItemIndex={firstItemIndex}
-      initialTopMostItemIndex={opensAt >= 0 ? { index: opensAt, align: view.at === resume ? "start" : "center", offset: view.at === resume && !thread ? -topInset() : 0 } : view.n === 0 && divider >= 0 ? { index: divider, align: "start", offset: thread ? 0 : -topInset() } : { index: "LAST", align: "end" }}
+      initialTopMostItemIndex={opensAt >= 0 ? { index: opensAt, align: view.at === resume ? "start" : "center", offset: view.at === resume ? -topInset(thread) : 0 } : view.n === 0 && divider >= 0 ? { index: divider, align: "start", offset: -topInset(thread) } : { index: "LAST", align: "end" }}
       alignToBottom
       // my message being sent (local echo) follows even when scrolled up; mine arriving otherwise (another device,
       // or a window linking up with the live end) mustn't yank the reader down
@@ -589,13 +589,13 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
   </>;
 }
 
-/** Height of the chat's floating header (Room's .room-top, --top-h): rows aligned to the top land below it. 0 in a thread. */
-const topInset = () => document.querySelector<HTMLElement>(".room-main > .room-top")?.offsetHeight ?? 0;
+/** Height of the floating header (Room's .room-top, --top-h) of the chat or of the thread panel: rows aligned to the top land below it. */
+const topInset = (thread?: Thread) => document.querySelector<HTMLElement>((thread ? ".thread-panel" : ".room-main") + " > .room-top")?.offsetHeight ?? 0;
 
 type Ctx = { roomId: string; threadId: string | null };
 const COMPONENTS = {
   Header: () => <div style={{ height: "calc(var(--top-h, 0px) + 12px)" }} />, // the floating header (Room) covers the top
-  Footer: ({ context }: { context?: Ctx }) => <>{context && <PendingUploads {...context} />}<div style={{ height: "calc(var(--composer-h, 0px) + 8px)" }} /></>,
+  Footer: ({ context }: { context?: Ctx }) => <>{context && <PendingUploads {...context} />}<div className="tl-foot" style={{ height: "calc(var(--composer-h, 0px) + 8px)" }} /></>,
 };
 
 function PendingUploads({ roomId, threadId }: Ctx) {

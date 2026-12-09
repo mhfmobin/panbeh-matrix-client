@@ -11,11 +11,12 @@ import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, Sy
 import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper } from "./Timeline.tsx";
 import { PinnedBar } from "./Pinned.tsx";
+import { ThreadHead, ThreadList, ThreadQuote } from "./Threads.tsx";
 import { NowPlaying } from "./Voice.tsx";
 import { CallBar, CallButton, useCalls } from "./Call.tsx";
 import { Composer, DropZone, type Mode } from "./Composer.tsx";
 import { takeShared } from "../drafts.ts";
-import { loadThreads } from "../chats.ts";
+import { loadThreads, unreadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
 import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
@@ -41,6 +42,9 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const [mode, setMode] = useState<Mode>(null);
   const [files, setFiles] = useState<File[]>(() => takeShared(room.roomId));
   const [threadId, setThreadId] = useState<string | null>(null);
+  const [threadList, setThreadList] = useState(false); // the panel shows the threads list instead of a thread
+  const [listMine, setListMine] = useState(false); // the list's tab survives it remounting under a thread
+  const fromList = useRef(false); // the open thread came from a card: back returns to the list
   const [viewing, setViewing] = useState<MatrixEvent | null>(null);
   const [info, setInfo] = useState(false);
   const [seenFor, setSeenFor] = useState<MatrixEvent | null>(null);
@@ -56,6 +60,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const mainRef = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null);
   useTopInset(mainRef, topRef);
   const threadJumper = useRef<Jumper>(null);
+  const panelRef = useRef<HTMLElement>(null), threadTopRef = useRef<HTMLDivElement>(null);
   useEffect(() => { // Ctrl+F (Sidebar's shortcuts)
     const open = (e: Event) => { if (room.getMyMembership() !== KnownMembership.Invite) openSearch((e as CustomEvent<string | undefined>).detail); }; // detail: a tapped #hashtag
     addEventListener("panbeh-search", open);
@@ -138,6 +143,8 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
     edit: (ev: MatrixEvent) => setMode({ kind: "edit", ev }),
     thread: (ev: MatrixEvent) => {
       if (!room.getThread(ev.getId()!)) room.createThread(ev.getId()!, ev, [], true);
+      fromList.current = false;
+      setThreadList(false);
       setThreadId(ev.getId()!);
     },
     view: setViewing,
@@ -179,14 +186,28 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
     ? (typing.length > 2 ? t("typing.more", { a: typing[0], b: typing[1], count: typing.length - 2 }) : typing.length === 2 ? t("typing.two", { a: typing[0], b: typing[1] }) : t("typing.single", { a: typing[0] }))
     : room.getMyMembership() === KnownMembership.Invite ? t("room.invite") // invites carry no member counts
     : seen.text ?? t("room.members", { count: room.getJoinedMemberCount() });
-  useEffect(() => { // Android back closes the thread, back to the chat it was opened from
-    if (threadId) return pushBack(() => (overlayOpen() ? false : setThreadId(null)));
-  }, [threadId]);
+  const panelBack = () => { // a thread opened from the list goes back to it; everything else closes the panel
+    if (threadId && fromList.current) setThreadId(null);
+    else { setThreadId(null); setThreadList(false); }
+  };
+  const panelOpen = !!threadId || threadList;
+  useEffect(() => { // Android back: same as the panel's own
+    if (panelOpen) return pushBack(() => (overlayOpen() ? false : (panelBack(), undefined)));
+  }, [panelOpen, threadId]);
+  const openFromList = (root: MatrixEvent) => {
+    actions.thread!(root);
+    fromList.current = true;
+    setThreadList(true);
+  };
   const liveThread = threadId ? room.getThread(threadId) : null;
-  const [threadShown, threadClosing] = useExit(!!liveThread, 240);
+  const [threadShown, threadClosing] = useExit(!!liveThread || threadList, 240);
   const lastThread = useRef(liveThread);
+  const listLive = threadList && !threadId, wasList = useRef(false);
   if (liveThread) lastThread.current = liveThread;
-  const thread = liveThread ?? (threadShown ? lastThread.current : null); // keeps rendering while the panel slides out
+  if (liveThread || listLive) wasList.current = listLive;
+  const thread = liveThread ?? (threadShown && !wasList.current ? lastThread.current : null); // keeps rendering while the panel slides out
+  const showList = listLive || (threadShown && !liveThread && wasList.current);
+  useTopInset(panelRef, threadTopRef, thread?.id ?? (showList ? "list" : "")); // a new .room-top mounts when the panel swaps views
 
   async function jump(id: string, maxPages?: number) {
     const ev = await loadEvent(room, id).catch(() => null);
@@ -227,7 +248,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   }, [room.roomId]);
 
   return (
-    <section className={"room" + (thread ? " with-thread" : "") + (sel ? " selecting" : "")}>
+    <section className={"room" + (thread || showList ? " with-thread" : "") + (sel ? " selecting" : "")}>
       <div className="room-main" ref={mainRef}>
         <div className="room-top" ref={topRef}>
         {sel ? (
@@ -260,7 +281,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           </button>
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
             {isDirect(room) && <CallButton room={room} />}
-            <MoreMenu room={room} onSearch={openSearch} />
+            <MoreMenu room={room} onSearch={openSearch} onThreads={() => { fromList.current = false; setThreadId(null); setThreadList(true); }} />
           </div>}
         </header>
         )}
@@ -316,13 +337,14 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           </DropZone>
         )}
       </div>
-      {thread && (
-        <aside className={"thread-panel" + (threadClosing ? " closing" : "")} inert={threadClosing}>
-          <header className="room-head">
-            <div className="room-head-text"><b>{t("thread.title")}</b><span>{t("thread.replies", { count: thread.length })}</span></div>
-            <button className="icon-btn" onClick={() => setThreadId(null)} aria-label={t("thread.close")}><Icon name="close" /></button>
-          </header>
-          <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={setSeenFor} reactions={setReactionsFor} profile={setProfile} forward={forward1} />
+      {(thread || showList) && (
+        <aside className={"thread-panel" + (threadClosing ? " closing" : "")} inert={threadClosing} ref={panelRef}>
+          {showList && <ThreadList room={room} onOpen={openFromList} onBack={panelBack} topRef={threadTopRef} mine={listMine} setMine={setListMine} />}
+          {thread && <><ThreadHead room={room} title={t("thread.title")} onBack={panelBack} topRef={threadTopRef}
+            menu={{ onList: () => { setThreadId(null); setThreadList(true); }, /* Task 4: the threads list */ onShowInChat: () => { fromList.current = false; setThreadId(null); setThreadList(false); void jump(thread.id); } }}>
+            <ThreadQuote room={room} rootId={thread.id} onJump={() => void threadJumper.current?.(thread.id)} />
+          </ThreadHead>
+          <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={setSeenFor} reactions={setReactionsFor} profile={setProfile} forward={forward1} /></>}
         </aside>
       )}
       {info && <RoomInfo room={room} onClose={() => setInfo(false)} onSearch={openSearch} />}
@@ -403,18 +425,18 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
 
 /** The header and the bars under it float over the messages: their height, as --top-h on the chat, is where the
  *  list starts and where jumps land. Same idea as the composer's --composer-h. */
-function useTopInset(main: RefObject<HTMLDivElement | null>, top: RefObject<HTMLDivElement | null>) {
+function useTopInset(main: RefObject<HTMLElement | null>, top: RefObject<HTMLDivElement | null>, on: unknown = true) {
   useEffect(() => {
     const host = main.current, el = top.current;
-    if (!host || !el) return;
+    if (!on || !host || !el) return;
     const ro = new ResizeObserver(() => host.style.setProperty("--top-h", el.offsetHeight + "px"));
     ro.observe(el);
     return () => { ro.disconnect(); host.style.removeProperty("--top-h"); };
-  }, []);
+  }, [on]);
 }
 
 /** ⋮ in the chat header: what doesn't fit in it. A DM's voice call is the 📞 beside it; a group's calls are both in here. */
-function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
+function MoreMenu({ room, onSearch, onThreads }: { room: SdkRoom; onSearch: () => void; onThreads: () => void }) {
   const calls = useCalls(room);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const dm = isDirect(room);
@@ -428,6 +450,8 @@ function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
       </button>
       {at && (
         <ContextMenu x={at.x} y={at.y} target=".room-more" onClose={() => setAt(null)}>
+          {room.getThreads().some((th) => th.length > 0) && (() => { const n = unreadThreads(room).length; return (
+            <button role="menuitem" onClick={pick(onThreads)}><Icon name="thread" /> {t("thread.list")}{n > 0 && <span className="badge">{num(n)}</span>}</button>); })()}
           {/* Telegram's: mute on top */}
           <button role="menuitem" onClick={pick(() => void setMuted(room, !muted).catch((e) => alertDialog(errText(e))))}>
             <Icon name={muted ? "bell" : "bellOff"} /> {muted ? t("chat.unmute") : t("chat.mute")}</button>

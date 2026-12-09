@@ -40,7 +40,7 @@ export function PinnedBar({ room, onJump }: { room: Room; onJump: (id: string) =
 }
 
 /** A picture or video pin's thumbnail, at the pill's end (Telegram's). */
-function PinThumb({ ev }: { ev: MatrixEvent }) {
+export function PinThumb({ ev }: { ev: MatrixEvent }) {
   const url = usePromise(useMemo(() => thumbFor(ev.getContent()), [ev]));
   return url ? <img className="pinned-thumb" src={url} alt="" /> : null;
 }
