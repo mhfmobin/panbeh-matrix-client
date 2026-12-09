@@ -6,7 +6,7 @@ import { usePromise, useTick } from "../hooks.ts";
 import { listTime, num } from "../logic.ts";
 import { listThreads, type ThreadSummary } from "../chats.ts";
 import { Icon } from "../icons.tsx";
-import { Avatar, ContextMenu, senderMember, senderName } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, senderMember, senderName } from "./common.tsx";
 import { PreviewText } from "./Emoji.tsx";
 import { PinThumb } from "./Pinned.tsx";
 
@@ -38,7 +38,7 @@ export function ThreadHead({ room, title, onBack, menu, topRef, children }: { ro
       <header className="room-head">
         <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
         <div className="room-head-info center">
-          <div className="room-head-text"><b>{title}</b><span>{t("thread.in", { room: room.name })}</span></div>
+          <div className="room-head-text"><b>{title}</b><span>{t("thread.in", { room: bdi(room.name) })}</span></div>
         </div>
         {menu && <div className="room-head-end">
           <button className="icon-btn thread-more" title={t("room.more")} aria-label={t("room.more")} aria-haspopup="menu"

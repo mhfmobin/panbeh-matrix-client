@@ -141,7 +141,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   if (liveThread || listLive) wasList.current = listLive;
   const thread = liveThread ?? (threadShown && !wasList.current ? lastThread.current : null); // keeps rendering while the panel slides out
   const showList = listLive || (threadShown && !liveThread && wasList.current);
-  useTopInset(panelRef, threadTopRef, threadId ?? (showList ? "list" : "")); // a new .room-top mounts when the panel swaps views
+  useTopInset(panelRef, threadTopRef, thread?.id ?? (showList ? "list" : "")); // a new .room-top mounts when the panel swaps views
 
   async function jump(id: string, maxPages?: number) {
     const ev = await loadEvent(room, id).catch(() => null);

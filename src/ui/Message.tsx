@@ -231,6 +231,8 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   const canPin = !!ev.getId() && room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me());
   const pinned = pinnedIds(room).includes(ev.getId()!);
   const fwd = content["app.panbeh.forwarded"] as { sender: string; name?: string } | undefined;
+  const bare = (media || (content.msgtype === "m.text" && content.format !== "org.matrix.custom.html" && isEmojiOnly(String(content.body ?? "")))) // no bubble to hold the thread row: media, or emoji-only (styles.css "emoji-only")
+    && (media || !(replyTo || fwd || (!mine && group && first)));
   const selecting = !!actions.selection;
   const selected = !!actions.selection?.has(ev.getId()!);
   const select = () => items.forEach((e) => e.getId() && actions.select!(e));
@@ -364,10 +366,10 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
             <span>{clock(ev.getTs())}</span>
             {mine && <Ticks ev={ev} room={room} />}
           </span>
-          {!media && sum && <ThreadRow sum={sum} onOpen={() => actions.thread?.(ev)} />}
+          {!bare && sum && <ThreadRow sum={sum} onOpen={() => actions.thread?.(ev)} />}
         </div>
         {media && reactions /* no bubble around a picture to hold them */}
-        {media && sum && <ThreadRow sum={sum} pill onOpen={() => actions.thread?.(ev)} />}
+        {bare && sum && <ThreadRow sum={sum} pill onOpen={() => actions.thread?.(ev)} />}
       </div>
       {failed && (
         <div className="msg-actions">
