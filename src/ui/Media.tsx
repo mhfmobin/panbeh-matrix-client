@@ -1,19 +1,20 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { EventStatus, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { avatarUrl, historyPage, mediaUrl } from "../matrix.ts";
+import { avatarUrl, client, historyPage, mediaUrl } from "../matrix.ts";
 import { eventsAround, usePromise } from "../hooks.ts";
 import { albumSpan, contentLinks, fmtDuration, isGif, mediaKind, num, shouldDismiss, stamp, type MediaKind, type Msg } from "../logic.ts";
 import { captionOf } from "./Composer.tsx";
 import { Icon } from "../icons.tsx";
-import { errText, previewText, senderName } from "./common.tsx";
+import { ContextMenu, errText, me, previewText, senderName } from "./common.tsx";
+import { Item } from "./InfoFrame.tsx";
 import { saveFile } from "../native.ts";
 import { FileRow, savedToast } from "./Message.tsx";
 import { AudioPlayer, stopPlayer, trackFor } from "./Voice.tsx";
 import { requestJump } from "./Search.tsx";
 import { growFrom, takeOrigin, useDismiss } from "./useDismiss.ts";
-import { alertDialog } from "./dialog.tsx";
+import { alertDialog, confirmDialog } from "./dialog.tsx";
 
 type Content = Record<string, any>;
 
@@ -101,8 +102,29 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void, onDismiss?: (
   return { stage, zoom, drag, reset: () => setZoom(NO_ZOOM), moved: () => down.current.moved, handlers };
 }
 
+/** The viewer's ⋮ menu: Save, `before`, Share (only where the browser can share this very file), `after`. `url` is the loaded file; `named` names it from its type. */
+function MoreMenu({ at, url, named, before, after, onClose }: { at: { x: number; y: number }; url: string; named: (type: string) => string; before?: ReactNode; after?: ReactNode; onClose: () => void }) {
+  const file = useMemo(() => fetch(url).then((r) => r.blob()).then((b) => new File([b], named(b.type), { type: b.type })), [url]);
+  const f = usePromise(file);
+  const save = async () => {
+    try { savedToast(await saveFile(url, (await file).name)); } catch (e) { alertDialog(errText(e)); }
+  };
+  return (
+    <ContextMenu x={at.x} y={at.y} target=".mv-bar .mv-more" onClose={onClose}>
+      <div onClick={onClose}>
+        <Item icon="download" label={t("media.save")} onClick={() => void save()} />
+        {before}
+        {f && navigator.canShare?.({ files: [f] }) && <Item icon="forward" label={t("common.share")} onClick={() => navigator.share({ files: [f] }).catch(() => { /* cancelled */ })} />}
+        {after}
+      </div>
+    </ContextMenu>
+  );
+}
+
+export type ViewerActions = { reply?: (ev: MatrixEvent) => void; forward?: (ev: MatrixEvent) => void; showAll?: () => void };
+
 /** Full-screen gallery. `items` oldest first; in RTL "next" (newer) sits on the left. */
-export function MediaViewer({ items, start, onClose, onForward }: { items: MatrixEvent[]; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void; onForward?: (ev: MatrixEvent) => void }) {
+export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { items: MatrixEvent[]; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void; actions?: ViewerActions }) {
   const [id, setId] = useState(start.getId());
   const i = Math.max(0, items.findIndex((e) => e.getId() === id));
   const ev = items[i] ?? start;
@@ -116,6 +138,7 @@ export function MediaViewer({ items, start, onClose, onForward }: { items: Matri
   const goRef = useRef((_d: number) => {});
   // not zoomed, a sideways drag swipes. RTL: dragging right brings in the newer one from the left
   const [bare, setBare] = useState(false); // a tap hides the chrome
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const { stage, zoom, drag, reset, moved, handlers } = useZoom(!video, (dx) => goRef.current((dx > 0) === rtl ? 1 : -1), () => close());
   const go = (d: number) => { const n = items[i + d]; if (n) { dir.current = d; setId(n.getId()); reset(); } };
   goRef.current = go;
@@ -138,6 +161,13 @@ export function MediaViewer({ items, start, onClose, onForward }: { items: Matri
   const src = full ?? thumb;
   const msgs: Msg[] = items.map((e) => ({ id: e.getId()!, sender: e.getSender()!, ts: e.getTs(), kind: "msg", album: albumOf(e) }));
   const [s0, s1] = albumSpan(msgs, i);
+  const room = client.getRoom(ev.getRoomId());
+  const canDelete = ev.getSender() === me() || !!room?.currentState.maySendRedactionForEvent(ev, me());
+  const remove = () => void confirmDialog(t("msg.deleteQ"), { danger: true }).then((y) => {
+    if (!y) return;
+    client.redactEvent(ev.getRoomId()!, ev.getId()!).catch((e) => alertDialog(errText(e)));
+    close();
+  });
   return (
     <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("media.viewer")}
       style={drag ? { "--fade": 1 - drag / (stage.current?.clientHeight || 1) } as CSSProperties : undefined}>
@@ -147,9 +177,17 @@ export function MediaViewer({ items, start, onClose, onForward }: { items: Matri
           <b dir="auto">{senderName(ev)}</b>
           <small>{stamp(ev.getTs())}</small>
         </span>
-        {onForward && <button className="icon-btn" onClick={() => onForward(ev)} aria-label={t("msg.forward")}><Icon name="forward" /></button>}
-        <button className="icon-btn" aria-label={t("common.more")}><Icon name="more" /></button>
+        {actions.forward && <button className="icon-btn" onClick={() => actions.forward!(ev)} aria-label={t("msg.forward")}><Icon name="forward" /></button>}
+        <button className="icon-btn mv-more" aria-label={t("common.more")} aria-haspopup="menu" disabled={!full}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left + r.width / 2, y: r.bottom }); }}><Icon name="more" /></button>
       </header>
+      {menu && full && <MoreMenu at={menu} url={full} named={() => c.filename ?? c.body ?? "file"} onClose={() => setMenu(null)}
+        before={<>
+          {actions.showAll && <Item icon="image" label={t("media.showAll")} onClick={actions.showAll} />}
+          {onJump && <Item icon="search" label={t("media.showInChat")} onClick={() => { close(); onJump(ev); }} />}
+          {actions.reply && <Item icon="reply" label={t("msg.reply")} onClick={() => { close(); actions.reply!(ev); }} />}
+        </>}
+        after={canDelete && <Item icon="trash" danger label={t("common.delete")} onClick={remove} />} />}
       {items.length > 1 && <span className="mv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={(e) => { if (!moved() && !(e.target as Element).closest("button, input, .vp-bar")) setBare((b) => !b); }}>
         {video ? (
@@ -242,16 +280,9 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
   const { stage, zoom, drag, moved, handlers } = useZoom(true, undefined, () => close());
   const [from] = useState(takeOrigin);
   useLayoutEffect(() => { if (from && stage.current) growFrom(stage.current, from); }, []);
-  const download = async () => {
-    try {
-      const url = await mediaUrl({ url: mxc });
-      if (!url) return;
-      const type = (await (await fetch(url)).blob()).type; // avatars carry no file name: name it after the person/chat
-      savedToast(await saveFile(url, `${name.replace(/[\\/:*?"<>|]/g, "_")}.${type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*/, "") || "jpg"}`));
-    } catch (e) {
-      alertDialog(errText(e));
-    }
-  };
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // avatars carry no file name: name it after the person/chat
+  const named = (type: string) => `${name.replace(/[\\/:*?"<>|]/g, "_")}.${type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*/, "") || "jpg"}`;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -269,8 +300,10 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
       <header className="mv-bar">
         <button className="icon-btn" onClick={close} aria-label={t("common.back")}><Icon name="back" /></button>
         <span className="mv-who"><b dir="auto">{name}</b></span>
-        <button className="icon-btn" onClick={download} aria-label={t("common.more")}><Icon name="more" /></button>
+        <button className="icon-btn mv-more" aria-label={t("common.more")} aria-haspopup="menu" disabled={!full}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left + r.width / 2, y: r.bottom }); }}><Icon name="more" /></button>
       </header>
+      {menu && full && <MoreMenu at={menu} url={full} named={named} onClose={() => setMenu(null)} />}
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={() => { if (!moved()) setBare((b) => !b); }}>
         {src ? <img src={src} alt={name} draggable={false} className={zoom.s > 1 ? "zoomed" : ""}
           style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }} /> : <span className="spinner" />}

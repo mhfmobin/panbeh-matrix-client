@@ -4,7 +4,7 @@ import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-
 import { addDirect, client, dmPeer, isDirect, loadEvent } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { clock, neshanUrl, num, stamp, textDir } from "../logic.ts";
+import { clock, neshanUrl, num, stamp, textDir, type MediaKind } from "../logic.ts";
 import { geoClick } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
@@ -46,6 +46,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const fromList = useRef(false); // the open thread came from a card: back returns to the list
   const [viewing, setViewing] = useState<MatrixEvent | null>(null);
   const [info, setInfo] = useState(false);
+  const [infoTab, setInfoTab] = useState<MediaKind>();
   const [seenFor, setSeenFor] = useState<MatrixEvent | null>(null);
   const [reactionsFor, setReactionsFor] = useState<MatrixEvent | null>(null);
   const [profile, setProfile] = useState<string | null>(null);
@@ -243,12 +244,12 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
         </aside>
       )}
       {search !== null && <SearchSheet key={search} room={room} initial={search} onJump={(id, server) => searchJump(id, server ? 50 : undefined)} onClose={() => setSearch(null)} />}
-      {info && <RoomInfo room={room} onClose={() => setInfo(false)} onSearch={() => setSearch("")} />}
+      {info && <RoomInfo room={room} tab={infoTab} onClose={() => setInfo(false)} onSearch={() => setSearch("")} />}
       {seenFor && <SeenBy room={room} ev={seenFor} onClose={() => setSeenFor(null)} />}
       {reactionsFor && <ReactedBy room={room} ev={reactionsFor} onClose={() => setReactionsFor(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}
       {forwarding && <ForwardSheet evs={forwarding} onClose={() => setForwarding(null)} onSent={() => setSel(null)} />}
-      {viewing && <MediaViewer items={timelineMedia(room, viewing)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} onForward={forward1} />}
+      {viewing && <MediaViewer items={timelineMedia(room, viewing)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} actions={{ reply: actions.reply, forward: forward1, showAll: () => { setViewing(null); setInfoTab("media"); setInfo(true); } }} />}
     </section>
   );
 }

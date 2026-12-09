@@ -310,6 +310,8 @@ export default {
   "common.nOf": "{n} از {total}",
   "media.showInChat": "نمایش در گفتگو",
   "media.download": "دانلود",
+  "media.save": "ذخیره در گالری",
+  "media.showAll": "نمایش همه رسانه‌ها",
   "media.prev": "قبلی",
   "media.next": "بعدی",
   "media.unmute": "صدا",

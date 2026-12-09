@@ -35,12 +35,13 @@ const JOIN_DESC: Record<string, string> = { public: t("joinHint.public"), invite
 const MUTE_FOR: [string, string][] = [["on", t("mute.on")], ["1", t("mute.for", { span: t("span.hours", { count: 1 }) })], ["8", t("mute.for", { span: t("span.hours", { count: 8 }) })], ["24", t("mute.for", { span: t("span.days", { count: 1 }) })], ["168", t("mute.for", { span: t("span.weeks", { count: 1 }) })], ["ever", t("mute.ever")]];
 const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["file", t("media.tabFiles")], ["link", t("media.tabLinks")], ["audio", t("media.tabAudio")]];
 
-type Pg = { kind: "main" | "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
+type Pg = { kind: "main"; tab?: MediaKind } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
 type Nav = { push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
-export function RoomInfo({ room, onClose, onSearch }: { room: Room; onClose: () => void; onSearch?: () => void }) {
-  return <InfoStack room={room} first={{ kind: "main" }} onClose={onClose} onSearch={onSearch} />;
+/** `tab`: open on that shared-media tab. */
+export function RoomInfo({ room, tab, onClose, onSearch }: { room: Room; tab?: MediaKind; onClose: () => void; onSearch?: () => void }) {
+  return <InfoStack room={room} first={{ kind: "main", tab }} onClose={onClose} onSearch={onSearch} />;
 }
 
 /** Someone's profile, in the same page layout. `onOpened`: we navigated away (to their DM, a call), close what opened us too. */
@@ -75,7 +76,7 @@ function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; to
     <FramePage top={top} first={first} onBack={nav.back}>
       {(back) => {
         const pnav = { ...nav, back }; // the first page leaves with the whole stack (back is nav.back then)
-        return !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} />
+        return !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} tab0={pg.tab} />
           : pg.kind === "user" ? <UserPage userId={pg.id} room={room} nav={pnav} />
           : <SubPage pg={pg} room={room!} nav={pnav} />;
       }}
@@ -228,7 +229,7 @@ const commonRooms = (userId: string) => client.getRooms().filter((r) => r.getMyM
 
 // ---------- the main page: group, DM, space ----------
 
-function MainPage({ room, nav }: { room: Room; nav: Nav }) {
+function MainPage({ room, nav, tab0 }: { room: Room; nav: Nav; tab0?: MediaKind }) {
   const space = room.isSpaceRoom(), dm = isDirect(room) && !space;
   const peer = dm ? dmPeer(room) : undefined;
   const seen = usePresence(peer);
@@ -238,8 +239,8 @@ function MainPage({ room, nav }: { room: Room; nav: Nav }) {
   const pull = usePull(!!photo);
   const [menu, menuUi] = useMenu();
   const [qr, setQr] = useState<"room" | "user" | null>(null);
-  const [tab, setTab] = useState<string>(space ? "chats" : dm ? "media" : "members");
-  const [mediaOn, setMediaOn] = useState(dm); // the media panel mounts on first visit and then keeps what it fetched
+  const [tab, setTab] = useState<string>(tab0 ?? (space ? "chats" : dm ? "media" : "members"));
+  const [mediaOn, setMediaOn] = useState(dm || !!tab0); // the media panel mounts on first visit and then keeps what it fetched
   const search = useRef<HTMLInputElement>(null);
   const can = (type: string) => room.currentState.maySendStateEvent(type, me());
   const topic = topicOf(room);

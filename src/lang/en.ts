@@ -322,6 +322,8 @@ export default {
   "common.nOf": "{n} of {total}",
   "media.showInChat": "Show in chat",
   "media.download": "Download",
+  "media.save": "Save to gallery",
+  "media.showAll": "Show all media",
   "media.prev": "Previous",
   "media.next": "Next",
   "media.unmute": "Unmute",
