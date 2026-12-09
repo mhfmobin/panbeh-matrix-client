@@ -1,4 +1,3 @@
-import { bumpOpen } from "../searchRecent.ts";
 import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
@@ -31,6 +30,7 @@ import { useExit } from "./useDismiss.ts";
 import { isMuted, setMuted } from "../notify.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
+import { addRecent, bumpOpen } from "../searchRecent.ts";
 
 export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   useTick(client, ["Room.myMembership", "Room.name"]);
@@ -315,7 +315,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
               <div className="search-tl" inert={!!search?.list}>{/* stays mounted under the list: it keeps its scroll place */}
                 <Timeline room={room} actions={actions} jumpRef={jumper} />
               </div>
-              {search?.list && <SearchList s={cs} onPick={pickRow} onPickGlobal={(roomId, eventId) => { setSearch(null); requestJump(roomId, eventId); location.hash = roomId; }} />}
+              {search?.list && <SearchList s={cs} onPick={pickRow} onPickGlobal={(roomId, eventId) => { setSearch(null); addRecent(roomId); requestJump(roomId, eventId); location.hash = roomId; }} />}
             </SearchCtx.Provider>
             <div hidden={!!search} ref={composerBox}>{/* stays mounted: the draft and files survive */}
               <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
