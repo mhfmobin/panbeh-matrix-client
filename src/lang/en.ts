@@ -684,7 +684,6 @@ export default {
   "ms.recent": "Recent",
   "ms.add": "Add",
   "ms.manage": "Manage",
-  "ms.pick": "Select",
   "ms.accessTitle": "Access to photos",
   "ms.accessBody": "To show your photos here, Panbeh needs access. Photos stay on your phone until you send one.",
   "ms.allow": "Allow",

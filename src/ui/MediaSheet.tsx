@@ -62,12 +62,15 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const live = useRef({ onClose, emoji, busy });
   live.current = { onClose, emoji, busy };
   const closed = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => () => { closed.current = true; }, []);
   // closing while the files are still being read is ignored (the send goes ahead)
   const close = () => { if (!live.current.busy) live.current.onClose(); };
   useEffect(() => {
     const back = () => { if (live.current.emoji) setEmoji(false); else close(); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); back(); } };
+    // a dialog or modal opened after the sheet (map, editor, schedule picker) is on top: Esc is theirs
+    const coveredBy = () => [...document.querySelectorAll("[role=dialog], .modal")].some((d) => d !== root.current && !root.current?.contains(d) && !!(root.current!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !coveredBy()) { e.preventDefault(); back(); } };
     document.addEventListener("keydown", esc);
     const off = pushBack(back);
     return () => { document.removeEventListener("keydown", esc); off(); };
@@ -115,7 +118,13 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const [items, setItems] = useState<GalleryItem[]>([]);
   const more_ = useRef({ done: false, busy: false, gen: 0 });
   const [reload, setReload] = useState(0); // bumped when the allowed photos may have changed
-  const recheck = () => galleryStatus().then((g) => { setGstate(g); if (document.visibilityState === "visible") setReload((n) => n + 1); }, () => setGstate("denied"));
+  const gref = useRef<{ s: GalleryState | null; away: boolean }>({ s: null, away: false }); // away: we sent the user to settings
+  const recheck = () => galleryStatus().then((g) => {
+    const changed = gref.current.s !== null && (gref.current.s !== g || gref.current.away);
+    if (document.visibilityState === "visible") gref.current.away = false;
+    gref.current.s = g; setGstate(g);
+    if (changed && document.visibilityState === "visible") setReload((n) => n + 1);
+  }, () => setGstate("denied"));
   useEffect(() => {
     if (!hasGallery) return;
     void recheck();
@@ -192,7 +201,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
       <b>{t("ms.accessTitle")}</b>
       <p>{t("ms.accessBody")}</p>
       {view.card === "ask" && <button className="primary" onClick={() => galleryRequest().then(setGstate, () => {})}>{t("ms.allow")}</button>}
-      {view.card === "blocked" && <button className="primary" onClick={() => void galleryOpenSettings()}>{t("ms.openSettings")}</button>}
+      {view.card === "blocked" && <button className="primary" onClick={() => { gref.current.away = true; void galleryOpenSettings(); }}>{t("ms.openSettings")}</button>}
       <button className="ms-link" onClick={onPickSystem}>{t("ms.chooseGallery")}</button>
     </div>
   );
@@ -201,8 +210,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     <>
       <div className={"ms-back" + (sheet ? " dim" : "")} onClick={close} />
       <div className={"ms ms-" + size + (full ? " full" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")}
-        style={drag ? { transform: `translateY(${Math.max(0, drag)}px)`, transition: "none" } : undefined}
->
+        ref={root} style={drag ? { transform: `translateY(${Math.max(0, drag)}px)`, transition: "none" } : undefined}>
         {sheet && <div className="ms-handle" {...handle}><i /></div>}
         <div className="ms-head">
           {picked ? <b>{t("ms.selected", { count: picked })}</b>
@@ -219,7 +227,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
             ) : (
               <button className="ms-cell ms-add" onClick={onPickSystem}><Icon name="plus" size={30} />{t("ms.add")}</button>
             )}
-            {view?.manage && <button className="ms-cell ms-add" onClick={() => galleryPickMore().then((g) => { setGstate(g); setReload((n) => n + 1); }, () => {})}><Icon name="settings" size={26} />{t("ms.manage")}</button>}
+            {view?.manage && <button className="ms-cell ms-add" onClick={() => galleryPickMore().then((g) => { gref.current.s = g; setGstate(g); setReload((n) => n + 1); }, () => {})}><Icon name="settings" size={26} />{t("ms.manage")}</button>}
             {fileTiles.map((i) => {
               const f = files[i], pk: Pick = { kind: "file", file: f }, u = urls[i];
               return tile(`f${i}`, pk,
