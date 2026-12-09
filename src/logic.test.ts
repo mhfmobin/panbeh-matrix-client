@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize } from "./logic.ts";
 import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -669,4 +669,26 @@ test("albumSpan agrees with buildRows, shouldDismiss gates the swipe", () => {
   assert.ok(!shouldDismiss(200, 10, 2, 800));
   assert.ok(!shouldDismiss(200, 300, 1, 800));
   assert.ok(!shouldDismiss(-200, 0, 1, 800));
+});
+
+test("togglePick appends, removes, and keeps the order of the rest", () => {
+  const eq = (a: string, b: string) => a === b;
+  assert.deepEqual(togglePick(["a"], "b", eq), ["a", "b"]);
+  assert.deepEqual(togglePick(["a", "b"], "b", eq), ["a"]);
+  assert.deepEqual(togglePick(["a", "b", "c"], "b", eq), ["a", "c"]);
+});
+
+test("galleryView maps each permission state", () => {
+  assert.deepEqual(galleryView("granted"), { grid: true, card: "none", manage: false });
+  assert.deepEqual(galleryView("partial"), { grid: true, card: "none", manage: true });
+  assert.deepEqual(galleryView("unasked"), { grid: false, card: "ask", manage: false });
+  assert.deepEqual(galleryView("denied"), { grid: false, card: "denied", manage: false });
+  assert.deepEqual(galleryView("blocked"), { grid: false, card: "blocked", manage: false });
+});
+
+test("sheetSize is compact only for a fine pointer above 700px", () => {
+  assert.equal(sheetSize(1280, true), "compact");
+  assert.equal(sheetSize(1280, false), "sheet");
+  assert.equal(sheetSize(700, true), "sheet");
+  assert.equal(sheetSize(384, false), "sheet");
 });

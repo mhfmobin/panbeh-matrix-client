@@ -917,3 +917,20 @@ export const recentSenders = (senders: string[], max = 3): string[] => [...new S
 /** Threads with unread first, then each group by latest reply; returns a new array. */
 export const sortThreads = <T extends { unread: number; last: number }>(xs: T[]): T[] =>
   [...xs].sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.last - a.last);
+
+/** Adds item to the picks, or removes it if already there; the rest keep their order (a pick's number is index + 1). */
+export const togglePick = <T>(picks: T[], item: T, eq: (a: T, b: T) => boolean): T[] =>
+  picks.some((p) => eq(p, item)) ? picks.filter((p) => !eq(p, item)) : [...picks, item];
+
+/** What the phone's photo permission allows (src/gallery.ts re-exports this). */
+export type GalleryState = "granted" | "partial" | "denied" | "blocked" | "unasked";
+
+/** What the media sheet shows for a permission state: the grid, a card asking / explaining, a "manage" link for partial access. */
+export const galleryView = (s: GalleryState): { grid: boolean; card: "none" | "ask" | "denied" | "blocked"; manage: boolean } => ({
+  grid: s === "granted" || s === "partial",
+  card: s === "unasked" ? "ask" : s === "denied" || s === "blocked" ? s : "none",
+  manage: s === "partial",
+});
+
+/** A small popover on desktop (mouse, wider than the app's 700px breakpoint), else the bottom sheet. */
+export const sheetSize = (vw: number, finePointer: boolean): "compact" | "sheet" => (finePointer && vw >= 701 ? "compact" : "sheet");
