@@ -1,6 +1,6 @@
 import { rtl, t } from "../i18n.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { client, dmPeer, emoteMap, seenBy } from "../matrix.ts";
@@ -168,7 +168,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     return false;
   }, { low: true }), []);
   const item = (r: RoomRow) => (
-    <RoomItem row={r} active={r.id === selected} onClick={() => onSelect(r.id)} onMenu={(x, y) => setMenu({ row: r, x, y })} />
+    <RoomItem row={r} active={r.id === selected} sig={rowSig(r)} onClick={() => onSelect(r.id)} onMenu={(x, y) => setMenu({ row: r, x, y })} />
   );
 
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
@@ -300,7 +300,20 @@ function snapOf(row: RoomRow, userId: string): SnapRow {
   };
 }
 
-function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: boolean; onClick: () => void; onMenu: (x: number, y: number) => void }) {
+type ItemProps = { row: RoomRow; active: boolean; sig: string; onClick: () => void; onMenu: (x: number, y: number) => void };
+
+/** What a row shows, worked out when the list renders: the SDK changes events and rooms in place, so the old props can't
+ *  be compared with the new. Typing, presence and ticks re-render themselves. The callbacks are left out: they only use
+ *  the row's id and setters. */
+function rowSig(r: RoomRow) {
+  const l = r.last, k = r.kept;
+  return [r.id, r.ts, r.unread, r.pinned, r.archived, r.marked, r.muted, r.invite, r.isDM, r.draft?.body,
+    k?.lastId, k?.preview, k?.ticks, r.room.name, roomAvatarMxc(r.room), unreadCount(r.room, NotificationCountType.Highlight),
+    l?.getId(), l?.status, l?.getType(), l?.isDecryptionFailure(), l?.isRedacted(), l?.replacingEventId(), l?.sender?.name].join("\u0000");
+}
+const RoomItem = memo(RoomItemInner, (a, b) => a.active === b.active && a.sig === b.sig);
+
+function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
   const { room, last } = row;
   const { click, handlers } = useLongPress(row.invite ? undefined : onMenu);
   let { preview, emotes } = lastPreview(row);

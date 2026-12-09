@@ -31,7 +31,7 @@ import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
 
 export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; onBack: () => void }) {
-  useTick(client, ["Room.myMembership", "Room.name"]);
+  useTick(room, ["Room.myMembership", "Room.name"]);
   const seen = usePresence(isDirect(room) && room.getMyMembership() === KnownMembership.Join ? dmPeer(room) : undefined);
   const status = useSyncStatus();
   // lazy-loaded sync only has members who spoke recently; thread replies (/relations) bring none, so senders showed as IDs

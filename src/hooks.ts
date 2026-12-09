@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, type MatrixEvent } from "matrix-js-sdk";
 import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
 import { byListOrder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
@@ -40,15 +40,18 @@ export function useSyncStatus() {
 type Emitter = { on(e: string, f: () => void): unknown; off(e: string, f: () => void): unknown };
 
 /** Re-render when any of `events` fire, at most once a frame. The SDK is the store.
- *  React only batches within one task; a page of history decrypts event by event across many, re-rendering each time. */
-export function useTick(emitter: Emitter | undefined, events: string[]) {
+ *  React only batches within one task; a page of history decrypts event by event across many, re-rendering each time.
+ *  `only`: skip the ones it returns false for (given the event's arguments), e.g. another room's. */
+export function useTick(emitter: Emitter | undefined, events: string[], only?: (...args: any[]) => boolean) {
   const [, set] = useState(0);
   const key = events.join();
+  const onlyRef = useRef(only);
+  onlyRef.current = only;
   useEffect(() => {
     if (!emitter) return;
     let cancel: (() => void) | null = null;
-    const bump = () => {
-      if (cancel) return;
+    const bump = (...args: any[]) => {
+      if (cancel || (onlyRef.current && !onlyRef.current(...args))) return;
       const run = () => { cancel = null; set((n) => n + 1); };
       if (document.hidden) { const t = setTimeout(run, 50); cancel = () => clearTimeout(t); } // no frames while hidden
       else { const f = requestAnimationFrame(run); cancel = () => cancelAnimationFrame(f); }
@@ -67,7 +70,7 @@ const SEEN_TTL = 60_000;
  *  /sync's last_active_ago is unreliable (Synapse reported ~30s for people idle for hours), so ask /presence,
  *  cached for a minute. Sync only supplies the live online flag. */
 export function usePresence(userId: string | undefined) {
-  useTick(client, [UserEvent.Presence, UserEvent.CurrentlyActive]);
+  useTick(client, [UserEvent.Presence, UserEvent.CurrentlyActive], (_e: unknown, u?: { userId: string }) => u?.userId === userId); // not everyone's
   const [, bump] = useState(0);
   useEffect(() => {
     const c = userId ? seenCache.get(userId) : undefined;

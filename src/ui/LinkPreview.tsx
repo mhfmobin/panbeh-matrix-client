@@ -44,7 +44,7 @@ export function LinkPreview({ ev }: { ev: MatrixEvent }) {
         {title && <b dir="auto">{title}</b>}
         {desc && <span className="lp-desc" dir="auto">{desc}</span>}
       </span>
-      {img && <img src={img} alt="" />}
+      {img && <img decoding="async" src={img} alt="" />}
     </a>
   );
 }

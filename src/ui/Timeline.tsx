@@ -6,7 +6,7 @@ import { cancelUpload, client, loadEvent, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { buildRows, dayLabel, isGif, mediaBox, num, type Msg, type Row } from "../logic.ts";
-import { FRAMED_MIN_W, Message, ProgressRing, boxStyle, type Actions } from "./Message.tsx";
+import { FRAMED_MIN_W, Message, ProgressRing, boxStyle, forgetCleanHtml, type Actions } from "./Message.tsx";
 import { audioDuration, bdi, formatSize, isVoice, me, noticeText } from "./common.tsx";
 import { AudioPlayer } from "./Voice.tsx";
 import { captionOf } from "./Composer.tsx";
@@ -15,12 +15,14 @@ import { clearLocalUnread, replyRead, unreadCount, unreadMentions, unreadThreads
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
 
-const EVENTS = [
+// from the room itself, so other chats' traffic doesn't re-render this one
+const ROOM_EVENTS = [
   RoomEvent.Timeline, RoomEvent.TimelineReset, RoomEvent.LocalEchoUpdated, RoomEvent.Redaction, RoomEvent.RedactionCancelled, RoomEvent.Receipt,
-  RoomEvent.UnreadNotifications, ThreadEvent.Update, ThreadEvent.NewReply, "Event.decrypted", "Event.replaced", "Event.status",
+  RoomEvent.UnreadNotifications, ThreadEvent.Update, ThreadEvent.NewReply,
   RoomStateEvent.Members, // late-loaded profiles
-  ClientEvent.AccountData, // block list
 ];
+const EVENT_EVENTS = ["Event.decrypted", "Event.replaced", "Event.status"]; // only the client re-emits these: filtered to this room
+const CLIENT_EVENTS = [ClientEvent.AccountData]; // block list
 const THREAD_EVENTS = [RoomEvent.Timeline, RoomEvent.TimelineReset, ThreadEvent.Update, ThreadEvent.NewReply];
 const START = 1_000_000_000;
 
@@ -101,7 +103,10 @@ export type Jumper = (eventId: string, maxPages?: number) => Promise<boolean>;
 type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObject<Jumper | null>; peek?: boolean };
 
 export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
-  useTick(client, EVENTS);
+  useTick(room, ROOM_EVENTS);
+  useTick(client, EVENT_EVENTS, (e?: MatrixEvent) => e?.getRoomId() === room.roomId);
+  useTick(client, CLIENT_EVENTS);
+  const rowVersion = useRowVersions(room);
   useTick(thread, THREAD_EVENTS); // thread loads its own events and resets its timeline; the client doesn't re-emit that
   const live: EventTimeline = thread ? thread.liveTimeline : room.getLiveTimeline();
   // what's shown: the live timeline, or (after jumping to an old event) a window around it that grows both ways.
@@ -530,12 +535,42 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
         : r.type === "unread" ? <div className="unread-divider">{t("timeline.unread")}</div>
         : r.type === "album" ? (() => {
           const evs = r.ids.map((id) => byId.get(id)!);
-          return <Message ev={albumMain(evs)} album={evs} room={room} first={r.first} last={r.last} actions={actions} flash={evs.some((e) => flash === e.getId())} enter={enterKey === r.key} />;
+          return <Message ev={albumMain(evs)} album={evs} v={rowVersion(evs)} room={room} first={r.first} last={r.last} actions={actions} flash={evs.some((e) => flash === e.getId())} enter={enterKey === r.key} />;
         })()
-        : <Message ev={byId.get(r.id)!} room={room} first={r.first} last={r.last} actions={actions} flash={flash === byId.get(r.id)!.getId()} enter={enterKey === r.key} />}</div>}
+        : <Message ev={byId.get(r.id)!} v={rowVersion([byId.get(r.id)!])} room={room} first={r.first} last={r.last} actions={actions} flash={flash === byId.get(r.id)!.getId()} enter={enterKey === r.key} />}</div>}
     />
     </div>
   );
+}
+
+/** Each message row's version, for Message's memo: counted up for an event when it, or something on it (a reaction, an edit,
+ *  its thread, the message it quotes), changes; for every row when something they all show may have (names, pins, the
+ *  block list, a redaction, a reset). The SDK changes events in place, so the events themselves can't say. */
+function useRowVersions(room: Room) {
+  const ref = useRef({ all: 0, by: new Map<string, number>() });
+  useEffect(() => {
+    const V = ref.current;
+    const touch = (id?: string | null) => { if (id) V.by.set(id, (V.by.get(id) ?? 0) + 1); };
+    const all = () => { V.all++; forgetCleanHtml(); };
+    const onEvent = (e?: MatrixEvent) => {
+      if (!e || e.getRoomId() !== room.roomId) return;
+      // a redaction strips the relation it would be found by; state: pins, power levels
+      if (e.isRedaction() || e.isState()) return void V.all++;
+      touch(e.getId()); touch(e.getTxnId()); touch(e.getRelation()?.event_id); touch(e.threadRootId);
+    };
+    const onThread = (th?: Thread) => touch(th?.id);
+    const roomOn: [string, (...a: never[]) => void][] = [
+      [RoomEvent.Timeline, onEvent], [RoomEvent.LocalEchoUpdated, onEvent], [RoomEvent.Redaction, all], [RoomEvent.RedactionCancelled, all],
+      [RoomEvent.TimelineReset, all], [RoomStateEvent.Members, all], [ThreadEvent.Update, onThread], [ThreadEvent.NewReply, onThread],
+    ];
+    const clientOn: [string, (...a: never[]) => void][] = [...EVENT_EVENTS.map((n) => [n, onEvent] as [string, typeof onEvent]), [ClientEvent.AccountData, all]];
+    const R = room as unknown as { on(e: string, f: unknown): void; off(e: string, f: unknown): void }, C = client as unknown as typeof R;
+    roomOn.forEach(([e, f]) => R.on(e, f));
+    clientOn.forEach(([e, f]) => C.on(e, f));
+    return () => { roomOn.forEach(([e, f]) => R.off(e, f)); clientOn.forEach(([e, f]) => C.off(e, f)); };
+  }, [room]);
+  const n = (id?: string | null) => (id ? ref.current.by.get(id) ?? 0 : "");
+  return (evs: MatrixEvent[]) => ref.current.all + evs.map((e) => `|${e.getId()}:${e.status}:${n(e.getId())}:${n(e.getTxnId())}:${n(e.replyEventId)}`).join("");
 }
 
 /** Telegram's thread and @ buttons over the ↓: each tap takes the oldest unread one not taken yet while the chat is open. */
@@ -625,7 +660,7 @@ function PendingUpload({ u }: { u: Upload }) {
           <div className={"media-box up-box" + (note ? " note" : "") + (fill ? " fill" : "")} style={note ? undefined : boxStyle(b)}>
             {u.file.type.startsWith("video/")
               ? <video src={u.previewUrl} preload="metadata" muted onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
-              : <>{fill && <img className="media-blur" src={u.previewUrl} alt="" />}<img src={u.previewUrl} alt="" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} /></>}
+              : <>{fill && <img decoding="async" className="media-blur" src={u.previewUrl} alt="" />}<img decoding="async" src={u.previewUrl} alt="" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} /></>}
             {!u.error && <Ring u={u} />}
             {u.error && <span className="up-state">{state}</span>}
           </div>
