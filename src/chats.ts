@@ -1,7 +1,7 @@
 // Chat-list state kept on the server: tags (pin/archive) and "marked as unread".
 import { EventTimeline, NotificationCountType, RoomEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
-import { unreadSince } from "./logic.ts";
+import { recentSenders, sortThreads, unreadSince } from "./logic.ts";
 
 export const PINNED = "m.favourite"; // Element shows these as Favourites
 export const ARCHIVED = "u.archived"; // user-defined tags must start with "u."
@@ -65,6 +65,18 @@ export const isMention = (e: MatrixEvent) => e.getSender() !== client.getUserId(
 const byRootTs = (a: Thread, b: Thread) => (a.rootEvent?.getTs() ?? 0) - (b.rootEvent?.getTs() ?? 0);
 /** Threads with unread replies, oldest root first. */
 export const unreadThreads = (room: Room) => room.getThreads().filter((th) => threadUnread(th, undefined, true) > 0).sort(byRootTs);
+
+export type ThreadSummary = { th: Thread; replies: number; faces: MatrixEvent[]; last: number; unread: number; mine: boolean };
+export function threadSummary(th: Thread): ThreadSummary {
+  const rs = repliesOf(th);
+  const faces = recentSenders(rs.map((e) => e.getSender() ?? "")).map((s) => rs.findLast((e) => e.getSender() === s)!);
+  const last = th.replyToEvent?.getTs() ?? rs.at(-1)?.getTs() ?? th.rootEvent?.getTs() ?? 0;
+  const mine = th.hasCurrentUserParticipated || th.rootEvent?.getSender() === client.getUserId();
+  return { th, replies: th.length, faces, last, unread: threadUnread(th, undefined, true), mine };
+}
+// ponytail: lists only the threads fetchRoomThreads got (first page); page through room.threadsTimelineSets to upgrade
+export const listThreads = (room: Room, mine: boolean) =>
+  sortThreads(room.getThreads().filter((th) => th.length > 0).map(threadSummary).filter((s) => !mine || s.mine));
 
 /** Lists the chat's threads from the server (once per chat; the SDK remembers). Since a restart the SDK knows only threads
  *  with replies in the cached timeline: an old root's new replies counted in the chat's badge, but no thread had them.

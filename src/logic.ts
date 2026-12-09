@@ -893,3 +893,10 @@ export const peekJson = <T>(res: Promise<Response>, f: (body: T) => void) => res
  *  Persian or Arabic digits from a Farsi keyboard. */
 export const cleanRecoveryKey = (s: string) =>
   s.replace(/[\s\p{Cf}]/gu, "").replace(/[۰-۹٠-٩]/g, (d) => String(d.charCodeAt(0) & 15));
+
+/** Distinct senders, newest first (input is oldest to newest), at most `max`. */
+export const recentSenders = (senders: string[], max = 3): string[] => [...new Set([...senders].reverse())].slice(0, max);
+
+/** Threads with unread first, then each group by latest reply; returns a new array. */
+export const sortThreads = <T extends { unread: number; last: number }>(xs: T[]): T[] =>
+  [...xs].sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.last - a.last);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads } from "./logic.ts";
 import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -638,4 +638,16 @@ test("profileGap: only a 404 means the user is missing", () => {
   assert.equal(profileGap({ errcode: "M_FORBIDDEN", httpStatus: 403 }), "unknown");
   assert.equal(profileGap({ errcode: "M_UNKNOWN", httpStatus: 500 }), "unknown");
   assert.equal(profileGap(new TypeError("Failed to fetch")), "unknown");
+});
+
+test("recentSenders: distinct, newest first, capped", () => {
+  assert.deepEqual(recentSenders(["@a", "@b", "@a", "@c", "@d"]), ["@d", "@c", "@a"]);
+  assert.deepEqual(recentSenders(["@a", "@a"]), ["@a"]);
+  assert.deepEqual(recentSenders([]), []);
+  assert.deepEqual(recentSenders(["@a", "@b", "@c"], 2), ["@c", "@b"]);
+});
+test("sortThreads: unread first, then latest reply", () => {
+  const xs = [{ id: "r", unread: 0, last: 50 }, { id: "u1", unread: 2, last: 10 }, { id: "u2", unread: 1, last: 30 }, { id: "r2", unread: 0, last: 90 }];
+  assert.deepEqual(sortThreads(xs).map((x) => x.id), ["u2", "u1", "r2", "r"]);
+  assert.equal(xs[0].id, "r"); // input untouched
 });
