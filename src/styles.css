@@ -830,14 +830,25 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
   transition: width var(--dur) var(--ease-out), opacity var(--dur), transform var(--dur) var(--ease-out), visibility 0s linear var(--dur); } /* typing: the text takes its room */
 .attach.two:not(.away) { width: 80px; } /* + the scheduled messages button */
 .menu-backdrop { position: fixed; inset: 0; z-index: 20; }
-.attach-menu, .mention-list {
+.mention-list {
   position: absolute; z-index: 21; padding: 6px; background: var(--panel); border-radius: 14px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); animation: pop 0.14s;
 }
-.attach-menu { bottom: calc(100% + 8px); inset-inline-start: 0; min-width: 200px; display: grid; }
-.attach-menu > * { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; text-align: start; }
-.attach-menu > *:hover { background: var(--hover); }
-.attach-menu svg { color: var(--accent); }
+/* Telegram's attach tabs: big icons over labels in a frosted bar, as wide as the composer */
+.attach-menu {
+  position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline: 12px; display: flex; padding: 6px; border-radius: 24px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-reduced-transparency: reduce) { .attach-menu { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.attach-menu > button {
+  flex: 1; min-width: 0; display: grid; justify-items: center; gap: 6px; padding: 10px 2px 8px; border-radius: 18px;
+  font-size: calc(12px * var(--text-scale)); line-height: 1.3; text-align: center; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* one line each: the labels sit level */
+}
+.attach-menu > button:focus-visible { background: var(--hover); outline: none; }
+@media (hover: hover) { .attach-menu > button:hover { background: var(--hover); } }
+.attach-menu svg { width: 28px; height: 28px; color: var(--accent); }
 .mention-list { bottom: calc(100% - 2px); inset-inline: 12px; max-height: 290px; overflow-y: auto; }
 .mention-list .user-row.on { background: var(--hover); }
 .user-row > .mention-room { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }
@@ -1115,6 +1126,9 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 @media (hover: hover) { .chat-menu button:hover { background: var(--hover); } } /* touch: a menu opening under the finger mustn't light up an item */
 .chat-menu svg { color: var(--muted); }
 .chat-menu .danger-item, .chat-menu .danger-item svg { color: #e53935; }
+.chat-menu .menu-band { height: 8px; margin: 6px -6px; background: rgb(0 0 0 / 0.07); } /* Telegram's thick gap after the top item */
+:root[data-theme="dark"] .chat-menu .menu-band { background: rgb(0 0 0 / 0.38); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chat-menu .menu-band { background: rgb(0 0 0 / 0.38); } }
 .chat-menu .menu-check { display: inline-flex; width: 20px; height: 20px; flex: none; }
 .quick-list { display: grid; gap: 2px; margin-top: 6px; }
 .quick-list .user-row.on { background: var(--hover); }
@@ -1556,7 +1570,7 @@ img.tint {
 .chat-menu-backdrop.closing, .fab-backdrop.closing { animation: fade-out 0.15s ease-in forwards; pointer-events: none; }
 .chat-menu-backdrop.closing > .chat-menu, .fab-backdrop.closing > .fab-menu { animation: pop-out 0.15s ease-in forwards; }
 .attach-menu.closing, .emoji-panel.closing { animation: pop-out 0.15s ease-in forwards; pointer-events: none; }
-.attach-menu { animation: pop 0.16s var(--ease-out); transform-origin: bottom right; } /* start-aligned: the right edge in RTL */
+.attach-menu { animation: pop 0.16s var(--ease-out); transform-origin: bottom right; } /* grows from the clip: the right end in RTL */
 :root[dir="ltr"] .attach-menu { transform-origin: bottom left; }
 .emoji-panel { animation: pop 0.18s var(--ease-out); transform-origin: bottom left; } /* end-aligned, over the 😊: the left edge in RTL */
 :root[dir="ltr"] .emoji-panel { transform-origin: bottom right; }

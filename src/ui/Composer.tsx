@@ -534,6 +534,20 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
 
   return (
     <div className="composer" ref={root}>
+      {/* Telegram's attach tabs: a frosted bar over the composer. Outside .composer-field: glass inside its glass blurs nothing */}
+      {menuShown && (
+        <>
+          <div className="menu-backdrop" onClick={() => setMenu(false)} />
+          <div className={"attach-menu" + (menuClosing ? " closing" : "")} role="menu" onClick={() => setMenu(false)}>
+            {canCamera && <button role="menuitem" onClick={takePhoto}><Icon name="camera" /> {t("composer.camera")}</button>}
+            <button role="menuitem" onClick={pickPhotos}><Icon name="image" /> {t("media.tabMedia")}</button>
+            <button role="menuitem" onClick={() => fileInput.current?.click()}><Icon name="file" /> {t("composer.file")}</button>
+            {/* one location entry: the map opens first, then it's a spot chosen on it, the GPS position or live sharing */}
+            <button role="menuitem" onClick={() => setMapPick(true)}><Icon name="location" /> {t("composer.location")}</button>
+            <button role="menuitem" onClick={() => setPollForm(true)}><Icon name="poll" /> {t("poll.poll")}</button>
+          </div>
+        </>
+      )}
       {suggestions.length > 0 && (
         <div className="mention-list" role="listbox" aria-label={colon ? t("emoji.emoji") : hash ? t("composer.tags") : t("composer.mention")}>
           {suggestions.map((s, i) => (
@@ -577,19 +591,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
             <button className="icon-btn" title={t("composer.attach")} aria-label={t("composer.attach")} aria-expanded={menu} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined} onClick={() => setMenu((m) => !m)}><Icon name="attach" /></button>
             {hasSched && <button className="icon-btn" title={t("composer.scheduled")} aria-label={t("composer.scheduled")} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined}
               onClick={() => setSchedList(true)}><Icon name="clock" /></button>}
-            {menuShown && (
-              <>
-                <div className="menu-backdrop" onClick={() => setMenu(false)} />
-                <div className={"attach-menu" + (menuClosing ? " closing" : "")} role="menu" onClick={() => setMenu(false)}>
-                  {canCamera && <button role="menuitem" onClick={takePhoto}><Icon name="camera" /> {t("composer.camera")}</button>}
-                  <button role="menuitem" onClick={pickPhotos}><Icon name="image" /> {t("media.tabMedia")}</button>
-                  <button role="menuitem" onClick={() => fileInput.current?.click()}><Icon name="file" /> {t("composer.file")}</button>
-                  {/* one location entry: the map opens first, then it's a spot chosen on it, the GPS position or live sharing */}
-                  <button role="menuitem" onClick={() => setMapPick(true)}><Icon name="location" /> {t("loc.title")}</button>
-                  <button role="menuitem" onClick={() => setPollForm(true)}><Icon name="poll" /> {t("poll.poll")}</button>
-                </div>
-              </>
-            )}
           </div>
           <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} placeholder={mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
             onChange={(t, c) => { if (recording) return; setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}

@@ -182,6 +182,7 @@ export default {
   "profile.unblock": "رفع مسدودیت",
   "profile.block": "مسدود کردن",
   "loc.title": "موقعیت مکانی",
+  "composer.location": "موقعیت", // the attach bar's short label
   "loc.mine": "موقعیت من",
   "loc.locating": "در حال پیدا کردن موقعیت…",
   "loc.drag": "نقشه را بکشید تا نشانگر روی جای دلخواهتان بیفتد.",
