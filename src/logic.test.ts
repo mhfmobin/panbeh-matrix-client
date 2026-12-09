@@ -651,3 +651,22 @@ test("sortThreads: unread first, then latest reply", () => {
   assert.deepEqual(sortThreads(xs).map((x) => x.id), ["u2", "u1", "r2", "r"]);
   assert.equal(xs[0].id, "r"); // input untouched
 });
+
+import { albumSpan, shouldDismiss } from "./logic.ts";
+test("albumSpan agrees with buildRows, shouldDismiss gates the swipe", () => {
+  const at = (id: string, sec: number, album?: string): Msg => ({ id, sender: "@x", ts: T + sec * 1000, kind: "msg", album });
+  const list = [at("p", 0), at("a", 10, "t:a"), at("b", 11, "t:a"), at("c", 12, "t:a"), at("q", 20)];
+  assert.deepEqual(albumSpan(list, 2), [1, 3]);
+  assert.deepEqual(albumSpan(list, 0), [0, 0]);
+  const h = [at("a", 0, "h"), at("b", 30, "h")];
+  assert.deepEqual([albumSpan(h, 0), albumSpan(h, 1)], [[0, 0], [1, 1]]);
+  const big = Array.from({ length: 12 }, (_, k) => at("m" + k, k, "t:big"));
+  const ids = buildRows(big, T).flatMap((r) => r.type === "album" ? [r.ids.length] : []);
+  assert.deepEqual(ids, [10, 2]);
+  assert.deepEqual([albumSpan(big, 9), albumSpan(big, 10), albumSpan(big, 11)], [[0, 9], [10, 11], [10, 11]]);
+  assert.ok(shouldDismiss(200, 10, 1, 800));
+  assert.ok(!shouldDismiss(100, 10, 1, 800));
+  assert.ok(!shouldDismiss(200, 10, 2, 800));
+  assert.ok(!shouldDismiss(200, 300, 1, 800));
+  assert.ok(!shouldDismiss(-200, 0, 1, 800));
+});

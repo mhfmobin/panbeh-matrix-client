@@ -30,6 +30,23 @@ const joinsAlbum = (prev: Msg, m: Msg, size: number) =>
   !!prev.album && prev.album === m.album && size < ALBUM_MAX && prev.sender === m.sender && day(prev.ts) === day(m.ts)
   && (prev.album !== "h" || m.ts - prev.ts <= ALBUM_GAP);
 
+/** Inclusive [start, end] of the album holding msgs[i], grouped exactly as `buildRows` does (ALBUM_MAX chunks from the run's start).
+ *  ponytail: ignores buildRows' unread-divider split; the viewer doesn't know it. */
+export function albumSpan(msgs: Msg[], i: number): [number, number] {
+  let s = i;
+  while (s > 0 && joinsAlbum(msgs[s - 1], msgs[s], 1)) s--;
+  for (;;) {
+    let e = s;
+    while (e < msgs.length - 1 && joinsAlbum(msgs[e], msgs[e + 1], e - s + 1)) e++;
+    if (e >= i) return [s, e];
+    s = e + 1;
+  }
+}
+
+/** Swipe-down-to-close: only unzoomed, downward and mostly vertical, past 15% of the height. */
+export const shouldDismiss = (dy: number, dx: number, scale: number, h: number) =>
+  scale === 1 && dy > 0 && Math.abs(dy) > Math.abs(dx) && dy > h * 0.15;
+
 /** Timeline rows: day separators + messages flagged as first/last of a same-sender burst, consecutive album members
  *  as one row, plus an "unread" divider after `unreadAfter` (a Msg id) when anything follows it (it splits albums too). */
 export function buildRows(msgs: Msg[], now = Date.now(), unreadAfter?: string): Row[] {
