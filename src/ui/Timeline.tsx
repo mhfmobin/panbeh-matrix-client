@@ -1,8 +1,8 @@
 import { t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { ClientEvent, EventTimeline, NotificationCountType, RoomEvent, RoomStateEvent, ThreadEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
-import { cancelUpload, client, loadEvent, type Upload } from "../matrix.ts";
+import { ClientEvent, EventStatus, EventTimeline, NotificationCountType, RoomEvent, RoomStateEvent, ThreadEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
+import { cancelUpload, client, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
@@ -535,17 +535,19 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
   const taken = useRef(new Set<string>());
   const [searching, setSearching] = useState(false);
   const [gaveUp, setGaveUp] = useState(false); // the server counts mentions we can't find (read point too far back, or stale)
-  const threads = unreadThreads(room).filter((th) => !taken.current.has(th.id));
+  const lastThread = useRef(0); // root time of the thread jumped to last: the button cycles on from there
+  const threads = unreadThreads(room);
   const found = unreadMentions(room);
   const mentions = found.filter((e) => !taken.current.has(e.getId()!));
   // the server's count also has mentions not loaded yet (before what's shown); taken ones stay unread until read
   const left = gaveUp ? mentions.length : Math.max(mentions.length, unreadCount(room, NotificationCountType.Highlight) - (found.length - mentions.length));
 
-  const openThread = async () => {
-    const th = threads[0];
-    taken.current.add(th.id);
-    const root = th.rootEvent ?? await loadEvent(room, th.id).catch(() => null);
-    if (root) actions.thread?.(root);
+  // scrolls the chat to the thread's root (its replies row shows the unread badge); opening it is up to the reader
+  const nextThread = () => {
+    const ts = (th: (typeof threads)[number]) => th.rootEvent?.getTs() ?? 0;
+    const th = threads.find((t) => ts(t) > lastThread.current) ?? threads[0]; // past the last one: wrap round
+    lastThread.current = ts(th);
+    actions.jump?.(th.id);
   };
   const nextMention = async () => {
     const untaken = () => unreadMentions(room).find((e) => !taken.current.has(e.getId()!));
@@ -568,7 +570,7 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
 
   return <>
     {threads.length > 0 && (
-      <button className="tl-fab" onClick={openThread} title={t("timeline.nextThread")} aria-label={t("timeline.nextThread")}>
+      <button className="tl-fab" onClick={nextThread} title={t("timeline.nextThread")} aria-label={t("timeline.nextThread")}>
         <Icon name="thread" />
         <span className="badge">{num(threads.length)}</span>
       </button>
