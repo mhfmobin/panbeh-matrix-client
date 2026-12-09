@@ -158,11 +158,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     },
   };
   // Android back, last resort (an open chat closes first): leave the search, the archive, then return to the first folder
-  const backState = useRef({ query, archive, calls, active, pick });
-  backState.current = { query, archive, calls, active, pick };
+  const backState = useRef({ query, typing, archive, calls, active, pick });
+  backState.current = { query, typing, archive, calls, active, pick };
   useEffect(() => pushBack(() => {
     const b = backState.current;
-    if (b.query) { setQuery(""); (document.activeElement as HTMLElement | null)?.blur(); return true; }
+    if (b.typing) { setQuery(""); (document.activeElement as HTMLElement | null)?.blur(); return true; }
     if (b.calls) { setCalls(false); return true; }
     if (b.archive) { setArchive(false); return true; }
     if (b.active !== BASE_FOLDERS[0].id) { b.pick(BASE_FOLDERS[0].id); return true; }
