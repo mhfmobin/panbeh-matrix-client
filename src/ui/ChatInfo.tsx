@@ -19,8 +19,7 @@ import { alertDialog, confirmDialog, editAvatar } from "./dialog.tsx";
 import { LinkSheet } from "./LinkSheet.tsx";
 import { RoomPacks } from "./Packs.tsx";
 import { identityChanged, showVerification, useUserTrust } from "./Verify.tsx";
-import { start as startCall } from "./Call.tsx";
-import { ourTransport } from "../call.ts";
+import { start as startCall, useCalls } from "./Call.tsx";
 
 /** Who the link actually lets in, by join rule (public needs no note). */
 const JOIN_HINTS: Record<string, string> = {
@@ -233,7 +232,7 @@ function MainPage({ room, nav }: { room: Room; nav: Nav }) {
   const peer = dm ? dmPeer(room) : undefined;
   const seen = usePresence(peer);
   const trust = useUserTrust(peer ?? "");
-  const sfu = usePromise(useMemo(() => ourTransport(), []));
+  const calls = useCalls(room); // the header's rule: our SFU, or a legacy call in a DM with developer options
   const photo = roomAvatarMxc(room);
   const pull = usePull(!!photo);
   const [menu, menuUi] = useMenu();
@@ -261,8 +260,8 @@ function MainPage({ room, nav }: { room: Room; nav: Nav }) {
     ["list", t("info.addChat"), () => nav.push({ kind: "add" }), !can(EventType.SpaceChild)],
   ] : [
     [muted ? "bellOff" : "bell", muted ? t("info.unmute") : t("info.mute"), (e: React.MouseEvent) => menu(e, muteItems(room))],
-    ...(dm ? [["phone", t("call.voice"), () => call(false), !sfu], ["video", t("call.video"), () => call(true), !sfu]]
-      : [["phone", t("info.call"), (e: React.MouseEvent) => menu(e, <><Item icon="phone" label={t("call.voice")} onClick={() => call(false)} /><Item icon="video" label={t("call.video")} onClick={() => call(true)} /></>), !sfu]]),
+    ...(dm ? [["phone", t("call.voice"), () => call(false), !calls.ok], ["video", t("call.video"), () => call(true), !calls.ok]]
+      : [["phone", t("info.call"), (e: React.MouseEvent) => menu(e, <><Item icon="phone" label={t("call.voice")} onClick={() => call(false)} /><Item icon="video" label={t("call.video")} onClick={() => call(true)} /></>), !calls.ok]]),
     nav.onSearch && ["search", t("common.search"), nav.onSearch],
     !dm && (room.canInvite(me()) ? ["plus", t("info.inviteShort"), () => nav.push({ kind: "invite" })] : ["link", t("info.link"), () => setQr("room")]),
   ];
@@ -460,7 +459,6 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
   const [qr, setQr] = useState(false);
   const other = userId !== me();
   const dm = findDM(userId), dmRoom = dm ? client.getRoom(dm) : null; // calls only in a DM they've joined: an invite can't ring
-  const sfu = usePromise(useMemo(() => ourTransport(), []));
   const ops = room && !isDirect(room) ? memberOps(room, userId) : null;
   const common = commonRooms(userId);
   const verified = trust?.isCrossSigningVerified();
@@ -484,8 +482,8 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
           badge={verified && other ? <Icon name="check" size={16} /> : null} avatar={(s) => <Avatar mxc={photo} name={name} id={userId} size={s} />} />
         {other && <Tiles list={[
           ["send", dm ? t("profile.message") : t("profile.startChat"), message],
-          ["phone", t("call.voice"), () => call(false), !dmRoom || !sfu],
-          ["video", t("call.video"), () => call(true), !dmRoom || !sfu],
+          ["phone", t("call.voice"), () => call(false), !dmRoom],
+          ["video", t("call.video"), () => call(true), !dmRoom],
           ["link", t("info.link"), () => setQr(true)],
         ]} />}
         <div className="ti-card ti-info">
