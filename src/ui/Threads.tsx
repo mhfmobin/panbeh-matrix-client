@@ -80,15 +80,14 @@ function ThreadCard({ room, sum, onOpen }: { room: Room; sum: ThreadSummary; onO
   const { th, replies, faces, last, unread } = sum;
   const fetched = usePromise(useMemo(() => (th.rootEvent ? null : loadEvent(room, th.id)), [room, th]));
   const root = th.rootEvent ?? fetched;
-  if (!root) return null;
   return (
-    <button className="tcard" onClick={() => onOpen(root)}>
+    <button className="tcard" onClick={() => root && onOpen(root)}>
       <span className="tcard-top">
-        <Avatar mxc={senderMember(root)?.getMxcAvatarUrl()} name={senderName(root)} id={root.getSender()!} size={34} />
-        <b>{senderName(root)}</b>
-        <time>{listTime(root.getTs())}</time>
+        <Avatar mxc={root && senderMember(root)?.getMxcAvatarUrl()} name={root ? senderName(root) : "…"} id={root?.getSender() ?? th.id} size={34} />
+        <b>{root ? senderName(root) : "…"}</b>
+        {root && <time>{listTime(root.getTs())}</time>}
       </span>
-      <span className="tcard-text" dir="auto"><PreviewText ev={root} /></span>
+      <span className="tcard-text" dir="auto">{root ? <PreviewText ev={root} /> : "…"}</span>
       <span className="tcard-foot">
         {faces.length > 0 && <ThreadFaces faces={faces} />}
         <b>{t("thread.replies", { count: replies })}</b>
@@ -100,9 +99,8 @@ function ThreadCard({ room, sum, onOpen }: { room: Room; sum: ThreadSummary; onO
 }
 
 /** The panel's threads list: All / Mine tabs in the frosted header, a card per thread. */
-export function ThreadList({ room, onOpen, onBack, topRef }: { room: Room; onOpen: (root: MatrixEvent) => void; onBack: () => void; topRef?: Ref<HTMLDivElement> }) {
+export function ThreadList({ room, onOpen, onBack, topRef, mine, setMine }: { room: Room; onOpen: (root: MatrixEvent) => void; onBack: () => void; topRef?: Ref<HTMLDivElement>; mine: boolean; setMine: (v: boolean) => void }) {
   useTick(room, [ThreadEvent.New, ThreadEvent.Update, ThreadEvent.NewReply, RoomEvent.Receipt]);
-  const [mine, setMine] = useState(false);
   const nav = useRef<HTMLElement>(null), ind = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => { // the chosen tab's pill; the first placement and resizes don't animate
     const bar = nav.current, el = ind.current, tab = bar?.querySelector<HTMLElement>("button.on");

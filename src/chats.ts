@@ -71,7 +71,8 @@ export function threadSummary(th: Thread): ThreadSummary {
   const rs = repliesOf(th);
   const faces = recentSenders(rs.map((e) => e.getSender() ?? "")).map((s) => rs.findLast((e) => e.getSender() === s)!);
   const last = th.replyToEvent?.getTs() ?? rs.at(-1)?.getTs() ?? th.rootEvent?.getTs() ?? 0;
-  const mine = th.hasCurrentUserParticipated || th.rootEvent?.getSender() === client.getUserId();
+  // ponytail: only loaded replies count (loadThreads' newest pages), so an own reply older than that is missed; the SDK's hasCurrentUserParticipated is true for every thread on Conduit
+  const me = client.getUserId(), mine = th.rootEvent?.getSender() === me || rs.some((e) => e.getSender() === me);
   return { th, replies: th.length, faces, last, unread: threadUnread(th, undefined, true), mine };
 }
 // ponytail: lists only the threads fetchRoomThreads got (first page); page through room.threadsTimelineSets to upgrade

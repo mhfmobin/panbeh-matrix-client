@@ -42,6 +42,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const [files, setFiles] = useState<File[]>(() => takeShared(room.roomId));
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadList, setThreadList] = useState(false); // the panel shows the threads list instead of a thread
+  const [listMine, setListMine] = useState(false); // the list's tab survives it remounting under a thread
   const fromList = useRef(false); // the open thread came from a card: back returns to the list
   const [viewing, setViewing] = useState<MatrixEvent | null>(null);
   const [info, setInfo] = useState(false);
@@ -233,7 +234,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
       </div>
       {(thread || showList) && (
         <aside className={"thread-panel" + (threadClosing ? " closing" : "")} inert={threadClosing} ref={panelRef}>
-          {showList && <ThreadList room={room} onOpen={openFromList} onBack={panelBack} topRef={threadTopRef} />}
+          {showList && <ThreadList room={room} onOpen={openFromList} onBack={panelBack} topRef={threadTopRef} mine={listMine} setMine={setListMine} />}
           {thread && <><ThreadHead room={room} title={t("thread.title")} onBack={panelBack} topRef={threadTopRef}
             menu={{ onList: () => { setThreadId(null); setThreadList(true); }, /* Task 4: the threads list */ onShowInChat: () => { fromList.current = false; setThreadId(null); setThreadList(false); void jump(thread.id); } }}>
             <ThreadQuote room={room} rootId={thread.id} onJump={() => void threadJumper.current?.(thread.id)} />
