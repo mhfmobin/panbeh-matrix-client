@@ -316,6 +316,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .room-head .back { display: none; }
 @media (max-width: 700px) { .room-head .back { display: inline-grid; } }
+.room-head .back.search-back { display: inline-grid; } /* search mode: ← closes it at every width */
 .thread-panel .back { display: none; }
 .room-head-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 6px; border-radius: 12px; text-align: start; transition: background 0.15s; }
 .room-head-info:hover { background: var(--hover); }
@@ -380,11 +381,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 .search-bar-pill > :last-child { justify-self: end; color: var(--accent); font-weight: 500; text-align: end; }
 .search-bar-pill > button { padding: 12px 0; color: var(--accent); font-weight: 500; }
 .search-bar-pill > .search-note { color: var(--muted); font-weight: 400; font-size: calc(13px * var(--text-scale)); }
-.search-steps { position: absolute; z-index: 5; inset-inline-end: 12px; bottom: calc(var(--composer-h, 0px) + 8px); display: flex; flex-direction: column; gap: 10px; }
+.search-steps { position: absolute; z-index: 5; inset-inline: 0; bottom: calc(var(--composer-h, 0px) + 8px); width: 100%; max-width: 760px; margin: 0 auto; padding-inline: 12px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; } /* the bar's box: the circles sit at its end edge */
+.search-steps > * { pointer-events: auto; }
 .search-step { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); }
 .search-step:disabled { opacity: 0.45; }
 .room:has(.search-bar) .timeline-fabs { display: none; } /* ↑↓ take the ↓ button's corner */
-@media (max-width: 700px) { .search-bar { padding: 4px 8px 8px; } .search-steps { inset-inline-end: 8px; } }
+@media (max-width: 700px) { .search-bar { padding: 4px 8px 8px; } .search-steps { padding-inline: 8px; } }
 .room-main:has(> .invite) .invite { margin-top: calc(var(--top-h, 0px) + 16px); }
 .room-preview .draft { color: #e53935; }
 .room-item.active .room-preview .draft { color: inherit; font-weight: 600; }

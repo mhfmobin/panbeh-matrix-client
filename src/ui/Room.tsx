@@ -113,10 +113,10 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
       const bar = barRef.current!;
       const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", bar.offsetHeight + "px"));
       ro.observe(bar);
-      return () => ro.disconnect();
+      return () => { ro.disconnect(); host.style.removeProperty("--composer-h"); };
     }
     // the composer sets --composer-h on its parent, which is now `box`: hand it on to the drop zone (where the timeline reads it)
-    const copy = () => { const v = box.style.getPropertyValue("--composer-h"); if (v) host.style.setProperty("--composer-h", v); };
+    const copy = () => { const v = box.style.getPropertyValue("--composer-h"); if (v && v !== "0px") host.style.setProperty("--composer-h", v); else host.style.removeProperty("--composer-h"); };
     const mo = new MutationObserver(copy);
     mo.observe(box, { attributes: true, attributeFilter: ["style"] });
     copy();
@@ -231,7 +231,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           </header>
         ) : search ? (
         <header className="room-head">
-          <button className="icon-btn back" onClick={() => setSearch(null)} title={t("search.close")} aria-label={t("search.close")}><Icon name="back" /></button>
+          <button className="icon-btn back search-back" onClick={() => setSearch(null)} title={t("search.close")} aria-label={t("search.close")}><Icon name="back" /></button>
           <label className="room-head-info search-pill">
             <Icon name="search" size={18} />
             <input autoFocus value={search.term} onChange={(e) => setTerm(e.target.value)} placeholder={t("common.search")} aria-label={t("search.inChat")} />

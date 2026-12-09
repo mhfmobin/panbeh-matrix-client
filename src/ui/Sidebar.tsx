@@ -10,7 +10,7 @@ import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, un
 import { applyFolderOrder, BASE_FOLDERS, inFolder, isUnread, listTime, moveFolder, normalize, num, type Folder } from "../logic.ts";
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
 import { useSortableTabs } from "./useSortableTabs.ts";
-import { pushBack } from "../back.ts";
+import { overlayOpen, pushBack } from "../back.ts";
 import { setBadge } from "../desktop.ts";
 import logo from "../logo.svg";
 import { Icon } from "../icons.tsx";
@@ -247,7 +247,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
 
 /** Esc belongs to whatever is open on top (sheets, menus, mention list, reply/edit bar) or to a field being typed in. */
 function busyEsc(e: KeyboardEvent) {
-  if (document.querySelector("[role=dialog], [role=menu], [role=listbox], .composer-mode, .select-bar")) return true;
+  if (overlayOpen() || document.querySelector(".search-pill")) return true; // .search-pill: in-chat search closes itself
   const t = e.target as HTMLInputElement | null;
   return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && t.value !== "";
 }
