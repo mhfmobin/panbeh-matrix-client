@@ -105,17 +105,16 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   }
   const [tooOld, setTooOld] = useState(false);
   const skipJump = useRef<string | null>(null);
+  const jumpCur = async () => {
+    setTooOld(false);
+    const ok = await jumper.current?.(curRoot ?? curId!, curRoot || isEncrypted(room) ? undefined : 50).catch(() => false);
+    if (!ok) setTooOld(true); // stays until retried or another match is chosen: it was a failure to open, not a clock
+  };
   useEffect(() => { // jump when the current match changes (older() appends don't change it)
     if (!curId) return;
     if (skipJump.current === curId) { skipJump.current = null; return; } // a list row tap: pickRow does the jump
-    let live = true;
-    (async () => {
-      const ok = await jumper.current?.(curRoot ?? curId, curRoot || isEncrypted(room) ? undefined : 50).catch(() => false);
-      if (live && !ok) setTooOld(true);
-    })();
-    return () => { live = false; };
+    void jumpCur();
   }, [curId]);
-  useEffect(() => { if (tooOld) { const h = setTimeout(() => setTooOld(false), 2000); return () => clearTimeout(h); } }, [tooOld]);
   const mark: SearchMark | null = useMemo(() => search && ({ term: cs.shown, currentId: markId.current, threadHit: markHit.current, open: (id: string) => void jump(id) }),
     [cs.shown, curId, cs.matches]);
   const setTerm = (term: string) => { skipJump.current = null; sinceTerm.current = cs.matches; setSearch((s) => s && { ...s, term, i: 0 }); };
@@ -336,11 +335,11 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
               </div>}
               <div className="search-bar" ref={barRef}>
                 <div className="search-bar-pill">
-                  <span />
+                  {!cs.ready || !cs.matches ? <span />
+                    : cs.more ? <button disabled={cs.paging} onClick={() => void cs.older()}>{cs.paging ? t("search.searching") : t("search.deeper")}</button>
+                    : <span className="search-note">{t("search.end")}</span>}
                   <b>{!cs.ready || !cs.matches ? "" : matches.length ? t("search.counter", { n: num(at + 1), m: num(Math.max(cs.total ?? 0, matches.length)) }) : t("search.noResults")}</b>
-                  {tooOld ? <span className="search-note">{t("search.tooOld")}</span>
-                    : cs.ready && cs.matches && cs.more && (matches.length === 0 || at >= matches.length - 1)
-                      ? <button disabled={cs.paging} onClick={() => void cs.older()}>{cs.paging ? t("search.searching") : t("search.older")}</button>
+                  {tooOld ? <button onClick={() => void jumpCur()}>{t("search.retry")}</button>
                     : matches.length > 0 ? <button onClick={() => setSearch((x) => x && { ...x, list: !x.list })}>{search.list ? t("search.showChat") : t("search.showList")}</button> : <span />}
                 </div>
               </div>
