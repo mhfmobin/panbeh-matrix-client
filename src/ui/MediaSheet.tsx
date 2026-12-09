@@ -58,8 +58,20 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const cap = useRef<HTMLDivElement>(null);
   const seen = useRef(new Set<File>());
 
-  const close = onClose;
-  useEffect(() => pushBack(() => { if (emoji) setEmoji(false); else close(); }), [emoji, close]);
+  // refs: the back handler registers once, so it keeps its place in the back stack under the editor, picker or map opened over the sheet
+  const live = useRef({ onClose, emoji, busy });
+  live.current = { onClose, emoji, busy };
+  const closed = useRef(false);
+  useEffect(() => () => { closed.current = true; }, []);
+  // closing while the files are still being read is ignored (the send goes ahead)
+  const close = () => { if (!live.current.busy) live.current.onClose(); };
+  useEffect(() => {
+    const back = () => { if (live.current.emoji) setEmoji(false); else close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); back(); } };
+    document.addEventListener("keydown", esc);
+    const off = pushBack(back);
+    return () => { document.removeEventListener("keydown", esc); off(); };
+  }, []);
 
   // a file arriving (drop, paste, share, camera, picker) is ticked at once
   useEffect(() => {
@@ -102,7 +114,8 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const [album, setAlbum] = useState<GalleryAlbum | null>(null); // null = Recent
   const [items, setItems] = useState<GalleryItem[]>([]);
   const more_ = useRef({ done: false, busy: false, gen: 0 });
-  const recheck = () => galleryStatus().then(setGstate, () => setGstate("denied"));
+  const [reload, setReload] = useState(0); // bumped when the allowed photos may have changed
+  const recheck = () => galleryStatus().then((g) => { setGstate(g); if (document.visibilityState === "visible") setReload((n) => n + 1); }, () => setGstate("denied"));
   useEffect(() => {
     if (!hasGallery) return;
     void recheck();
@@ -128,7 +141,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   }
   const itemsRef = useRef<GalleryItem[]>([]);
   itemsRef.current = items;
-  useEffect(() => { if (grid) void load(true); }, [grid, gstate, album]);
+  useEffect(() => { if (grid) void load(true); }, [grid, gstate, album, reload]);
   const near = (e: { currentTarget: HTMLElement }) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) void load(false); };
 
   const toggle = (pk: Pick) => setPicks((x) => togglePick(x, pk, same));
@@ -142,7 +155,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     setBusy(true);
     try {
       const list = await Promise.all(picks.map((x) => (x.kind === "file" ? x.file : fileOf(x.item))));
-      onSend(list, caption.trim(), asFile, asGif, sendAt);
+      if (!closed.current) onSend(list, caption.trim(), asFile, asGif, sendAt);
     } catch (e) { alertDialog(errText(e)); setBusy(false); }
   }
 
@@ -168,7 +181,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     return (
       <div key={key} className={"ms-cell" + (n ? " on" : "")}>
         <button className="ms-tile" aria-label={label} aria-pressed={!!n} onClick={() => toggle(pk)}>{body}</button>
-        <button className={"ms-pick" + (n ? " on" : "")} aria-label={t("ms.pick")} tabIndex={-1} onClick={() => toggle(pk)}>{n || ""}</button>
+        <button className={"ms-pick" + (n ? " on" : "")} aria-hidden tabIndex={-1} onClick={() => toggle(pk)}>{n || ""}</button>
         {extra}
       </div>
     );
@@ -189,7 +202,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
       <div className={"ms-back" + (sheet ? " dim" : "")} onClick={close} />
       <div className={"ms ms-" + size + (full ? " full" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")}
         style={drag ? { transform: `translateY(${Math.max(0, drag)}px)`, transition: "none" } : undefined}
-        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (emoji) setEmoji(false); else close(); } }}>
+>
         {sheet && <div className="ms-handle" {...handle}><i /></div>}
         <div className="ms-head">
           {picked ? <b>{t("ms.selected", { count: picked })}</b>
@@ -206,7 +219,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
             ) : (
               <button className="ms-cell ms-add" onClick={onPickSystem}><Icon name="plus" size={30} />{t("ms.add")}</button>
             )}
-            {view?.manage && <button className="ms-cell ms-add" onClick={() => galleryPickMore().then(setGstate, () => {})}><Icon name="settings" size={26} />{t("ms.manage")}</button>}
+            {view?.manage && <button className="ms-cell ms-add" onClick={() => galleryPickMore().then((g) => { setGstate(g); setReload((n) => n + 1); }, () => {})}><Icon name="settings" size={26} />{t("ms.manage")}</button>}
             {fileTiles.map((i) => {
               const f = files[i], pk: Pick = { kind: "file", file: f }, u = urls[i];
               return tile(`f${i}`, pk,
