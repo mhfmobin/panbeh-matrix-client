@@ -143,16 +143,19 @@ function Shell() {
   }, [room]);
   const phone = matchMedia("(max-width: 700px)").matches;
   const shown = room ?? (phone ? lastRoom.current : null);
-  // phones: the chat is built while still off-screen and slides in once its rows are there (building it in the slide's
-  // first frame held the slide back); one more frame lets them settle. Capped, for chats with no rows to wait for.
+  // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
+  // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
   const [built, setBuilt] = useState(false);
   useEffect(() => {
     if (!room) { setBuilt(false); return; }
     const t0 = performance.now();
     let id = 0, seen = false;
     const next = () => { id = requestAnimationFrame(() => {
-      if (seen || performance.now() - t0 > 300) { setBuilt(true); return; }
-      seen = !!document.querySelector(".main [data-index]");
+      if (seen || performance.now() - t0 > 400) { setBuilt(true); return; }
+      // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
+      // timeline at all (an invite): nothing to wait for.
+      const list = document.querySelector<HTMLElement>('.main [data-testid="virtuoso-item-list"]');
+      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 : !document.querySelector(".main .timeline-wrap");
       next();
     }); };
     next();
