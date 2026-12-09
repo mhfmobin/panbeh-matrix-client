@@ -175,7 +175,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   };
 
   const sheet = size === "sheet";
-  const fileTiles = [...files.keys()].reverse();
+  const fileTiles = hasGallery ? [...files.keys()].reverse() : [...files.keys()]; // web: in the order added; Android: newest first, like the gallery
   const tile = (key: string | number, pk: Pick, body: ReactNode, label: string, extra?: ReactNode) => {
     const n = num(pk);
     return (
