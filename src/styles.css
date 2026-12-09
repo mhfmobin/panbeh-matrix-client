@@ -175,8 +175,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 
 /* ---------- sidebar ---------- */
-.sidebar { margin-top: calc(-1 * env(safe-area-inset-top)); position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
-.sidebar-head { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 6px 8px; padding-inline-start: 16px; }
+.sidebar { --head-h: 56px; margin-top: calc(-1 * env(safe-area-inset-top)); position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
+.sidebar-head { display: flex; align-items: center; gap: 4px; min-height: var(--head-h); padding: 6px 8px; padding-inline-start: 16px; }
 .sidebar-head .logo { width: 30px; height: 30px; flex: none; margin-inline-end: 6px; }
 .sidebar-head > .icon-btn:first-child { margin-inline-start: -8px; } /* the back button in the logo's place */
 .sidebar-title { flex: 1; min-width: 0; margin: 0; font-size: calc(20px * var(--text-scale)); font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -196,11 +196,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* G2A: searching, the logo bar slides up out of view and the search pill takes the top (the fold's motion); the list's top gap shrinks by the bar */
 .sidebar-top { transition: transform var(--dur-slow) var(--ease-out); }
 .sidebar-head { transition: opacity var(--dur-fast); }
-.sidebar.typing .sidebar-top { transform: translateY(-56px); }
+.sidebar.typing .sidebar-top { transform: translateY(calc(-1 * var(--head-h))); }
 .sidebar.typing .sidebar-head { opacity: 0; pointer-events: none; }
 .sidebar.typing .banner { display: none; }
-.sidebar.typing > .room-list.scroll, .sidebar.typing .list-swipe > .skeleton-list { padding-top: calc(var(--top-h, 56px) - 56px); }
-.sidebar.typing .top-space { height: calc(var(--top-h, 56px) - 56px); }
+.sidebar.typing > .room-list.scroll, .sidebar.typing .list-swipe > .skeleton-list { padding-top: var(--typ-h, 0px); }
+.sidebar.typing .top-space { height: var(--typ-h, 0px); }
 .sidebar-head { position: relative; z-index: 1; } /* the title stays over the search as it slides up under it */
 .search-icon { width: 0; padding: 0; opacity: 0; overflow: hidden; flex: none; transition: width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folded .search-icon { width: 40px; opacity: 1; }
@@ -1094,14 +1094,13 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 
 /* message search */
 .room-list.scroll { overflow-y: auto; }
-.msg-results { padding: 0 8px 12px; }
-.msg-results { padding-inline: 0; }
+.msg-results { padding: 0 0 12px; }
 /* Telegram's tinted band over the chat matches and the message results */
 .band { margin: 0; padding: 6px 16px; background: var(--hover); color: var(--muted); font-size: calc(14px * var(--text-scale)); font-weight: 600; text-align: start; }
-.msg-results .muted { padding-inline: 8px; }
 .room-item-bottom > svg { flex: none; color: var(--muted); }
+.result-thumb { flex: none; width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
 .room-preview .hit { font-weight: inherit; }
-.msg-results .muted { text-align: center; }
+.msg-results .muted { padding-inline: 8px; text-align: center; }
 .user-row mark { background: none; color: var(--accent); font-weight: 600; }
 .user-row > small { flex: none; font-size: calc(12px * var(--text-scale)); color: var(--muted); }
 /* search results: read like the chat list */

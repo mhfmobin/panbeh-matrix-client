@@ -1,8 +1,8 @@
 import { t } from "../i18n.ts";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { EventTimeline, KnownMembership, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { client, isEncrypted, searchOlder, searchServer } from "../matrix.ts";
-import { isMessage } from "../hooks.ts";
+import { client, isCached, isEncrypted, mediaUrl, searchOlder, searchServer } from "../matrix.ts";
+import { isMessage, usePromise } from "../hooks.ts";
 import { backfill, backfillDone, indexOn, searchIndex } from "../searchIndex.ts";
 import { hashtagsOf, listTime, matchRange, matchRanges, mediaKind, normalize, soleHashtag, stamp, type MediaKind } from "../logic.ts";
 import { Avatar, bdi, isGroupChat, previewText, RoomAvatar, senderMember, senderName } from "./common.tsx";
@@ -52,12 +52,28 @@ function ResultRow({ ev, term, tag, onClick }: { ev: MatrixEvent; term: string; 
 
 const KIND_ICON: Record<MediaKind, IconName> = { media: "image", file: "file", audio: "mic", link: "link" };
 
+/** A thumbnail already on the device (session or media cache), else null: nothing is downloaded, and encrypted media is never decrypted for it. */
+function useCachedThumb(ev: MatrixEvent) {
+  const [p, setP] = useState<Promise<string> | null>(null);
+  useEffect(() => {
+    const c = ev.getContent(), tn = c.info?.thumbnail_url;
+    if (!["m.image", "m.video"].includes(c.msgtype ?? "")) return;
+    const tries: [Parameters<typeof isCached>[0], { w: number; h: number }][] = [];
+    if (tn) tries.push([{ url: tn }, { w: 320, h: 320 }]);
+    if (c.msgtype === "m.image" && !c.file) tries.push([c, { w: 320, h: 320 }], [c, { w: 640, h: 640 }]);
+    let live = true;
+    (async () => { for (const [x, th] of tries) if (await isCached(x, th)) { if (live) setP(mediaUrl(x, th)); return; } })().catch(() => {});
+    return () => { live = false; };
+  }, [ev]);
+  return usePromise(p);
+}
+
 /** A global result as a chat list row: the chat's avatar and name, ticks and time, "Sender: " (groups) + the text with every hit accented.
- *  ponytail: the type icon only; a cached thumbnail would need an async cache lookup per row. */
+ *  Media: a 36 px thumbnail when one is cached, else its type icon. */
 function MessageRow({ ev, term, onClick }: { ev: MatrixEvent; term: string; onClick: () => void }) {
   const room = client.getRoom(ev.getRoomId())!;
   const text = previewText(ev), ranges = matchRanges(text, term.trim());
-  const kind = mediaKind(ev.getType(), ev.getContent());
+  const kind = mediaKind(ev.getType(), ev.getContent()), thumb = useCachedThumb(ev);
   const mine = ev.getSender() === client.getUserId();
   let at = 0;
   return (
@@ -73,7 +89,7 @@ function MessageRow({ ev, term, onClick }: { ev: MatrixEvent; term: string; onCl
             {isGroupChat(room) && (mine ? t("common.you") : bdi(senderName(ev).split(" ")[0])) + ": "}
             {ranges.map(([a, b], i) => { const x = <span key={i}>{text.slice(at, a)}<b className="hit">{text.slice(a, b)}</b></span>; at = b; return x; })}{text.slice(at)}
           </span>
-          {kind && <Icon name={KIND_ICON[kind]} size={16} />}
+          {thumb ? <img className="result-thumb" src={thumb} alt="" /> : kind && <Icon name={KIND_ICON[kind]} size={16} />}
         </div>
       </div>
     </button>

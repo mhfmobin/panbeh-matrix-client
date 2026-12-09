@@ -384,8 +384,11 @@ function useTopHeight() {
     if (!el || !side) return;
     // not while typing: the search unfolds over a moment, and the list's top gap would shrink and grow back with it
     const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + (Number(side.style.getPropertyValue("--fold")) || 0) + "px"); };
-    set();
-    const ro = new ResizeObserver(set);
+    // searching, the bar slides away: the list keeps the room of what is left (the pill; the tabs and banners are gone then)
+    const head = el.querySelector<HTMLElement>(".sidebar-head");
+    const left = () => side.style.setProperty("--typ-h", el.offsetHeight - (head?.offsetHeight ?? 0) + "px");
+    set(); left();
+    const ro = new ResizeObserver(() => { set(); left(); });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
