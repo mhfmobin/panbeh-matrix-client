@@ -10,6 +10,7 @@ import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, Sy
 import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper } from "./Timeline.tsx";
 import { PinnedBar } from "./Pinned.tsx";
+import { ThreadHead, ThreadQuote } from "./Threads.tsx";
 import { NowPlaying } from "./Voice.tsx";
 import { CallBar, CallButton, useCalls } from "./Call.tsx";
 import { Composer, DropZone, type Mode } from "./Composer.tsx";
@@ -54,6 +55,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const mainRef = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null);
   useTopInset(mainRef, topRef);
   const threadJumper = useRef<Jumper>(null);
+  const panelRef = useRef<HTMLElement>(null), threadTopRef = useRef<HTMLDivElement>(null);
   useEffect(() => { // Ctrl+F (Sidebar's shortcuts)
     const open = (e: Event) => { if (room.getMyMembership() !== KnownMembership.Invite) setSearch((e as CustomEvent<string | undefined>).detail ?? ""); }; // detail: a tapped #hashtag
     addEventListener("panbeh-search", open);
@@ -121,6 +123,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const lastThread = useRef(liveThread);
   if (liveThread) lastThread.current = liveThread;
   const thread = liveThread ?? (threadShown ? lastThread.current : null); // keeps rendering while the panel slides out
+  useTopInset(panelRef, threadTopRef, !!thread);
 
   async function jump(id: string, maxPages?: number) {
     const ev = await loadEvent(room, id).catch(() => null);
@@ -212,11 +215,11 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
         )}
       </div>
       {thread && (
-        <aside className={"thread-panel" + (threadClosing ? " closing" : "")} inert={threadClosing}>
-          <header className="room-head">
-            <div className="room-head-text"><b>{t("thread.title")}</b><span>{t("thread.replies", { count: thread.length })}</span></div>
-            <button className="icon-btn" onClick={() => setThreadId(null)} aria-label={t("thread.close")}><Icon name="close" /></button>
-          </header>
+        <aside className={"thread-panel" + (threadClosing ? " closing" : "")} inert={threadClosing} ref={panelRef}>
+          <ThreadHead room={room} title={t("thread.title")} onBack={() => setThreadId(null)} topRef={threadTopRef}
+            menu={{ onList: () => {}, /* Task 4: the threads list */ onShowInChat: () => { setThreadId(null); void jump(thread.id); } }}>
+            <ThreadQuote room={room} rootId={thread.id} onJump={() => void threadJumper.current?.(thread.id)} />
+          </ThreadHead>
           <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={setSeenFor} reactions={setReactionsFor} profile={setProfile} forward={forward1} />
         </aside>
       )}
@@ -299,14 +302,14 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
 
 /** The header and the bars under it float over the messages: their height, as --top-h on the chat, is where the
  *  list starts and where jumps land. Same idea as the composer's --composer-h. */
-function useTopInset(main: RefObject<HTMLDivElement | null>, top: RefObject<HTMLDivElement | null>) {
+function useTopInset(main: RefObject<HTMLElement | null>, top: RefObject<HTMLDivElement | null>, on = true) {
   useEffect(() => {
     const host = main.current, el = top.current;
-    if (!host || !el) return;
+    if (!on || !host || !el) return;
     const ro = new ResizeObserver(() => host.style.setProperty("--top-h", el.offsetHeight + "px"));
     ro.observe(el);
     return () => { ro.disconnect(); host.style.removeProperty("--top-h"); };
-  }, []);
+  }, [on]);
 }
 
 /** ⋮ in the chat header: what doesn't fit in it. A DM's voice call is the 📞 beside it; a group's calls are both in here. */
