@@ -206,7 +206,7 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
       {items.length > 1 && <span className="mv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={(e) => { if (!moved() && !(e.target as Element).closest("button, input, .vp-bar")) setBare((b) => !b); }}>
         {video ? (
-          full ? <VideoPlayer key={ev.getId()} videoRef={videoRef} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
+          full ? <VideoPlayer key={ev.getId()} videoRef={videoRef} bare={bare} setBare={setBare} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
         ) : src ? (
           <img key={dir.current ? ev.getId() : "first"} src={src} alt={c.body ?? ""} draggable={false} className={(zoom.s > 1 ? "zoomed" : "") + (dir.current ? " slide" : "")}
             style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`, "--dir": dir.current } as CSSProperties} />
@@ -233,15 +233,18 @@ const SPEEDS = [0.5, 1, 1.5, 2];
 
 /** Our controls over a <video>: the big centre button plays (a tap on the picture toggles the viewer chrome); a bar with play, seek, time, fullscreen. Speed, loop and mute live in the viewer's ⋮ menu.
  *  `duration` (s) from the event covers files that report none (recorder webm). */
-function VideoPlayer({ src, duration, videoRef: v }: { src: string; duration: number; videoRef: RefObject<HTMLVideoElement | null> }) {
+function VideoPlayer({ src, duration, videoRef: v, bare, setBare }: { src: string; duration: number; videoRef: RefObject<HTMLVideoElement | null>; bare: boolean; setBare: (b: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [dur, setDur] = useState(duration);
-  const [shown, setShown] = useState(true);
   const [full, setFull] = useState(false);
-  const hideT = useRef(0);
-  const poke = () => { setShown(true); clearTimeout(hideT.current); hideT.current = window.setTimeout(() => setShown(false), 2500); };
+  const [tick, setTick] = useState(0); // a mouse move restarts the idle timer
+  useEffect(() => { // playing and idle: hide the viewer's chrome (the same `bare` a tap toggles)
+    if (!playing || bare) return;
+    const id = setTimeout(() => setBare(true), 2500);
+    return () => clearTimeout(id);
+  }, [playing, bare, tick]);
   const toggle = () => { const el = v.current!; if (el.paused) el.play().catch(() => {}); else el.pause(); };
   useEffect(() => {
     const onFs = () => setFull(!!document.fullscreenElement);
@@ -252,13 +255,13 @@ function VideoPlayer({ src, duration, videoRef: v }: { src: string; duration: nu
     };
     document.addEventListener("fullscreenchange", onFs);
     addEventListener("keydown", onKey);
-    return () => { clearTimeout(hideT.current); document.removeEventListener("fullscreenchange", onFs); removeEventListener("keydown", onKey); };
+    return () => { document.removeEventListener("fullscreenchange", onFs); removeEventListener("keydown", onKey); };
   }, []);
   const seek = (t: number) => { v.current!.currentTime = t; setPos(t); };
   return (
-    <div ref={box} className={"vp" + (shown || !playing ? " shown" : "") + (playing ? " playing" : "")} onPointerMove={poke}>
+    <div ref={box} className={"vp" + (playing ? " playing" : "")} onPointerMove={(e) => { if (e.pointerType === "mouse") { setBare(false); setTick((n) => n + 1); } }}>
       <video ref={v} src={src} autoPlay playsInline
-        onPlay={() => { stopPlayer(); setPlaying(true); poke(); }} onPause={() => setPlaying(false)}
+        onPlay={() => { stopPlayer(); setPlaying(true); }} onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)} />
       <button className="vp-big" onClick={toggle} aria-label={playing ? t("media.pause") : t("media.play")}><Icon name={playing ? "pause" : "play"} size={34} /></button>

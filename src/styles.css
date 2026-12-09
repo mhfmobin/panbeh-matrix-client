@@ -1084,15 +1084,14 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .mv-stage img { cursor: zoom-in; transition: transform 0.08s ease-out; }
 /* video: our own player in the viewer */
 .vp { position: relative; width: 100%; height: 100%; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
-.vp:not(.shown) { cursor: none; }
+.lightbox.bare .vp.playing { cursor: none; }
 .vp > video, .vp-big { grid-area: 1 / 1; }
 .vp-big { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; color: #fff; opacity: var(--fade, 1); transition: opacity 0.2s; }
-.vp:not(.shown) .vp-big { opacity: 0; pointer-events: none; }
 .vp-bar {
   position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(640px, 100%); display: flex; align-items: center; gap: 10px;
   padding: 8px 12px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); opacity: var(--fade, 1); transition: opacity 0.2s;
 }
-.vp:not(.shown) .vp-bar, .lightbox.bare .vp-bar, .lightbox.bare .vp.playing .vp-big { opacity: 0; pointer-events: none; }
+.lightbox.bare .vp-bar, .lightbox.bare .vp.playing .vp-big { opacity: 0; pointer-events: none; }
 .vp-bar .icon-btn { color: #fff; flex: none; }
 .vp-bar input { flex: 1; min-width: 0; accent-color: var(--accent); }
 .vp-time { flex: none; font-size: calc(12px * var(--text-scale)); font-variant-numeric: tabular-nums; }
