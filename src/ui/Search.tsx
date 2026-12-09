@@ -1,5 +1,5 @@
 import { t } from "../i18n.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EventTimeline, KnownMembership, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, isEncrypted, searchOlder, searchServer } from "../matrix.ts";
 import { isMessage } from "../hooks.ts";
@@ -24,10 +24,11 @@ const merge = (evs: MatrixEvent[]) => {
   return evs.filter((e) => !seen.has(e.getId()!) && seen.add(e.getId()!)).sort(byNewest);
 };
 
-/** Loaded messages containing the term, newest first. */
+/** Loaded messages containing the term (main timeline and loaded threads), newest first. */
 export function scanLoaded(room: Room, term: string): MatrixEvent[] {
   const t = normalize(term.trim());
-  return room.getLiveTimeline().getEvents().filter((e) => isMessage(e) && normalize(previewText(e)).includes(t)).sort(byNewest);
+  const evs = [...room.getLiveTimeline().getEvents(), ...room.getThreads().flatMap((th) => th.liveTimeline.getEvents())];
+  return merge(evs.filter((e) => isMessage(e) && normalize(previewText(e)).includes(t)));
 }
 
 function ResultRow({ ev, term, showRoom, onClick }: { ev: MatrixEvent; term: string; showRoom?: boolean; onClick: () => void }) {
@@ -51,23 +52,67 @@ function ResultRow({ ev, term, showRoom, onClick }: { ev: MatrixEvent; term: str
 /** Server results, or none if the server couldn't search (flagged through `failed`). */
 const serverOr = (p: Promise<MatrixEvent[]>, failed: () => void) => p.catch(() => { failed(); return []; });
 
-/** Debounced term (>= MIN chars) -> results, and whether the server search failed; `run` is re-evaluated whenever `deps` change. */
-function useResults(term: string, run: (t: string, failed: () => void) => Promise<MatrixEvent[]> | MatrixEvent[], deps: unknown[] = []) {
-  const [res, setRes] = useState<{ evs: MatrixEvent[]; failed: boolean } | null>(null);
+/** Debounced term (>= MIN chars) -> results, and whether the server search failed; `run` is re-evaluated whenever `deps` change.
+ *  keep: the previous results stay until the new ones land (below MIN they clear either way). */
+function useResults<X>(term: string, run: (t: string, failed: () => void) => Promise<{ evs: MatrixEvent[] } & X> | ({ evs: MatrixEvent[] } & X), deps: unknown[] = [], keep = false) {
+  const [res, setRes] = useState<({ evs: MatrixEvent[]; failed: boolean } & X) | null>(null);
   useEffect(() => {
     const t = term.trim();
     if (t.length < MIN) { setRes(null); return; }
     let live = true, failed = false;
-    setRes(null);
+    if (!keep) setRes(null);
     const tag = soleHashtag(t); // every source matches substrings: "#tag" would find "#tagging" too
     const h = setTimeout(async () => {
-      let evs = await run(tag ? t.slice(1) : t, () => { failed = true; }); // servers' full-text search may choke on "#"
-      if (tag) evs = evs.filter((e) => hashtagsOf(previewText(e)).some((x) => normalize(x) === tag));
-      if (live) setRes({ evs, failed });
+      const r = await run(tag ? t.slice(1) : t, () => { failed = true; }); // servers' full-text search may choke on "#"
+      const evs = tag ? r.evs.filter((e) => hashtagsOf(previewText(e)).some((x) => normalize(x) === tag)) : r.evs;
+      if (live) setRes({ ...r, evs, failed });
     }, 300);
     return () => { live = false; clearTimeout(h); };
   }, [term, ...deps]);
   return res;
+}
+
+export type ChatSearch = {
+  ready: boolean; matches: MatrixEvent[] | null; total: number | null; more: boolean; paging: boolean;
+  older: () => Promise<void>; failed: boolean; note: "indexed" | "loadedOnly" | null;
+};
+
+/** One search for a chat: sources by chat kind, thread replies included; the previous matches stay until the new term's land. */
+export function useChatSearch(room: Room, term: string): ChatSearch {
+  const enc = isEncrypted(room);
+  const indexed = enc && indexOn(); // search the local index, and "older" indexes further back instead of loading the timeline
+  const [more, setMore] = useState(() => indexed || !!room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS));
+  useEffect(() => { if (indexed) backfillDone(room.roomId).then((d) => setMore(!d), () => {}); }, [room, indexed]);
+  const [paging, setPaging] = useState(false);
+  const [round, setRound] = useState(0); // bumped after paging: rescan
+  const srv = useRef<{ t: string; events: MatrixEvent[]; next: string | null; total: number | null } | null>(null); // server pages so far, for the current term
+  const found = useResults<{ next: string | null; total: number | null }>(term, async (t, failed) => {
+    if (indexed) return { evs: await searchIndex(t, room.roomId).then((ix) => merge([...ix, ...scanLoaded(room, t)]), () => scanLoaded(room, t)), next: null, total: null };
+    if (enc) return { evs: scanLoaded(room, t), next: null, total: null };
+    if (srv.current?.t !== t) {
+      // offline: what the device has indexed
+      srv.current = await searchServer(t, room.roomId).then((r) => ({ t, events: r.events, next: r.next, total: r.count }),
+        async () => { failed(); return { t, events: indexOn() ? await searchIndex(t, room.roomId).catch(() => []) : [], next: null, total: null }; });
+    }
+    // the server doesn't fold ي/ك or ZWNJ; the local scan catches loaded messages it misses
+    return { evs: merge([...srv.current.events, ...scanLoaded(room, t)]), next: srv.current.next, total: srv.current.total };
+  }, [round], true);
+  const older = async () => {
+    setPaging(true);
+    const s = srv.current;
+    if (!enc && s?.next) {
+      const p = await searchServer(s.t, room.roomId, s.next).catch(() => null);
+      if (p && srv.current === s) srv.current = { ...s, events: [...s.events, ...p.events], next: p.next };
+    } else setMore(await (indexed ? backfill(room) : searchOlder(room)).catch(() => true));
+    setPaging(false);
+    setRound((r) => r + 1);
+  };
+  const ready = term.trim().length >= MIN;
+  return {
+    ready, matches: ready ? found?.evs ?? null : null, total: found?.total ?? null,
+    more: enc ? more : !!found?.next, paging, older, failed: !!found?.failed,
+    note: enc ? (indexed ? "indexed" : "loadedOnly") : null,
+  };
 }
 
 const ServerFailed = () => <p className="muted">{t("search.serverFailed")}</p>;
@@ -77,25 +122,8 @@ export function SearchSheet({ room, initial = "", onJump, onClose }: { room: Roo
   const [all, setAll] = useState(false); // across all chats
   const pill = useSlider<HTMLDivElement>();
   const enc = isEncrypted(room);
-  const indexed = enc && indexOn(); // search the local index, and "older" indexes further back instead of loading the timeline
-  const [more, setMore] = useState(() => indexed || !!room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS));
-  useEffect(() => { if (indexed) backfillDone(room.roomId).then((d) => setMore(!d), () => {}); }, [room, indexed]);
-  const [paging, setPaging] = useState(false);
-  const [round, setRound] = useState(0); // bumped after paging back: rescan
-  const found = useResults(q, (t, failed) => (indexed ? searchIndex(t, room.roomId).then((ix) => merge([...ix, ...scanLoaded(room, t)]), () => scanLoaded(room, t))
-    : enc ? scanLoaded(room, t)
-    // the server doesn't fold ي/ك or ZWNJ; the local scan catches loaded messages it misses
-    // offline: what the device has indexed
-    : searchServer(t, room.roomId).then((r) => r.events).catch(() => { failed(); return indexOn() ? searchIndex(t, room.roomId).catch(() => []) : []; })
-      .then((s) => merge([...s, ...scanLoaded(room, t)]))), [round]);
-  const res = found?.evs;
-  const older = async () => {
-    setPaging(true);
-    setMore(await (indexed ? backfill(room) : searchOlder(room)).catch(() => true));
-    setPaging(false);
-    setRound((r) => r + 1);
-  };
-  const ready = q.trim().length >= MIN;
+  const cs = useChatSearch(room, q);
+  const res = cs.matches;
   return (
     <Sheet title={t("search.inChat")} onClose={onClose}>
       <div className="picker">
@@ -108,12 +136,12 @@ export function SearchSheet({ room, initial = "", onJump, onClose }: { room: Roo
           <button className={all ? "on" : ""} onClick={() => setAll(true)}>{t("search.allChats")}</button>
         </div>
         {all ? <MessageResults term={q} onPick={(roomId, eventId) => { onClose(); requestJump(roomId, eventId); location.hash = roomId; }} /> : <>
-        {enc && <p className="muted">{indexed ? t("search.indexed") : t("search.loadedOnly")}</p>}
-        {ready && !res && <p className="muted">{t("search.searching")}</p>}
-        {found?.failed && <ServerFailed />}
+        {cs.note && <p className="muted">{cs.note === "indexed" ? t("search.indexed") : t("search.loadedOnly")}</p>}
+        {cs.ready && !res && <p className="muted">{t("search.searching")}</p>}
+        {cs.failed && <ServerFailed />}
         {res?.length === 0 && <p className="muted">{t("search.none")}</p>}
         {res?.map((ev) => <ResultRow key={ev.getId()} ev={ev} term={q} onClick={() => { onClose(); onJump(ev.getId()!, !enc); }} />)}
-        {enc && ready && more && <button className="primary" disabled={paging} onClick={older}>{paging ? t("search.searching") : t("search.older")}</button>}
+        {cs.ready && cs.more && <button className="primary" disabled={cs.paging} onClick={cs.older}>{cs.paging ? t("search.searching") : t("search.older")}</button>}
         </>}
       </div>
     </Sheet>
@@ -123,12 +151,12 @@ export function SearchSheet({ room, initial = "", onJump, onClose }: { room: Roo
 /** Sidebar: messages matching across all joined chats. */
 // ponytail: without the search index, global search only scans what's loaded in encrypted rooms; per-chat search can page back.
 export function MessageResults({ term, onPick }: { term: string; onPick: (roomId: string, eventId: string) => void }) {
-  const found = useResults(term, async (t, failed) => {
+  const found = useResults<unknown>(term, async (t, failed) => {
     const joined = client.getRooms().filter((r) => r.getMyMembership() === KnownMembership.Join);
     const server = (await serverOr(searchServer(t).then((r) => r.events), failed)).filter((e) => joined.some((r) => r.roomId === e.getRoomId()));
     const local = joined.filter((r) => !r.isSpaceRoom() && isEncrypted(r)).flatMap((r) => scanLoaded(r, t));
     if (indexOn()) local.push(...(await searchIndex(t).catch(() => [])).filter((e) => joined.some((r) => r.roomId === e.getRoomId())));
-    return merge([...server, ...local]).slice(0, 50);
+    return { evs: merge([...server, ...local]).slice(0, 50) };
   });
   if (term.trim().length < MIN) return null;
   const res = found?.evs;
