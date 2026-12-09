@@ -336,7 +336,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 :root[data-theme="dark"] .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.5) 25%, rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.27) 65%, rgb(0 0 0 / 0.13) 82%, rgb(0 0 0 / 0.04) 94%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.5) 25%, rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.27) 65%, rgb(0 0 0 / 0.13) 82%, rgb(0 0 0 / 0.04) 94%, transparent); } }
 .room-top .room-head { min-height: 0; padding: 0; gap: 8px; background: none; border: 0; }
-.room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) { /* :is() outranks .pinned-bar's own solid background further down */
+.room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor), .search-bar-pill, .search-step { /* :is() outranks .pinned-bar's own solid background further down */
   background: color-mix(in srgb, var(--panel) 85%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
@@ -365,11 +365,26 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .banner.warn { background: color-mix(in srgb, #f5a623 18%, var(--panel)); }
 .room-top .banner.danger { background: color-mix(in srgb, #e53935 15%, var(--panel)); }
 @media (prefers-reduced-transparency: reduce) {
-  .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor) {
+  .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor), .search-bar-pill, .search-step {
     background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
 .timeline { scroll-padding-top: var(--top-h, 0px); }
+
+/* search mode: the header's search pill, the counter bar in the composer's place, the ↑↓ circles (frosted by the rule above) */
+.room-top .search-pill { cursor: text; gap: 8px; padding-inline-start: 16px; padding-inline-end: 4px; color: var(--muted); }
+.search-pill input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font-size: calc(16px * var(--text-scale)); unicode-bidi: plaintext; }
+.search-pill .icon-btn { width: 40px; height: 40px; flex: none; color: var(--muted); }
+.search-bar { position: absolute; z-index: 4; inset-inline: 0; bottom: 0; width: 100%; max-width: 760px; margin: 0 auto; padding: 4px 12px 12px; animation: mode-in 0.2s var(--ease-out); }
+.search-bar-pill { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; min-height: 48px; padding-inline: 16px; border-radius: 24px; font-size: calc(15px * var(--text-scale)); }
+.search-bar-pill > :last-child { justify-self: end; color: var(--accent); font-weight: 500; text-align: end; }
+.search-bar-pill > button { padding: 12px 0; color: var(--accent); font-weight: 500; }
+.search-bar-pill > .search-note { color: var(--muted); font-weight: 400; font-size: calc(13px * var(--text-scale)); }
+.search-steps { position: absolute; z-index: 5; inset-inline-end: 12px; bottom: calc(var(--composer-h, 0px) + 8px); display: flex; flex-direction: column; gap: 10px; }
+.search-step { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); }
+.search-step:disabled { opacity: 0.45; }
+.room:has(.search-bar) .timeline-fabs { display: none; } /* ↑↓ take the ↓ button's corner */
+@media (max-width: 700px) { .search-bar { padding: 4px 8px 8px; } .search-steps { inset-inline-end: 8px; } }
 .room-main:has(> .invite) .invite { margin-top: calc(var(--top-h, 0px) + 16px); }
 .room-preview .draft { color: #e53935; }
 .room-item.active .room-preview .draft { color: inherit; font-weight: 600; }

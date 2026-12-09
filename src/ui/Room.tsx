@@ -1,10 +1,11 @@
 import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
-import { addDirect, client, dmPeer, isDirect, loadEvent } from "../matrix.ts";
+import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { clock, neshanUrl, num, stamp, textDir } from "../logic.ts";
+import { useLongPress } from "./useLongPress.ts";
+import { clock, neshanUrl, num, stamp, stepMatch, textDir } from "../logic.ts";
 import { geoClick } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
@@ -19,7 +20,7 @@ import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
 import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
 import { ForwardSheet } from "./Forward.tsx";
-import { pendingJump, SearchSheet } from "./Search.tsx";
+import { pendingJump, SearchCtx, useChatSearch, type SearchMark } from "./Search.tsx";
 import { MediaViewer, timelineMedia } from "./Media.tsx";
 import { Predecessor, Upgraded } from "./Admin.tsx";
 import { liveBeacons, onBeaconChange, sharingIn, stopSharing, useLiveLocation } from "../liveLocation.ts";
@@ -48,17 +49,80 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const [forwarding, setForwarding] = useState<MatrixEvent[] | null>(null);
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null); // multi-select: event ids of the main timeline
   const forward1 = useCallback((ev: MatrixEvent | MatrixEvent[]) => setForwarding([ev].flat()), []);
-  const [search, setSearch] = useState<string | null>(null); // the sheet's starting query, while open
+  const [search, setSearch] = useState<{ term: string; i: number; list: boolean } | null>(null); // search mode: the term, the current match (0 = newest), list view
+  const openSearch = useCallback((term = "") => setSearch({ term, i: 0, list: false }), []);
 
   const jumper = useRef<Jumper>(null);
   const mainRef = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null);
   useTopInset(mainRef, topRef);
   const threadJumper = useRef<Jumper>(null);
   useEffect(() => { // Ctrl+F (Sidebar's shortcuts)
-    const open = (e: Event) => { if (room.getMyMembership() !== KnownMembership.Invite) setSearch((e as CustomEvent<string | undefined>).detail ?? ""); }; // detail: a tapped #hashtag
+    const open = (e: Event) => { if (room.getMyMembership() !== KnownMembership.Invite) openSearch((e as CustomEvent<string | undefined>).detail); }; // detail: a tapped #hashtag
     addEventListener("panbeh-search", open);
     return () => removeEventListener("panbeh-search", open);
-  }, [room]);
+  }, [room, openSearch]);
+
+  useEffect(() => { // Android Back closes search (registered when it opens: a thread opened later closes first)
+    if (search) return pushBack(() => (overlayOpen() ? false : setSearch(null)));
+  }, [!!search]);
+  useEffect(() => { // Escape closes it on desktop, unless a menu, dialog, reply bar or selection has its own Escape
+    if (!search) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen()) { e.preventDefault(); setSearch(null); } };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [!!search]);
+
+  // the matches, and the one in view; the previous term's stay (outline included) until the new term's land
+  const cs = useChatSearch(room, search?.term ?? "");
+  const matches = cs.matches ?? [];
+  const sinceTerm = useRef<typeof cs.matches>(null); // the matches that were showing when the term last changed
+  const stale = cs.matches === sinceTerm.current;
+  const at = Math.min(search?.i ?? 0, matches.length - 1);
+  const cur = search && !stale && at >= 0 ? matches[at] : undefined;
+  const curId = cur?.getId();
+  const curRoot = cur?.threadRootId && cur.threadRootId !== curId ? cur.threadRootId : null;
+  const markId = useRef<string | null>(null), markHit = useRef<SearchMark["threadHit"]>(null);
+  if (!search) { markId.current = null; markHit.current = null; }
+  else if (cur) {
+    markId.current = curRoot ?? curId!;
+    const mates = curRoot ? matches.filter((e) => e.threadRootId === curRoot) : [];
+    markHit.current = curRoot ? { rootId: curRoot, reply: cur, nth: mates.indexOf(cur) + 1, of: mates.length } : null;
+  }
+  const [tooOld, setTooOld] = useState(false);
+  useEffect(() => { // jump when the current match changes (older() appends don't change it)
+    if (!curId) return;
+    let live = true;
+    (async () => {
+      const ok = await jumper.current?.(curRoot ?? curId, curRoot || isEncrypted(room) ? undefined : 50).catch(() => false);
+      if (live && !ok) setTooOld(true);
+    })();
+    return () => { live = false; };
+  }, [curId]);
+  useEffect(() => { if (tooOld) { const h = setTimeout(() => setTooOld(false), 2000); return () => clearTimeout(h); } }, [tooOld]);
+  const mark: SearchMark | null = useMemo(() => search && ({ term: search.term, currentId: markId.current, threadHit: markHit.current, open: (id: string) => void jump(id) }),
+    [search?.term, curId, cs.matches]);
+  const setTerm = (term: string) => { sinceTerm.current = cs.matches; setSearch((s) => s && { ...s, term, i: 0 }); };
+  const step = (dir: "older" | "newer") => { setTooOld(false); setSearch((s) => s && { ...s, i: stepMatch(at, matches.length, dir) }); };
+
+  // search mode swaps the composer for the counter bar, and with it what --composer-h holds
+  const composerBox = useRef<HTMLDivElement>(null), barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = composerBox.current, host = box?.parentElement;
+    if (!box || !host) return;
+    if (search) { // the hidden composer reports 0: the bar's height takes its place
+      const bar = barRef.current!;
+      const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", bar.offsetHeight + "px"));
+      ro.observe(bar);
+      return () => ro.disconnect();
+    }
+    // the composer sets --composer-h on its parent, which is now `box`: hand it on to the drop zone (where the timeline reads it)
+    const copy = () => { const v = box.style.getPropertyValue("--composer-h"); if (v) host.style.setProperty("--composer-h", v); };
+    const mo = new MutationObserver(copy);
+    mo.observe(box, { attributes: true, attributeFilter: ["style"] });
+    copy();
+    return () => mo.disconnect();
+  }, [!!search]);
+  const lp = useLongPress(room.getMyMembership() === KnownMembership.Invite ? undefined : () => openSearch());
 
   useEffect(() => { // Escape leaves selection mode (not while the forward sheet is open: that closes first)
     if (!sel || forwarding) return;
@@ -165,10 +229,19 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
             <button className="icon-btn" onClick={() => setForwarding(picked)} title={t("msg.forward")} aria-label={t("msg.forward")}><Icon name="forward" /></button>
             <button className="icon-btn" disabled={!canDel} onClick={delSel} title={t("common.delete")} aria-label={t("common.delete")}><Icon name="trash" /></button>
           </header>
+        ) : search ? (
+        <header className="room-head">
+          <button className="icon-btn back" onClick={() => setSearch(null)} title={t("search.close")} aria-label={t("search.close")}><Icon name="back" /></button>
+          <label className="room-head-info search-pill">
+            <Icon name="search" size={18} />
+            <input autoFocus value={search.term} onChange={(e) => setTerm(e.target.value)} placeholder={t("common.search")} aria-label={t("search.inChat")} />
+            <button className="icon-btn" onClick={() => (search.term ? setTerm("") : setSearch(null))} title={t("common.close")} aria-label={t("common.close")}><Icon name="close" size={18} /></button>
+          </label>
+        </header>
         ) : (
         <header className="room-head">
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
-          <button className="room-head-info" onClick={() => setInfo(true)} aria-label={t("room.info")}>
+          <button className="room-head-info" onClick={lp.click(() => setInfo(true))} {...lp.handlers} aria-label={t("room.info")}>
             <RoomAvatar room={room} size={40} />
             <div className="room-head-text">
               <HeadName name={room.name} />
@@ -178,7 +251,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           </button>
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
             {isDirect(room) && <CallButton room={room} />}
-            <MoreMenu room={room} onSearch={() => setSearch("")} />
+            <MoreMenu room={room} onSearch={openSearch} />
           </div>}
         </header>
         )}
@@ -206,8 +279,26 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <Invite room={room} />
         ) : (
           <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
-            <Timeline room={room} actions={actions} jumpRef={jumper} />
-            <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
+            <SearchCtx.Provider value={mark}><Timeline room={room} actions={actions} jumpRef={jumper} /></SearchCtx.Provider>
+            <div hidden={!!search} ref={composerBox}>{/* stays mounted: the draft and files survive */}
+              <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
+            </div>
+            {search && <>
+              <div className="search-steps">
+                <button className="search-step" disabled={at < 0 || stepMatch(at, matches.length, "older") === at} onClick={() => step("older")} title={t("search.stepOlder")} aria-label={t("search.stepOlder")}><Icon name="up" /></button>
+                <button className="search-step" disabled={at < 0 || stepMatch(at, matches.length, "newer") === at} onClick={() => step("newer")} title={t("search.stepNewer")} aria-label={t("search.stepNewer")}><Icon name="down" /></button>
+              </div>
+              <div className="search-bar" ref={barRef}>
+                <div className="search-bar-pill">
+                  <span />
+                  <b>{!cs.ready || !cs.matches ? "" : matches.length ? t("search.counter", { n: num(at + 1), m: num(Math.max(cs.total ?? 0, matches.length)) }) : t("search.noResults")}</b>
+                  {tooOld ? <span className="search-note">{t("search.tooOld")}</span>
+                    : cs.ready && cs.matches && cs.more && (matches.length === 0 || at >= matches.length - 1)
+                      ? <button disabled={cs.paging} onClick={() => void cs.older()}>{cs.paging ? t("search.searching") : t("search.older")}</button>
+                    : matches.length > 0 ? <button onClick={() => setSearch((x) => x && { ...x, list: !x.list })}>{search.list ? t("search.showChat") : t("search.showList")}</button> : <span />}
+                </div>
+              </div>
+            </>}
           </DropZone>
         )}
       </div>
@@ -220,8 +311,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={setSeenFor} reactions={setReactionsFor} profile={setProfile} forward={forward1} />
         </aside>
       )}
-      {search !== null && <SearchSheet key={search} room={room} initial={search} onJump={(id, server) => searchJump(id, server ? 50 : undefined)} onClose={() => setSearch(null)} />}
-      {info && <RoomInfo room={room} onClose={() => setInfo(false)} onSearch={() => setSearch("")} />}
+      {info && <RoomInfo room={room} onClose={() => setInfo(false)} onSearch={openSearch} />}
       {seenFor && <SeenBy room={room} ev={seenFor} onClose={() => setSeenFor(null)} />}
       {reactionsFor && <ReactedBy room={room} ev={reactionsFor} onClose={() => setReactionsFor(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}

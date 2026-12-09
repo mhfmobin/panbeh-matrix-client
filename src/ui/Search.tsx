@@ -1,5 +1,5 @@
 import { t } from "../i18n.ts";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { EventTimeline, KnownMembership, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, isEncrypted, searchOlder, searchServer } from "../matrix.ts";
 import { isMessage } from "../hooks.ts";
@@ -77,6 +77,11 @@ export type ChatSearch = {
   older: () => Promise<void>; failed: boolean; note: "indexed" | "loadedOnly" | null;
 };
 
+/** What the chat's timeline needs to mark the matches: the term to highlight, the current match's bubble (a thread reply's root),
+ *  and, for a thread reply, the strip under that root. */
+export type SearchMark = { term: string; currentId: string | null; threadHit: { rootId: string; reply: MatrixEvent; nth: number; of: number } | null; open: (replyId: string) => void };
+export const SearchCtx = createContext<SearchMark | null>(null);
+
 /** One search for a chat: sources by chat kind, thread replies included; the previous matches stay until the new term's land. */
 export function useChatSearch(room: Room, term: string): ChatSearch {
   const enc = isEncrypted(room);
@@ -88,6 +93,7 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
   const srv = useRef<{ k: string; t: string; failed: boolean; events: MatrixEvent[]; next: string | null; total: number | null } | null>(null); // server pages so far, for the current term
   const req = useRef(0);
   const [olderFailed, setOlderFailed] = useState(false);
+  useEffect(() => setOlderFailed(false), [term, room]); // a failed older page belongs to the term it failed for
   const found = useResults<{ next: string | null; total: number | null }>(term, async (t, failed) => {
     if (indexed) return { evs: await searchIndex(t, room.roomId).then((ix) => merge([...ix, ...scanLoaded(room, t)]), () => scanLoaded(room, t)), next: null, total: null };
     if (enc) return { evs: scanLoaded(room, t), next: null, total: null };
