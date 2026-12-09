@@ -516,7 +516,7 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .msg.mine .reply-quote > b { color: inherit; }
 .reply-quote > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 
-:root[dir="rtl"] :is(.reactions, .thread-link) { direction: rtl; } /* the page's direction back, inside the physically LTR row */
+:root[dir="rtl"] :is(.reactions, .thr-row) { direction: rtl; } /* the page's direction back, inside the physically LTR row */
 .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .reactions button {
   display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border-radius: 12px;
@@ -548,10 +548,17 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .msg.mine .rx-faces .avatar { border-color: var(--bubble-out); }
 .reactions button.on .rx-faces .avatar { border-color: var(--accent); }
 
-.thread-link {
-  display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 4px 10px; border-radius: 14px;
-  background: var(--bubble-in); box-shadow: var(--shadow); color: var(--accent); font-size: calc(13px * var(--text-scale)); font-weight: 600;
-}
+/* Slack-style replies row (the page's direction, not the bubble's: Persian text makes the bubble rtl in English): inside the root's bubble, or a frosted pill under a picture */
+.thr-row { direction: ltr; display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 7px; padding: 7px 0 0; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); color: var(--accent); font-size: calc(12.5px * var(--text-scale)); text-align: start; min-height: 36px; box-sizing: border-box; }
+.thr-row b { font-weight: 600; flex: none; }
+.thr-row .when { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.thr-row .rx-faces .avatar { border-color: var(--bubble-in); }
+.thr-row .badge { flex: none; }
+.bubble:has(> .thr-row) > .msg-meta { bottom: 43px; } /* the time stays on the last text line, above the row */
+.bubble:has(> .thr-row):has(> .reactions) > .msg-meta { bottom: 57px; }
+.msg.mine .thr-row { color: inherit; } .msg.mine .thr-row .when { color: var(--out-meta); }
+.msg.mine .thr-row .rx-faces .avatar { border-color: var(--bubble-out); }
+.thr-pill { margin-top: 4px; padding: 5px 12px; min-height: 38px; border-radius: 20px; border-top: 0; font-size: calc(13px * var(--text-scale)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
 
 .msg-actions { /* a failed message's resend/delete; everything else is in the right-click / long-press menu */
   position: relative; display: flex; gap: 2px; align-self: center; padding: 2px; border-radius: 18px;
@@ -560,7 +567,6 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .msg-actions > button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .msg-actions > button:hover { background: var(--hover); color: var(--text); }
 .tick.failed { color: #e53935; font-weight: 700; }
-.thread-link .badge { margin-inline-start: 4px; }
 .quick-react {
   position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5; display: flex; gap: 2px; padding: 4px;
   border-radius: 22px; background: var(--panel); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
@@ -837,10 +843,10 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 /* Telegram's attach tabs: icons over labels in a frosted bar, as wide as its buttons, from the clip's side */
 .attach-menu {
   position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline-start: 12px; width: max-content; max-width: calc(100% - 24px); display: flex; padding: 4px; border-radius: 20px;
-  background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
 }
-@media (prefers-reduced-transparency: reduce) { .attach-menu { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.attach-menu, .thr-pill { background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); } /* the chat's frost */
+@media (prefers-reduced-transparency: reduce) { .attach-menu, .thr-pill { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .attach-menu > button {
   flex: none; min-width: 60px; display: grid; justify-items: center; gap: 4px; padding: 8px 8px 6px; border-radius: 16px;
   font-size: calc(11px * var(--text-scale)); line-height: 1.3; text-align: center; cursor: pointer;

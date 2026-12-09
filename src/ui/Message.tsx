@@ -9,7 +9,8 @@ import { DecryptionFailureCode, EventShieldColour, EventShieldReason, type Event
 import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGif, loadEvent, mediaUrl, pinnedIds, prefetch, quickReaction, seenBy, toggleGif, togglePin } from "../matrix.ts";
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
 import { chainOf, usePromise } from "../hooks.ts";
-import { threadUnread } from "../chats.ts";
+import { threadSummary } from "../chats.ts";
+import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
 import { Avatar, colorFor, copyText, errText, formatSize, isGroupChat, me, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
@@ -224,6 +225,7 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
   const content = ev.getContent();
   const media = !!album || content.msgtype === "m.image" || content.msgtype === "m.video" || ev.getType() === EventType.Sticker;
   const thread = actions.thread ? room.getThread(ev.getId()!) : null; // thread summaries only in the main timeline
+  const sum = thread && thread.length > 0 ? threadSummary(thread) : null;
   const replyTo = ev.getRelation()?.is_falling_back ? undefined : ev.replyEventId; // thread fallback isn't a real reply
   const canDelete = items.every((e) => e.getSender() === me() || room.currentState.maySendRedactionForEvent(e, me()));
   const canPin = !!ev.getId() && room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me());
@@ -362,14 +364,10 @@ export function Message({ ev, room, first, last, actions, flash, enter, album }:
             <span>{clock(ev.getTs())}</span>
             {mine && <Ticks ev={ev} room={room} />}
           </span>
+          {!media && sum && <ThreadRow sum={sum} onOpen={() => actions.thread?.(ev)} />}
         </div>
         {media && reactions /* no bubble around a picture to hold them */}
-        {thread && thread.length > 0 && (
-          <button className="thread-link" onClick={() => actions.thread?.(ev)}>
-            <Icon name="thread" size={15} /> {t("thread.replies", { count: thread.length })}
-            {threadUnread(thread, undefined, true) > 0 && <span className="badge">{num(threadUnread(thread, undefined, true))}</span>}
-          </button>
-        )}
+        {media && sum && <ThreadRow sum={sum} pill onOpen={() => actions.thread?.(ev)} />}
       </div>
       {failed && (
         <div className="msg-actions">

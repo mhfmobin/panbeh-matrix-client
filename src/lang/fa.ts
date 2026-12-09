@@ -342,6 +342,7 @@ export default {
   "loc.stop": "قطع",
   "thread.title": "رشته‌ی گفتگو",
   "thread.replies": "{count} پاسخ",
+  "thread.lastReply": "آخرین پاسخ {time}",
   "thread.close": "بستن رشته",
   "invite.by": "{name} شما را دعوت کرد",
   "invite.you": "به این گفتگو دعوت شده‌اید",

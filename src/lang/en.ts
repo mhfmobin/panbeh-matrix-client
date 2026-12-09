@@ -359,6 +359,7 @@ export default {
   "loc.stop": "Stop",
   "thread.title": "Thread",
   "thread.replies": "{count} replies",
+  "thread.lastReply": "Last reply {time}",
   "thread.replies.one": "{count} reply",
   "thread.close": "Close thread",
   "invite.by": "{name} invited you",
