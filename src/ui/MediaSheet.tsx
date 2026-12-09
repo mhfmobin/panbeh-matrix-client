@@ -1,0 +1,261 @@
+import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import type { Room } from "matrix-js-sdk";
+import { isHeicBlob, viewable } from "../heic.ts";
+import { t } from "../i18n.ts";
+import { Icon } from "../icons.tsx";
+import { pushBack } from "../back.ts";
+import { emoteMap } from "../matrix.ts";
+import { clipboardImages, isNative } from "../native.ts";
+import { fileOf, galleryAlbums, galleryList, galleryOpenSettings, galleryPickMore, galleryRequest, galleryStatus, hasGallery, thumbUrl, type GalleryItem, type GalleryAlbum } from "../gallery.ts";
+import { fmtDuration, galleryView, sheetSize, togglePick, type GalleryState } from "../logic.ts";
+import { bdi, ContextMenu, errText, formatSize } from "./common.tsx";
+import { EmojiPanel } from "./Emoji.tsx";
+import { caretOf, EmoteInput, placeCaret } from "./EmoteInput.tsx";
+import { alertDialog, editable, editImage } from "./dialog.tsx";
+import { isSendKey } from "./Settings.tsx";
+import { SchedulePicker } from "./Scheduled.tsx";
+import { useLongPress } from "./useLongPress.ts";
+
+type Files = (f: (x: File[]) => File[]) => void;
+type Pick = { kind: "gallery"; item: GalleryItem } | { kind: "file"; file: File };
+const same = (a: Pick, b: Pick) => (a.kind === "gallery" ? b.kind === "gallery" && a.item.id === b.item.id : b.kind === "file" && a.file === b.file);
+const PAGE = 60;
+
+/** Files pasted into a caption or composer box. On Android the WebView hands the paste event no image (it stays on the system
+ *  clipboard as a content:// URI), so the native side reads it off the clipboard like a picked photo. */
+export function pasteFiles(e: ClipboardEvent, setFiles: Files) {
+  const f = [...e.clipboardData.files];
+  if (f.length) { e.preventDefault(); setFiles((x) => [...x, ...f]); return; }
+  if (isNative) clipboardImages().then((g) => g?.length && setFiles((x) => [...x, ...g]));
+}
+
+type Props = { room: Room; open: boolean; onClose: () => void; files: File[]; setFiles: Files; canSchedule: boolean;
+  onSend: (files: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) => void; tabs: ReactNode; onCamera: () => void; onPickSystem: () => void;
+  /** a photo just taken: the editor opens on it straight away */
+  editNext?: File | null; onEditing?: () => void };
+
+/** The attach sheet: the phone's gallery (Android) and the files dropped, pasted or picked, as tiles to tick; then a caption bar. State resets on close. */
+export function MediaSheet(p: Props) {
+  return p.open ? <Sheet {...p} /> : null;
+}
+
+function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCamera, onPickSystem, editNext, onEditing }: Props) {
+  const size = sheetSize(innerWidth, matchMedia("(pointer: fine)").matches);
+  const [picks, setPicks] = useState<Pick[]>([]);
+  const [caption, setCaption] = useState("");
+  const [asFile, setAsFile] = useState(false);
+  const [asGif, setAsGif] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const [albumMenu, setAlbumMenu] = useState<{ x: number; y: number } | null>(null);
+  const [sendMenu, setSendMenu] = useState<{ x: number; y: number } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [emoji, setEmoji] = useState(false);
+  const [full, setFull] = useState(false);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [urls, setUrls] = useState<(string | null)[]>([]);
+  const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y }) : undefined);
+  const cap = useRef<HTMLDivElement>(null);
+  const seen = useRef(new Set<File>());
+
+  const close = onClose;
+  useEffect(() => pushBack(() => { if (emoji) setEmoji(false); else close(); }), [emoji, close]);
+
+  // a file arriving (drop, paste, share, camera, picker) is ticked at once
+  useEffect(() => {
+    const fresh = files.filter((f) => !seen.current.has(f));
+    if (!fresh.length) return;
+    fresh.forEach((f) => seen.current.add(f));
+    setPicks((x) => [...x, ...fresh.map((file): Pick => ({ kind: "file", file }))]);
+  }, [files]);
+  /** `old` became `now` (typed as HEIC, edited): the same tile, the same place in the picks */
+  const swap = (old: File, now: File) => {
+    seen.current.add(now);
+    setFiles((x) => x.map((y) => (y === old ? now : y)));
+    setPicks((x) => x.map((y) => (y.kind === "file" && y.file === old ? { kind: "file", file: now } : y)));
+  };
+  // pickers (desktop Chrome, some Android galleries) give a HEIC no type: it would go as a file nothing can show
+  useEffect(() => {
+    files.forEach(async (f) => {
+      if ((!f.type || f.type === "application/octet-stream") && await isHeicBlob(f)) swap(f, new File([f], f.name, { type: "image/heic", lastModified: f.lastModified }));
+    });
+  }, [files]);
+  useEffect(() => {
+    let u: (string | null)[] = [], gone = false;
+    // a HEIC previews as a JPEG copy: decoding takes a moment, the rest show at once
+    void Promise.all(files.map(async (f) => (f.type.startsWith("image/") ? URL.createObjectURL(await viewable(f).catch(() => f)) : null)))
+      .then((x) => { u = x; if (gone) u.forEach((y) => y && URL.revokeObjectURL(y)); else setUrls(x); });
+    return () => { gone = true; u.forEach((x) => x && URL.revokeObjectURL(x)); };
+  }, [files]);
+  const edit = async (f: File) => {
+    const e = await editImage(f, { room });
+    if (e && e !== f) swap(f, e);
+  };
+  useEffect(() => {
+    if (editNext && files.includes(editNext)) { onEditing?.(); void edit(editNext); }
+  }, [editNext, files]);
+
+  // ---- the phone's gallery (Android) ----
+  const [gstate, setGstate] = useState<GalleryState | null>(null);
+  const view = gstate ? galleryView(gstate) : null;
+  const [albums, setAlbums] = useState<GalleryAlbum[]>([]);
+  const [album, setAlbum] = useState<GalleryAlbum | null>(null); // null = Recent
+  const [items, setItems] = useState<GalleryItem[]>([]);
+  const more_ = useRef({ done: false, busy: false, gen: 0 });
+  const recheck = () => galleryStatus().then(setGstate, () => setGstate("denied"));
+  useEffect(() => {
+    if (!hasGallery) return;
+    void recheck();
+    document.addEventListener("visibilitychange", recheck); // back from the settings
+    return () => document.removeEventListener("visibilitychange", recheck);
+  }, []);
+  const grid = !!view?.grid;
+  useEffect(() => { if (grid) void galleryAlbums().then(setAlbums, () => {}); }, [grid, gstate]);
+  async function load(reset: boolean) {
+    const m = more_.current;
+    if (reset) { m.gen++; m.done = false; m.busy = false; setItems([]); }
+    if (m.busy || m.done) return;
+    m.busy = true;
+    const gen = m.gen;
+    const last = reset ? undefined : itemsRef.current.at(-1);
+    try {
+      const page = await galleryList({ album: album?.id, before: last?.date, beforeId: last?.id, limit: PAGE });
+      if (gen !== m.gen) return;
+      if (page.length < PAGE) m.done = true;
+      setItems((x) => (reset ? page : [...x, ...page]));
+    } catch { if (gen === m.gen) m.done = true; }
+    if (gen === m.gen) m.busy = false;
+  }
+  const itemsRef = useRef<GalleryItem[]>([]);
+  itemsRef.current = items;
+  useEffect(() => { if (grid) void load(true); }, [grid, gstate, album]);
+  const near = (e: { currentTarget: HTMLElement }) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) void load(false); };
+
+  const toggle = (pk: Pick) => setPicks((x) => togglePick(x, pk, same));
+  const num = (pk: Pick) => picks.findIndex((x) => same(x, pk)) + 1;
+  const picked = picks.length;
+  const hasVideo = picks.some((x) => (x.kind === "gallery" ? x.item.kind === "video" : x.file.type.startsWith("video/")));
+  const hasImage = picks.some((x) => (x.kind === "gallery" ? x.item.kind === "image" : x.file.type.startsWith("image/")));
+
+  async function go(sendAt?: number) {
+    if (busy || !picked) return;
+    setBusy(true);
+    try {
+      const list = await Promise.all(picks.map((x) => (x.kind === "file" ? x.file : fileOf(x.item))));
+      onSend(list, caption.trim(), asFile, asGif, sendAt);
+    } catch (e) { alertDialog(errText(e)); setBusy(false); }
+  }
+
+  function insertEmoji(s: string) {
+    const el = cap.current, [a, b] = el ? caretOf(el) : [caption.length, caption.length];
+    setCaption(caption.slice(0, a) + s + caption.slice(b));
+    requestAnimationFrame(() => el && placeCaret(el, a + s.length));
+  }
+
+  // bottom sheet: the handle drags it up to full height, down to close
+  const y0 = useRef(0);
+  const handle = {
+    onPointerDown: (e: React.PointerEvent) => { y0.current = e.clientY; setDrag(0); e.currentTarget.setPointerCapture(e.pointerId); },
+    onPointerMove: (e: React.PointerEvent) => { if (drag !== null) setDrag(e.clientY - y0.current); },
+    onPointerUp: () => { const d = drag ?? 0; setDrag(null); if (d < -40) setFull(true); else if (d > 80) (full ? setFull(false) : close()); },
+    onPointerCancel: () => setDrag(null),
+  };
+
+  const sheet = size === "sheet";
+  const fileTiles = [...files.keys()].reverse();
+  const tile = (key: string | number, pk: Pick, body: ReactNode, label: string, extra?: ReactNode) => {
+    const n = num(pk);
+    return (
+      <div key={key} className={"ms-cell" + (n ? " on" : "")}>
+        <button className="ms-tile" aria-label={label} aria-pressed={!!n} onClick={() => toggle(pk)}>{body}</button>
+        <button className={"ms-pick" + (n ? " on" : "")} aria-label={t("ms.pick")} tabIndex={-1} onClick={() => toggle(pk)}>{n || ""}</button>
+        {extra}
+      </div>
+    );
+  };
+
+  const card = view && view.card !== "none" && (
+    <div className="ms-card">
+      <b>{t("ms.accessTitle")}</b>
+      <p>{t("ms.accessBody")}</p>
+      {view.card === "ask" && <button className="primary" onClick={() => galleryRequest().then(setGstate, () => {})}>{t("ms.allow")}</button>}
+      {view.card === "blocked" && <button className="primary" onClick={() => void galleryOpenSettings()}>{t("ms.openSettings")}</button>}
+      <button className="ms-link" onClick={onPickSystem}>{t("ms.chooseGallery")}</button>
+    </div>
+  );
+
+  return (
+    <>
+      <div className={"ms-back" + (sheet ? " dim" : "")} onClick={close} />
+      <div className={"ms ms-" + size + (full ? " full" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")}
+        style={drag ? { transform: `translateY(${Math.max(0, drag)}px)`, transition: "none" } : undefined}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (emoji) setEmoji(false); else close(); } }}>
+        {sheet && <div className="ms-handle" {...handle}><i /></div>}
+        <div className="ms-head">
+          {picked ? <b>{t("ms.selected", { count: picked })}</b>
+            : grid ? <button className="ms-album" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAlbumMenu({ x: r.left, y: r.bottom }); }}>{album?.name ?? t("ms.recent")} <Icon name="down" size={16} /></button>
+            : <b>{t("ms.title")}</b>}
+          {picked > 0 && (hasVideo || hasImage) && (
+            <button className="icon-btn ms-more" aria-label={t("common.more")} title={t("common.more")} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.bottom }); }}><Icon name="more" /></button>
+          )}
+        </div>
+        {card ? card : (
+          <div className="ms-grid" onScroll={near}>
+            {grid ? (
+              <button className="ms-cell ms-camera" onClick={onCamera}><Icon name="camera" size={30} />{t("composer.camera")}</button>
+            ) : (
+              <button className="ms-cell ms-add" onClick={onPickSystem}><Icon name="plus" size={30} />{t("ms.add")}</button>
+            )}
+            {view?.manage && <button className="ms-cell ms-add" onClick={() => galleryPickMore().then(setGstate, () => {})}><Icon name="settings" size={26} />{t("ms.manage")}</button>}
+            {fileTiles.map((i) => {
+              const f = files[i], pk: Pick = { kind: "file", file: f }, u = urls[i];
+              return tile(`f${i}`, pk,
+                u ? <img src={u} alt="" /> : <span className="ms-file"><Icon name="file" size={28} /><b>{bdi(f.name)}</b><small dir="auto">{formatSize(f.size)}</small></span>,
+                f.name,
+                size === "compact" && u && num(pk) > 0 && editable(f) && <button className="ms-brush" aria-label={t("edit.edit")} title={t("edit.edit")} onClick={() => void edit(f)}><Icon name="brush" size={16} /></button>);
+            })}
+            {grid && items.map((it) => tile(it.id, { kind: "gallery", item: it },
+              <>
+                <img src={thumbUrl(it.id, 256)} alt="" loading="lazy" />
+                {it.kind === "video" && <span className="ms-dur"><Icon name="play" size={10} />{it.duration ? fmtDuration(it.duration) : ""}</span>}
+              </>, it.name))}
+          </div>
+        )}
+        {picked > 0 ? (
+          <div className="ms-compose">
+            <div className="ms-cap">
+              <EmoteInput className="ms-caption" inputRef={cap} autoFocus={!sheet} value={caption} emotes={emoteMap(room)} placeholder={t("composer.caption")} aria-label={t("send.caption")}
+                onChange={setCaption} onPaste={(e) => pasteFiles(e, setFiles)}
+                onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); void go(); } }} />
+              <button className="icon-btn ms-emoji" aria-label={t("packs.both")} aria-expanded={emoji} onMouseDown={(e) => e.preventDefault()} onClick={() => setEmoji((x) => !x)}><Icon name="smile" /></button>
+            </div>
+            <button className="send-btn ready ms-send" aria-label={t("composer.send")} title={t("composer.send")} disabled={busy} aria-busy={busy} onClick={press.click(() => void go())} {...press.handlers}>
+              <Icon name="send" /><span className="ms-badge">{picked}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="ms-tabs" role="menu" onClickCapture={(e) => { if (grid && (e.target as Element).closest("[data-tab=photos]")) e.stopPropagation(); }}>{tabs}</div>
+        )}
+        {emoji && <EmojiPanel room={room} onEmoji={(k, custom) => insertEmoji(custom ? k + " " : k)} onClose={() => setEmoji(false)} />}
+      </div>
+      {more && (
+        <ContextMenu {...more} target=".ms-more" onClose={() => setMore(null)}>
+          {hasImage && <button role="menuitemcheckbox" aria-checked={asFile} onClick={() => { setMore(null); setAsFile((x) => !x); }}><Icon name={asFile ? "check" : "file"} /> {t("send.asFile")}</button>}
+          {hasVideo && <button role="menuitemcheckbox" aria-checked={asGif} onClick={() => { setMore(null); setAsGif((x) => !x); }}><Icon name={asGif ? "check" : "video"} /> {t("send.asGif")}</button>}
+        </ContextMenu>
+      )}
+      {albumMenu && (
+        <ContextMenu {...albumMenu} target=".ms-album" onClose={() => setAlbumMenu(null)}>
+          <button role="menuitem" onClick={() => { setAlbumMenu(null); setAlbum(null); }}>{t("ms.recent")}</button>
+          {albums.map((a) => <button key={a.id} role="menuitem" onClick={() => { setAlbumMenu(null); setAlbum(a); }}>{a.name} <small>{a.count}</small></button>)}
+        </ContextMenu>
+      )}
+      {sendMenu && (
+        <ContextMenu {...sendMenu} target=".ms-send" onClose={() => setSendMenu(null)}>
+          <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="clock" /> {t("schedule.title")}</button>
+        </ContextMenu>
+      )}
+      {picking && <SchedulePicker onPick={(ts) => { setPicking(false); void go(ts); }} onClose={() => setPicking(false)} />}
+    </>
+  );
+}

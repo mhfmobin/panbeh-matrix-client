@@ -1,5 +1,4 @@
-import { registerPlugin } from "@capacitor/core";
-import { isHeadless, isNative } from "./native.ts";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { GalleryState } from "./logic.ts";
 
 export type { GalleryState } from "./logic.ts";
@@ -18,7 +17,9 @@ type MediaPlugin = {
 };
 
 /** The in-app gallery only exists in the Android app (MediaPlugin.java); the web build uses the file picker. */
-export const hasGallery = isNative && !isHeadless;
+// native.ts' isNative && !isHeadless, spelled out: importing native.ts from here made an import cycle (native -> Settings -> Composer -> gallery) that read isNative too early
+const service = !!(window as unknown as { PanbehAndroid?: unknown }).PanbehAndroid;
+export const hasGallery = (service || Capacitor.isNativePlatform()) && !(service && new URLSearchParams(location.search).has("headless"));
 
 const plugin = registerPlugin<MediaPlugin>("Media");
 const no = () => Promise.reject(new Error("no gallery"));
