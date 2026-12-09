@@ -58,13 +58,21 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const [search, setSearch] = useState<{ term: string; i: number; list: boolean } | null>(null); // search mode: the term, the current match (0 = newest), list view
   const openSearch = useCallback((term = "") => setSearch({ term, i: 0, list: false }), []);
 
+  const isOpen = useRef(false), setTermRef = useRef<(t: string) => void>(() => {}), inputRef = useRef<HTMLInputElement>(null);
+  isOpen.current = !!search;
   const jumper = useRef<Jumper>(null);
   const mainRef = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null);
   useTopInset(mainRef, topRef);
   const threadJumper = useRef<Jumper>(null);
   const panelRef = useRef<HTMLElement>(null), threadTopRef = useRef<HTMLDivElement>(null);
   useEffect(() => { // Ctrl+F (Sidebar's shortcuts)
-    const open = (e: Event) => { if (room.getMyMembership() !== KnownMembership.Invite) openSearch((e as CustomEvent<string | undefined>).detail); }; // detail: a tapped #hashtag
+    const open = (e: Event) => { // detail: a tapped #hashtag
+      if (room.getMyMembership() === KnownMembership.Invite) return;
+      const d = (e as CustomEvent<string | undefined>).detail;
+      if (!isOpen.current) openSearch(d);
+      else if (d) setTermRef.current(d); // already open: a tag replaces the term, Ctrl+F only refocuses
+      else inputRef.current?.focus();
+    };
     addEventListener("panbeh-search", open);
     return () => removeEventListener("panbeh-search", open);
   }, [room, openSearch]);
@@ -74,7 +82,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   }, [!!search]);
   useEffect(() => { // Escape closes it on desktop, unless a menu, dialog, reply bar or selection has its own Escape
     if (!search) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen()) { e.preventDefault(); setSearch(null); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen() && !(e.target as Element | null)?.closest?.(".thread-panel")) { e.preventDefault(); setSearch(null); } };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [!!search]);
@@ -108,10 +116,11 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
     return () => { live = false; };
   }, [curId]);
   useEffect(() => { if (tooOld) { const h = setTimeout(() => setTooOld(false), 2000); return () => clearTimeout(h); } }, [tooOld]);
-  const mark: SearchMark | null = useMemo(() => search && ({ term: search.term, currentId: markId.current, threadHit: markHit.current, open: (id: string) => void jump(id) }),
-    [search?.term, curId, cs.matches]);
-  const setTerm = (term: string) => { sinceTerm.current = cs.matches; setSearch((s) => s && { ...s, term, i: 0 }); };
-  const step = (dir: "older" | "newer") => { setTooOld(false); setSearch((s) => s && { ...s, i: stepMatch(at, matches.length, dir) }); };
+  const mark: SearchMark | null = useMemo(() => search && ({ term: cs.shown, currentId: markId.current, threadHit: markHit.current, open: (id: string) => void jump(id) }),
+    [cs.shown, curId, cs.matches]);
+  const setTerm = (term: string) => { skipJump.current = null; sinceTerm.current = cs.matches; setSearch((s) => s && { ...s, term, i: 0 }); };
+  setTermRef.current = setTerm;
+  const step = (dir: "older" | "newer") => { skipJump.current = null; setTooOld(false); setSearch((s) => s && { ...s, i: stepMatch(at, matches.length, dir) }); };
 
   // search mode swaps the composer for the counter bar, and with it what --composer-h holds
   const composerBox = useRef<HTMLDivElement>(null), barRef = useRef<HTMLDivElement>(null);
@@ -266,7 +275,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <button className="icon-btn back search-back" onClick={() => setSearch(null)} title={t("search.close")} aria-label={t("search.close")}><Icon name="back" /></button>
           <label className="room-head-info search-pill">
             <Icon name="search" size={18} />
-            <input autoFocus value={search.term} onChange={(e) => setTerm(e.target.value)} placeholder={t("common.search")} aria-label={t("search.inChat")} />
+            <input autoFocus ref={inputRef} value={search.term} onChange={(e) => setTerm(e.target.value)} placeholder={t("common.search")} aria-label={t("search.inChat")} />
             <button className="icon-btn" onClick={() => (search.term ? setTerm("") : setSearch(null))} title={t("common.close")} aria-label={t("common.close")}><Icon name="close" size={18} /></button>
           </label>
         </header>
@@ -321,10 +330,10 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
               <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
             </div>
             {search && <>
-              <div className="search-steps">
+              {!search.list && <div className="search-steps">
                 <button className="search-step" disabled={at < 0 || stepMatch(at, matches.length, "older") === at} onClick={() => step("older")} title={t("search.stepOlder")} aria-label={t("search.stepOlder")}><Icon name="up" /></button>
                 <button className="search-step" disabled={at < 0 || stepMatch(at, matches.length, "newer") === at} onClick={() => step("newer")} title={t("search.stepNewer")} aria-label={t("search.stepNewer")}><Icon name="down" /></button>
-              </div>
+              </div>}
               <div className="search-bar" ref={barRef}>
                 <div className="search-bar-pill">
                   <span />

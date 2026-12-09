@@ -102,7 +102,7 @@ const serverOr = (p: Promise<MatrixEvent[]>, failed: () => void) => p.catch(() =
 /** Debounced term (>= MIN chars) -> results, and whether the server search failed; `run` is re-evaluated whenever `deps` change.
  *  keep: the previous results stay until the new ones land (below MIN they clear either way). */
 function useResults<X>(term: string, run: (t: string, failed: () => void) => Promise<{ evs: MatrixEvent[] } & X> | ({ evs: MatrixEvent[] } & X), deps: unknown[] = [], keep = false) {
-  const [res, setRes] = useState<({ evs: MatrixEvent[]; failed: boolean } & X) | null>(null);
+  const [res, setRes] = useState<({ evs: MatrixEvent[]; failed: boolean; term: string } & X) | null>(null);
   useEffect(() => {
     const t = term.trim();
     if (t.length < MIN) { setRes(null); return; }
@@ -112,7 +112,7 @@ function useResults<X>(term: string, run: (t: string, failed: () => void) => Pro
     const h = setTimeout(async () => {
       const r = await run(tag ? t.slice(1) : t, () => { failed = true; }); // servers' full-text search may choke on "#"
       const evs = tag ? r.evs.filter((e) => hashtagsOf(previewText(e)).some((x) => normalize(x) === tag)) : r.evs;
-      if (live) setRes({ ...r, evs, failed });
+      if (live) setRes({ ...r, evs, failed, term });
     }, 300);
     return () => { live = false; clearTimeout(h); };
   }, [term, ...deps]);
@@ -120,7 +120,7 @@ function useResults<X>(term: string, run: (t: string, failed: () => void) => Pro
 }
 
 export type ChatSearch = {
-  ready: boolean; matches: MatrixEvent[] | null; total: number | null; more: boolean; paging: boolean;
+  ready: boolean; shown: string; /* the term the matches belong to */ matches: MatrixEvent[] | null; total: number | null; more: boolean; paging: boolean;
   older: () => Promise<void>; failed: boolean; note: "indexed" | "loadedOnly" | null;
 };
 
@@ -151,7 +151,7 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
       // offline: what the device has indexed
       s = await searchServer(t, room.roomId).then((r) => ({ k, t, failed: false, events: r.events, next: r.next, total: r.count }),
         async () => ({ k, t, failed: true, events: indexOn() ? await searchIndex(t, room.roomId).catch(() => []) : [], next: null, total: null }));
-      if (req.current === my) srv.current = s; // a slower, older request must not overwrite a newer term's cache
+      if (req.current === my && !s.failed) srv.current = s; // a slower, older request must not overwrite a newer term's cache
     }
     if (s.failed) failed();
     // the server doesn't fold ي/ك or ZWNJ; the local scan catches loaded messages it misses
@@ -171,7 +171,7 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
   };
   const ready = term.trim().length >= MIN;
   return {
-    ready, matches: ready ? found?.evs ?? null : null, total: found?.total ?? null,
+    ready, shown: ready ? found?.term ?? "" : "", matches: ready ? found?.evs ?? null : null, total: found?.total ?? null,
     more: enc ? more : !!found?.next, paging, older, failed: !!found?.failed || olderFailed,
     note: enc ? (indexed ? "indexed" : "loadedOnly") : null,
   };

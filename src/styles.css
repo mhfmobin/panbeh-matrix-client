@@ -325,7 +325,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-head .back { display: none; }
 @media (max-width: 700px) { .room-head .back { display: inline-grid; } }
 .room-head .back.search-back { display: inline-grid; } /* search mode: ← closes it at every width */
-.thread-panel .back { display: none; }
 .thread-panel .room-head .back { display: inline-grid; } /* the panel's own way out, on desktop too */
 .room-head-info.center { justify-content: center; padding-inline: 16px; }
 .room-head-info.center:hover, .room-top .room-head-info.center:hover { background: color-mix(in srgb, var(--panel) 85%, transparent); } /* not a button: no hover */
@@ -399,7 +398,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .search-step:disabled { opacity: 0.45; }
 .msg.search-current .bubble { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::highlight(search) { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; }
-::highlight(search-mine) { background: color-mix(in srgb, #fff 40%, transparent); color: inherit; } /* the accent bubble would swallow the accent mix */
+::highlight(search-mine) { background: color-mix(in srgb, var(--out-text) 22%, transparent); color: inherit; } /* the accent bubble would swallow the accent mix; --out-text contrasts with the bubble in both themes */
 .search-strip { display: flex; align-items: center; gap: 8px; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 12px; border-radius: 14px; font-size: calc(13px * var(--text-scale)); }
 .search-strip-label { flex: none; white-space: nowrap; }
 .search-strip-label b { font-weight: 600; }
