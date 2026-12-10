@@ -17,12 +17,13 @@ const mimeOf = (pk: Pick) => (pk.kind === "gallery" ? pk.item.mime : pk.file.typ
 
 /** The full-screen look at one tile of the media sheet: swipe or arrows between the tiles, the number circle ticks it,
  *  tools open the editor on it, the caption and send circle are the sheet's own. Black in both themes (the viewer's .lightbox). */
-export function PickView({ items, start, srcOf, num, count, busy, emotes, caption, setCaption, onToggle, onEdit, onSend, onClose }: {
-  items: Pick[]; start: number; srcOf: (pk: Pick) => string | null; num: (pk: Pick) => number; count: number; busy: boolean; emotes: Parameters<typeof EmoteInput>[0]["emotes"];
+export function PickView({ items, total, onNear, start, srcOf, num, count, busy, emotes, caption, setCaption, onToggle, onEdit, onSend, onClose }: {
+  items: Pick[]; total: number; onNear: () => void; start: number; srcOf: (pk: Pick) => string | null; num: (pk: Pick) => number; count: number; busy: boolean; emotes: Parameters<typeof EmoteInput>[0]["emotes"];
   caption: string; setCaption: (s: string) => void; onToggle: (pk: Pick) => void; onEdit: (pk: Pick, tool: Tool) => void; onSend: () => void; onClose: () => void;
 }) {
   const [i, setI] = useState(Math.min(start, items.length - 1));
   const pk = items[i];
+  useEffect(() => { if (i >= items.length - 5) onNear(); }, [i, items.length]); // swiping toward the end of the loaded page fetches the next
   const go = (d: number) => { if (items[i + d]) { setI(i + d); reset(); } };
   const goRef = useRef(go), closeRef = useRef(onClose);
   goRef.current = go; closeRef.current = onClose;
@@ -60,7 +61,7 @@ export function PickView({ items, start, srcOf, num, count, busy, emotes, captio
     <div ref={root} className="lightbox pv" role="dialog" aria-label={t("ms.title")}>
       <header className="mv-bar">
         <button className="icon-btn" onClick={onClose} aria-label={t("common.back")}><Icon name="back" /></button>
-        {items.length > 1 && <span className="pv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
+        {total > 1 && <span className="pv-count">{t("common.nOf", { n: i + 1, total })}</span>}
         <button className={"ms-pick pv-pick" + (n ? " on" : "")} aria-label={pk.kind === "file" ? pk.file.name : pk.item.name} aria-pressed={!!n} onClick={() => onToggle(pk)}>{n ? fmtNum(n) : ""}</button>
       </header>
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined}>

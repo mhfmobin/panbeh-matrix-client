@@ -248,6 +248,8 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const sheet = size === "sheet";
   const fileTiles = hasGallery ? [...files.keys()].reverse() : [...files.keys()]; // web: in the order added; Android: newest first, like the gallery
   const tiles: Pick[] = [...fileTiles.map((i): Pick => ({ kind: "file", file: files[i] })), ...(grid ? items.map((item): Pick => ({ kind: "gallery", item })) : [])];
+  // the albums count every photo, so the full view says "3 of 1,240" while the grid has loaded only a page
+  const galleryTotal = !grid ? 0 : more_.current.done ? items.length : Math.max(items.length, album ? album.count : albums.reduce((n, a) => n + a.count, 0));
   const srcOf = (pk: Pick) => (pk.kind === "file" ? urls[files.indexOf(pk.file)] ?? null : pk.item.kind === "video" ? thumbUrl(pk.item.id, 512) : edited[pk.item.id]?.url ?? `/_media/file/${pk.item.id}`);
   const tile = (key: string | number, pk: Pick, body: ReactNode, label: string, extra?: ReactNode) => {
     const n = num(pk);
@@ -330,7 +332,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
         {emoji && <EmojiPanel room={room} onEmoji={(k, custom) => insertEmoji(custom ? k + " " : k)} onClose={() => setEmoji(false)} />}
         </div>
       </div>
-      {view_ !== null && <PickView items={tiles} start={view_} srcOf={srcOf} num={num} count={picked} busy={busy} emotes={emoteMap(room)} caption={caption} setCaption={setCaption}
+      {view_ !== null && <PickView items={tiles} total={fileTiles.length + galleryTotal} onNear={() => void load(false)} start={view_} srcOf={srcOf} num={num} count={picked} busy={busy} emotes={emoteMap(room)} caption={caption} setCaption={setCaption}
         onToggle={toggle} onEdit={(pk, tool) => void editPick(pk, tool)} onSend={() => void go()} onClose={() => setView(null)} />}
       {more && (
         <ContextMenu {...more} target=".ms-more" onClose={() => setMore(null)}>
