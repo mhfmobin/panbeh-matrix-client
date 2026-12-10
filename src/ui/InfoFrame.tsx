@@ -33,9 +33,17 @@ export function FrameStack({ children, closing, className = "" }: { children: Re
 export function FramePage({ top, first, still, onBack, children }: { top: boolean; first: boolean; still?: boolean; onBack: () => void; children: (back: () => void) => ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const [closing, back] = useDismiss(onBack, first ? 0 : 280);
+  // a pushed page waits off-screen for two frames so its layer is painted before it slides in: sliding straight away showed
+  // a half-drawn page (toggles, no text) beside the page under it on Android
+  const [parked, setParked] = useState(!first && !still);
+  useEffect(() => {
+    if (!parked) return;
+    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setParked(false)); });
+    return () => cancelAnimationFrame(id);
+  }, []);
   useEffect(() => { if (top) ref.current?.focus({ preventScroll: true }); }, [top]);
   return (
-    <section ref={ref} className={"ti-page" + (closing ? " closing" : "") + (still ? " still" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
+    <section ref={ref} className={"ti-page" + (closing ? " closing" : "") + (still ? " still" : "") + (parked ? " parked" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
       {children(first ? onBack : back)}
     </section>
   );

@@ -1850,10 +1850,11 @@ img.tint {
   transition: translate var(--dur-slow) var(--ease-out);
 }
 .ti-page::after { content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none; background: #000; opacity: 0; transition: opacity var(--dur-slow) var(--ease-out); }
-.ti-page + .ti-page { animation: ti-in var(--dur-slow) var(--ease-out); }
+.ti-page + .ti-page { animation: ti-in var(--dur-slow) var(--ease-out); will-change: transform; } /* own layer from the start: painted while parked, not mid-slide */
+.ti-page.parked { animation: none; transform: translateX(var(--ti-from)); } /* FramePage: off-screen until its first paint is in */
 .ti-page.closing { animation: ti-out 0.28s var(--ease-out) forwards; }
-.ti-page:has(~ .ti-page:not(.closing)) { translate: calc(var(--ti-from) * -0.24); }
-.ti-page:has(~ .ti-page:not(.closing))::after { opacity: 0.25; } /* = brightness(0.75), as a shade: see .sidebar::before */
+.ti-page:has(~ .ti-page:not(.closing, .parked)) { translate: calc(var(--ti-from) * -0.24); }
+.ti-page:has(~ .ti-page:not(.closing, .parked))::after { opacity: 0.25; } /* = brightness(0.75), as a shade: see .sidebar::before */
 @keyframes ti-in { from { transform: translateX(var(--ti-from)); } }
 @keyframes ti-out { to { transform: translateX(var(--ti-from)); } }
 
