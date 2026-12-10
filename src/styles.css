@@ -923,7 +923,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-top > .icon-btn { width: 46px; border-radius: 50%; }
 .ms-top .ms-album, .ms-top > b { display: flex; align-items: center; gap: 4px; padding: 0 20px; border-radius: 23px; font-size: calc(17px * var(--text-scale)); font-weight: 600; }
 @keyframes ms-up { from { transform: translateY(100%); } }
-.ms-handle { position: relative; flex: none; display: grid; place-items: center; height: 22px; touch-action: none; cursor: grab; }
+.ms-handle { position: relative; z-index: 1; flex: none; display: grid; place-items: center; height: 22px; touch-action: none; cursor: grab; }
 .ms-handle::before { content: ""; position: absolute; inset-inline: 0; top: -11px; bottom: -11px; } /* a 44px touch zone around the small bar */
 .ms-handle i { width: 36px; height: 4px; border-radius: 2px; background: var(--muted); opacity: 0.5; }
 .ms-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 10px; font-size: calc(16px * var(--text-scale)); }
@@ -1118,9 +1118,10 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .map-pin { position: absolute; left: 50%; top: 50%; z-index: 1000; width: 32px; height: 40px; margin: -38px 0 0 -16px; fill: var(--accent); pointer-events: none;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); transition: transform 0.15s var(--ease-out); }
 .map-pin.lifted { transform: translateY(-8px); }
-.mt-round, .mt-card { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.mt-round, .mt-card { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 .mt-round { position: absolute; z-index: 1000; width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
 .mt-theme { top: 12px; inset-inline-end: 12px; }
+.ms-sheet.full .mt-theme { top: calc(66px + env(safe-area-inset-top)); } /* clear of the fixed top bar */
 .mt-locate { position: static; justify-self: end; pointer-events: auto; } /* rides above the card stack */
 .mt-cards { position: absolute; z-index: 1000; inset-inline: 8px; bottom: var(--foot, 16px); display: grid; gap: 8px; pointer-events: none; }
 .mt-card { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px; padding-inline-end: 12px; border-radius: 20px; text-align: start; color: var(--text); }

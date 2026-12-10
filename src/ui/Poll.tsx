@@ -32,10 +32,13 @@ const responsesOf = (poll: Poll) => {
 export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room; threadId: string | null; edit?: MatrixEvent; onDone: () => void; head: (create: ReactNode) => ReactNode }) {
   const old = edit ? parsePoll(edit) : null;
   const [question, setQuestion] = useState(old?.question.text ?? "");
-  const [rows, setRows] = useState(() => { // the last row is always a blank one to type into
+  const nextId = useRef(0);
+  const row = (text: string) => ({ id: nextId.current++, text }); // stable keys, so focus stays put when a row is removed
+  const [items, setItems] = useState(() => { // the last row is always a blank one to type into
     const r = old ? old.answers.map((a) => a.text) : [];
-    return r.length < POLL_MAX ? [...r, ...(r.length ? [""] : ["", ""])] : r;
+    return (r.length < POLL_MAX ? [...r, ...(r.length ? [""] : ["", ""])] : r).map(row);
   });
+  const rows = items.map((x) => x.text);
   const [multi, setMulti] = useState((old?.maxSelections ?? 1) > 1);
   const [picked, setPicked] = useState<number | null>(old && old.maxSelections > 1 && old.maxSelections < old.answers.length ? old.maxSelections : null);
   const [hidden, setHidden] = useState(!!old && M_POLL_KIND_UNDISCLOSED.matches(old.rawKind));
@@ -44,7 +47,7 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const y0 = useRef(0);
   const focusAt = useRef<number | null>(null);
-  useEffect(() => { if (focusAt.current !== null) inputs.current[focusAt.current]?.focus(); focusAt.current = null; }, [rows]);
+  useEffect(() => { if (focusAt.current !== null) inputs.current[focusAt.current]?.focus(); focusAt.current = null; }, [items]);
   const opts = rows.map((a) => a.trim()).filter(Boolean);
   const picks = pollMaxPicks(opts.length, picked);
 
@@ -65,8 +68,8 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
     }
   }
 
-  const drop = (i: number, to: number) => setRows((r) => { // the blank last row stays last: it has no grip action and nothing lands below it
-    const last = r[r.length - 1] === "" && r.length < POLL_MAX ? r.length - 2 : r.length - 1;
+  const drop = (i: number, to: number) => setItems((r) => { // the blank last row stays last: it has no grip action and nothing lands below it
+    const last = r[r.length - 1].text === "" && r.length < POLL_MAX ? r.length - 2 : r.length - 1;
     return i > last ? r : moveItem(r, i, Math.min(Math.max(to, 0), last));
   });
   const grip = (i: number) => ({
@@ -91,22 +94,22 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
       </section>
       <section className="pe-card">
         <h3>{t("poll.options")}</h3>
-        {rows.map((a, i) => (
-          <div key={i} className={"pe-opt" + (drag?.i === i ? " drag" : "")} style={drag?.i === i ? { translate: `0 ${drag.dy}px` } : undefined}>
+        {items.map(({ id, text: a }, i) => (
+          <div key={id} className={"pe-opt" + (drag?.i === i ? " drag" : "")} style={drag?.i === i ? { translate: `0 ${drag.dy}px` } : undefined}>
             <button type="button" className="pe-grip" disabled={!a && i === rows.length - 1 && rows.length < POLL_MAX} aria-label={t("poll.reorder")} {...grip(i)}><Icon name="list" size={20} /></button>
             <input ref={(el) => { inputs.current[i] = el; }} className="pe-in" value={a} dir={a ? "auto" : undefined} placeholder={t("poll.option", { n: num(i + 1) })} aria-label={t("poll.option", { n: num(i + 1) })}
-              onChange={(e) => setRows((r) => pollRows(r, i, e.target.value))}
-              onBlur={() => setRows((r) => dropEmptyRow(r, i))}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[i + 1]?.focus(); } if (e.key === "Backspace" && !a && i > 0) { e.preventDefault(); const n = dropEmptyRow(rows, i); if (n === rows) inputs.current[i - 1]?.focus(); else { focusAt.current = i - 1; setRows(n); } } }} />
+              onChange={(e) => setItems((r) => pollRows(rows, i, e.target.value).map((text, k) => (k < r.length ? { ...r[k], text } : row(text))))}
+              onBlur={() => setItems((r) => (dropEmptyRow(r.map((x) => x.text), i).length < r.length ? r.filter((_, k) => k !== i) : r))}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[i + 1]?.focus(); } if (e.key === "Backspace" && !a && i > 0) { e.preventDefault(); const n = dropEmptyRow(rows, i); if (n === rows) inputs.current[i - 1]?.focus(); else { focusAt.current = i - 1; setItems((r) => r.filter((_, k) => k !== i)); } } }} />
           </div>
         ))}
         {rows.length < POLL_MAX && (
-          <button type="button" className="pe-add" onClick={() => { focusAt.current = rows.length; setRows((r) => [...r, ""]); }}>
+          <button type="button" className="pe-add" onClick={() => { focusAt.current = rows.length; setItems((r) => [...r, row("")]); }}>
             <i className="pe-plus"><Icon name="plus" size={18} /></i>{t("poll.addOptionRow")}
           </button>
         )}
       </section>
-      <p className="pe-note">{t("poll.moreLeft", { count: num(POLL_MAX - rows.length) })}</p>
+      {opts.length < POLL_MAX && <p className="pe-note">{t("poll.moreLeft", { count: POLL_MAX - opts.length })}</p>}
       <section className="pe-card">
         <h3>{t("poll.settings")}</h3>
         <label className="pe-row">{tile("#f5a623", "checks")}<span><b>{t("poll.multi")}</b><small>{t("poll.multiHint")}</small></span>

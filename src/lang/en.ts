@@ -286,6 +286,7 @@ export default {
   "poll.ask": "Ask a question",
   "poll.addOptionRow": "Add an option…",
   "poll.moreLeft": "You can add {count} more options.",
+  "poll.moreLeft.one": "You can add {count} more option.",
   "poll.settings": "Settings",
   "poll.maxPicks": "Up to {count} options",
   "poll.reorder": "Reorder option",

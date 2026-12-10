@@ -126,7 +126,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
     setFull(false);
     root.current?.scrollTo({ top: 0 });
   }
-  const goTab = (t: Tab) => { if (t === tab) return; if (t === "gallery" && !hasGallery && !files.length) onPickPhotos(); else show(t); }; // the web has no gallery to show: Media is the photo dialog
+  const goTab = (t: Tab) => { if (t === "gallery" && !hasGallery && !files.length) onPickPhotos(); else if (t !== tab) show(t); }; // the web has no gallery to show: Media is the photo dialog
 
   // a file arriving (drop, paste, share, camera, picker) is ticked at once
   useEffect(() => {
@@ -263,7 +263,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
       const dy = e.clientY - grab.current;
       grab.current = null;
       if (dy < -80 || Math.abs(dy) < 8) setFull(!full || dy < -80);
-      else if (dy > 80) { if (full) setFull(false); else close(); }
+      else if (dy > 80) close();
     },
     onPointerCancel: () => { grab.current = null; },
   };
@@ -328,7 +328,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
   const out = (
     <>
       <div className={"ms-back dim" + (closing ? " closing" : "")} onClick={close} />
-      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (grid ? " has-grid" : "") + (tab === "map" ? " ms-map" : tab === "poll" ? " ms-poll" : "")} role="dialog" aria-label={t("ms.title")} ref={root}
+      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (tab === "map" ? " ms-map" : tab === "poll" ? " ms-poll" : "")} role="dialog" aria-label={t("ms.title")} ref={root}
         {...(sheet ? { onScroll: onSheetScroll, ...pull } : {})}>
         {/* the sheet: no bar at half (Recent, like Telegram); the full gallery's bar fades in at the top. compact: the bar is always there.
             Poll: the title and «Create»; map: the title */}
@@ -343,7 +343,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
         </div>
         <div className="ms-panel">
         {sheet && <div className="ms-handle" {...handle}><i /></div>}
-        {opened.poll ? (
+        {opened.poll && (
           <div className="ms-body ms-pollb" hidden={tab !== "poll"}>
             <PollEditor room={room} threadId={threadId} onDone={close} head={(create) => (
               <>
@@ -352,7 +352,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
               </>
             )} />
           </div>
-        ) : null}
+        )}
         {opened.map && (
           <div className="ms-body ms-mapb" hidden={tab !== "map"}>
             <Suspense fallback={null}>
