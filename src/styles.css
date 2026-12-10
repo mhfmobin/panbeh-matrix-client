@@ -1110,6 +1110,9 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .mv-nav:hover { background: rgba(255, 255, 255, 0.22); }
 .mv-prev { inset-inline-start: 8px; }
 .mv-next { inset-inline-end: 8px; }
+.spinner.mv-wait { top: 50%; left: auto; margin: -12px 0 0; } /* swiped past what's loaded: the next page is on its way */
+.spinner.mv-wait.mv-prev { inset-inline-start: 20px; }
+.spinner.mv-wait.mv-next { inset-inline-end: 20px; }
 .mv-caption { margin: 0; max-width: min(640px, 100%); max-height: 25vh; overflow-y: auto; text-align: start; white-space: pre-wrap; }
 .mv-bar, .mv-count, .mv-foot, .mv-nav { opacity: var(--fade, 1); transition: opacity 0.2s; }
 .lightbox.bare :is(.mv-bar, .mv-count, .mv-foot, .mv-nav) { opacity: 0; pointer-events: none; }

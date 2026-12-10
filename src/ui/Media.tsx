@@ -1,9 +1,9 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type ReactNode, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { EventStatus, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventStatus, EventTimeline, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { avatarUrl, client, historyPage, mediaUrl } from "../matrix.ts";
-import { eventsAround, usePromise } from "../hooks.ts";
+import { chainOf, eventsAround, usePromise } from "../hooks.ts";
 import { albumSpan, contentLinks, fmtDuration, isGif, mediaKind, num, shouldDismiss, stamp, type MediaKind, type Msg } from "../logic.ts";
 import { captionOf } from "./Composer.tsx";
 import { Icon } from "../icons.tsx";
@@ -33,6 +33,18 @@ const isVisual = (e: MatrixEvent) => !e.isRedacted() && ["m.image", "m.video"].i
 export function timelineMedia(room: Room, ev: MatrixEvent) {
   const list = eventsAround(room, ev).filter(isVisual);
   return list.some((e) => e.getId() === ev.getId()) ? list : [ev]; // e.g. a sticker
+}
+
+/** One page of `ev`'s history (its thread's, for a thread reply) toward older or newer, decrypted; false at that end. */
+export async function pageAround(room: Room, ev: MatrixEvent, older: boolean): Promise<boolean> {
+  const root = ev.threadRootId;
+  const thread = root && root !== ev.getId() ? room.getThread(root) : null;
+  const chain = thread ? [thread.liveTimeline] : chainOf(room.getUnfilteredTimelineSet().getTimelineForEvent(ev.getId()!) ?? room.getLiveTimeline());
+  const tl = older ? chain[0] : chain.at(-1)!;
+  if (!tl.getPaginationToken(older ? EventTimeline.BACKWARDS : EventTimeline.FORWARDS)) return false;
+  await client.paginateEventTimeline(tl, { backwards: older, limit: 40 }); // the chat's own history: the chat behind has it too
+  await Promise.all(eventsAround(room, ev).map((e) => client.decryptEventIfNeeded(e).catch(() => {}))); // encrypted photos only show their type once decrypted
+  return true;
 }
 
 /** Small preview: the sender's thumbnail if any, else a server-side one (encrypted media: the file itself). */
@@ -136,8 +148,12 @@ function MoreMenu({ at, url, named, before, after, onClose }: { at: { x: number;
 export type ViewerActions = { reply?: (ev: MatrixEvent) => void; forward?: (ev: MatrixEvent) => void; showAll?: () => void };
 
 /** Full-screen gallery. `items` oldest first; in RTL "next" (newer) sits on the left. */
-export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { items: MatrixEvent[]; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void; actions?: ViewerActions }) {
+/** `items` reads the photos/videos loaded so far, oldest first; `load` pages more in (false at that end, a throw = try again later). */
+export function MediaViewer({ items: source, load, start, onClose, onJump, actions = {} }: { items: () => MatrixEvent[]; load?: (older: boolean) => Promise<boolean>; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void; actions?: ViewerActions }) {
+  const [items, setItems] = useState(source);
   const [id, setId] = useState(start.getId());
+  const idNow = useRef(id);
+  idNow.current = id;
   const i = Math.max(0, items.findIndex((e) => e.getId() === id));
   const ev = items[i] ?? start;
   const c: Content = ev.getContent();
@@ -155,7 +171,39 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
   const [speed, setSpeed] = useState(1), [loop, setLoop] = useState(false), [muted, setMuted] = useState(false); // kept across videos
   useEffect(() => { const el = videoRef.current; if (el) { el.playbackRate = speed; el.loop = loop; el.muted = muted; } }, [speed, loop, muted, id, full]);
   const { stage, zoom, drag, reset, moved, handlers } = useZoom(!video, (dx) => goRef.current((dx > 0) === rtl ? 1 : -1), () => close());
-  const go = (d: number) => { const n = items[i + d]; if (n) { dir.current = d; setId(n.getId()); reset(); } };
+  // near either end of what's loaded, page more history in. A page without photos asks for the next one, with no cap:
+  // a cap would be a false end. Swiping past the end while a page loads waits on it (spinner), then moves on.
+  type Side = "older" | "newer";
+  const sides = useRef({ older: { end: !load, busy: false }, newer: { end: !load, busy: false }, want: 0, gone: false });
+  useEffect(() => () => { sides.current.gone = true; }, []);
+  const [waiting, setWaiting] = useState<Side | null>(null);
+  async function fill(s: Side) {
+    const st = sides.current[s];
+    if (st.end || st.busy) return;
+    st.busy = true;
+    try {
+      for (;;) {
+        const n = source().length;
+        if (!(await load!(s === "older"))) { st.end = true; break; }
+        if (sides.current.gone || source().length > n) break;
+      }
+    } catch { /* offline: tried again on the next swipe */ }
+    st.busy = false;
+    if (sides.current.gone) return;
+    const next = source(), d = sides.current.want;
+    setItems(next);
+    if (d !== (s === "older" ? -1 : 1)) return;
+    sides.current.want = 0;
+    setWaiting(null);
+    const n = next[next.findIndex((e) => e.getId() === idNow.current) + d];
+    if (n) { dir.current = d; setId(n.getId()); reset(); }
+  }
+  useEffect(() => { if (i < 3) void fill("older"); if (i >= items.length - 3) void fill("newer"); }, [i, items.length]);
+  const go = (d: number) => {
+    const n = items[i + d], s: Side = d < 0 ? "older" : "newer";
+    if (n) { dir.current = d; setId(n.getId()); reset(); }
+    else if (!sides.current[s].end) { sides.current.want = d; setWaiting(s); void fill(s); }
+  };
   goRef.current = go;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -210,7 +258,9 @@ export function MediaViewer({ items, start, onClose, onJump, actions = {} }: { i
           {actions.reply && <Item icon="reply" label={t("msg.reply")} onClick={() => { close(); actions.reply!(ev); }} />}
         </>}
         after={canRedact(room, ev) && <Item icon="trash" danger label={t("common.delete")} onClick={remove} />} />}
-      {items.length > 1 && <span className="mv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
+      {/* the chat's whole history isn't loaded, so no "7 of N" for it: only an album's own count */}
+      {s1 > s0 && albumOf(ev)?.startsWith("t:") && <span className="mv-count">{t("common.nOf", { n: i - s0 + 1, total: s1 - s0 + 1 })}</span>}
+      {waiting && <span className={"spinner mv-wait " + (waiting === "older" ? "mv-prev" : "mv-next")} />}
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={(e) => { if (!moved() && !(e.target as Element).closest("button, input, .vp-bar")) setBare((b) => !b); }}>
         {video ? (
           full ? <VideoPlayer key={ev.getId()} videoRef={videoRef} bare={bare} setBare={setBare} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
@@ -357,20 +407,29 @@ export function MediaPanel({ room, tab, onJump, forward }: { room: Room; tab: Me
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => setAutoLeft(AUTO_PAGES), [tab]);
 
-  const more = async () => {
-    if (busy || token === null) return;
-    setBusy(true);
-    setError("");
-    try {
-      const p = await fetchPage(room, token ?? null);
-      setItems((x) => [...x, ...p.items]);
-      setToken(p.end);
-    } catch (e) {
-      setError(errText(e));
-    }
-    setBusy(false);
-    setAutoLeft((n) => n - 1);
+  // refs, not state: the viewer asks for pages too, from a closure older than this render; one request at a time
+  const st = useRef<{ items: Item[]; token: string | null | undefined; err: string; p: Promise<void> | null }>({ items: [], token: undefined, err: "", p: null });
+  const more = () => {
+    const s = st.current;
+    if (s.token === null) return Promise.resolve();
+    return (s.p ??= (async () => {
+      setBusy(true);
+      setError((s.err = ""));
+      try {
+        const p = await fetchPage(room, s.token ?? null);
+        s.items = [...s.items, ...p.items];
+        s.token = p.end;
+        setItems(s.items);
+        setToken(p.end);
+      } catch (e) {
+        setError((s.err = errText(e)));
+      }
+      s.p = null;
+      setBusy(false);
+      setAutoLeft((n) => n - 1);
+    })());
   };
+  const older = async () => { await more(); if (st.current.err) throw new Error(st.current.err); return st.current.token !== null; };
 
   useEffect(() => {
     const el = sentinel.current;
@@ -423,11 +482,12 @@ export function MediaPanel({ room, tab, onJump, forward }: { room: Room; tab: Me
       ))}
       <div ref={sentinel} className="sm-foot">
         {busy ? <span className="spinner inline" />
-          : error ? <><p className="error">{error}</p><button onClick={more}>{t("common.retry")}</button></>
+          : error ? <><p className="error">{error}</p><button onClick={() => void more()}>{t("common.retry")}</button></>
           : token === null ? (!shown.length && <p className="muted">{t("common.nothingFound")}</p>)
           : autoLeft <= 0 && <button className="ti-more" onClick={() => setAutoLeft(AUTO_PAGES)}>{t("media.searchOlder")}</button>}
       </div>
-      {viewing && <MediaViewer items={[...shown].reverse()} start={viewing} onClose={() => setViewing(null)} onJump={jump} actions={{ forward }} />}
+      {viewing && <MediaViewer items={() => st.current.items.filter((x) => x.kind === tab).map((x) => x.ev).reverse()}
+        load={(o) => (o ? older() : Promise.resolve(false))} start={viewing} onClose={() => setViewing(null)} onJump={jump} actions={{ forward }} />}
     </>
   );
 }
