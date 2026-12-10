@@ -1124,7 +1124,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .mt-theme { top: 12px; inset-inline-end: 12px; }
 .ms-sheet.full .mt-theme { top: calc(66px + env(safe-area-inset-top)); } /* clear of the fixed top bar */
 .mt-locate { position: static; justify-self: end; pointer-events: auto; } /* rides above the card stack */
-.mt-cards { position: absolute; z-index: 1000; inset-inline: 8px; bottom: var(--foot, 16px); display: grid; gap: 8px; pointer-events: none; }
+.mt-cards { position: absolute; z-index: 1000; inset-inline: 8px; bottom: calc(var(--foot, 8px) + 8px); display: grid; gap: 8px; pointer-events: none; }
 .mt-card { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px; padding-inline-end: 12px; border-radius: 20px; text-align: start; color: var(--text); }
 .mt-ico { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
 .mt-txt { display: grid; min-width: 0; }
