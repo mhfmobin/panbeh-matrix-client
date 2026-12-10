@@ -1064,10 +1064,12 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .pe-card > h3 { margin: 8px 20px 2px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
 .pe-in { display: block; flex: 1; width: 100%; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .pe-opt { position: relative; display: flex; align-items: center; min-height: 56px; background: inherit; }
-.pe-opt:not(:last-of-type)::after { content: ""; position: absolute; inset-inline: 56px 0; bottom: 0; height: 1px; background: color-mix(in srgb, var(--text) 12%, transparent); } /* inset from the text start */
+.pe-opt:not(:last-of-type)::after { content: ""; position: absolute; inset-inline: 56px 20px; bottom: 0; height: 1px; background: color-mix(in srgb, var(--text) 12%, transparent); } /* inset from the text start */
 .pe-opt.drag { z-index: 1; background: color-mix(in srgb, var(--text) 10%, var(--panel)); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
-.pe-opt .pe-in { width: auto; padding-inline-start: 0; }
+.pe-opt { padding-inline-end: 20px; } /* on the row, not the input: a Latin line flips the input's own direction */
+.pe-opt .pe-in { width: auto; padding-inline: 0; }
 .pe-grip { flex: none; display: grid; place-items: center; width: 56px; height: 56px; color: var(--muted); touch-action: none; cursor: grab; }
+.pe-grip:disabled { opacity: 0.3; cursor: default; }
 .pe-add { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 56px; padding-inline: 18px 20px; color: var(--accent); font-weight: 500; text-align: start; }
 .pe-plus { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-inline: 4px; border-radius: 50%; background: var(--accent); color: #fff; }
 .pe-note { margin: -8px 20px 0; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
@@ -1075,7 +1077,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .pe-row > span { flex: 1; min-width: 0; display: grid; }
 .pe-row small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 .pe-step { cursor: default; min-height: 52px; }
-.pe-step .icon-btn { width: 36px; height: 36px; border-radius: 10px; background: var(--hover); font-size: calc(20px * var(--text-scale)); }
+.pe-step .icon-btn { width: 36px; height: 36px; border-radius: 10px; background: var(--hover); color: var(--text); }
+.pe-step .icon-btn:disabled { opacity: 0.35; }
 .pe input[role="switch"]:not(:checked) { background: color-mix(in srgb, var(--text) 25%, transparent); }
 .pe .st-sq { width: 36px; height: 36px; border-radius: 10px; }
 

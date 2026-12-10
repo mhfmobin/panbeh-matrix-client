@@ -37,7 +37,7 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
     return r.length < POLL_MAX ? [...r, ...(r.length ? [""] : ["", ""])] : r;
   });
   const [multi, setMulti] = useState((old?.maxSelections ?? 1) > 1);
-  const [picked, setPicked] = useState<number | null>(old && old.maxSelections > 1 ? old.maxSelections : null);
+  const [picked, setPicked] = useState<number | null>(old && old.maxSelections > 1 && old.maxSelections < old.answers.length ? old.maxSelections : null);
   const [hidden, setHidden] = useState(!!old && M_POLL_KIND_UNDISCLOSED.matches(old.rawKind));
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState<{ i: number; dy: number } | null>(null);
@@ -65,7 +65,10 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
     }
   }
 
-  const drop = (i: number, to: number) => setRows((r) => moveItem(r, i, Math.min(Math.max(to, 0), r.length - 1)));
+  const drop = (i: number, to: number) => setRows((r) => { // the blank last row stays last: it has no grip action and nothing lands below it
+    const last = r[r.length - 1] === "" && r.length < POLL_MAX ? r.length - 2 : r.length - 1;
+    return i > last ? r : moveItem(r, i, Math.min(Math.max(to, 0), last));
+  });
   const grip = (i: number) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { e.currentTarget.setPointerCapture(e.pointerId); y0.current = e.clientY; setDrag({ i, dy: 0 }); },
     onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => { if (drag?.i === i) setDrag({ i, dy: e.clientY - y0.current }); },
@@ -84,17 +87,17 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
       {head(create)}
       <section className="pe-card">
         <h3>{t("poll.question")}</h3>
-        <input className="pe-in" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.ask")} aria-label={t("poll.question")} dir={question ? "auto" : undefined} autoFocus={!edit} />
+        <input className="pe-in" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.ask")} aria-label={t("poll.question")} dir={question ? "auto" : undefined} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); inputs.current[0]?.focus(); } }} autoFocus={!edit} />
       </section>
       <section className="pe-card">
         <h3>{t("poll.options")}</h3>
         {rows.map((a, i) => (
           <div key={i} className={"pe-opt" + (drag?.i === i ? " drag" : "")} style={drag?.i === i ? { translate: `0 ${drag.dy}px` } : undefined}>
-            <button type="button" className="pe-grip" aria-label={t("poll.reorder")} {...grip(i)}><Icon name="list" size={20} /></button>
+            <button type="button" className="pe-grip" disabled={!a && i === rows.length - 1 && rows.length < POLL_MAX} aria-label={t("poll.reorder")} {...grip(i)}><Icon name="list" size={20} /></button>
             <input ref={(el) => { inputs.current[i] = el; }} className="pe-in" value={a} dir={a ? "auto" : undefined} placeholder={t("poll.option", { n: num(i + 1) })} aria-label={t("poll.option", { n: num(i + 1) })}
               onChange={(e) => setRows((r) => pollRows(r, i, e.target.value))}
               onBlur={() => setRows((r) => dropEmptyRow(r, i))}
-              onKeyDown={(e) => { if (e.key === "Backspace" && !a && i > 0) { e.preventDefault(); focusAt.current = i - 1; setRows((r) => { const n = dropEmptyRow(r, i); if (n === r) inputs.current[i - 1]?.focus(); return n; }); } }} />
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); inputs.current[i + 1]?.focus(); } if (e.key === "Backspace" && !a && i > 0) { e.preventDefault(); const n = dropEmptyRow(rows, i); if (n === rows) inputs.current[i - 1]?.focus(); else { focusAt.current = i - 1; setRows(n); } } }} />
           </div>
         ))}
         {rows.length < POLL_MAX && (
@@ -110,8 +113,8 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
           <input type="checkbox" role="switch" checked={multi} onChange={(e) => setMulti(e.target.checked)} /></label>
         {multi && (
           <div className="pe-row pe-step"><span><b>{t("poll.maxPicks", { count: num(picks) })}</b></span>
-            <button type="button" className="icon-btn" aria-label="−" disabled={picks <= 2} onClick={() => setPicked(pollMaxPicks(opts.length, picks - 1))}>−</button>
-            <button type="button" className="icon-btn" aria-label="+" disabled={picks >= opts.length} onClick={() => setPicked(pollMaxPicks(opts.length, picks + 1))}><Icon name="plus" size={18} /></button>
+            <button type="button" className="icon-btn" aria-label={t("poll.fewer")} disabled={picks <= 2} onClick={() => setPicked(pollMaxPicks(opts.length, picks - 1))}><Icon name="minus" size={18} /></button>
+            <button type="button" className="icon-btn" aria-label={t("poll.more")} disabled={picks >= opts.length} onClick={() => setPicked(pollMaxPicks(opts.length, picks + 1))}><Icon name="plus" size={18} /></button>
           </div>
         )}
         <label className="pe-row">{tile("#8e5cf0", "lock")}<span><b>{t("poll.hidden")}</b><small>{t("poll.hiddenHint")}</small></span>
