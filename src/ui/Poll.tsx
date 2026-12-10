@@ -87,7 +87,7 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
       {head(create)}
       <section className="pe-card">
         <h3>{t("poll.question")}</h3>
-        <input className="pe-in" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.ask")} aria-label={t("poll.question")} dir={question ? "auto" : undefined} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); inputs.current[0]?.focus(); } }} autoFocus={!edit} />
+        <input className="pe-in" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.ask")} aria-label={t("poll.question")} dir={question ? "auto" : undefined} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[0]?.focus(); } }} autoFocus={!edit} />
       </section>
       <section className="pe-card">
         <h3>{t("poll.options")}</h3>
@@ -97,7 +97,7 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
             <input ref={(el) => { inputs.current[i] = el; }} className="pe-in" value={a} dir={a ? "auto" : undefined} placeholder={t("poll.option", { n: num(i + 1) })} aria-label={t("poll.option", { n: num(i + 1) })}
               onChange={(e) => setRows((r) => pollRows(r, i, e.target.value))}
               onBlur={() => setRows((r) => dropEmptyRow(r, i))}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); inputs.current[i + 1]?.focus(); } if (e.key === "Backspace" && !a && i > 0) { e.preventDefault(); const n = dropEmptyRow(rows, i); if (n === rows) inputs.current[i - 1]?.focus(); else { focusAt.current = i - 1; setRows(n); } } }} />
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[i + 1]?.focus(); } if (e.key === "Backspace" && !a && i > 0) { e.preventDefault(); const n = dropEmptyRow(rows, i); if (n === rows) inputs.current[i - 1]?.focus(); else { focusAt.current = i - 1; setRows(n); } } }} />
           </div>
         ))}
         {rows.length < POLL_MAX && (

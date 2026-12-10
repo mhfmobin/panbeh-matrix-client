@@ -605,7 +605,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
       <MediaSheet room={room} open={sheetOpen} onClose={closeSheet} files={files} setFiles={setFiles} canSchedule={canSched} onSend={sendFiles} tabs={tabs} tab={sheet ?? "gallery"} threadId={threadId}
         map={{ canLocate: !noGeo, onPick: (lat, lon) => sendLocation(lat, lon, LocationAssetType.Pin), onPickSelf: (lat, lon, acc) => sendLocation(lat, lon, LocationAssetType.Self, acc),
           onLive: !noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => setLivePick(true) : undefined }}
-        onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} editNext={editNext} onEditing={() => setEditNext(null)} />
+        onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} onPickPhotos={pickPhotos} editNext={editNext} onEditing={() => setEditNext(null)} />
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".send-btn" onClose={() => setSendMenu(null)}>
           <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="clock" /> {t("schedule.title")}</button>

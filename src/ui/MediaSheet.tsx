@@ -53,7 +53,7 @@ export function pasteFiles(e: ClipboardEvent, setFiles: Files) {
 
 export type Tab = "gallery" | "poll" | "map";
 type Props = { room: Room; open: boolean; onClose: () => void; files: File[]; setFiles: Files; canSchedule: boolean;
-  onSend: (files: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) => void; onCamera: () => void; onPickSystem: () => void;
+  onSend: (files: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) => void; onCamera: () => void; onPickSystem: () => void; onPickPhotos: () => void;
   /** the bottom bar: Media / Location / Poll switch the sheet's body (`go`), Camera and File are actions; `active` gets the pill */
   tabs: (active: Tab, go: (t: Tab) => void) => ReactNode;
   /** the tab it opens on */
@@ -68,7 +68,7 @@ export function MediaSheet(p: Props) {
   return p.open ? <Sheet {...p} /> : null;
 }
 
-function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab: tab0, threadId, map, onCamera, onPickSystem, editNext, onEditing }: Props) {
+function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab: tab0, threadId, map, onCamera, onPickSystem, onPickPhotos, editNext, onEditing }: Props) {
   const size = sheetSize(innerWidth, matchMedia("(pointer: fine)").matches);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [caption, setCaption] = useState("");
@@ -126,14 +126,14 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
     setFull(false);
     root.current?.scrollTo({ top: 0 });
   }
-  const goTab = (t: Tab) => { if (t === "gallery" && !hasGallery && !files.length) onPickSystem(); else show(t); }; // the web has no gallery to show: Media is the file dialog
+  const goTab = (t: Tab) => { if (t === tab) return; if (t === "gallery" && !hasGallery && !files.length) onPickPhotos(); else show(t); }; // the web has no gallery to show: Media is the photo dialog
 
   // a file arriving (drop, paste, share, camera, picker) is ticked at once
   useEffect(() => {
     const fresh = files.filter((f) => !seen.current.has(f));
     if (!fresh.length) return;
     fresh.forEach((f) => seen.current.add(f));
-    show("gallery"); // they show up picked there
+    if (tab !== "gallery") show("gallery"); // they show up picked there
     setPicks((x) => [...x, ...fresh.map((file): Pick => ({ kind: "file", file }))]);
   }, [files]);
   /** `old` became `now` (typed as HEIC, edited): the same tile, the same place in the picks */
