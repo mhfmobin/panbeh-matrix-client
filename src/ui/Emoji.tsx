@@ -205,7 +205,7 @@ export function EmoteImg({ url, alt, className = "emote", sticker }: { url: stri
   if (src === null) return <>{alt}</>;
   // held back until the tint is known, so a black emoji doesn't flash before it turns white
   return src && tint !== undefined
-    ? <img className={className + (tint ? " tint" : "")} style={tint ? { "--src": `url("${src}")` } as never : undefined} src={src} alt={alt} title={alt || undefined} draggable={false} />
+    ? <img decoding="async" className={className + (tint ? " tint" : "")} style={tint ? { "--src": `url("${src}")` } as never : undefined} src={src} alt={alt} title={alt || undefined} draggable={false} />
     : <span className={className + " shimmer"} />;
 }
 
@@ -265,6 +265,6 @@ export function GifView({ c, onSize }: { c: Gif; onSize?: (w: number, h: number)
   const src = usePromise(mediaUrl(c as never)); // file carries the full IEncryptedFile; Gif only names its url
   if (!src) return <span className="shimmer" />;
   return c.msgtype === "m.image"
-    ? <img src={src} alt="" draggable={false} onLoad={(e) => onSize?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
+    ? <img decoding="async" src={src} alt="" draggable={false} onLoad={(e) => onSize?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
     : <video src={src} autoPlay loop muted playsInline disablePictureInPicture onLoadedMetadata={(e) => onSize?.(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />;
 }

@@ -651,3 +651,11 @@ test("sortThreads: unread first, then latest reply", () => {
   assert.deepEqual(sortThreads(xs).map((x) => x.id), ["u2", "u1", "r2", "r"]);
   assert.equal(xs[0].id, "r"); // input untouched
 });
+
+test("row keys stay unique when server order goes back a day (federation clock skew)", () => {
+  const day = 24 * 60; // minutes
+  const rows = buildRows([m("a", "@x", 0), m("b", "@y", day), m("c", "@z", 1), m("d", "@x", day + 1), m("a", "@x", 2)]);
+  const keys = rows.map((r) => r.key);
+  assert.equal(new Set(keys).size, keys.length, keys.join());
+  assert.equal(rows[0].key, "day-" + rows[0].key.slice(4)); // the usual day row keeps its plain key
+});

@@ -69,8 +69,20 @@ export const emojiUrl = (u: string, big = false): string => {
   return ready.get(cdn) ?? cdn;
 };
 
-/** `s` cut into text and emoji: the odd parts are emoji. */
-export const emojiSplit = (s: string): string[] => (RE?.test(s) ? s.split(RE) : [s]);
+// every element's text goes through this on every render: the same names, times and labels again and again
+const splits = new Map<string, string[]>();
+
+/** `s` cut into text and emoji: the odd parts are emoji. Don't change the array: it's shared. */
+export const emojiSplit = (s: string): string[] => {
+  if (s.length > 500) return RE?.test(s) ? s.split(RE) : [s]; // long ones (message HTML) rarely repeat
+  let p = splits.get(s);
+  if (!p) {
+    p = RE?.test(s) ? s.split(RE) : [s];
+    if (splits.size >= 5000) splits.clear(); // ponytail: wholesale clear, an LRU if the refill shows up in a trace
+    splits.set(s, p);
+  }
+  return p;
+};
 
 /** An emoji's picture for DOM the app builds itself; `alt` is the emoji, so copying the text keeps it. */
 export const emojiImg = (u: string, big = false) => {

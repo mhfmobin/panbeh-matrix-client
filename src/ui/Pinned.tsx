@@ -1,7 +1,7 @@
 import { t } from "../i18n.ts";
 import { useMemo, useState } from "react";
 import { EventType, RoomStateEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { client, loadEvent, pinnedIds, togglePin } from "../matrix.ts";
+import { loadEvent, pinnedIds, togglePin } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
 import { num } from "../logic.ts";
 import { Icon } from "../icons.tsx";
@@ -12,7 +12,7 @@ import { alertDialog } from "./dialog.tsx";
 
 /** Bar under the header: shows one pin; a click jumps to it and moves on to the next older one. */
 export function PinnedBar({ room, onJump }: { room: Room; onJump: (id: string) => Promise<boolean> }) {
-  useTick(client, [RoomStateEvent.Events]);
+  useTick(room, [RoomStateEvent.Events]);
   const ids = pinnedIds(room);
   const [idx, setIdx] = useState<number | null>(null); // null = the newest
   const [list, setList] = useState(false);
@@ -42,7 +42,7 @@ export function PinnedBar({ room, onJump }: { room: Room; onJump: (id: string) =
 /** A picture or video pin's thumbnail, at the pill's end (Telegram's). */
 export function PinThumb({ ev }: { ev: MatrixEvent }) {
   const url = usePromise(useMemo(() => thumbFor(ev.getContent()), [ev]));
-  return url ? <img className="pinned-thumb" src={url} alt="" /> : null;
+  return url ? <img decoding="async" className="pinned-thumb" src={url} alt="" /> : null;
 }
 
 function PinnedList({ room, ids, onJump, onClose }: { room: Room; ids: string[]; onJump: (id: string) => void; onClose: () => void }) {
