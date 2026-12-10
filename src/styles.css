@@ -861,8 +861,33 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms { z-index: 41; display: flex; flex-direction: column; color: var(--text); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); }
 .ms-compact { position: absolute; bottom: calc(100% + 4px); inset-inline-start: 12px; width: min(420px, calc(100% - 24px)); max-height: min(520px, 70vh); border-radius: 20px; padding: 6px; animation: pop 0.16s var(--ease-out); transform-origin: bottom right; }
 :root[dir="ltr"] .ms-compact { transform-origin: bottom left; }
-.ms-sheet { position: fixed; inset-inline: 0; bottom: 0; height: 50dvh; border-radius: 20px 20px 0 0; padding: 0 8px env(safe-area-inset-bottom); transition: height 0.25s var(--ease-out), transform 0.2s var(--ease-out); animation: ms-up 0.25s var(--ease-out); }
-.ms-sheet.full { height: calc(100dvh - env(safe-area-inset-top) - 16px); }
+/* the phone's sheet is always full height and only ever moves by transform: --off slides it down to half (or less while dragged),
+   the foot rides the same --off back up so it stays on the screen's bottom; --dur is 0s while a finger holds it */
+.ms-sheet {
+  position: fixed; inset-inline: 0; bottom: 0; height: calc(100dvh - env(safe-area-inset-top)); border-radius: 20px 20px 0 0; padding: 0 8px;
+  --offc: calc(50dvh - env(safe-area-inset-top)); --off: var(--offc);
+  transform: translateY(var(--off)); transition: transform var(--dur, 0.36s) var(--ease-out), border-radius var(--dur, 0.36s); animation: ms-up 0.32s var(--ease-out); will-change: transform;
+}
+.ms-sheet.full { --off: 0px; border-radius: 0; }
+.ms-sheet.closing { --off: 100%; }
+.ms-back.closing { opacity: 0; transition: opacity 0.28s; }
+.ms-sheet::before { content: ""; position: absolute; bottom: 100%; inset-inline: 0; height: env(safe-area-inset-top); background: inherit; opacity: 0; transition: opacity 0.2s; } /* the status bar, once full */
+.ms-sheet.full::before { opacity: 1; }
+.ms-sheet .ms-foot { position: absolute; z-index: 1; inset-inline: 0; bottom: 0; padding: 0 8px env(safe-area-inset-bottom); transform: translateY(calc(-1 * min(var(--off), var(--offc)))); transition: transform var(--dur, 0.36s) var(--ease-out); }
+.ms-sheet.closing .ms-foot { transform: none; }
+.ms-sheet .ms-foot:has(> .ms-tabs) { background: var(--panel); }
+.ms-sheet .emoji-panel { height: min(300px, 40dvh); }
+.ms-sheet :is(.ms-grid, .ms-card:not(.compact)) { padding-bottom: calc(var(--foot, 72px) + var(--offc)); }
+.ms-sheet.full :is(.ms-grid, .ms-card:not(.compact)) { padding-bottom: var(--foot, 72px); }
+.ms-sheet .ms-handle { position: absolute; z-index: 1; top: 0; inset-inline: 0; transition: opacity 0.2s; }
+.ms-sheet.full .ms-handle { opacity: 0; }
+.ms-sheet .ms-head { margin-top: 16px; min-height: 48px; touch-action: none; }
+/* full: Telegram's bar — back and ⋮ in circles, the album in a pill between them */
+.ms-sheet.full .ms-head { display: grid; grid-template-columns: 44px 1fr 44px; padding: 0 2px; }
+.ms-sheet.full .ms-head > :nth-child(2) { grid-column: 2; justify-self: center; }
+.ms-sheet.full .ms-head > .ms-more { grid-column: 3; }
+.ms-sheet.full .ms-head > .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--hover); }
+.ms-sheet.full .ms-album, .ms-sheet.full .ms-head > b { padding: 10px 18px; border-radius: 22px; background: var(--hover); }
 @keyframes ms-up { from { transform: translateY(100%); } }
 .ms-handle { flex: none; display: grid; place-items: center; height: 22px; touch-action: none; cursor: grab; }
 .ms-handle i { width: 36px; height: 4px; border-radius: 2px; background: var(--muted); opacity: 0.5; }

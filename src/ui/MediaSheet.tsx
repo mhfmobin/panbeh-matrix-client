@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import type { Room } from "matrix-js-sdk";
 import { isHeicBlob, viewable } from "../heic.ts";
 import { fmtNum, t } from "../i18n.ts";
@@ -53,7 +54,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const [picking, setPicking] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [full, setFull] = useState(false);
-  const [drag, setDrag] = useState<number | null>(null);
+  const [closing, setClosing] = useState(false);
   const [urls, setUrls] = useState<(string | null)[]>([]);
   const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y }) : undefined);
   const cap = useRef<HTMLDivElement>(null);
@@ -65,17 +66,25 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const seen = useRef(new Set<File>());
 
   // refs: the back handler registers once, so it keeps its place in the back stack under the editor, picker or map opened over the sheet
-  const live = useRef({ onClose, emoji, busy });
-  live.current = { onClose, emoji, busy };
+  const live = useRef({ onClose, emoji, busy, full });
+  live.current = { onClose, emoji, busy, full };
   const closed = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => () => { closed.current = true; }, []);
   // closing while the files are still being read is ignored (the send goes ahead)
-  const close = () => { if (!live.current.busy) live.current.onClose(); };
+  // the phone's sheet slides away first
+  const close = () => {
+    if (live.current.busy || closed.current) return;
+    if (size !== "sheet") return live.current.onClose();
+    closed.current = true;
+    flushSync(() => setClosing(true));
+    root.current?.style.removeProperty("--off");
+    setTimeout(() => live.current.onClose(), 280);
+  };
   useEffect(() => {
     // a menu, dialog or editor opened after the sheet (album switcher, ⋮, schedule picker, map) is on top: back and Esc are theirs
     const covered = () => [...document.querySelectorAll(OVERLAY + ", .modal")].some((d) => d !== root.current && !root.current?.contains(d) && !!(root.current!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const back = () => { if (covered()) return false; if (live.current.emoji) setEmoji(false); else close(); };
+    const back = () => { if (covered()) return false; if (live.current.emoji) setEmoji(false); else if (live.current.full) setFull(false); else close(); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !covered()) { e.preventDefault(); back(); } };
     document.addEventListener("keydown", esc);
     const off = pushBack(back);
@@ -197,14 +206,37 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     requestAnimationFrame(() => el && placeCaret(el, a + s.length));
   }
 
-  // bottom sheet: the handle drags it up to full height, down to close
-  const y0 = useRef(0);
-  const handle = {
-    onPointerDown: (e: React.PointerEvent) => { y0.current = e.clientY; setDrag(0); e.currentTarget.setPointerCapture(e.pointerId); },
-    onPointerMove: (e: React.PointerEvent) => { if (drag !== null) setDrag(e.clientY - y0.current); },
-    onPointerUp: () => { const d = drag ?? 0; setDrag(null); if (d < -40) setFull(true); else if (d > 80) (full ? setFull(false) : close()); },
-    onPointerCancel: () => setDrag(null),
+  // bottom sheet: always full height, slid down to half by --off; the handle and header drag it (straight on the style,
+  // no render per move), up to full, down to half or closed. The foot (tabs, caption) rides --off back up to the screen's bottom.
+  const y0 = useRef<{ y: number; base: number } | null>(null);
+  const release = (dy: number) => {
+    const el = root.current;
+    if (!y0.current || !el) return;
+    y0.current = null;
+    el.style.removeProperty("--dur");
+    if (dy > 80 && !full) return close();
+    flushSync(() => setFull(dy < -40 ? true : dy > 80 ? false : full));
+    el.style.removeProperty("--off");
   };
+  const drag = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if ((e.target as Element).closest("button") || !root.current) return;
+      y0.current = { y: e.clientY, base: new DOMMatrix(getComputedStyle(root.current).transform).m42 };
+      root.current.style.setProperty("--dur", "0s");
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent) => { const d = y0.current; if (d) root.current!.style.setProperty("--off", Math.max(0, d.base + e.clientY - d.y) + "px"); },
+    onPointerUp: (e: React.PointerEvent) => release(e.clientY - (y0.current?.y ?? e.clientY)),
+    onPointerCancel: () => release(0),
+  };
+  const foot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const f = foot.current;
+    if (!f || size !== "sheet") return;
+    const ro = new ResizeObserver(() => root.current?.style.setProperty("--foot", f.offsetHeight + "px"));
+    ro.observe(f);
+    return () => ro.disconnect();
+  }, []);
 
   const sheet = size === "sheet";
   const fileTiles = hasGallery ? [...files.keys()].reverse() : [...files.keys()]; // web: in the order added; Android: newest first, like the gallery
@@ -232,15 +264,17 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     </div>
   );
 
-  return (
+  const albumBtn = <button className="ms-album" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAlbumMenu({ x: r.left, y: r.bottom }); }}>{album?.name ?? t("ms.recent")} <Icon name="down" size={16} /></button>;
+  const out = (
     <>
-      <div className={"ms-back" + (sheet ? " dim" : "")} onClick={close} />
-      <div className={"ms ms-" + size + (full ? " full" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")}
-        ref={root} style={drag ? { transform: `translateY(${Math.max(0, drag)}px)`, transition: "none" } : undefined}>
-        {sheet && <div className="ms-handle" {...handle}><i /></div>}
-        <div className="ms-head">
-          {picked ? <b>{t("ms.selected", { count: picked })}</b>
-            : grid ? <button className="ms-album" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAlbumMenu({ x: r.left, y: r.bottom }); }}>{album?.name ?? t("ms.recent")} <Icon name="down" size={16} /></button>
+      <div className={"ms-back" + (sheet ? " dim" : "") + (closing ? " closing" : "")} onClick={close} />
+      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")} ref={root}>
+        {sheet && <div className="ms-handle" {...drag}><i /></div>}
+        <div className="ms-head" {...(sheet ? drag : {})}>
+          {sheet && full && <button className="icon-btn ms-collapse" aria-label={t("common.back")} title={t("common.back")} onClick={() => setFull(false)}><Icon name="back" /></button>}
+          {full && grid ? albumBtn
+            : picked ? <b>{t("ms.selected", { count: picked })}</b>
+            : grid ? albumBtn
             : <b>{t("ms.title")}</b>}
           {picked > 0 && (hasVideo || hasImage) && (
             <button className="icon-btn ms-more" aria-label={t("common.more")} title={t("common.more")} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.bottom }); }}><Icon name="more" /></button>
@@ -248,7 +282,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
         </div>
         {files.length > 0 && cardEl(true)}
         {files.length === 0 && cardEl(false) ? cardEl(false) : (
-          <div className="ms-grid" onScroll={near}>
+          <div className="ms-grid" onScroll={(e) => { near(e); if (sheet && !full && e.currentTarget.scrollTop > 4) setFull(true); }}>
             {grid ? (
               <button className="ms-cell ms-camera" onClick={onCamera}><Icon name="camera" size={30} />{t("composer.camera")}</button>
             ) : (
@@ -269,6 +303,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
               </>, it.name))}
           </div>
         )}
+        <div className="ms-foot" ref={foot}>
         {picked > 0 ? (
           <div className="ms-compose">
             <div className="ms-cap">
@@ -285,6 +320,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
           <div className="ms-tabs" role="menu" onClickCapture={(e) => { if (grid && (e.target as Element).closest("[data-tab=photos]")) e.stopPropagation(); }}>{tabs}</div>
         )}
         {emoji && <EmojiPanel room={room} onEmoji={(k, custom) => insertEmoji(custom ? k + " " : k)} onClose={() => setEmoji(false)} />}
+        </div>
       </div>
       {view_ !== null && <PickView items={tiles} start={view_} srcOf={srcOf} num={num} count={picked} busy={busy} emotes={emoteMap(room)} caption={caption} setCaption={setCaption}
         onToggle={toggle} onEdit={(pk, tool) => void editPick(pk, tool)} onSend={() => void go()} onClose={() => setView(null)} />}
@@ -308,4 +344,6 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); void go(ts); }} onClose={() => setPicking(false)} />}
     </>
   );
+  // the phone's sheet goes over the chat header: inside the composer it would stay under it
+  return sheet ? createPortal(out, document.body) : out;
 }
