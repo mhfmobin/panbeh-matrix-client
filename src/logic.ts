@@ -30,6 +30,23 @@ const joinsAlbum = (prev: Msg, m: Msg, size: number) =>
   !!prev.album && prev.album === m.album && size < ALBUM_MAX && prev.sender === m.sender && day(prev.ts) === day(m.ts)
   && (prev.album !== "h" || m.ts - prev.ts <= ALBUM_GAP);
 
+/** Inclusive [start, end] of the album holding msgs[i], grouped exactly as `buildRows` does (ALBUM_MAX chunks from the run's start).
+ *  ponytail: ignores buildRows' unread-divider split; the viewer doesn't know it. */
+export function albumSpan(msgs: Msg[], i: number): [number, number] {
+  let s = i;
+  while (s > 0 && joinsAlbum(msgs[s - 1], msgs[s], 1)) s--;
+  for (;;) {
+    let e = s;
+    while (e < msgs.length - 1 && joinsAlbum(msgs[e], msgs[e + 1], e - s + 1)) e++;
+    if (e >= i) return [s, e];
+    s = e + 1;
+  }
+}
+
+/** Swipe-down-to-close: only unzoomed, downward and mostly vertical, past 15% of the height. */
+export const shouldDismiss = (dy: number, dx: number, scale: number, h: number) =>
+  scale === 1 && dy > 0 && Math.abs(dy) > Math.abs(dx) && dy > h * 0.15;
+
 /** Timeline rows: day separators + messages flagged as first/last of a same-sender burst, consecutive album members
  *  as one row, plus an "unread" divider after `unreadAfter` (a Msg id) when anything follows it (it splits albums too). */
 export function buildRows(msgs: Msg[], now = Date.now(), unreadAfter?: string): Row[] {
@@ -909,3 +926,49 @@ export const recentSenders = (senders: string[], max = 3): string[] => [...new S
 /** Threads with unread first, then each group by latest reply; returns a new array. */
 export const sortThreads = <T extends { unread: number; last: number }>(xs: T[]): T[] =>
   [...xs].sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.last - a.last);
+
+/** Adds item to the picks, or removes it if already there; the rest keep their order (a pick's number is index + 1). */
+export const togglePick = <T>(picks: T[], item: T, eq: (a: T, b: T) => boolean): T[] =>
+  picks.some((p) => eq(p, item)) ? picks.filter((p) => !eq(p, item)) : [...picks, item];
+
+/** What the phone's photo permission allows (src/gallery.ts re-exports this). */
+export type GalleryState = "granted" | "partial" | "denied" | "blocked" | "unasked";
+
+/** What the media sheet shows for a permission state: the grid, a card asking / explaining, a "manage" link for partial access. */
+export const galleryView = (s: GalleryState): { grid: boolean; card: "none" | "ask" | "denied" | "blocked"; manage: boolean } => ({
+  grid: s === "granted" || s === "partial",
+  card: s === "unasked" ? "ask" : s === "denied" || s === "blocked" ? s : "none",
+  manage: s === "partial",
+});
+
+/** A small popover on desktop (mouse, wider than the app's 700px breakpoint), else the bottom sheet. */
+export const sheetSize = (vw: number, finePointer: boolean): "compact" | "sheet" => (finePointer && vw >= 701 ? "compact" : "sheet");
+
+/** Pending uploads with consecutive equal album ids become one array (even a lone survivor of a cancel); the rest stay single. */
+export function albumUploads<U extends { id: number | string; album?: { id: string } }>(us: U[]): (U | U[])[] {
+  const out: (U | U[])[] = [];
+  for (const u of us) {
+    const last = out.at(-1);
+    if (!u.album) out.push(u);
+    else if (Array.isArray(last) && last[0].album!.id === u.album.id) last.push(u);
+    else out.push([u]);
+  }
+  return out;
+}
+
+/** Ids of finished album uploads that may leave the pending list: every upload of their album is done (a cancelled one is already gone).
+ *  Until then they stay, so the album is one bubble while it uploads. */
+export function settledAlbums<U extends { id: number; album?: { id: string }; done?: boolean }>(us: U[]): number[] {
+  const open = new Set(us.filter((u) => u.album && !u.done).map((u) => u.album!.id));
+  return us.filter((u) => u.album && u.done && !open.has(u.album.id)).map((u) => u.id);
+}
+
+/** An album photo is cancelled: who takes over what it carried. The caption goes to the last and the reply to the first sibling that
+ *  hasn't started (a started one has built its message). Nobody left: the caption goes out as text (with the reply). */
+export function handOver<U extends { id: number; album?: { id: string }; done?: boolean; started?: boolean }>(
+  gone: U, carries: { caption: boolean; reply: boolean }, us: U[],
+): { caption?: number; reply?: number; asText?: boolean } {
+  const free = us.filter((u) => u.id !== gone.id && u.album && u.album.id === gone.album?.id && !u.done && !u.started);
+  if (carries.caption && !free.length) return { asText: true };
+  return { ...(carries.caption && { caption: free.at(-1)!.id }), ...(carries.reply && free.length && { reply: free[0].id }) };
+}

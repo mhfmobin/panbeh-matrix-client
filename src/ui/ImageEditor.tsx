@@ -18,6 +18,7 @@ import {
   type TextObj, type TextStyle,
 } from "../imageEdit.ts";
 
+export type EditTool = Tool;
 type Tool = "crop" | "draw" | "text" | "sticker" | "shapes" | "adjust" | "blur";
 type Pen = "pen" | "marker" | "neon" | "arrow" | "eraser";
 type Prefs = {
@@ -83,14 +84,14 @@ type Gest =
 
 /** The photo editor. `file`: a photo, or one edited before (its original and layers come back). Done gives the
  *  edited file (the same file if nothing changed); cancel gives null. avatar: a square crop shown as a circle. */
-export function ImageEditor({ file, room, avatar, done }: { file: File; room?: Room; avatar?: boolean; done: (f: File | null) => void }) {
+export function ImageEditor({ file, room, avatar, tool: start, done }: { file: File; room?: Room; avatar?: boolean; tool?: Tool; done: (f: File | null) => void }) {
   const prev = edits.get(file), original = prev?.original ?? file;
   const [ready, setReady] = useState(false);
   const R = useRef<Renderer | null>(null);
   const dims = useRef({ W: 1, H: 1 });
   const hist = useRef({ past: [] as EditState[], now: blank(1, 1), future: [] as EditState[], before: null as EditState | null, first: blank(1, 1) });
   const [, bump] = useReducer((n: number) => n + 1, 0);
-  const [tool, setToolState] = useState<Tool>(avatar ? "crop" : "draw");
+  const [tool, setToolState] = useState<Tool>(avatar ? "crop" : start ?? "draw");
   const toolRef = useRef(tool);
   toolRef.current = tool;
   const [sel, setSel] = useState<number | null>(null);

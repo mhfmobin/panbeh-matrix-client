@@ -71,6 +71,10 @@ Panbeh works with Synapse and the Conduit family (Conduit, Tuwunel, Continuwuity
 - **Calls** need a LiveKit SFU and lk-jwt-service. See [CALLS.md](CALLS.md).
 - **Scheduled messages** need Synapse with `max_event_delay_duration` set. See [SERVER.md](SERVER.md).
 
+## Privacy
+
+The app reads your photos and videos only to show them in the send sheet; nothing leaves the phone until you send it.
+
 ## Development
 
 ```sh

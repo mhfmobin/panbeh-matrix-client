@@ -29,6 +29,8 @@ export const LOCALE = lang === "fa" ? "fa-IR" : "en-US"; // fa-IR: Jalali calend
 
 const dict: Record<string, string> = lang === "fa" ? fa : en;
 const NUM = new Intl.NumberFormat(LOCALE), PLURAL = new Intl.PluralRules(LOCALE);
+/** `n` in the language's digits. */
+export const fmtNum = (n: number) => NUM.format(n);
 
 /** The text for `key`, with {name}s filled in (numbers in the language's digits). A numeric `count` picks
  *  `key.one` / `key.other` when the language has them ("1 reply", "2 replies"). */

@@ -13,7 +13,7 @@ import { threadSummary } from "../chats.ts";
 import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
-import { Avatar, colorFor, copyText, errText, formatSize, isGroupChat, me, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
+import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
 import { AudioPlayer, NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
 import { PollBody } from "./Poll.tsx";
 import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
@@ -233,7 +233,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const thread = actions.thread ? room.getThread(ev.getId()!) : null; // thread summaries only in the main timeline
   const sum = thread && thread.length > 0 ? threadSummary(thread) : null;
   const replyTo = ev.getRelation()?.is_falling_back ? undefined : ev.replyEventId; // thread fallback isn't a real reply
-  const canDelete = items.every((e) => e.getSender() === me() || room.currentState.maySendRedactionForEvent(e, me()));
+  const canDelete = items.every((e) => canRedact(room, e));
   const canPin = !!ev.getId() && room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me());
   const pinned = pinnedIds(room).includes(ev.getId()!);
   const fwd = content["app.panbeh.forwarded"] as { sender: string; name?: string } | undefined;
@@ -423,6 +423,13 @@ const autoDl = (room: Room, kind: DlKind, c: Content) => {
 };
 
 /** framed: a name / reply / forward header sits above the media. */
+/** A media message's caption (body, or its formatted_body): the sent message's and the pending upload's. */
+export function Caption({ c, room, onUser }: { c: Content; room: Room; onUser: (id: string) => void }) {
+  const body = c.body ?? "", rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
+  return rich ? <div className="msg-text caption" dir={textDir(body)}><Html html={rich} room={room} onUser={onUser} /></div>
+    : <p className="msg-text caption" dir={textDir(body)}>{linkify(body, room, onUser)}</p>;
+}
+
 function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; room: Room; onView: (ev: MatrixEvent) => void; onUser: (id: string) => void; album?: MatrixEvent[]; framed?: boolean }) {
   useEffect(() => { // auto-download: videos, files and voice go into the media cache, so opening them needs no network
     const c: Content = ev.getContent();
@@ -435,9 +442,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
   const c = ev.getContent();
   if (M_POLL_START.matches(ev.getType())) return <PollBody ev={ev} room={room} />;
   const rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
-  const caption = c.msgtype !== "m.audio" && captionOf(c) && (rich
-    ? <div className="msg-text caption" dir={textDir(c.body)}><Html html={rich} room={room} onUser={onUser} /></div>
-    : <p className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body, room, onUser)}</p>);
+  const caption = c.msgtype !== "m.audio" && captionOf(c) && <Caption c={c} room={room} onUser={onUser} />;
   const minW = framed || caption ? FRAMED_MIN_W : undefined;
   if (album) return <><AlbumGrid evs={album} room={room} onView={onView} />{caption}</>;
   if (c.msgtype === "m.image" || ev.getType() === EventType.Sticker) return <><Image c={c} onView={() => onView(ev)} auto={ev.getType() === EventType.Sticker || autoDl(room, isGif(c) ? "gifs" : "photos", c)} minW={minW} />{caption}</>;
@@ -875,7 +880,7 @@ function AlbumGrid({ evs, room, onView }: { evs: MatrixEvent[]; room: Room; onVi
 }
 
 /** Columns (of 6) cell `i` of an `n`-item album takes past 4 items: 2 on the first row, then rows of 3; the last row's cells widen to fill it. */
-function albumSpan(i: number, n: number) {
+export function albumSpan(i: number, n: number) {
   if (i < 2) return 3;
   const left = (n - 2) % 3 || 3;
   return i >= n - left ? 6 / left : 2;

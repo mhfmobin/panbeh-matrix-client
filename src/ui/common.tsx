@@ -264,6 +264,8 @@ function callLine(ev: MatrixEvent, who: string, video: boolean, o: CallOutcome) 
 export const isGroupChat = (room: Room) => room.getJoinedMemberCount() > 2;
 
 export const me = () => client.getSafeUserId();
+/** Whether we may delete this message: our own, or we hold redaction rights in the room. */
+export const canRedact = (room: Room | null | undefined, ev: MatrixEvent) => ev.getSender() === me() || !!room?.currentState.maySendRedactionForEvent(ev, me());
 
 export function formatSize(n: number) {
   const u = [t("size.b"), t("size.kb"), t("size.mb"), t("size.gb")];

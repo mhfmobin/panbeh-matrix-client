@@ -1,4 +1,3 @@
-import { isHeicBlob, viewable } from "../heic.ts";
 import { t } from "../i18n.ts";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
@@ -6,7 +5,7 @@ import { client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, star
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
 import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, onImeImage } from "../native.ts";
 import { Icon } from "../icons.tsx";
-import { Avatar, bdi, ContextMenu, errText, formatSize, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
 import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
@@ -20,6 +19,8 @@ import { useLongPress } from "./useLongPress.ts";
 import { SchedulePicker, ScheduledList, useScheduled } from "./Scheduled.tsx";
 import { DURATIONS, sharingIn, startSharing, stopSharing } from "../liveLocation.ts";
 import { isDesktop } from "../desktop.ts";
+import { hasGallery } from "../gallery.ts";
+import { MediaSheet, pasteFiles } from "./MediaSheet.tsx";
 
 // Leaflet only loads when the map opens
 const MapPicker = lazy(() => import("./MapPicker.tsx").then((m) => ({ default: m.MapPicker })));
@@ -36,14 +37,6 @@ export const EDITABLE = ["m.text", "m.emote", "m.notice", ...MEDIA];
 /** A media message's caption (MSC2530): body differs from filename; otherwise body is just the name. */
 export const captionOf = (c: IContent): string => (c.filename && c.body !== c.filename ? c.body ?? "" : "");
 
-/** Files pasted into a composer box. On Android the WebView hands the paste event no image (it stays on the system
- *  clipboard as a content:// URI), so the native side reads it off the clipboard like a picked photo. */
-function pasteFiles(e: ClipboardEvent, setFiles: (f: (x: File[]) => File[]) => void) {
-  const f = [...e.clipboardData.files];
-  if (f.length) { e.preventDefault(); setFiles((x) => [...x, ...f]); return; }
-  if (isNative) clipboardImages().then((g) => g?.length && setFiles((x) => [...x, ...g]));
-}
-
 const LOCK_AT = 60, CANCEL_AT = 100; // px the held finger slides up to lock, sideways to cancel
 
 type Props = { room: Room; threadId: string | null; mode: Mode; setMode: (m: Mode) => void; files: File[]; setFiles: (f: (x: File[]) => File[]) => void };
@@ -55,6 +48,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const [text, setText] = useState(getDraft(draftKey)?.body ?? "");
   const mediaEdit = mode?.kind === "edit" && MEDIA.includes(mode.ev.getContent().msgtype ?? "");
   const [menu, setMenu] = useState(false);
+  const [sheet, setSheet] = useState(false); // the media sheet opened from 📎 (Android gallery); dropped/picked files open it too
   const [menuShown, menuClosing] = useExit(menu);
   const [pollForm, setPollForm] = useState(false);
   const [editNext, setEditNext] = useState<File | null>(null); // a photo just taken: the send dialog opens the editor on it
@@ -323,6 +317,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     const replyTo = mode?.kind === "reply" ? mode.ev : undefined;
     setMode(null);
     setFiles(() => []);
+    setSheet(false);
     const gif = (f: File) => asGif && !asFile && f.type.startsWith("video/");
     const media = list.filter((f) => !asFile && /^(image|video)\//.test(f.type) && f.type !== "image/gif" && !gif(f));
     // photos and videos go as albums of up to 10 (Telegram's limit), each tagged so Panbeh shows them as one grid.
@@ -504,6 +499,19 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const hasSched = canSched && sched.list.length > 0; // its button sits by attach and slides away with it
   const canCamera = isNative || matchMedia("(pointer: coarse)").matches; // a desktop file dialog can't take a photo
 
+  const sheetOpen = sheet || files.length > 0;
+  const closeSheet = () => { setSheet(false); setFiles(() => []); };
+  const tabs = (
+    <>
+      {canCamera && <button role="menuitem" onClick={takePhoto}><Icon name="camera" /> {t("composer.camera")}</button>}
+      <button role="menuitem" data-tab="photos" onClick={pickPhotos}><Icon name="image" /> {t("media.tabMedia")}</button>
+      <button role="menuitem" onClick={() => fileInput.current?.click()}><Icon name="file" /> {t("composer.file")}</button>
+      {/* one location entry: the map opens first, then it's a spot chosen on it, the GPS position or live sharing */}
+      <button role="menuitem" onClick={() => { closeSheet(); setMapPick(true); }}><Icon name="location" /> {t("composer.location")}</button>
+      <button role="menuitem" onClick={() => { closeSheet(); setPollForm(true); }}><Icon name="poll" /> {t("poll.poll")}</button>
+    </>
+  );
+
   const FORMATS: [string, string, ReactNode][] = [["**", t("fmt.bold"), <b>B</b>], ["*", t("fmt.italic"), <i>I</i>], ["__", t("fmt.underline"), <u>U</u>],
     ["~~", t("fmt.strike"), <s>S</s>], ["`", t("fmt.code"), <code>{"</>"}</code>], ["||", t("fmt.spoiler"), <span className="fmt-spoiler">S</span>], ["> ", t("fmt.quote"), "”"]];
   const bar = (
@@ -534,18 +542,11 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
 
   return (
     <div className="composer" ref={root}>
-      {/* Telegram's attach tabs: a frosted bar over the composer. Outside .composer-field: glass inside its glass blurs nothing */}
-      {menuShown && (
+      {/* Telegram's attach tabs: a frosted bar over the composer (inside the media sheet once that is open). Outside .composer-field: glass inside its glass blurs nothing */}
+      {menuShown && !sheetOpen && (
         <>
           <div className="menu-backdrop" onClick={() => setMenu(false)} />
-          <div className={"attach-menu" + (menuClosing ? " closing" : "")} role="menu" onClick={() => setMenu(false)}>
-            {canCamera && <button role="menuitem" onClick={takePhoto}><Icon name="camera" /> {t("composer.camera")}</button>}
-            <button role="menuitem" onClick={pickPhotos}><Icon name="image" /> {t("media.tabMedia")}</button>
-            <button role="menuitem" onClick={() => fileInput.current?.click()}><Icon name="file" /> {t("composer.file")}</button>
-            {/* one location entry: the map opens first, then it's a spot chosen on it, the GPS position or live sharing */}
-            <button role="menuitem" onClick={() => setMapPick(true)}><Icon name="location" /> {t("composer.location")}</button>
-            <button role="menuitem" onClick={() => setPollForm(true)}><Icon name="poll" /> {t("poll.poll")}</button>
-          </div>
+          <div className={"attach-menu" + (menuClosing ? " closing" : "")} role="menu" onClick={() => setMenu(false)}>{tabs}</div>
         </>
       )}
       {suggestions.length > 0 && (
@@ -588,7 +589,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { const f = [...e.target.files!]; setFiles((x) => [...x, ...f]); e.target.value = ""; }} />
             <input ref={imgInput} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...e.target.files!]; setFiles((x) => [...x, ...f]); e.target.value = ""; }} />
             <input ref={camInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = [...e.target.files!]; shot(f); e.target.value = ""; }} />
-            <button className="icon-btn" title={t("composer.attach")} aria-label={t("composer.attach")} aria-expanded={menu} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined} onClick={() => setMenu((m) => !m)}><Icon name="attach" /></button>
+            <button className="icon-btn" title={t("composer.attach")} aria-label={t("composer.attach")} aria-expanded={menu || sheetOpen} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined} onClick={() => (hasGallery ? setSheet(true) : setMenu((m) => !m))}><Icon name="attach" /></button>
             {hasSched && <button className="icon-btn" title={t("composer.scheduled")} aria-label={t("composer.scheduled")} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined}
               onClick={() => setSchedList(true)}><Icon name="clock" /></button>}
           </div>
@@ -603,7 +604,8 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
         </div>
       </div>
       {DOCK ? <div className="emoji-dock">{emojiPanel}</div> : emojiPanel}
-      {files.length > 0 && <SendFiles room={room} files={files} setFiles={setFiles} onSend={sendFiles} canSchedule={canSched} editNext={editNext} onEditing={() => setEditNext(null)} />}
+      <MediaSheet room={room} open={sheetOpen} onClose={closeSheet} files={files} setFiles={setFiles} canSchedule={canSched} onSend={sendFiles} tabs={tabs}
+        onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} editNext={editNext} onEditing={() => setEditNext(null)} />
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".send-btn" onClose={() => setSendMenu(null)}>
           <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="clock" /> {t("schedule.title")}</button>
@@ -621,101 +623,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
             onLive={!noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => { setMapPick(false); setLivePick(true); } : undefined} />
         </Suspense>
       )}
-    </div>
-  );
-}
-
-/** Custom emoji by code → mxc; the first pack's wins, as in the suggestions. */
-/** editNext: a photo to open in the editor straight away (one just taken). */
-function SendFiles({ room, files, setFiles, onSend, canSchedule, editNext, onEditing }: { room: Room; files: File[]; setFiles: Props["setFiles"]; canSchedule: boolean;
-  onSend: (files: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) => void; editNext: File | null; onEditing: () => void }) {
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [picking, setPicking] = useState(false);
-  const press = useLongPress(canSchedule ? (x, y) => setMenu({ x, y }) : undefined);
-  const [caption, setCaption] = useState("");
-  const [asFile, setAsFile] = useState(false);
-  const [asGif, setAsGif] = useState(false);
-  const [urls, setUrls] = useState<(string | null)[]>([]);
-  // pickers (desktop Chrome, some Android galleries) give a HEIC no type: it would go as a file nothing can show
-  useEffect(() => {
-    void Promise.all(files.map(async (f) => ((!f.type || f.type === "application/octet-stream") && await isHeicBlob(f)
-      ? new File([f], f.name, { type: "image/heic", lastModified: f.lastModified }) : f)))
-      .then((typed) => { if (typed.some((f, i) => f !== files[i])) setFiles((cur) => cur.map((f) => typed[files.indexOf(f)] ?? f)); });
-  }, [files]);
-  useEffect(() => {
-    let u: (string | null)[] = [], gone = false;
-    // a HEIC previews as a JPEG copy: decoding takes a moment, the rest show at once
-    void Promise.all(files.map(async (f) => (f.type.startsWith("image/") ? URL.createObjectURL(await viewable(f).catch(() => f)) : null)))
-      .then((x) => { u = x; if (gone) u.forEach((y) => y && URL.revokeObjectURL(y)); else setUrls(x); });
-    return () => { gone = true; u.forEach((x) => x && URL.revokeObjectURL(x)); };
-  }, [files]);
-  const close = () => setFiles(() => []);
-  const send = () => onSend(files, caption.trim(), asFile, asGif);
-  const edit = async (f: File) => {
-    const e = await editImage(f, { room });
-    if (e && e !== f) setFiles((x) => x.map((y) => (y === f ? e : y)));
-  };
-  useEffect(() => {
-    if (editNext && files.includes(editNext)) { onEditing(); void edit(editNext); }
-  }, [editNext, files]);
-  const remove = (i: number) => setFiles((x) => x.filter((_, j) => j !== i));
-  const imgs = files.map((f, i) => i).filter((i) => urls[i]);
-  const others = files.map((f, i) => i).filter((i) => !urls[i]);
-  const photos = files.every((f) => f.type.startsWith("image/"));
-  const title = files.length === 1 && photos ? t("send.photo") : t(photos && !asFile ? "send.photos" : "send.files", { count: files.length });
-  const x = (i: number) => <button className="icon-btn send-x" aria-label={t("common.delete")} onClick={() => remove(i)}><Icon name="close" size={14} /></button>;
-  return (
-    <div className="modal-backdrop" onClick={close}>
-      <div className="modal" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
-        <h2>{title}</h2>
-        {imgs.length > 0 && (
-          <div className="send-grid">
-            {imgs.map((i) => (
-              <div key={i} className="send-thumb">
-                {editable(files[i]) ? (
-                  <button className="send-edit" aria-label={t("edit.edit")} title={t("edit.edit")} onClick={() => void edit(files[i])}>
-                    <img src={urls[i]!} alt="" /><span className="send-pencil"><Icon name="brush" size={14} /></span>
-                  </button>
-                ) : <img src={urls[i]!} alt="" />}
-                {x(i)}
-              </div>
-            ))}
-          </div>
-        )}
-        {others.map((i) => (
-          <div key={i} className="file-row send-file">
-            <span className="file-icon"><Icon name="file" /></span>
-            <span><b>{bdi(files[i].name)}</b><small dir="auto">{formatSize(files[i].size)}</small></span>
-            {x(i)}
-          </div>
-        ))}
-        <EmoteInput className="send-caption" autoFocus value={caption} emotes={emoteMap(room)} placeholder={t("composer.caption")} aria-label={t("send.caption")}
-          onChange={setCaption}
-          onPaste={(e) => pasteFiles(e, setFiles)}
-          onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); send(); } }} />
-        {imgs.length > 0 && (
-          <label className="switch-row"><span>{t("send.asFile")}<small>{t("send.asFileHint")}</small></span>
-            <input type="checkbox" role="switch" checked={asFile} onChange={(e) => setAsFile(e.target.checked)} /></label>
-        )}
-        {files.some((f) => f.type.startsWith("video/")) && (
-          <label className="switch-row"><span>{t("send.asGif")}<small>{t("send.asGifHint")}</small></span>
-            <input type="checkbox" role="switch" checked={asGif} onChange={(e) => setAsGif(e.target.checked)} /></label>
-        )}
-        <div className="modal-actions">
-          <button onClick={close}>{t("common.cancel")}</button>
-          <button className="primary" onClick={press.click(send)} {...press.handlers}>{t("composer.send")}</button>
-        </div>
-      </div>
-      {/* clicks in these must not reach the backdrop, which closes the dialog */}
-      <div onClick={(e) => e.stopPropagation()}>
-        {menu && (
-          <ContextMenu {...menu} target=".modal .primary" onClose={() => setMenu(null)}>
-            <button role="menuitem" onClick={() => { setMenu(null); setPicking(true); }}><Icon name="clock" /> {t("schedule.title")}</button>
-          </ContextMenu>
-        )}
-        {picking && <SchedulePicker onPick={(ts) => { setPicking(false); onSend(files, caption.trim(), asFile, asGif, ts); }} onClose={() => setPicking(false)} />}
-      </div>
     </div>
   );
 }

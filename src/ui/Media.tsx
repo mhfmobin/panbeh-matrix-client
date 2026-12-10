@@ -1,20 +1,31 @@
 import { LOCALE, rtl, t } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type ReactNode, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { type MatrixEvent, type Room } from "matrix-js-sdk";
-import { avatarUrl, historyPage, mediaUrl } from "../matrix.ts";
-import { eventsAround, usePromise } from "../hooks.ts";
-import { contentLinks, fmtDuration, mediaKind, num, stamp, type MediaKind } from "../logic.ts";
+import { EventStatus, EventTimeline, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { avatarUrl, client, historyPage, mediaUrl } from "../matrix.ts";
+import { chainOf, eventsAround, usePromise } from "../hooks.ts";
+import { albumSpan, contentLinks, fmtDuration, isGif, mediaKind, num, shouldDismiss, stamp, type MediaKind, type Msg } from "../logic.ts";
+import { captionOf } from "./Composer.tsx";
 import { Icon } from "../icons.tsx";
-import { errText, previewText, senderName } from "./common.tsx";
-import { saveFile } from "../native.ts";
+import { canRedact, ContextMenu, errText, previewText, senderName } from "./common.tsx";
+import { Item } from "./InfoFrame.tsx";
+import { canShareFiles, isNative, saveFile, shareFile } from "../native.ts";
 import { FileRow, savedToast } from "./Message.tsx";
 import { AudioPlayer, stopPlayer, trackFor } from "./Voice.tsx";
 import { requestJump } from "./Search.tsx";
 import { growFrom, takeOrigin, useDismiss } from "./useDismiss.ts";
-import { alertDialog } from "./dialog.tsx";
+import { alertDialog, confirmDialog } from "./dialog.tsx";
 
 type Content = Record<string, any>;
+
+/** Album grouping (see buildRows): Panbeh's tag, else uncaptioned photos/videos (not GIFs) that may group by time. */
+export function albumOf(ev: MatrixEvent): string | undefined {
+  const c = ev.getContent();
+  if ((c.msgtype !== "m.image" && c.msgtype !== "m.video") || isGif(c) || c["app.panbeh.video_note"] || ev.status === EventStatus.NOT_SENT) return;
+  const tag = c["app.panbeh.album"]?.id;
+  if (typeof tag === "string") return "t:" + tag;
+  return captionOf(c) || ev.replyEventId ? undefined : "h";
+}
 
 const isVisual = (e: MatrixEvent) => !e.isRedacted() && ["m.image", "m.video"].includes(e.getContent().msgtype ?? "");
 
@@ -22,6 +33,18 @@ const isVisual = (e: MatrixEvent) => !e.isRedacted() && ["m.image", "m.video"].i
 export function timelineMedia(room: Room, ev: MatrixEvent) {
   const list = eventsAround(room, ev).filter(isVisual);
   return list.some((e) => e.getId() === ev.getId()) ? list : [ev]; // e.g. a sticker
+}
+
+/** One page of `ev`'s history (its thread's, for a thread reply) toward older or newer, decrypted; false at that end. */
+export async function pageAround(room: Room, ev: MatrixEvent, older: boolean): Promise<boolean> {
+  const root = ev.threadRootId;
+  const thread = root && root !== ev.getId() ? room.getThread(root) : null;
+  const chain = thread ? [thread.liveTimeline] : chainOf(room.getUnfilteredTimelineSet().getTimelineForEvent(ev.getId()!) ?? room.getLiveTimeline());
+  const tl = older ? chain[0] : chain.at(-1)!;
+  if (!tl.getPaginationToken(older ? EventTimeline.BACKWARDS : EventTimeline.FORWARDS)) return false;
+  await client.paginateEventTimeline(tl, { backwards: older, limit: 40 }); // the chat's own history: the chat behind has it too
+  await Promise.all(eventsAround(room, ev).map((e) => client.decryptEventIfNeeded(e).catch(() => {}))); // encrypted photos only show their type once decrypted
+  return true;
 }
 
 /** Small preview: the sender's thumbnail if any, else a server-side one (encrypted media: the file itself). */
@@ -33,15 +56,19 @@ export const thumbFor = (c: Content) =>
 const fileName = (c: Content) => (c.filename ?? c.body ?? "file").replace(/\.hei[cf]$/i, ".jpg"); // a HEIC photo is shown and saved as a JPEG
 const caption = (c: Content) => (c.filename && c.body && c.body !== c.filename ? c.body : undefined);
 
+const menuOpen = () => !!document.querySelector(".chat-menu-backdrop, .modal-backdrop");
+
 type Zoom = { s: number; x: number; y: number };
 const NO_ZOOM: Zoom = { s: 1, x: 0, y: 0 };
 const clampScale = (s: number) => Math.min(6, Math.max(1, s));
 
 /** Zoom and pan for an image stage: wheel, pinch, drag when zoomed, double-click/tap toggles.
- *  Not zoomed, a one-finger sideways drag over 60px calls `onSwipe(dx)`. Off (`enabled` false) for videos. */
-function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
+ *  Not zoomed, a one-finger sideways drag over 60px calls `onSwipe(dx)`, a downward one (`shouldDismiss`) `onDismiss`;
+ *  while it goes `drag` is its dy. Not `zoomable` (videos): only the swipes. A pinch never swipes or dismisses. */
+export function useZoom(zoomable: boolean, onSwipe?: (dx: number) => void, onDismiss?: () => void) {
   const stage = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(NO_ZOOM);
+  const [drag, setDrag] = useState(0);
   // zoom keeps the point under the cursor/fingers still: t' = p - c - (s'/s)(p - c - t), c = stage center
   const zoomAt = (z: Zoom, s2: number, px: number, py: number, mx = px, my = py): Zoom => {
     const r = stage.current!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -52,18 +79,23 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
   // one pointer pans (when zoomed) or swipes; two pinch. Same formula: old midpoint → new midpoint, scaled by the distance ratio.
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const down = useRef({ x: 0, y: 0, moved: false });
+  const multi = useRef(false); // a second finger touched: no swipe or dismiss until all are up
   const onPointerUp = (e: PointerEvent) => {
-    const wasOne = ptrs.current.size === 1;
+    const wasOne = ptrs.current.size === 1 && !multi.current;
     if (!ptrs.current.delete(e.pointerId)) return;
-    const dx = e.clientX - down.current.x;
+    if (!ptrs.current.size) multi.current = false;
+    const dx = e.clientX - down.current.x, dy = e.clientY - down.current.y;
+    if (onDismiss && wasOne && shouldDismiss(dy, dx, zoom.s, stage.current?.clientHeight ?? 0)) return onDismiss();
+    setDrag(0);
     if (onSwipe && wasOne && zoom.s === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - down.current.y)) onSwipe(dx);
   };
   const handlers = {
-    onWheel: (e: WheelEvent) => { if (enabled) setZoom((z) => zoomAt(z, z.s * Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY)); },
+    onWheel: (e: WheelEvent) => { if (zoomable) setZoom((z) => zoomAt(z, z.s * Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY)); },
     onPointerDown: (e: PointerEvent) => {
-      if (!enabled) return;
+      if ((e.target as Element).closest("button, input, .vp-bar")) return; // the seek bar mustn't swipe
       ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      down.current = { x: e.clientX, y: e.clientY, moved: false };
+      if (ptrs.current.size > 1) multi.current = true;
+      else down.current = { x: e.clientX, y: e.clientY, moved: false };
     },
     onPointerMove: (e: PointerEvent) => {
       const p = ptrs.current;
@@ -74,6 +106,8 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
       if (Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 6) down.current.moved = true;
       const mid = (a: typeof after) => ({ x: (a[0].x + (a[1] ?? a[0]).x) / 2, y: (a[0].y + (a[1] ?? a[0]).y) / 2 });
       const dist = (a: typeof after) => (a[1] ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 1);
+      if (onDismiss && !multi.current && zoom.s === 1 && Math.abs(e.clientY - down.current.y) > Math.abs(e.clientX - down.current.x)) setDrag(Math.max(0, e.clientY - down.current.y));
+      if (!zoomable) return;
       setZoom((z) => {
         if (after.length < 2 && z.s === 1) return z; // not zoomed: a drag is a swipe, handled on release
         const m0 = mid(before), m1 = mid(after);
@@ -81,14 +115,45 @@ function useZoom(enabled: boolean, onSwipe?: (dx: number) => void) {
       });
     },
     onPointerUp, onPointerCancel: onPointerUp, onPointerLeave: onPointerUp,
-    onDoubleClick: (e: MouseEvent) => { if (enabled) setZoom((z) => (z.s > 1 ? NO_ZOOM : zoomAt(z, 2.5, e.clientX, e.clientY))); },
+    onDoubleClick: (e: MouseEvent) => { if (zoomable) setZoom((z) => (z.s > 1 ? NO_ZOOM : zoomAt(z, 2.5, e.clientX, e.clientY))); },
   };
-  return { stage, zoom, reset: () => setZoom(NO_ZOOM), moved: () => down.current.moved, handlers };
+  return { stage, zoom, drag, reset: () => setZoom(NO_ZOOM), moved: () => down.current.moved, handlers };
 }
 
+/** The viewer's ⋮ menu: Save, `before`, Share (only where the browser can share this very file), `after`. `url` is the loaded file; `named` names it from its type. */
+function MoreMenu({ at, url, named, before, after, onClose }: { at: { x: number; y: number }; url: string; named: (type: string) => string; before?: ReactNode; after?: ReactNode; onClose: () => void }) {
+  // a failed fetch leaves null: no Share, and Save says why
+  const file = useMemo(() => fetch(url).then((r) => r.blob()).then((b) => new File([b], named(b.type), { type: b.type })).catch((e) => { failed.current = e; return null; }), [url]);
+  const failed = useRef<unknown>(null);
+  const f = usePromise(file);
+  const save = async () => {
+    try {
+      const x = await file;
+      if (!x) throw failed.current;
+      savedToast(await saveFile(url, x.name));
+    } catch (e) { alertDialog(errText(e)); }
+  };
+  return (
+    <ContextMenu x={at.x} y={at.y} target=".mv-bar .mv-more" onClose={onClose}>
+      <div onClick={onClose}>
+        <Item icon="download" label={isNative ? t("media.save") : t("media.download")} onClick={() => void save()} />
+        {before}
+        {f && canShareFiles() && (isNative || navigator.canShare?.({ files: [f] })) && <Item icon="forward" label={t("common.share")} onClick={() => shareFile(url, f.name, f.type).catch((e) => alertDialog(errText(e)))} />}
+        {after}
+      </div>
+    </ContextMenu>
+  );
+}
+
+export type ViewerActions = { reply?: (ev: MatrixEvent) => void; forward?: (ev: MatrixEvent) => void; showAll?: () => void };
+
 /** Full-screen gallery. `items` oldest first; in RTL "next" (newer) sits on the left. */
-export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEvent[]; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void }) {
+/** `items` reads the photos/videos loaded so far, oldest first; `load` pages more in (false at that end, a throw = try again later). */
+export function MediaViewer({ items: source, load, start, onClose, onJump, actions = {} }: { items: () => MatrixEvent[]; load?: (older: boolean) => Promise<boolean>; start: MatrixEvent; onClose: () => void; onJump?: (ev: MatrixEvent) => void; actions?: ViewerActions }) {
+  const [items, setItems] = useState(source);
   const [id, setId] = useState(start.getId());
+  const idNow = useRef(id);
+  idNow.current = id;
   const i = Math.max(0, items.findIndex((e) => e.getId() === id));
   const ev = items[i] ?? start;
   const c: Content = ev.getContent();
@@ -100,11 +165,49 @@ export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEv
   const dir = useRef(0); // which way the last prev/next went: the new item slides in from there
   const goRef = useRef((_d: number) => {});
   // not zoomed, a sideways drag swipes. RTL: dragging right brings in the newer one from the left
-  const { stage, zoom, reset, moved, handlers } = useZoom(!video, (dx) => goRef.current((dx > 0) === rtl ? 1 : -1));
-  const go = (d: number) => { const n = items[i + d]; if (n) { dir.current = d; setId(n.getId()); reset(); } };
+  const [bare, setBare] = useState(false); // a tap hides the chrome
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [speed, setSpeed] = useState(1), [loop, setLoop] = useState(false), [muted, setMuted] = useState(false); // kept across videos
+  useEffect(() => { const el = videoRef.current; if (el) { el.playbackRate = speed; el.loop = loop; el.muted = muted; } }, [speed, loop, muted, id, full]);
+  const { stage, zoom, drag, reset, moved, handlers } = useZoom(!video, (dx) => goRef.current((dx > 0) === rtl ? 1 : -1), () => close());
+  // near either end of what's loaded, page more history in. A page without photos asks for the next one, with no cap:
+  // a cap would be a false end. Swiping past the end while a page loads waits on it (spinner), then moves on.
+  type Side = "older" | "newer";
+  const sides = useRef({ older: { end: !load, busy: false }, newer: { end: !load, busy: false }, want: 0, gone: false });
+  useEffect(() => () => { sides.current.gone = true; }, []);
+  const [waiting, setWaiting] = useState<Side | null>(null);
+  async function fill(s: Side) {
+    const st = sides.current[s];
+    if (st.end || st.busy) return;
+    st.busy = true;
+    try {
+      for (;;) {
+        const n = source().length;
+        if (!(await load!(s === "older"))) { st.end = true; break; }
+        if (sides.current.gone || source().length > n) break;
+      }
+    } catch { /* offline: tried again on the next swipe */ }
+    st.busy = false;
+    if (sides.current.gone) return;
+    const next = source(), d = sides.current.want;
+    setItems(next);
+    if (d !== (s === "older" ? -1 : 1)) return;
+    sides.current.want = 0;
+    setWaiting(null);
+    const n = next[next.findIndex((e) => e.getId() === idNow.current) + d];
+    if (n) { dir.current = d; setId(n.getId()); reset(); }
+  }
+  useEffect(() => { if (i < 3) void fill("older"); if (i >= items.length - 3) void fill("newer"); }, [i, items.length]);
+  const go = (d: number) => {
+    const n = items[i + d], s: Side = d < 0 ? "older" : "newer";
+    if (n) { dir.current = d; setId(n.getId()); reset(); }
+    else if (!sides.current[s].end) { sides.current.want = d; setWaiting(s); void fill(s); }
+  };
   goRef.current = go;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (menuOpen()) return; // Esc/arrows belong to the open menu or dialog
       if (e.key === "Escape") close();
       else if (e.key === "ArrowLeft") goRef.current(rtl ? 1 : -1);
       else if (e.key === "ArrowRight") goRef.current(rtl ? -1 : 1);
@@ -119,30 +222,48 @@ export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEv
   const [from] = useState(takeOrigin);
   useLayoutEffect(() => { if (from && stage.current) growFrom(stage.current, from); }, []);
 
-  const download = async () => {
-    try {
-      const url = await mediaUrl(c);
-      if (url) savedToast(await saveFile(url, fileName(c)));
-    } catch (e) {
-      alertDialog(errText(e));
-    }
-  };
-
   const src = full ?? thumb;
+  const msgs: Msg[] = items.map((e) => ({ id: e.getId()!, sender: e.getSender()!, ts: e.getTs(), kind: "msg", album: albumOf(e) }));
+  const [s0, s1] = albumSpan(msgs, i);
+  const room = client.getRoom(ev.getRoomId());
+  const remove = () => void confirmDialog(t("msg.deleteQ"), { danger: true }).then((y) => {
+    if (!y) return;
+    client.redactEvent(ev.getRoomId()!, ev.getId()!).catch((e) => alertDialog(errText(e)));
+    close();
+  });
   return (
-    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "")} role="dialog" aria-label={t("media.viewer")}>
+    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("media.viewer")}
+      style={drag ? { "--fade": 1 - drag / (stage.current?.clientHeight || 1) } as CSSProperties : undefined}>
       <header className="mv-bar">
-        <button className="icon-btn" onClick={close} aria-label={t("common.close")}><Icon name="close" /></button>
+        <button className="icon-btn" onClick={close} aria-label={t("common.back")}><Icon name="back" /></button>
         <span className="mv-who">
           <b dir="auto">{senderName(ev)}</b>
-          <small>{stamp(ev.getTs())}{items.length > 1 && " · " + t("common.nOf", { n: i + 1, total: items.length })}</small>
+          <small>{stamp(ev.getTs())}</small>
         </span>
-        {onJump && <button className="icon-btn" onClick={() => { onClose(); onJump(ev); }} title={t("media.showInChat")} aria-label={t("media.showInChat")}><Icon name="thread" /></button>}
-        <button className="icon-btn" onClick={download} title={t("media.download")} aria-label={t("media.download")}><Icon name="download" /></button>
+        {actions.forward && <button className="icon-btn" onClick={() => { close(); actions.forward!(ev); }} aria-label={t("msg.forward")}><Icon name="forward" /></button>}
+        <button className="icon-btn mv-more" aria-label={t("common.more")} aria-haspopup="menu" disabled={!full}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left + r.width / 2, y: r.bottom }); }}><Icon name="more" /></button>
       </header>
-      <div className="mv-stage" ref={stage} {...handlers} onClick={(e) => { if (e.target === e.currentTarget && !moved()) close(); }}>
+      {menu && full && <MoreMenu at={menu} url={full} named={() => fileName(c)} onClose={() => setMenu(null)}
+        before={<>
+          {video && <>
+            <div className="mv-speeds" role="group" aria-label={t("media.speed")} dir="ltr">
+              {SPEEDS.map((x) => <button key={x} className={x === speed ? "on" : ""} aria-pressed={x === speed} onClick={(e) => { e.stopPropagation(); setSpeed(x); }}>{num(x)}×</button>)}
+            </div>
+            <Item label={t("media.loop")} check={loop} onClick={() => setLoop(!loop)} />
+            <Item icon={muted ? "mute" : "speaker"} label={muted ? t("media.unmute") : t("media.mute")} onClick={() => setMuted(!muted)} />
+          </>}
+          {actions.showAll && <Item icon="image" label={t("media.showAll")} onClick={actions.showAll} />}
+          {onJump && <Item icon="search" label={t("media.showInChat")} onClick={() => { close(); onJump(ev); }} />}
+          {actions.reply && <Item icon="reply" label={t("msg.reply")} onClick={() => { close(); actions.reply!(ev); }} />}
+        </>}
+        after={canRedact(room, ev) && <Item icon="trash" danger label={t("common.delete")} onClick={remove} />} />}
+      {/* the chat's whole history isn't loaded, so no "7 of N" for it: only an album's own count */}
+      {s1 > s0 && albumOf(ev)?.startsWith("t:") && <span className="mv-count">{t("common.nOf", { n: i - s0 + 1, total: s1 - s0 + 1 })}</span>}
+      {waiting && <span className={"spinner mv-wait " + (waiting === "older" ? "mv-prev" : "mv-next")} />}
+      <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={(e) => { if (!moved() && !(e.target as Element).closest("button, input, .vp-bar")) setBare((b) => !b); }}>
         {video ? (
-          full ? <VideoPlayer key={ev.getId()} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
+          full ? <VideoPlayer key={ev.getId()} videoRef={videoRef} bare={bare} setBare={setBare} src={full} duration={(c.info?.duration ?? 0) / 1000} /> : <span className="spinner" />
         ) : src ? (
           <img key={dir.current ? ev.getId() : "first"} src={src} alt={c.body ?? ""} draggable={false} className={(zoom.s > 1 ? "zoomed" : "") + (dir.current ? " slide" : "")}
             style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`, "--dir": dir.current } as CSSProperties} />
@@ -150,27 +271,37 @@ export function MediaViewer({ items, start, onClose, onJump }: { items: MatrixEv
       </div>
       {i > 0 && <button className="icon-btn mv-nav mv-prev" onClick={() => go(-1)} aria-label={t("media.prev")}><Icon name="back" size={28} /></button>}
       {i < items.length - 1 && <button className="icon-btn mv-nav mv-next" onClick={() => go(1)} aria-label={t("media.next")}><Icon name="chevron" size={28} /></button>}
-      {caption(c) && <p className="mv-caption" dir="auto">{caption(c)}</p>}
+      <footer className="mv-foot">
+        {caption(c) && <p className="mv-caption" dir="auto">{caption(c)}</p>}
+        {s1 > s0 && albumOf(ev)?.startsWith("t:") && <div className="mv-strip">{items.slice(s0, s1 + 1).map((e, k) => (
+          <StripThumb key={e.getId()} c={e.getContent()} on={s0 + k === i} onClick={() => { dir.current = s0 + k - i; setId(e.getId()); reset(); }} />
+        ))}</div>}
+      </footer>
     </div>
   );
 }
 
-const SPEEDS = [1, 1.5, 2, 0.5];
+function StripThumb({ c, on, onClick }: { c: Content; on: boolean; onClick: () => void }) {
+  const src = usePromise(thumbFor(c));
+  return <button className={on ? "on" : ""} aria-current={on ? "true" : undefined} onClick={onClick} aria-label={c.body ?? ""} style={src ? { backgroundImage: `url("${src}")` } : undefined} />;
+}
 
-/** Our controls over a <video>: tap toggles play; a bar with seek, time, speed, mute, fullscreen that hides while playing.
+const SPEEDS = [0.5, 1, 1.5, 2];
+
+/** Our controls over a <video>: the big centre button plays (a tap on the picture toggles the viewer chrome); a bar with play, seek, time, fullscreen. Speed, loop and mute live in the viewer's ⋮ menu.
  *  `duration` (s) from the event covers files that report none (recorder webm). */
-function VideoPlayer({ src, duration }: { src: string; duration: number }) {
-  const v = useRef<HTMLVideoElement>(null);
+function VideoPlayer({ src, duration, videoRef: v, bare, setBare }: { src: string; duration: number; videoRef: RefObject<HTMLVideoElement | null>; bare: boolean; setBare: (b: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [dur, setDur] = useState(duration);
-  const [muted, setMuted] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [shown, setShown] = useState(true);
   const [full, setFull] = useState(false);
-  const hideT = useRef(0);
-  const poke = () => { setShown(true); clearTimeout(hideT.current); hideT.current = window.setTimeout(() => setShown(false), 2500); };
+  const [tick, setTick] = useState(0); // a mouse move restarts the idle timer
+  useEffect(() => { // playing and idle: hide the viewer's chrome (the same `bare` a tap toggles)
+    if (!playing || bare) return;
+    const id = setTimeout(() => setBare(true), 2500);
+    return () => clearTimeout(id);
+  }, [playing, bare, tick]);
   const toggle = () => { const el = v.current!; if (el.paused) el.play().catch(() => {}); else el.pause(); };
   useEffect(() => {
     const onFs = () => setFull(!!document.fullscreenElement);
@@ -181,28 +312,21 @@ function VideoPlayer({ src, duration }: { src: string; duration: number }) {
     };
     document.addEventListener("fullscreenchange", onFs);
     addEventListener("keydown", onKey);
-    return () => { clearTimeout(hideT.current); document.removeEventListener("fullscreenchange", onFs); removeEventListener("keydown", onKey); };
+    return () => { document.removeEventListener("fullscreenchange", onFs); removeEventListener("keydown", onKey); };
   }, []);
   const seek = (t: number) => { v.current!.currentTime = t; setPos(t); };
-  const cycle = () => { const s = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; v.current!.playbackRate = s; setSpeed(s); };
   return (
-    <div ref={box} className={"vp" + (shown || !playing ? " shown" : "")} onPointerMove={poke}>
-      <video ref={v} src={src} autoPlay playsInline onClick={toggle}
-        onPlay={() => { stopPlayer(); setPlaying(true); poke(); }} onPause={() => setPlaying(false)}
+    <div ref={box} className={"vp" + (playing ? " playing" : "")} onPointerMove={(e) => { if (e.pointerType === "mouse") { setBare(false); setTick((n) => n + 1); } }}>
+      <video ref={v} src={src} autoPlay playsInline
+        onPlay={() => { stopPlayer(); setPlaying(true); }} onPause={() => { setPlaying(false); setBare(false); }}
         onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)} />
-      {!playing && <button className="vp-big" onClick={toggle} aria-label={t("media.play")}><Icon name="play" size={34} /></button>}
+      <button className="vp-big" onClick={toggle} aria-label={playing ? t("media.pause") : t("media.play")}><Icon name={playing ? "pause" : "play"} size={34} /></button>
       <div className="vp-bar" dir="ltr">
-        <button className="icon-btn" onClick={toggle} aria-label={playing ? t("media.pause") : t("media.play")}><Icon name={playing ? "pause" : "play"} /></button>
-        <span className="vp-time">{fmtDuration(pos * 1000)}</span>
         <input type="range" min={0} max={dur || 0} step="any" value={Math.min(pos, dur)} onChange={(e) => seek(+e.target.value)} aria-label={t("media.position")} />
-        <span className="vp-time">{fmtDuration(dur * 1000)}</span>
-        <button className="speed" onClick={cycle} aria-label={t("media.speed")}>{num(speed)}×</button>
-        <button className="icon-btn" onClick={() => { v.current!.muted = !muted; setMuted(!muted); }} aria-label={muted ? t("media.unmute") : t("media.mute")}>
-          <Icon name={muted ? "mute" : "speaker"} />
-        </button>
+        <span className="vp-time">{fmtDuration(pos * 1000)} / {fmtDuration(dur * 1000)}</span>
         {document.fullscreenEnabled && (
-          <button className="icon-btn" aria-label={full ? t("media.exitFull") : t("media.full")}
+          <button className="icon-btn vp-full" aria-label={full ? t("media.exitFull") : t("media.full")}
             onClick={() => (full ? document.exitFullscreen() : box.current!.requestFullscreen()).catch(() => {})}>
             <Icon name={full ? "shrink" : "expand"} />
           </button>
@@ -217,22 +341,16 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
   const full = usePromise(mediaUrl({ url: mxc }));
   const thumb = usePromise(avatarUrl(mxc, 96 * 2)); // the avatar's own cached size, shown until the original loads
   const [closing, close] = useDismiss(onClose, 200);
-  const { stage, zoom, moved, handlers } = useZoom(true);
+  const [bare, setBare] = useState(false);
+  const { stage, zoom, drag, moved, handlers } = useZoom(true, undefined, () => close());
   const [from] = useState(takeOrigin);
   useLayoutEffect(() => { if (from && stage.current) growFrom(stage.current, from); }, []);
-  const download = async () => {
-    try {
-      const url = await mediaUrl({ url: mxc });
-      if (!url) return;
-      const type = (await (await fetch(url)).blob()).type; // avatars carry no file name: name it after the person/chat
-      savedToast(await saveFile(url, `${name.replace(/[\\/:*?"<>|]/g, "_")}.${type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*/, "") || "jpg"}`));
-    } catch (e) {
-      alertDialog(errText(e));
-    }
-  };
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // avatars carry no file name: name it after the person/chat
+  const named = (type: string) => `${name.replace(/[\\/:*?"<>|]/g, "_")}.${type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*/, "") || "jpg"}`;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || menuOpen()) return;
       e.preventDefault();
       e.stopImmediatePropagation(); // mustn't also close the sheet underneath
       close();
@@ -242,13 +360,16 @@ export function PhotoViewer({ mxc, name, onClose }: { mxc: string; name: string;
   }, [close]);
   const src = full ?? thumb;
   return createPortal(
-    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "")} role="dialog" aria-label={t("profile.viewPhoto")}>
+    <div className={"lightbox" + (closing ? " closing" : "") + (from ? " from-thumb" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("profile.viewPhoto")}
+      style={drag ? { "--fade": 1 - drag / (stage.current?.clientHeight || 1) } as CSSProperties : undefined}>
       <header className="mv-bar">
-        <button className="icon-btn" onClick={close} aria-label={t("common.close")}><Icon name="close" /></button>
+        <button className="icon-btn" onClick={close} aria-label={t("common.back")}><Icon name="back" /></button>
         <span className="mv-who"><b dir="auto">{name}</b></span>
-        <button className="icon-btn" onClick={download} title={t("common.save")} aria-label={t("common.save")}><Icon name="download" /></button>
+        <button className="icon-btn mv-more" aria-label={t("common.more")} aria-haspopup="menu" disabled={!full}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left + r.width / 2, y: r.bottom }); }}><Icon name="more" /></button>
       </header>
-      <div className="mv-stage" ref={stage} {...handlers} onClick={(e) => { if (e.target === e.currentTarget && !moved()) close(); }}>
+      {menu && full && <MoreMenu at={menu} url={full} named={named} onClose={() => setMenu(null)} />}
+      <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined} onClick={() => { if (!moved()) setBare((b) => !b); }}>
         {src ? <img src={src} alt={name} draggable={false} className={zoom.s > 1 ? "zoomed" : ""}
           style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }} /> : <span className="spinner" />}
       </div>
@@ -275,7 +396,7 @@ async function fetchPage(room: Room, from: string | null): Promise<Page> {
 
 /** Photos/videos, files, links and audio of a chat, newest first, under month headings: the chat info page's media tabs.
  *  One instance serves every tab (it keeps what it fetched); `onJump` closes whatever hosts us. */
-export function MediaPanel({ room, tab, onJump }: { room: Room; tab: MediaKind; onJump: () => void }) {
+export function MediaPanel({ room, tab, onJump, forward }: { room: Room; tab: MediaKind; onJump: () => void; forward?: (ev: MatrixEvent) => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [token, setToken] = useState<string | null | undefined>(undefined); // undefined = first page, null = start of history
   const [busy, setBusy] = useState(false);
@@ -286,20 +407,29 @@ export function MediaPanel({ room, tab, onJump }: { room: Room; tab: MediaKind; 
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => setAutoLeft(AUTO_PAGES), [tab]);
 
-  const more = async () => {
-    if (busy || token === null) return;
-    setBusy(true);
-    setError("");
-    try {
-      const p = await fetchPage(room, token ?? null);
-      setItems((x) => [...x, ...p.items]);
-      setToken(p.end);
-    } catch (e) {
-      setError(errText(e));
-    }
-    setBusy(false);
-    setAutoLeft((n) => n - 1);
+  // refs, not state: the viewer asks for pages too, from a closure older than this render; one request at a time
+  const st = useRef<{ items: Item[]; token: string | null | undefined; err: string; p: Promise<void> | null }>({ items: [], token: undefined, err: "", p: null });
+  const more = () => {
+    const s = st.current;
+    if (s.token === null) return Promise.resolve();
+    return (s.p ??= (async () => {
+      setBusy(true);
+      setError((s.err = ""));
+      try {
+        const p = await fetchPage(room, s.token ?? null);
+        s.items = [...s.items, ...p.items];
+        s.token = p.end;
+        setItems(s.items);
+        setToken(p.end);
+      } catch (e) {
+        setError((s.err = errText(e)));
+      }
+      s.p = null;
+      setBusy(false);
+      setAutoLeft((n) => n - 1);
+    })());
   };
+  const older = async () => { await more(); if (st.current.err) throw new Error(st.current.err); return st.current.token !== null; };
 
   useEffect(() => {
     const el = sentinel.current;
@@ -352,11 +482,12 @@ export function MediaPanel({ room, tab, onJump }: { room: Room; tab: MediaKind; 
       ))}
       <div ref={sentinel} className="sm-foot">
         {busy ? <span className="spinner inline" />
-          : error ? <><p className="error">{error}</p><button onClick={more}>{t("common.retry")}</button></>
+          : error ? <><p className="error">{error}</p><button onClick={() => void more()}>{t("common.retry")}</button></>
           : token === null ? (!shown.length && <p className="muted">{t("common.nothingFound")}</p>)
           : autoLeft <= 0 && <button className="ti-more" onClick={() => setAutoLeft(AUTO_PAGES)}>{t("media.searchOlder")}</button>}
       </div>
-      {viewing && <MediaViewer items={[...shown].reverse()} start={viewing} onClose={() => setViewing(null)} onJump={jump} />}
+      {viewing && <MediaViewer items={() => st.current.items.filter((x) => x.kind === tab).map((x) => x.ev).reverse()}
+        load={(o) => (o ? older() : Promise.resolve(false))} start={viewing} onClose={() => setViewing(null)} onJump={jump} actions={{ forward }} />}
     </>
   );
 }
