@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
-import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
+import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -725,4 +725,19 @@ test("row keys stay unique when server order goes back a day (federation clock s
   const keys = rows.map((r) => r.key);
   assert.equal(new Set(keys).size, keys.length, keys.join());
   assert.equal(rows[0].key, "day-" + rows[0].key.slice(4)); // the usual day row keeps its plain key
+});
+
+test("poll helpers: rows, move, max picks", () => {
+  assert.deepEqual(pollRows(["a", ""], 1, "b"), ["a", "b", ""]);
+  assert.deepEqual(pollRows(["a", "b", ""], 0, "x"), ["x", "b", ""]);
+  assert.equal(pollRows(Array(POLL_MAX).fill("q"), POLL_MAX - 1, "z").length, 20);
+  assert.deepEqual(dropEmptyRow(["a", "", "c", ""], 1), ["a", "c", ""]);
+  const two = ["", ""], last = ["a", "b", ""];
+  assert.equal(dropEmptyRow(two, 0), two);
+  assert.equal(dropEmptyRow(last, 2), last);
+  assert.deepEqual(moveItem([1, 2, 3], 0, 2), [2, 3, 1]);
+  assert.equal(pollMaxPicks(5, null), 5);
+  assert.equal(pollMaxPicks(3, 4), 3);
+  assert.equal(pollMaxPicks(5, 1), 2);
+  assert.equal(pollMaxPicks(1, null), 1);
 });
