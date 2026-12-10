@@ -23,6 +23,19 @@ export type Pick = { kind: "gallery"; item: GalleryItem } | { kind: "file"; file
 const same = (a: Pick, b: Pick) => (a.kind === "gallery" ? b.kind === "gallery" && a.item.id === b.item.id : b.kind === "file" && a.file === b.file);
 const PAGE = 60;
 
+/** The gallery as the sheet last saw it (state, Recent's first page), so opening shows it at once and refreshes behind;
+ *  warmed a few seconds after start (no prompt: status only reads the permission) with the first thumbnails decoded. */
+const warm: { g: GalleryState | null; items: GalleryItem[]; imgs: HTMLImageElement[] } = { g: null, items: [], imgs: [] };
+const keepThumbs = (items: GalleryItem[]) => { warm.imgs = items.slice(0, 18).map((it) => Object.assign(new Image(), { src: thumbUrl(it.id, 256) })); };
+if (hasGallery) setTimeout(() => {
+  void galleryStatus().then(async (g) => {
+    warm.g = g;
+    if (!galleryView(g).grid || warm.items.length) return;
+    warm.items = await galleryList({ limit: PAGE });
+    keepThumbs(warm.items);
+  }).catch(() => {});
+}, 3000);
+
 /** Files pasted into a caption or composer box. On Android the WebView hands the paste event no image (it stays on the system
  *  clipboard as a content:// URI), so the native side reads it off the clipboard like a picked photo. */
 export function pasteFiles(e: ClipboardEvent, setFiles: Files) {
@@ -142,18 +155,18 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   }, [editNext, files]);
 
   // ---- the phone's gallery (Android) ----
-  const [gstate, setGstate] = useState<GalleryState | null>(null);
+  const [gstate, setGstate] = useState<GalleryState | null>(warm.g);
   const view = gstate ? galleryView(gstate) : null;
   const [albums, setAlbums] = useState<GalleryAlbum[]>([]);
   const [album, setAlbum] = useState<GalleryAlbum | null>(null); // null = Recent
-  const [items, setItems] = useState<GalleryItem[]>([]);
+  const [items, setItems] = useState<GalleryItem[]>(() => (warm.g && galleryView(warm.g).grid ? warm.items : []));
   const more_ = useRef({ done: false, busy: false, gen: 0 });
   const [reload, setReload] = useState(0); // bumped when the allowed photos may have changed
   const gref = useRef<{ s: GalleryState | null; away: boolean }>({ s: null, away: false }); // away: we sent the user to settings
   const recheck = () => galleryStatus().then((g) => {
     const changed = gref.current.s !== null && (gref.current.s !== g || gref.current.away);
     if (document.visibilityState === "visible") gref.current.away = false;
-    gref.current.s = g; setGstate(g);
+    gref.current.s = g; warm.g = g; setGstate(g);
     if (changed && document.visibilityState === "visible") setReload((n) => n + 1);
   }, () => setGstate("denied"));
   useEffect(() => {
@@ -166,7 +179,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   useEffect(() => { if (grid) void galleryAlbums().then(setAlbums, () => {}); }, [grid, gstate]);
   async function load(reset: boolean) {
     const m = more_.current;
-    if (reset) { m.gen++; m.done = false; m.busy = false; setItems([]); }
+    if (reset) { m.gen++; m.done = false; m.busy = false; } // the old page stays up until the new one is in: no blank grid
     if (m.busy || m.done) return;
     m.busy = true;
     const gen = m.gen;
@@ -176,6 +189,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
       if (gen !== m.gen) return;
       if (page.length < PAGE) m.done = true;
       setItems((x) => (reset ? page : [...x, ...page]));
+      if (reset && !album) { warm.items = page; keepThumbs(page); }
     } catch { if (gen === m.gen) m.done = true; }
     if (gen === m.gen) m.busy = false;
   }
@@ -275,7 +289,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
           <div className="ms-grid" onScroll={sheet ? undefined : near}>
             {grid ? (
               <button className="ms-cell ms-camera" onClick={onCamera}><Icon name="camera" size={30} />{t("composer.camera")}</button>
-            ) : (
+            ) : hasGallery && !gstate ? null : ( // the phone, permission not read yet: no web tile flashing first
               <button className="ms-cell ms-add" onClick={onPickSystem}><Icon name="plus" size={30} />{t("ms.add")}</button>
             )}
             {view?.manage && <button className="ms-cell ms-add" onClick={() => galleryPickMore().then((g) => { gref.current.s = g; setGstate(g); setReload((n) => n + 1); }, () => {})}><Icon name="settings" size={26} />{t("ms.manage")}</button>}
