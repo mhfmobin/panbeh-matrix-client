@@ -854,7 +854,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 }
 .attach-menu > button:focus-visible, .ms-tabs > button:focus-visible { background: var(--hover); outline: none; }
 @media (hover: hover) { .attach-menu > button:hover, .ms-tabs > button:hover { background: var(--hover); } }
-.attach-menu svg, .ms-tabs svg { width: 24px; height: 24px; color: var(--accent); }
+.attach-menu svg, .ms-tabs svg { width: 24px; height: 24px; color: var(--text); }
 /* media sheet: a compact panel on desktop (the attach bar's glass), a bottom sheet on phones; tiles in 3 columns */
 .ms-back { position: fixed; inset: 0; z-index: 40; }
 .ms-back.dim { background: rgba(0, 0, 0, 0.35); animation: fade 0.18s; }
