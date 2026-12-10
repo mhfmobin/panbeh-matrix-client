@@ -10,7 +10,7 @@ import { Icon } from "../icons.tsx";
 import { bdi, errText, Sheet } from "./common.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { resendAll } from "../sendQueue.ts";
-import { QrScan } from "./lazy.tsx";
+import { QrScan } from "./QrScan.tsx";
 
 // ---------- the one verification on screen (incoming or started from Settings/Profile) ----------
 let current: VerificationRequest | null = null;

@@ -7,7 +7,7 @@ import { num, stamp } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { Avatar, Sheet } from "./common.tsx";
 import { useSlider } from "./useSlider.ts";
-import { UserProfile } from "./lazy.tsx";
+import { UserProfile } from "./ChatInfo.tsx";
 import { ReactionKey } from "./Emoji.tsx";
 
 /** Who has read one of my messages, and when. */

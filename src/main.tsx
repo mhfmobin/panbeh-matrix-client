@@ -24,9 +24,8 @@ import { Room, RoomOpening } from "./ui/Room.tsx";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
-import { UpdateBanner, applyPrefs, loadPrefs, notesAfterUpdate, setSettingsOpener, skipNotes, type View } from "./ui/Settings.tsx";
+import { Settings, UpdateBanner, applyPrefs, loadPrefs, notesAfterUpdate, setSettingsOpener, skipNotes, type View } from "./ui/Settings.tsx";
 import { VerificationListener } from "./ui/Verify.tsx";
-import { Settings, warm as warmLazy } from "./ui/lazy.tsx";
 import { CallBar, CallLayer } from "./ui/Call.tsx";
 import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
@@ -261,5 +260,4 @@ if (isHeadless) headless();
 else {
   if (!langChosen) skipNotes(); // a new install: nothing new to it
   createRoot(document.getElementById("root")!).render(langChosen ? <App /> : <LangPick />); // a new install picks its language first
-  warmLazy();
 }
