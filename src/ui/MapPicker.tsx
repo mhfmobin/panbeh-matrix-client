@@ -34,6 +34,7 @@ export function MapTab({ canLocate, onPick, onPickSelf, onLive }: {
     navigator.geolocation.getCurrentPosition((p) => {
       setLocating(false);
       setFix({ lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) });
+      if (!auto) { moved.current = false; tick((n) => n + 1); } // the button took the map back to me: the card offers "my location" again
       const m = map.current;
       if (!m || (auto && moved.current)) return;
       const ll = L.latLng(p.coords.latitude, p.coords.longitude);

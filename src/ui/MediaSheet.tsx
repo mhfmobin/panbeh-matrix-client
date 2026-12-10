@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { Room } from "matrix-js-sdk";
 import { isHeicBlob, viewable } from "../heic.ts";
@@ -17,6 +17,10 @@ import { isSendKey } from "./Settings.tsx";
 import { SchedulePicker } from "./Scheduled.tsx";
 import { PickView } from "./PickView.tsx";
 import { useLongPress } from "./useLongPress.ts";
+import { PollEditor } from "./Poll.tsx";
+
+// Leaflet only loads when the map opens
+const MapTab = lazy(() => import("./MapPicker.tsx").then((m) => ({ default: m.MapTab })));
 
 type Files = (f: (x: File[]) => File[]) => void;
 export type Pick = { kind: "gallery"; item: GalleryItem } | { kind: "file"; file: File };
@@ -47,8 +51,15 @@ export function pasteFiles(e: ClipboardEvent, setFiles: Files) {
   if (isNative) clipboardImages().then((g) => g?.length && setFiles((x) => [...x, ...g]));
 }
 
+export type Tab = "gallery" | "poll" | "map";
 type Props = { room: Room; open: boolean; onClose: () => void; files: File[]; setFiles: Files; canSchedule: boolean;
-  onSend: (files: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) => void; tabs: ReactNode; onCamera: () => void; onPickSystem: () => void;
+  onSend: (files: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) => void; onCamera: () => void; onPickSystem: () => void;
+  /** the bottom bar: Media / Location / Poll switch the sheet's body (`go`), Camera and File are actions; `active` gets the pill */
+  tabs: (active: Tab, go: (t: Tab) => void) => ReactNode;
+  /** the tab it opens on */
+  tab: Tab; threadId: string | null;
+  /** the map tab's sends; the sheet closes first */
+  map: { canLocate: boolean; onPick(lat: number, lon: number): void; onPickSelf(lat: number, lon: number, acc: number): void; onLive?: () => void };
   /** a photo just taken: the editor opens on it straight away */
   editNext?: File | null; onEditing?: () => void };
 
@@ -57,7 +68,7 @@ export function MediaSheet(p: Props) {
   return p.open ? <Sheet {...p} /> : null;
 }
 
-function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCamera, onPickSystem, editNext, onEditing }: Props) {
+function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab: tab0, threadId, map, onCamera, onPickSystem, editNext, onEditing }: Props) {
   const size = sheetSize(innerWidth, matchMedia("(pointer: fine)").matches);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [caption, setCaption] = useState("");
@@ -70,6 +81,9 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const [picking, setPicking] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [full, setFull] = useState(false);
+  const [tab, setTab] = useState(tab0);
+  const [opened, setOpened] = useState({ poll: tab0 === "poll", map: tab0 === "map" }); // a tab's body mounts at its first visit, then stays (hidden) so a draft or the map's place survives switching
+  const [slot, setSlot] = useState<HTMLElement | null>(null); // the header's place for the poll's «Create»
   const [closing, setClosing] = useState(false);
   const [urls, setUrls] = useState<(string | null)[]>([]);
   const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y }) : undefined);
@@ -105,11 +119,21 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     return () => { document.removeEventListener("keydown", esc); off(); };
   }, []);
 
+  /** Switch the body; the sheet goes back to half, so the new tab starts at the top. */
+  function show(t: Tab) {
+    setTab(t);
+    if (t !== "gallery") setOpened((o) => (o[t] ? o : { ...o, [t]: true }));
+    setFull(false);
+    root.current?.scrollTo({ top: 0 });
+  }
+  const goTab = (t: Tab) => { if (t === "gallery" && !hasGallery && !files.length) onPickSystem(); else show(t); }; // the web has no gallery to show: Media is the file dialog
+
   // a file arriving (drop, paste, share, camera, picker) is ticked at once
   useEffect(() => {
     const fresh = files.filter((f) => !seen.current.has(f));
     if (!fresh.length) return;
     fresh.forEach((f) => seen.current.add(f));
+    show("gallery"); // they show up picked there
     setPicks((x) => [...x, ...fresh.map((file): Pick => ({ kind: "file", file }))]);
   }, [files]);
   /** `old` became `now` (typed as HEIC, edited): the same tile, the same place in the picks */
@@ -223,16 +247,30 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
 
   // bottom sheet: the whole screen scrolls, the panel starting half way down (Telegram's): scrolling the grid lifts the panel,
   // it stops wherever the finger leaves it, and at the top it becomes the full gallery with its own bar. Native scroll: no JS per frame.
-  const toHalf = () => root.current?.scrollTo({ top: 0, behavior: "smooth" });
+  // the map tab doesn't scroll (finger drags are the map's): the handle strip sets `full` instead
+  const toHalf = () => (tab === "map" ? setFull(false) : root.current?.scrollTo({ top: 0, behavior: "smooth" }));
   const onSheetScroll = (e: React.UIEvent<HTMLElement>) => {
+    if (tab === "map") return;
     const el = e.currentTarget, panel = el.firstElementChild?.nextElementSibling as HTMLElement | null;
-    near(e);
+    if (tab === "gallery") near(e);
     setFull(!!panel && el.scrollTop >= panel.offsetTop - 1);
+  };
+  const grab = useRef<number | null>(null);
+  const handle = tab !== "map" ? {} : { // up past 80px or a tap: full; down at half: close
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.setPointerCapture(e.pointerId); grab.current = e.clientY; },
+    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+      if (grab.current === null) return;
+      const dy = e.clientY - grab.current;
+      grab.current = null;
+      if (dy < -80 || Math.abs(dy) < 8) setFull(!full || dy < -80);
+      else if (dy > 80) { if (full) setFull(false); else close(); }
+    },
+    onPointerCancel: () => { grab.current = null; },
   };
   // pulled down at half: close
   const pullY = useRef<number | null>(null);
   const pull = {
-    onTouchStart: (e: React.TouchEvent<HTMLElement>) => { pullY.current = e.currentTarget.scrollTop <= 0 ? e.touches[0].clientY : null; },
+    onTouchStart: (e: React.TouchEvent<HTMLElement>) => { pullY.current = e.currentTarget.scrollTop <= 0 && !(e.target as Element).closest(".pe-grip, .mt") ? e.touches[0].clientY : null; }, // not from the map or a poll row's grip: their drags are theirs
     onTouchMove: (e: React.TouchEvent<HTMLElement>) => { if (pullY.current !== null && e.currentTarget.scrollTop <= 0 && e.touches[0].clientY - pullY.current > 80) { pullY.current = null; close(); } },
   };
   const foot = useRef<HTMLDivElement>(null);
@@ -290,20 +328,41 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const out = (
     <>
       <div className={"ms-back dim" + (closing ? " closing" : "")} onClick={close} />
-      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")} ref={root}
+      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (grid ? " has-grid" : "") + (tab === "map" ? " ms-map" : tab === "poll" ? " ms-poll" : "")} role="dialog" aria-label={t("ms.title")} ref={root}
         {...(sheet ? { onScroll: onSheetScroll, ...pull } : {})}>
-        {/* the sheet: no bar at half (Recent, like Telegram); the full gallery's bar fades in at the top. compact: the bar is always there */}
+        {/* the sheet: no bar at half (Recent, like Telegram); the full gallery's bar fades in at the top. compact: the bar is always there.
+            Poll: the title and «Create»; map: the title */}
         <div className={sheet ? "ms-top" : "ms-head"} inert={sheet && !full}>
           {sheet && <button className="icon-btn" aria-label={t("common.back")} title={t("common.back")} onClick={toHalf}><Icon name="back" /></button>}
-          {grid && (sheet || !picked) ? albumBtn : picked ? <b>{t("ms.selected", { count: picked })}</b> : <b>{t("ms.title")}</b>}
-          {picked > 0 && (hasVideo || hasImage) && (
+          {tab === "poll" ? <b>{t("poll.new")}</b> : tab === "map" ? <b>{t("loc.title")}</b>
+            : grid && (sheet || !picked) ? albumBtn : picked ? <b>{t("ms.selected", { count: picked })}</b> : <b>{t("ms.title")}</b>}
+          {tab === "poll" && <span className="ms-slot" ref={setSlot} />}
+          {tab === "gallery" && picked > 0 && (hasVideo || hasImage) && (
             <button className="icon-btn ms-more" aria-label={t("common.more")} title={t("common.more")} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.bottom }); }}><Icon name="more" /></button>
           )}
         </div>
         <div className="ms-panel">
-        {sheet && <div className="ms-handle"><i /></div>}
-        {files.length > 0 && cardEl(true)}
-        {files.length === 0 && cardEl(false) ? cardEl(false) : (
+        {sheet && <div className="ms-handle" {...handle}><i /></div>}
+        {opened.poll ? (
+          <div className="ms-body ms-pollb" hidden={tab !== "poll"}>
+            <PollEditor room={room} threadId={threadId} onDone={close} head={(create) => (
+              <>
+                {slot && createPortal(create, slot)}
+                {sheet && <div className="pe-head"><b>{t("poll.new")}</b>{create}</div>}
+              </>
+            )} />
+          </div>
+        ) : null}
+        {opened.map && (
+          <div className="ms-body ms-mapb" hidden={tab !== "map"}>
+            <Suspense fallback={null}>
+              <MapTab canLocate={map.canLocate} onPick={(a, b) => { close(); map.onPick(a, b); }} onPickSelf={(a, b, c) => { close(); map.onPickSelf(a, b, c); }}
+                onLive={map.onLive && (() => { close(); map.onLive!(); })} />
+            </Suspense>
+          </div>
+        )}
+        {tab === "gallery" && files.length > 0 && cardEl(true)}
+        {tab !== "gallery" ? null : files.length === 0 && cardEl(false) ? cardEl(false) : (
           <div className="ms-grid" onScroll={sheet ? undefined : near}>
             {grid ? (
               <button className="ms-cell ms-camera" onClick={onCamera}><Icon name="camera" size={30} />{t("composer.camera")}</button>
@@ -340,7 +399,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
             </button>
           </div>
         ) : (
-          <div className="ms-tabs" role="menu" onClickCapture={(e) => { if (grid && (e.target as Element).closest("[data-tab=photos]")) e.stopPropagation(); }}>{tabs}</div>
+          <div className="ms-tabs" role="menu">{tabs(tab, goTab)}</div>
         )}
         {emoji && <EmojiPanel room={room} onEmoji={(k, custom) => insertEmoji(custom ? k + " " : k)} onClose={() => setEmoji(false)} />}
         </div>
