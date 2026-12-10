@@ -78,13 +78,12 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     if (size !== "sheet") return live.current.onClose();
     closed.current = true;
     flushSync(() => setClosing(true));
-    root.current?.style.removeProperty("--off");
     setTimeout(() => live.current.onClose(), 280);
   };
   useEffect(() => {
     // a menu, dialog or editor opened after the sheet (album switcher, ⋮, schedule picker, map) is on top: back and Esc are theirs
     const covered = () => [...document.querySelectorAll(OVERLAY + ", .modal")].some((d) => d !== root.current && !root.current?.contains(d) && !!(root.current!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const back = () => { if (covered()) return false; if (live.current.emoji) setEmoji(false); else if (live.current.full) setFull(false); else close(); };
+    const back = () => { if (covered()) return false; if (live.current.emoji) setEmoji(false); else if (live.current.full) toHalf(); else close(); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !covered()) { e.preventDefault(); back(); } };
     document.addEventListener("keydown", esc);
     const off = pushBack(back);
@@ -206,35 +205,19 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     requestAnimationFrame(() => el && placeCaret(el, a + s.length));
   }
 
-  // bottom sheet: always full height, slid down to half by --off; the handle and header drag it (straight on the style,
-  // no render per move), up to full, down to half or closed. The foot (tabs, caption) rides --off back up to the screen's bottom.
-  const y0 = useRef<{ y: number; base: number } | null>(null);
-  const release = (dy: number) => {
-    const el = root.current;
-    if (!y0.current || !el) return;
-    y0.current = null;
-    el.style.removeProperty("--dur");
-    if (dy > 80 && !full) return close();
-    flushSync(() => setFull(dy < -40 ? true : dy > 80 ? false : full));
-    el.style.removeProperty("--off");
+  // bottom sheet: the whole screen scrolls, the panel starting half way down (Telegram's): scrolling the grid lifts the panel,
+  // it stops wherever the finger leaves it, and at the top it becomes the full gallery with its own bar. Native scroll: no JS per frame.
+  const toHalf = () => root.current?.scrollTo({ top: 0, behavior: "smooth" });
+  const onSheetScroll = (e: React.UIEvent<HTMLElement>) => {
+    const el = e.currentTarget, panel = el.firstElementChild?.nextElementSibling as HTMLElement | null;
+    near(e);
+    setFull(!!panel && el.scrollTop >= panel.offsetTop - 1);
   };
-  const drag = {
-    onPointerDown: (e: React.PointerEvent) => {
-      if ((e.target as Element).closest("button") || !root.current) return;
-      y0.current = { y: e.clientY, base: new DOMMatrix(getComputedStyle(root.current).transform).m42 };
-      root.current.style.setProperty("--dur", "0s");
-      e.currentTarget.setPointerCapture(e.pointerId);
-    },
-    onPointerMove: (e: React.PointerEvent) => { const d = y0.current; if (d) root.current!.style.setProperty("--off", Math.max(0, d.base + e.clientY - d.y) + "px"); },
-    onPointerUp: (e: React.PointerEvent) => release(e.clientY - (y0.current?.y ?? e.clientY)),
-    onPointerCancel: () => release(0),
-  };
-  // full: pulling the grid down once it's at the top (or the wheel up there) drops the sheet back to half
+  // pulled down at half: close
   const pullY = useRef<number | null>(null);
   const pull = {
     onTouchStart: (e: React.TouchEvent<HTMLElement>) => { pullY.current = e.currentTarget.scrollTop <= 0 ? e.touches[0].clientY : null; },
-    onTouchMove: (e: React.TouchEvent<HTMLElement>) => { if (pullY.current !== null && e.currentTarget.scrollTop <= 0 && e.touches[0].clientY - pullY.current > 60) { pullY.current = null; setFull(false); } },
-    onWheel: (e: React.WheelEvent<HTMLElement>) => { if (e.deltaY < 0 && e.currentTarget.scrollTop <= 0) setFull(false); },
+    onTouchMove: (e: React.TouchEvent<HTMLElement>) => { if (pullY.current !== null && e.currentTarget.scrollTop <= 0 && e.touches[0].clientY - pullY.current > 80) { pullY.current = null; close(); } },
   };
   const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -275,21 +258,21 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const out = (
     <>
       <div className={"ms-back" + (sheet ? " dim" : "") + (closing ? " closing" : "")} onClick={close} />
-      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")} ref={root}>
-        {sheet && <div className="ms-handle" {...drag}><i /></div>}
-        <div className="ms-head" {...(sheet ? drag : {})}>
-          {sheet && full && <button className="icon-btn ms-collapse" aria-label={t("common.back")} title={t("common.back")} onClick={() => setFull(false)}><Icon name="back" /></button>}
-          {full && grid ? albumBtn
-            : picked ? <b>{t("ms.selected", { count: picked })}</b>
-            : grid ? albumBtn
-            : <b>{t("ms.title")}</b>}
+      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")} ref={root}
+        {...(sheet ? { onScroll: onSheetScroll, ...pull } : {})}>
+        {/* the sheet: no bar at half (Recent, like Telegram); the full gallery's bar fades in at the top. compact: the bar is always there */}
+        <div className={sheet ? "ms-top" : "ms-head"} inert={sheet && !full}>
+          {sheet && <button className="icon-btn" aria-label={t("common.back")} title={t("common.back")} onClick={toHalf}><Icon name="back" /></button>}
+          {grid && (sheet || !picked) ? albumBtn : picked ? <b>{t("ms.selected", { count: picked })}</b> : <b>{t("ms.title")}</b>}
           {picked > 0 && (hasVideo || hasImage) && (
             <button className="icon-btn ms-more" aria-label={t("common.more")} title={t("common.more")} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.bottom }); }}><Icon name="more" /></button>
           )}
         </div>
+        <div className="ms-panel">
+        {sheet && <div className="ms-handle"><i /></div>}
         {files.length > 0 && cardEl(true)}
         {files.length === 0 && cardEl(false) ? cardEl(false) : (
-          <div className="ms-grid" onScroll={(e) => { near(e); if (sheet && !full && e.currentTarget.scrollTop > 4) setFull(true); }} {...(sheet && full ? pull : {})}>
+          <div className="ms-grid" onScroll={sheet ? undefined : near}>
             {grid ? (
               <button className="ms-cell ms-camera" onClick={onCamera}><Icon name="camera" size={30} />{t("composer.camera")}</button>
             ) : (
@@ -310,6 +293,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
               </>, it.name))}
           </div>
         )}
+        </div>
         <div className="ms-foot" ref={foot}>
         {picked > 0 ? (
           <div className="ms-compose">

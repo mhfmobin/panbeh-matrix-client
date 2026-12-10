@@ -845,8 +845,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
   position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline-start: 12px; width: max-content; max-width: calc(100% - 24px); display: flex; padding: 4px; border-radius: 20px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
 }
-.attach-menu, .ms-compact, .ms-sheet, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big { background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); } /* the chat's frost */
-@media (prefers-reduced-transparency: reduce) { .attach-menu, .ms-compact, .ms-sheet, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.attach-menu, .ms-compact, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big { background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); } /* the chat's frost */
+@media (prefers-reduced-transparency: reduce) { .attach-menu, .ms-compact, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .attach-menu > button, .ms-tabs > button {
   flex: none; min-width: 60px; display: grid; justify-items: center; gap: 4px; padding: 8px 8px 6px; border-radius: 16px;
   font-size: calc(11px * var(--text-scale)); line-height: 1.3; text-align: center; cursor: pointer;
@@ -861,33 +861,30 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms { z-index: 41; display: flex; flex-direction: column; color: var(--text); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); }
 .ms-compact { position: absolute; bottom: calc(100% + 4px); inset-inline-start: 12px; width: min(420px, calc(100% - 24px)); max-height: min(520px, 70vh); border-radius: 20px; padding: 6px; animation: pop 0.16s var(--ease-out); transform-origin: bottom right; }
 :root[dir="ltr"] .ms-compact { transform-origin: bottom left; }
-/* the phone's sheet is always full height and only ever moves by transform: --off slides it down to half (or less while dragged),
-   the foot rides the same --off back up so it stays on the screen's bottom; --dur is 0s while a finger holds it */
-.ms-sheet {
-  position: fixed; inset-inline: 0; bottom: 0; height: calc(100dvh - env(safe-area-inset-top)); border-radius: 20px 20px 0 0; padding: 0 8px;
-  --offc: calc(50dvh - env(safe-area-inset-top)); --off: var(--offc);
-  transform: translateY(var(--off)); transition: transform var(--dur, 0.36s) var(--ease-out), border-radius var(--dur, 0.36s); animation: ms-up 0.32s var(--ease-out); will-change: transform;
-}
-.ms-sheet.full { --off: 0px; border-radius: 0; }
-.ms-sheet.closing { --off: 100%; }
-.ms-back.closing { opacity: 0; transition: opacity 0.28s; }
-.ms-sheet::before { content: ""; position: absolute; bottom: 100%; inset-inline: 0; height: env(safe-area-inset-top); background: inherit; opacity: 0; transition: opacity 0.2s; } /* the status bar, once full */
-.ms-sheet.full::before { opacity: 1; }
-.ms-sheet .ms-foot { position: absolute; z-index: 1; inset-inline: 0; bottom: 0; padding: 0 8px env(safe-area-inset-bottom); transform: translateY(calc(-1 * min(var(--off), var(--offc)))); transition: transform var(--dur, 0.36s) var(--ease-out); }
-.ms-sheet.closing .ms-foot { transform: none; }
+/* the phone's sheet (Telegram's): the whole screen is one native scroller, the panel starts half way down it; scrolling lifts the
+   panel to the top, where the full gallery's bar fades in. Solid, no frost: blur under a scrolling panel costs every frame */
+.ms-sheet { position: fixed; inset: env(safe-area-inset-top) 0 0; display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: none; box-shadow: none; }
+.ms-sheet::-webkit-scrollbar { display: none; }
+.ms-compact .ms-panel { display: contents; }
+.ms-sheet .ms-panel { pointer-events: auto; min-height: 100%; margin-top: calc(50dvh - env(safe-area-inset-top)); display: flex; flex-direction: column; padding: 0 8px; background: var(--panel); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.18);
+  animation: ms-up 0.32s var(--ease-out); transition: transform 0.28s var(--ease-out), border-radius 0.2s; }
+.ms-sheet.full .ms-panel { border-radius: 0; }
+.ms-sheet .ms-grid { flex: none; overflow: visible; padding-bottom: var(--foot, 72px); }
+.ms-sheet .ms-card:not(.compact) { flex: none; padding-top: 24px; }
+.ms-sheet .ms-foot { pointer-events: auto; position: fixed; z-index: 2; inset-inline: 0; bottom: 0; padding: 0 8px env(safe-area-inset-bottom); animation: ms-up 0.32s var(--ease-out); transition: transform 0.28s var(--ease-out); }
 .ms-sheet .ms-foot:has(> .ms-tabs) { background: var(--panel); }
 .ms-sheet .emoji-panel { height: min(300px, 40dvh); }
-.ms-sheet :is(.ms-grid, .ms-card:not(.compact)) { padding-bottom: calc(var(--foot, 72px) + var(--offc)); }
-.ms-sheet.full :is(.ms-grid, .ms-card:not(.compact)) { padding-bottom: var(--foot, 72px); }
-.ms-sheet .ms-handle { position: absolute; z-index: 1; top: 0; inset-inline: 0; transition: opacity 0.2s; }
-.ms-sheet.full .ms-handle { opacity: 0; }
-.ms-sheet .ms-head { margin-top: 16px; min-height: 48px; touch-action: none; }
-/* full: Telegram's bar — back and ⋮ in circles, the album in a pill between them */
-.ms-sheet.full .ms-head { display: grid; grid-template-columns: 44px 1fr 44px; padding: 0 2px; }
-.ms-sheet.full .ms-head > :nth-child(2) { grid-column: 2; justify-self: center; }
-.ms-sheet.full .ms-head > .ms-more { grid-column: 3; }
-.ms-sheet.full .ms-head > .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--hover); }
-.ms-sheet.full .ms-album, .ms-sheet.full .ms-head > b { padding: 10px 18px; border-radius: 22px; background: var(--hover); }
+.ms-sheet.closing :is(.ms-panel, .ms-foot) { transform: translateY(100dvh); }
+.ms-back.closing { opacity: 0; transition: opacity 0.28s; }
+/* the full gallery's bar: back and ⋮ in circles, the album in a pill between them; over the status bar too */
+.ms-top { pointer-events: auto; position: fixed; z-index: 2; top: 0; inset-inline: 0; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; background: var(--panel);
+  opacity: 0; transform: translateY(-6px); transition: opacity 0.18s, transform 0.18s var(--ease-out); }
+.ms-sheet.full:not(.closing) .ms-top { opacity: 1; transform: none; }
+.ms-sheet:not(.full) .ms-top { pointer-events: none; }
+.ms-top > :nth-child(2) { grid-column: 2; justify-self: center; }
+.ms-top > .ms-more { grid-column: 3; }
+.ms-top > .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--hover); }
+.ms-top .ms-album, .ms-top > b { padding: 10px 18px; border-radius: 22px; background: var(--hover); font-size: calc(16px * var(--text-scale)); }
 @keyframes ms-up { from { transform: translateY(100%); } }
 .ms-handle { flex: none; display: grid; place-items: center; height: 22px; touch-action: none; cursor: grab; }
 .ms-handle i { width: 36px; height: 4px; border-radius: 2px; background: var(--muted); opacity: 0.5; }
