@@ -594,7 +594,9 @@ const COMPONENTS = {
 };
 
 function PendingUploads({ roomId, threadId }: Ctx) {
-  return albumUploads(useUploads(roomId, threadId)).map((g) => Array.isArray(g) ? <PendingUpload key={"a" + g[0].album!.id} u={g[0]} group={g} /> : <PendingUpload key={g.id} u={g} />);
+  return albumUploads(useUploads(roomId, threadId)).map((g, k) => !Array.isArray(g) ? <PendingUpload key={g.id} u={g} />
+    : g.length === 1 ? <PendingUpload key={g[0].id} u={g[0]} /> // a lone survivor of a cancel is an ordinary single upload
+    : <PendingUpload key={"a" + g[0].album!.id + k} u={g[0]} group={g} />);
 }
 
 function Ring({ u }: { u: Upload }) {

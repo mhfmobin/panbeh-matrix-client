@@ -697,4 +697,6 @@ test("albumUploads groups consecutive uploads of one album, even a lone survivor
   const a1 = { id: 1, album: { id: "a" } }, a2 = { id: 2, album: { id: "a" } }, x = { id: 3 }, b1 = { id: 4, album: { id: "b" } };
   assert.deepEqual(albumUploads([a1, a2, x, b1]), [[a1, a2], x, [b1]]);
   assert.deepEqual(albumUploads([a1, x, b1]), [[a1], x, [b1]]);
+  const a3 = { id: 5, album: { id: "a" } };
+  assert.deepEqual(albumUploads([a1, x, a3]), [[a1], x, [a3]]);
 });
