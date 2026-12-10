@@ -23,6 +23,7 @@ import { MessageResults, requestJump } from "./Search.tsx";
 import { QuickSwitch } from "./QuickSwitch.tsx";
 import { CallsList } from "./Calls.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
+import { SCROLL_ANIM } from "./InfoFrame.tsx";
 
 type Props = { loading?: boolean; selected?: string; onSelect: (id: string) => void; onSettings: () => void; banner?: ReactNode };
 const FOLDER_KEY = (userId = client.getUserId()) => `panbeh.folder:${userId}`;
@@ -73,7 +74,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const setFold = (st: number) => {
     const f = Math.min(Math.max(st, 0), FOLD_AT);
     if (!searchList) foldRef.current = f;
-    top.current?.parentElement?.style.setProperty("--fold", String(FOLDS && !typing ? f : 0));
+    if (!SCROLL_ANIM) top.current?.parentElement?.style.setProperty("--fold", String(FOLDS && !typing ? f : 0));
     setAtTop(st < FOLD_AT);
   };
   const onList = (e: React.UIEvent<HTMLElement>) => {
@@ -396,7 +397,7 @@ function useTopHeight() {
     const el = top.current, side = el?.parentElement;
     if (!el || !side) return;
     // not while typing: the search unfolds over a moment, and the list's top gap would shrink and grow back with it
-    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + (Number(side.style.getPropertyValue("--fold")) || 0) + "px"); };
+    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + "px"); };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);

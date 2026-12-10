@@ -66,13 +66,15 @@ export function Bar({ nav, title, sub, avatar, plain, centred, children }: { nav
   );
 }
 
-/** Scrolls under the bar; sets --p (0 → 1 over the first 150px) on the page for the hero → bar hand-over. */
+/** Browsers with CSS scroll timelines drive --tp in styles.css (.ti-scroll); others get it from the scroll handler. */
+export const SCROLL_ANIM = CSS.supports("animation-timeline: --a");
+/** Scrolls under the bar; --tp (0 → 1 over the first 150px) on the page drives the hero → bar hand-over. */
 export function Scroll({ children, onScroll, sref }: { children: ReactNode; onScroll?: (top: number) => void; sref?: React.RefObject<HTMLDivElement | null> }) {
   const own = useRef<HTMLDivElement>(null), ref = sref ?? own;
   return (
     <div className="ti-scroll" ref={ref} onScroll={(e) => {
       const y = e.currentTarget.scrollTop;
-      e.currentTarget.parentElement!.style.setProperty("--p", Math.min(y / 150, 1).toFixed(3));
+      if (!SCROLL_ANIM) e.currentTarget.parentElement!.style.setProperty("--tp", Math.min(y / 150, 1).toFixed(3));
       onScroll?.(y);
     }}>{children}</div>
   );

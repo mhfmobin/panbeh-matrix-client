@@ -197,8 +197,23 @@ button:disabled { opacity: 0.6; cursor: default; }
   border-radius: 22px; background: var(--hover); color: var(--muted); border: 2px solid transparent; transition: border-color 0.15s, background 0.15s;
 }
 /* Telegram: scrolled down, the pill closes up and its icon shows in the bar; the icon (or a focus) opens it again */
-.sidebar .search { height: 38px; min-height: 0; margin-bottom: calc(6px - var(--fold, 0) * 1px); transform: translateY(calc(var(--fold, 0) * -1px)); opacity: calc(1 - var(--fold, 0) / 36); transition: border-color 0.15s, background 0.15s; }
-.sidebar.typing .search { transition: border-color 0.15s, background 0.15s, margin var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
+/* The fold moves and clips, never resizes: what follows the search slides up with it and the top's bottom edge is clipped
+   by as much, so a scroll costs no layout (it was a margin, re-laid out per scroll event) */
+.sidebar .search { height: 38px; min-height: 0; transform: translateY(calc(var(--fold) * -1px)); opacity: calc(1 - var(--fold) / 36); transition: border-color 0.15s, background 0.15s; }
+.sidebar .search ~ * { translate: 0 calc(var(--fold) * -1px); }
+.sidebar-top { clip-path: inset(-100vh -100vw calc(var(--fold) * 1px) -100vw); }
+.sidebar.typing .search { transition: border-color 0.15s, background 0.15s, transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
+.sidebar.typing .search ~ * { transition: translate var(--dur-slow) var(--ease-out); }
+.sidebar.typing .sidebar-top { transition: clip-path var(--dur-slow) var(--ease-out); }
+/* touch: --fold follows the list's scroll on the compositor's clock (Sidebar.tsx writes it only without scroll timelines) */
+@supports (animation-timeline: --a) {
+  @media (hover: none), (pointer: coarse) {
+    .sidebar { timeline-scope: --list; }
+    .sidebar :is([data-virtuoso-scroller], .room-list.scroll) { scroll-timeline: --list block; }
+    .sidebar:not(.typing) .sidebar-top { animation: fold linear both; animation-timeline: --list; animation-range: 0px 44px; }
+  }
+}
+@keyframes fold { from { --fold: 0; } to { --fold: 44; } }
 .sidebar.folded .search { pointer-events: none; }
 .sidebar-head { position: relative; z-index: 1; } /* the title stays over the search as it slides up under it */
 .search-icon { width: 0; padding: 0; opacity: 0; overflow: hidden; flex: none; transition: width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
@@ -278,6 +293,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-list::-webkit-scrollbar-track { margin-top: var(--top-h, 0px); }
 .room-list::-webkit-scrollbar { width: 4px; }
 /* the thumb fades: its colour is a registered property, which can transition (a scrollbar's own styles can't) */
+@property --tp { syntax: "<number>"; inherits: true; initial-value: 0; } /* chat info / Settings: 0 → 1 over the first 150px scrolled */
+@property --fold { syntax: "<number>"; inherits: true; initial-value: 0; } /* chat list: how far the search has folded, 0..44 (px) */
 @property --thumb { syntax: "<color>"; inherits: true; initial-value: transparent; }
 .room-list { --thumb: transparent; transition: --thumb 0.6s var(--ease-out); }
 .room-list:hover, .room-list.scrolling { --thumb: color-mix(in srgb, var(--muted) 26%, transparent); transition-duration: 0.2s; }
@@ -1858,13 +1875,13 @@ img.tint {
 @keyframes ti-in { from { transform: translateX(var(--ti-from)); } }
 @keyframes ti-out { to { transform: translateX(var(--ti-from)); } }
 
-/* top bar: clear over the hero; the title fades in as the hero scrolls away (--p: 0 → 1) */
+/* top bar: clear over the hero; the title fades in as the hero scrolls away (--tp: 0 → 1, driven by the scroll: see .ti-scroll) */
 .ti-bar {
   position: relative; z-index: 3; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 6px;
-  background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 100%), transparent);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--border) calc(var(--p, 0) * 100%), transparent);
+  background: color-mix(in srgb, var(--panel) calc(var(--tp) * 100%), transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--border) calc(var(--tp) * 100%), transparent);
 }
-.ti-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; opacity: clamp(0, calc(var(--p, 0) * 3 - 2), 1); transform: translateY(calc((1 - var(--p, 0)) * 8px)); }
+.ti-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; opacity: clamp(0, calc(var(--tp) * 3 - 2), 1); transform: translateY(calc((1 - var(--tp)) * 8px)); }
 .ti-title > div { display: grid; min-width: 0; }
 .ti-title b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
 .ti-title small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
@@ -1874,11 +1891,11 @@ img.tint {
 .ti-bar .ti-save { color: var(--accent); }
 .ti-bar .ti-save:disabled { color: var(--muted); opacity: 0.5; }
 .ti-ends { flex: none; display: flex; }
-/* Telegram: no bar on the main and person pages: a back circle, a title pill that fades in (--p), one pill for the buttons,
+/* Telegram: no bar on the main and person pages: a back circle, a title pill that fades in (--tp), one pill for the buttons,
    over the chat screen's shade (.room-top::before) as you scroll; frost: the chat list's recipe (.sidebar-top) */
 .ti-bar:not(.plain) { min-height: 64px; padding: 8px; gap: 8px; background: none; box-shadow: none; }
 .ti-bar:not(.plain)::before {
-  content: ""; position: absolute; z-index: -1; inset: 0 0 -24px; pointer-events: none; opacity: var(--p, 0);
+  content: ""; position: absolute; z-index: -1; inset: 0 0 -24px; pointer-events: none; opacity: var(--tp);
   background: linear-gradient(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.45) 60%, transparent);
 }
 :root[data-theme="dark"] .ti-bar:not(.plain)::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); }
@@ -1899,6 +1916,14 @@ img.tint {
 }
 .ti-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; margin-top: -64px; }
 .ti-bar.plain + .ti-scroll { margin-top: 0; }
+/* --tp follows the scroll on the compositor's clock, not a JS scroll handler (which also restyled the whole page per event);
+   only the bar and the hero avatar run it. Without scroll timelines (InfoFrame.tsx SCROLL_ANIM) JS sets --tp on the page. */
+@supports (animation-timeline: --a) {
+  .ti-page { timeline-scope: --ti-scroll; }
+  .ti-scroll { scroll-timeline: --ti-scroll block; }
+  .ti-bar, .ti-av { animation: ti-p linear both; animation-timeline: --ti-scroll; animation-range: 0px 150px; }
+}
+@keyframes ti-p { from { --tp: 0; } to { --tp: 1; } }
 .ti-page:has(.ti-hero.big) .ti-bar { color: #fff; }
 .ti-page:has(.ti-hero.big) .ti-bar:not(.plain) > :is([data-back], .ti-ends) { background: rgb(0 0 0 / 0.3); box-shadow: none; }
 .ti-page:has(.ti-hero.big) .ti-bar:not(.plain) > [data-back], .ti-page:has(.ti-hero.big) .ti-bar:not(.plain) > .ti-ends .icon-btn { color: #fff; }
@@ -1906,7 +1931,7 @@ img.tint {
 
 /* hero */
 .ti-hero { position: relative; display: grid; justify-items: center; gap: 2px; padding: 72px 20px 18px; text-align: center; }
-.ti-av { border-radius: 50%; transform-origin: 50% 0; transform: scale(calc(1 - var(--p, 0) * 0.45)); opacity: calc(1 - var(--p, 0) * 1.2); }
+.ti-av { border-radius: 50%; transform-origin: 50% 0; transform: scale(calc(1 - var(--tp) * 0.45)); opacity: calc(1 - var(--tp) * 1.2); }
 .ti-av > button { display: block; border-radius: 50%; }
 .ti-av > button:disabled { opacity: 1; cursor: default; }
 .ti-hero h1 { margin: 10px 0 0; display: inline-flex; align-items: center; gap: 6px; font-size: calc(21px * var(--text-scale)); font-weight: 700; overflow-wrap: anywhere; }
@@ -2071,9 +2096,9 @@ img.tint {
 .ti-bar.st-bar:not(.plain) > .ti-title {
   flex: 0 1 auto; max-width: calc(100% - 128px); margin-inline: auto; align-self: center; justify-content: center; min-height: 40px;
   opacity: 1; transform: none; padding: 0 16px;
-  background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 78%), transparent);
-  box-shadow: 0 1px 6px rgb(0 0 0 / calc(var(--p, 0) * 0.12));
-  -webkit-backdrop-filter: blur(calc(var(--p, 0) * 18px)) saturate(1.4); backdrop-filter: blur(calc(var(--p, 0) * 18px)) saturate(1.4);
+  background: color-mix(in srgb, var(--panel) calc(var(--tp) * 78%), transparent);
+  box-shadow: 0 1px 6px rgb(0 0 0 / calc(var(--tp) * 0.12));
+  -webkit-backdrop-filter: blur(calc(var(--tp) * 18px)) saturate(1.4); backdrop-filter: blur(calc(var(--tp) * 18px)) saturate(1.4);
 }
 .st-bar .ti-title b { text-align: center; }
 /* with buttons at the end: no spacer; the end pill hugs the edge like the back circle, the title is centred on the screen out of the flow */
@@ -2081,7 +2106,7 @@ img.tint {
 .ti-bar.st-bar:not(.plain):has(> .ti-ends) { position: relative; }
 .ti-bar.st-bar:not(.plain) > .ti-ends { margin-inline-start: auto; }
 .ti-bar.st-bar:not(.plain):has(> .ti-ends) > .ti-title { position: absolute; inset-inline: 0; top: 50%; transform: translateY(-50%); margin-inline: auto; width: fit-content; max-width: calc(100% - 240px); }
-@media (prefers-reduced-transparency: reduce) { .ti-bar.st-bar:not(.plain) > .ti-title { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 100%), transparent); } }
+@media (prefers-reduced-transparency: reduce) { .ti-bar.st-bar:not(.plain) > .ti-title { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--panel) calc(var(--tp) * 100%), transparent); } }
 .st-sub .ti-row { position: relative; }
 /* dividers inset 16px on both sides, as in the chat info member list */
 .st-sub .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; }
@@ -2179,7 +2204,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 }
 /* the clear glass over the wallpaper (see-through pills) goes dark instead of clear; the settings title keeps its scroll-driven tint */
 :root.moving :is(.pill) { background: rgb(0 0 0 / 0.55); }
-:root.moving .ti-bar.st-bar:not(.plain) > .ti-title { background: color-mix(in srgb, var(--panel) calc(var(--p, 0) * 100%), transparent); }
+:root.moving .ti-bar.st-bar:not(.plain) > .ti-title { background: color-mix(in srgb, var(--panel) calc(var(--tp) * 100%), transparent); }
 /* threads list: the panel's All / Mine tabs (in the frosted header) and a card per thread */
 .room-top .folders { margin: 0; }
 .room-top .folders button { flex: 1; justify-content: center; }
