@@ -507,8 +507,8 @@ public class PanbehPlugin extends Plugin {
             sv.out.close();
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", sv.file);
             Intent send = new Intent(Intent.ACTION_SEND).setType(sv.mime).putExtra(Intent.EXTRA_STREAM, uri)
-                .setClipData(ClipData.newRawUri("", uri)) // the grant reaches the app picked in the chooser
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("", uri)); // returns void; the grant reaches the app picked in the chooser
             getActivity().startActivity(Intent.createChooser(send, null));
             call.resolve();
         } catch (IOException | RuntimeException e) {
