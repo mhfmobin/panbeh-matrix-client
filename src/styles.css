@@ -890,6 +890,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-link { color: var(--accent); font: inherit; }
 .ms-tabs { flex: none; display: flex; justify-content: center; padding: 4px 0 8px; }
 .ms-compose { flex: none; position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 6px 4px 8px; }
+:root[dir="rtl"] .ms-compose { flex-direction: row-reverse; } /* send on the right in both directions, like the composer */
 .ms-cap { flex: 1; min-width: 0; display: flex; align-items: flex-end; border-radius: 22px; padding-inline: 4px; box-shadow: var(--shadow); }
 .ms-caption { flex: 1; min-width: 0; min-height: 46px; max-height: 30dvh; overflow-y: auto; padding: 12px 8px; outline: none; line-height: 1.4; font-size: calc(15px * var(--text-scale)); unicode-bidi: plaintext; }
 .ms-emoji { margin-bottom: 5px; }

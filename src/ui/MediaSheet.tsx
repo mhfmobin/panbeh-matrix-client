@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import type { Room } from "matrix-js-sdk";
 import { isHeicBlob, viewable } from "../heic.ts";
-import { t } from "../i18n.ts";
+import { fmtNum, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import { OVERLAY, pushBack } from "../back.ts";
 import { emoteMap } from "../matrix.ts";
@@ -215,7 +215,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     return (
       <div key={key} className={"ms-cell" + (n ? " on" : "")}>
         <button className="ms-tile" aria-label={label} aria-pressed={!!n} onClick={() => setView(tiles.findIndex((x) => same(x, pk)))}>{body}</button>
-        <button className={"ms-pick" + (n ? " on" : "")} aria-hidden tabIndex={-1} onClick={() => toggle(pk)}>{n || ""}</button>
+        <button className={"ms-pick" + (n ? " on" : "")} aria-hidden tabIndex={-1} onClick={() => toggle(pk)}>{n ? fmtNum(n) : ""}</button>
         {extra}
       </div>
     );
@@ -278,7 +278,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
               <button className="icon-btn ms-emoji" aria-label={t("packs.both")} aria-expanded={emoji} onMouseDown={(e) => e.preventDefault()} onClick={() => setEmoji((x) => !x)}><Icon name="smile" /></button>
             </div>
             <button className="send-btn ready ms-send" aria-label={t("composer.send")} title={t("composer.send")} disabled={busy} aria-busy={busy} onClick={press.click(() => void go())} {...press.handlers}>
-              <Icon name="send" /><span className="ms-badge">{picked}</span>
+              <Icon name="send" /><span className="ms-badge">{fmtNum(picked)}</span>
             </button>
           </div>
         ) : (

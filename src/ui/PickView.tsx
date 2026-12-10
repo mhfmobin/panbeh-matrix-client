@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { rtl, t } from "../i18n.ts";
+import { fmtNum, rtl, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import { pushBack } from "../back.ts";
 import { thumbUrl } from "../gallery.ts";
@@ -61,7 +61,7 @@ export function PickView({ items, start, srcOf, num, count, busy, emotes, captio
       <header className="mv-bar">
         <button className="icon-btn" onClick={onClose} aria-label={t("common.back")}><Icon name="back" /></button>
         {items.length > 1 && <span className="pv-count">{t("common.nOf", { n: i + 1, total: items.length })}</span>}
-        <button className={"ms-pick pv-pick" + (n ? " on" : "")} aria-label={pk.kind === "file" ? pk.file.name : pk.item.name} aria-pressed={!!n} onClick={() => onToggle(pk)}>{n || ""}</button>
+        <button className={"ms-pick pv-pick" + (n ? " on" : "")} aria-label={pk.kind === "file" ? pk.file.name : pk.item.name} aria-pressed={!!n} onClick={() => onToggle(pk)}>{n ? fmtNum(n) : ""}</button>
       </header>
       <div className="mv-stage" ref={stage} {...handlers} style={drag ? { transform: `translateY(${drag}px)` } : undefined}>
         {vurl ? <video key={vurl} src={vurl} controls playsInline />
@@ -85,7 +85,7 @@ export function PickView({ items, start, srcOf, num, count, busy, emotes, captio
             <EmoteInput className="ms-caption" value={caption} emotes={emotes} placeholder={t("composer.caption")} aria-label={t("send.caption")} onChange={setCaption} />
           </div>
           {count > 0 && <button className="send-btn ready ms-send" aria-label={t("composer.send")} title={t("composer.send")} disabled={busy} aria-busy={busy} onClick={onSend}>
-            <Icon name="send" /><span className="ms-badge">{count}</span>
+            <Icon name="send" /><span className="ms-badge">{fmtNum(count)}</span>
           </button>}
         </div>
       </footer>
