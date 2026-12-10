@@ -91,10 +91,9 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   // the phone's sheet slides away first
   const close = () => {
     if (live.current.busy || closed.current) return;
-    if (size !== "sheet") return live.current.onClose();
     closed.current = true;
     flushSync(() => setClosing(true));
-    setTimeout(() => live.current.onClose(), 280);
+    setTimeout(() => live.current.onClose(), size === "sheet" ? 280 : 150); // the sheet slides down, the desktop panel pops out
   };
   useEffect(() => {
     // a menu, dialog or editor opened after the sheet (album switcher, ⋮, schedule picker, map) is on top: back and Esc are theirs

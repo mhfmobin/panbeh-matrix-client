@@ -876,6 +876,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-sheet .emoji-panel { height: min(300px, 40dvh); }
 .ms-sheet.closing :is(.ms-panel, .ms-foot) { transform: translateY(100dvh); }
 .ms-back.closing { opacity: 0; transition: opacity 0.28s; }
+.ms-compact.closing { animation: pop-out 0.15s ease-in forwards; pointer-events: none; }
+.ms-back.closing:has(+ .ms-compact) { transition-duration: 0.15s; }
 /* the full gallery's bar: back and ⋮ in circles, the album in a pill between them; over the status bar too */
 .ms-top { pointer-events: auto; position: fixed; z-index: 2; top: 0; inset-inline: 0; display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 20px;
   transform: translateY(-100%); transition: transform 0.22s var(--ease-out); } /* slides, not fades: opacity under 1 would cut the blur off from the grid until the end */
