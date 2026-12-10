@@ -374,10 +374,14 @@ const snapFolders = (f: Folder[]) => f.map((x) => BASE_FOLDERS.find((b) => b.id 
 
 /** The tabs' underline slides to the active tab; the first placement and resizes don't animate. */
 function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTMLSpanElement | null>, deps: unknown[]) {
+  const last = useRef<string>(undefined);
   useLayoutEffect(() => {
     const bar = nav.current, ind = indicator.current, tab = bar?.querySelector<HTMLElement>("button.on");
     if (!bar || !ind) return;
     if (!tab) { ind.style.opacity = "0"; return; }
+    // the pill slides only to a newly chosen tab: same tab (dropped after a reorder, tabs shown again) and it is put there
+    if (tab.dataset.id === last.current) ind.classList.remove("ready");
+    last.current = tab.dataset.id;
     const place = () => { ind.style.opacity = "1"; ind.style.width = tab.offsetWidth + "px"; ind.style.transform = `translateX(${tab.offsetLeft}px)`; };
     place();
     requestAnimationFrame(() => ind.classList.add("ready"));
