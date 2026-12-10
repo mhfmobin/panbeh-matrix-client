@@ -3,7 +3,7 @@ import type { Room } from "matrix-js-sdk";
 import { isHeicBlob, viewable } from "../heic.ts";
 import { t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
-import { pushBack } from "../back.ts";
+import { OVERLAY, pushBack } from "../back.ts";
 import { emoteMap } from "../matrix.ts";
 import { clipboardImages, isNative } from "../native.ts";
 import { fileOf, galleryAlbums, galleryList, galleryOpenSettings, galleryPickMore, galleryRequest, galleryStatus, hasGallery, thumbUrl, type GalleryItem, type GalleryAlbum } from "../gallery.ts";
@@ -73,10 +73,10 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   // closing while the files are still being read is ignored (the send goes ahead)
   const close = () => { if (!live.current.busy) live.current.onClose(); };
   useEffect(() => {
-    const back = () => { if (live.current.emoji) setEmoji(false); else close(); };
-    // a dialog or modal opened after the sheet (map, editor, schedule picker) is on top: Esc is theirs
-    const coveredBy = () => [...document.querySelectorAll("[role=dialog], .modal")].some((d) => d !== root.current && !root.current?.contains(d) && !!(root.current!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !coveredBy()) { e.preventDefault(); back(); } };
+    // a menu, dialog or editor opened after the sheet (album switcher, ⋮, schedule picker, map) is on top: back and Esc are theirs
+    const covered = () => [...document.querySelectorAll(OVERLAY + ", .modal")].some((d) => d !== root.current && !root.current?.contains(d) && !!(root.current!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const back = () => { if (covered()) return false; if (live.current.emoji) setEmoji(false); else close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !covered()) { e.preventDefault(); back(); } };
     document.addEventListener("keydown", esc);
     const off = pushBack(back);
     return () => { document.removeEventListener("keydown", esc); off(); };
@@ -221,8 +221,9 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     );
   };
 
-  const card = view && view.card !== "none" && (
-    <div className="ms-card">
+  // files already picked (shared, camera) keep their grid: the card shrinks to a strip above it
+  const cardEl = (compact: boolean) => view && view.card !== "none" && (
+    <div className={"ms-card" + (compact ? " compact" : "")}>
       <b>{t("ms.accessTitle")}</b>
       <p>{t("ms.accessBody")}</p>
       {view.card === "ask" && <button className="primary" onClick={() => galleryRequest().then(setGstate, () => {})}>{t("ms.allow")}</button>}
@@ -245,7 +246,8 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
             <button className="icon-btn ms-more" aria-label={t("common.more")} title={t("common.more")} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.bottom }); }}><Icon name="more" /></button>
           )}
         </div>
-        {card ? card : (
+        {files.length > 0 && cardEl(true)}
+        {files.length === 0 && cardEl(false) ? cardEl(false) : (
           <div className="ms-grid" onScroll={near}>
             {grid ? (
               <button className="ms-cell ms-camera" onClick={onCamera}><Icon name="camera" size={30} />{t("composer.camera")}</button>

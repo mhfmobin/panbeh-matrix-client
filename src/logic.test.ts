@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
 import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -699,4 +699,22 @@ test("albumUploads groups consecutive uploads of one album, even a lone survivor
   assert.deepEqual(albumUploads([a1, x, b1]), [[a1], x, [b1]]);
   const a3 = { id: 5, album: { id: "a" } };
   assert.deepEqual(albumUploads([a1, x, a3]), [[a1], x, [a3]]);
+});
+
+test("settledAlbums: an album leaves the pending list only when every upload of it is done", () => {
+  const a1 = { id: 1, album: { id: "a" }, done: true }, a2 = { id: 2, album: { id: "a" } }, a3 = { id: 3, album: { id: "a" }, done: true };
+  const x = { id: 4 }, b1 = { id: 5, album: { id: "b" }, done: true };
+  assert.deepEqual(settledAlbums([a1, a2, a3, x, b1]), [5]); // a still has a2 pending; singles are never held
+  assert.deepEqual(settledAlbums([a1, a3, x, b1]), [1, 3, 5]); // a2 was cancelled: the rest settle together
+  assert.deepEqual(settledAlbums([x]), []);
+});
+
+test("handOver: a cancelled album photo passes its caption to the last and its reply to the first not-yet-started sibling", () => {
+  const u = (id: number, o = {}) => ({ id, album: { id: "a" }, ...o });
+  const all = [u(1), u(2), u(3), u(4)];
+  assert.deepEqual(handOver(all[3], { caption: true, reply: false }, all), { caption: 3 });
+  assert.deepEqual(handOver(all[0], { caption: false, reply: true }, all), { reply: 2 });
+  assert.deepEqual(handOver(all[0], { caption: true, reply: true }, [u(1), u(2, { started: true }), u(3, { done: true })]), { asText: true }); // nobody left to carry: text keeps the reply
+  assert.deepEqual(handOver(all[3], { caption: true, reply: false }, [u(1, { done: true }), u(2, { started: true }), u(4)]), { asText: true });
+  assert.deepEqual(handOver(all[3], { caption: true, reply: false }, [{ id: 9, album: { id: "b" } }, u(4)]), { asText: true }); // other albums don't count
 });

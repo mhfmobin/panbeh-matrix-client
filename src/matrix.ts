@@ -4,7 +4,7 @@ import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, peekJson, roomName, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, handOver, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, peekJson, roomName, settledAlbums, syncStatusOf, tintOf, withGif, withoutGif, type Gif, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -688,6 +688,9 @@ export type Upload = {
   id: number; roomId: string; threadId: string | null; file: File; previewUrl?: string; extra?: Record<string, unknown>;
   album?: { id: string; n: number; i: number }; // from the album tag in extra: its bubble groups with the others
   framed?: boolean; // goes out with a caption or reply, so its bubble is sized as one
+  caption?: string; replyTo?: MatrixEvent; sendAt?: number; // what it sends with (a cancelled album sibling hands these on)
+  started?: boolean; // its message is being built: too late to hand it a caption
+  done?: boolean; // album photo uploaded: stays (no ring) until its siblings are, so the album is one bubble
   loaded: number; total: number; error?: string; abort: AbortController; retry: () => void;
 };
 let uploads: Upload[] = [];
@@ -703,8 +706,26 @@ function removeUpload(id: number) {
   if (u.previewUrl) URL.revokeObjectURL(u.previewUrl);
   emit(uploads.filter((x) => x !== u));
 }
-/** Cancel (aborts a running upload) and remove. */
-export const cancelUpload = (id: number) => { uploads.find((u) => u.id === id)?.abort.abort(); removeUpload(id); };
+/** Album uploads whose whole album is done leave the list together. */
+const settle = () => settledAlbums(uploads).forEach(removeUpload);
+/** Cancel (aborts a running upload) and remove. Its caption and reply move to a sibling (else the caption goes as text). */
+export function cancelUpload(id: number) {
+  const u = uploads.find((x) => x.id === id);
+  if (!u) return;
+  u.abort.abort();
+  const { caption: c, replyTo: r } = u, h = u.album && !u.done ? handOver(u, { caption: !!c, reply: !!r }, uploads) : {};
+  const { "app.panbeh.album": _, ...rich } = u.extra ?? {};
+  removeUpload(id);
+  if (h.caption) { const sib = uploads.find((x) => x.id === h.caption)!; patch(h.caption, { caption: c, framed: true, extra: { ...rich, "app.panbeh.album": sib.extra?.["app.panbeh.album"] } }); }
+  if (h.reply) patch(h.reply, { replyTo: r, framed: true });
+  if (h.asText) {
+    const content: Record<string, unknown> = { msgtype: "m.text", ...rich, body: c };
+    if (r) content["m.relates_to"] = { "m.in_reply_to": { event_id: r.getId() } };
+    const room = client.getRoom(u.roomId);
+    (u.sendAt && room ? scheduleMessage(room, content, u.sendAt) : client.sendMessage(u.roomId, u.threadId, content as never)).catch(() => { /* gone with the cancel */ });
+  }
+  settle();
+}
 
 let queue: Promise<unknown> = Promise.resolve(); // one upload at a time, in order
 let nextId = 1;
@@ -715,20 +736,24 @@ export function startUpload(room: Room, file: File, threadId: string | null, rep
   const preview = !asFile && (/^(image|video)\//.test(file.type) || (!!extra && file.type.startsWith("audio/")));
   const run = () => {
     const abort = new AbortController();
-    patch(id, { abort, error: undefined, loaded: 0 });
+    patch(id, { abort, error: undefined, loaded: 0, started: false });
     queue = queue.then(async () => {
-      if (abort.signal.aborted) return;
+      const u = uploads.find((x) => x.id === id); // read late: a cancelled sibling may have handed it a caption or reply
+      if (abort.signal.aborted || !u) return;
+      patch(id, { started: true });
       try {
-        await sendFile(room, file, threadId, replyTo, extra, {
-          caption, asFile, sendAt, abort, onProgress: (loaded, total) => patch(id, { loaded, total }), onUploaded: () => removeUpload(id),
+        await sendFile(room, file, threadId, u.replyTo, u.extra, {
+          caption: u.caption, asFile, sendAt, abort, onProgress: (loaded, total) => patch(id, { loaded, total }),
+          onUploaded: () => (u.album ? patch(id, { done: true }) : removeUpload(id)),
         });
       } catch (e) {
-        if (!abort.signal.aborted) patch(id, { error: (e as Error).message || "error" });
+        if (!abort.signal.aborted && !uploads.find((x) => x.id === id)?.done) patch(id, { error: (e as Error).message || "error" });
       }
+      settle();
     });
   };
   emit([...uploads, {
-    id, roomId: room.roomId, threadId, file, extra, album: extra?.["app.panbeh.album"] as Upload["album"], previewUrl: preview ? URL.createObjectURL(file) : undefined, framed: !!(caption || replyTo),
+    id, roomId: room.roomId, threadId, file, extra, album: extra?.["app.panbeh.album"] as Upload["album"], previewUrl: preview ? URL.createObjectURL(file) : undefined, framed: !!(caption || replyTo), caption, replyTo, sendAt,
     loaded: 0, total: file.size, abort: new AbortController(), retry: run,
   }]);
   run();

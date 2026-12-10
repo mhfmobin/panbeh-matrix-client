@@ -946,3 +946,20 @@ export function albumUploads<U extends { id: number | string; album?: { id: stri
   }
   return out;
 }
+
+/** Ids of finished album uploads that may leave the pending list: every upload of their album is done (a cancelled one is already gone).
+ *  Until then they stay, so the album is one bubble while it uploads. */
+export function settledAlbums<U extends { id: number; album?: { id: string }; done?: boolean }>(us: U[]): number[] {
+  const open = new Set(us.filter((u) => u.album && !u.done).map((u) => u.album!.id));
+  return us.filter((u) => u.album && u.done && !open.has(u.album.id)).map((u) => u.id);
+}
+
+/** An album photo is cancelled: who takes over what it carried. The caption goes to the last and the reply to the first sibling that
+ *  hasn't started (a started one has built its message). Nobody left: the caption goes out as text (with the reply). */
+export function handOver<U extends { id: number; album?: { id: string }; done?: boolean; started?: boolean }>(
+  gone: U, carries: { caption: boolean; reply: boolean }, us: U[],
+): { caption?: number; reply?: number; asText?: boolean } {
+  const free = us.filter((u) => u.id !== gone.id && u.album && u.album.id === gone.album?.id && !u.done && !u.started);
+  if (carries.caption && !free.length) return { asText: true };
+  return { ...(carries.caption && { caption: free.at(-1)!.id }), ...(carries.reply && free.length && { reply: free[0].id }) };
+}

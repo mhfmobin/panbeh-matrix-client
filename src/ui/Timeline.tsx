@@ -170,10 +170,12 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
     el.addEventListener("keydown", (e) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) unpin(); });
   }, []);
 
+  // an album still uploading is one pending bubble: the echoes of its photos already sent stay out of the list until it settles
+  const pendingAlbums = new Set(useUploads(room.roomId, thread?.id ?? null).flatMap((u) => (u.album ? [u.album.id] : [])));
   const byId = new Map<string, MatrixEvent>();
   const msgs: Msg[] = [];
   for (const ev of events) {
-    if (!shown(ev)) continue;
+    if (!shown(ev) || pendingAlbums.has(ev.getContent()["app.panbeh.album"]?.id)) continue;
     const id = rowId(ev);
     byId.set(id, ev);
     msgs.push({ id, sender: ev.getSender()!, ts: ev.getTs(), kind: isMessage(ev) ? "msg" : "notice", album: isMessage(ev) ? albumOf(ev) : undefined });
@@ -594,9 +596,9 @@ const COMPONENTS = {
 };
 
 function PendingUploads({ roomId, threadId }: Ctx) {
-  return albumUploads(useUploads(roomId, threadId)).map((g, k) => !Array.isArray(g) ? <PendingUpload key={g.id} u={g} />
+  return albumUploads(useUploads(roomId, threadId)).map((g) => !Array.isArray(g) ? <PendingUpload key={g.id} u={g} />
     : g.length === 1 ? <PendingUpload key={g[0].id} u={g[0]} /> // a lone survivor of a cancel is an ordinary single upload
-    : <PendingUpload key={"a" + g[0].album!.id + k} u={g[0]} group={g} />);
+    : <PendingUpload key={"a" + g[0].id} u={g[0]} group={g} />);
 }
 
 function Ring({ u }: { u: Upload }) {
@@ -608,11 +610,11 @@ function UpBox({ u, cell }: { u: Upload; cell?: boolean }) {
   const [size, setSize] = useState<{ w: number; h: number }>(); // the preview's, so the bubble keeps the size it'll have once sent
   const note = !!u.extra?.["app.panbeh.video_note"], b = mediaBox(size?.w, size?.h, u.framed ? FRAMED_MIN_W : undefined), fill = !cell && !note && b.fill;
   return (
-    <div className={"media-box up-box" + (note ? " note" : "") + (fill ? " fill" : "")} style={note || cell ? undefined : boxStyle(b)}>
+    <div className={"media-box up-box" + (u.done ? " done" : "") + (note ? " note" : "") + (fill ? " fill" : "")} style={note || cell ? undefined : boxStyle(b)}>
       {u.file.type.startsWith("video/")
         ? <video src={u.previewUrl} preload="metadata" muted onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
         : <>{fill && <img className="media-blur" src={u.previewUrl} alt="" />}<img src={u.previewUrl} alt="" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} /></>}
-      {!u.error && <Ring u={u} />}
+      {!u.error && !u.done && <Ring u={u} />}
       {u.error && <span className="up-state">{t("upload.failed")}</span>}
     </div>
   );

@@ -804,6 +804,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .dl-ring .up-ring { background: rgba(0, 0, 0, 0.45); color: #fff; }
 .dl-ring .up-track { stroke: rgba(255, 255, 255, 0.3); }
 .up-box img, .up-box video { filter: brightness(0.6); } /* darkened, opaque: the wallpaper must not show through */
+.up-box.done img, .up-box.done video { filter: none; } /* an album photo that is up: bright, waiting for its siblings */
 .up-state { position: absolute; inset: auto 0 8px; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 .up-ring { position: relative; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--accent); }
 .up-box .up-ring { position: absolute; inset: 0; margin: auto; background: rgba(0, 0, 0, 0.45); color: #fff; }
@@ -884,6 +885,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-brush:focus-visible { opacity: 1; }
 .ms-card { flex: 1; display: grid; align-content: center; justify-items: center; gap: 10px; padding: 16px 24px; text-align: center; }
 .ms-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+.ms-card.compact { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; padding: 4px 12px 8px; }
+.ms-card.compact p { display: none; }
 .ms-link { color: var(--accent); font: inherit; }
 .ms-tabs { flex: none; display: flex; justify-content: center; padding: 4px 0 8px; }
 .ms-compose { flex: none; position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 6px 4px 8px; }
