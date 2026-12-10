@@ -6,7 +6,7 @@ import { cancelUpload, client, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { albumUploads, buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
-import { FRAMED_MIN_W, Message, albumSpan, ProgressRing, boxStyle, type Actions } from "./Message.tsx";
+import { Caption, FRAMED_MIN_W, Message, albumSpan, ProgressRing, boxStyle, type Actions } from "./Message.tsx";
 import { audioDuration, bdi, formatSize, isVoice, me, noticeText } from "./common.tsx";
 import { AudioPlayer } from "./Voice.tsx";
 import { albumOf } from "./Media.tsx";
@@ -625,6 +625,7 @@ function PendingUpload({ u, group }: { u: Upload; group?: Upload[] }) {
   const state = u.error ? t("upload.failed") : queued ? t("upload.queued") : `${formatSize(u.loaded)} / ${formatSize(u.total)}`;
   const voice = !!u.extra && isVoice(u.extra);
   const failed = (group ?? [u]).filter((x) => x.error);
+  const capped = (group ?? [u]).find((x) => x.caption), room = capped && client.getRoom(u.roomId);
   return (
     <div className="row"><div className={"msg mine first last" + (failed.length ? " failed" : "")}><div className="msg-col">
       <div className={"bubble" + (u.previewUrl && !voice ? " media" : "")} dir="auto">
@@ -645,6 +646,7 @@ function PendingUpload({ u, group }: { u: Upload; group?: Upload[] }) {
             <span><b>{bdi(u.file.name)}</b><small dir="auto">{state}</small></span>
           </div>
         )}
+        {capped && room && !voice && <Caption c={{ ...capped.extra, body: capped.caption }} room={room} onUser={() => {}} />}
       </div>
     </div>
     {failed.map((x) => (
