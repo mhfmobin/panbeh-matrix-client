@@ -38,6 +38,7 @@ export function FramePage({ top, first, still, onBack, children }: { top: boolea
   const [parked, setParked] = useState(!first && !still);
   useEffect(() => {
     if (!parked) return;
+    document.documentElement.classList.add("moving"); // bars in their sliding look already, so they don't repaint as the slide starts (motion.ts clears it)
     let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setParked(false)); });
     return () => cancelAnimationFrame(id);
   }, []);

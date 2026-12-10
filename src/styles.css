@@ -1887,6 +1887,8 @@ img.tint {
   background: color-mix(in srgb, var(--panel) 78%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
 }
+/* own layers: :root.moving swaps their blur for a solid fill; without this each swap re-drew the whole page and the bar blinked */
+.ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends) { will-change: transform; }
 .ti-bar:not(.plain) > [data-back] { flex: none; width: 48px; height: 48px; border-radius: 50%; color: var(--text); }
 .ti-bar:not(.plain) > .ti-ends { border-radius: 24px; }
 .ti-bar:not(.plain) > .ti-ends .icon-btn { width: 48px; height: 48px; color: var(--text); }
