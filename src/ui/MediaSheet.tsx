@@ -22,11 +22,14 @@ type Files = (f: (x: File[]) => File[]) => void;
 export type Pick = { kind: "gallery"; item: GalleryItem } | { kind: "file"; file: File };
 const same = (a: Pick, b: Pick) => (a.kind === "gallery" ? b.kind === "gallery" && a.item.id === b.item.id : b.kind === "file" && a.file === b.file);
 const PAGE = 60;
+/** Thumbnail px for a tile: its real pixels (3 across, the sheet or the 420px panel) with room for the photo's short side,
+ *  since Android fits the thumbnail inside the square; the native side caps it at 512. */
+const THUMB = Math.min(512, Math.max(256, Math.ceil(Math.min(innerWidth, 420) / 3 * devicePixelRatio * 1.35)));
 
 /** The gallery as the sheet last saw it (state, Recent's first page), so opening shows it at once and refreshes behind;
  *  warmed a few seconds after start (no prompt: status only reads the permission) with the first thumbnails decoded. */
 const warm: { g: GalleryState | null; items: GalleryItem[]; imgs: HTMLImageElement[] } = { g: null, items: [], imgs: [] };
-const keepThumbs = (items: GalleryItem[]) => { warm.imgs = items.slice(0, 18).map((it) => Object.assign(new Image(), { src: thumbUrl(it.id, 256) })); };
+const keepThumbs = (items: GalleryItem[]) => { warm.imgs = items.slice(0, 18).map((it) => Object.assign(new Image(), { src: thumbUrl(it.id, THUMB) })); };
 if (hasGallery) setTimeout(() => {
   void galleryStatus().then(async (g) => {
     warm.g = g;
@@ -302,7 +305,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
             })}
             {grid && items.map((it) => tile(it.id, { kind: "gallery", item: it },
               <>
-                <img src={edited[it.id]?.url ?? thumbUrl(it.id, 256)} alt="" loading="lazy" />
+                <img src={edited[it.id]?.url ?? thumbUrl(it.id, THUMB)} alt="" loading="lazy" />
                 {it.kind === "video" && <span className="ms-dur"><Icon name="play" size={10} />{it.duration ? fmtDuration(it.duration) : ""}</span>}
               </>, it.name))}
           </div>

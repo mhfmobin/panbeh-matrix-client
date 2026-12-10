@@ -254,7 +254,7 @@ public class MediaPlugin extends Plugin {
                 else b = MediaStore.Images.Thumbnails.getThumbnail(cr, id, MediaStore.Images.Thumbnails.MINI_KIND, null);
                 if (b == null) return status(404, "Not Found");
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
-                b.compress(Bitmap.CompressFormat.JPEG, 80, o);
+                b.compress(Bitmap.CompressFormat.JPEG, 90, o);
                 h.put("Cache-Control", "max-age=86400");
                 return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new ByteArrayInputStream(o.toByteArray()));
             }
