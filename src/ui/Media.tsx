@@ -508,7 +508,7 @@ function Thumb({ ev, onClick }: { ev: MatrixEvent; onClick: () => void }) {
   const url = usePromise(thumbFor(c));
   return (
     <button className="sm-thumb" onClick={onClick} aria-label={c.body}>
-      {url ? <img src={url} alt="" loading="lazy" /> : c.msgtype !== "m.video" && <span className="shimmer" />}
+      {url ? <img decoding="async" src={url} alt="" loading="lazy" /> : c.msgtype !== "m.video" && <span className="shimmer" />}
       {c.msgtype === "m.video" && <span className="sm-play"><Icon name="play" size={22} /></span>}
     </button>
   );

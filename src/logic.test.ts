@@ -718,3 +718,11 @@ test("handOver: a cancelled album photo passes its caption to the last and its r
   assert.deepEqual(handOver(all[3], { caption: true, reply: false }, [u(1, { done: true }), u(2, { started: true }), u(4)]), { asText: true });
   assert.deepEqual(handOver(all[3], { caption: true, reply: false }, [{ id: 9, album: { id: "b" } }, u(4)]), { asText: true }); // other albums don't count
 });
+
+test("row keys stay unique when server order goes back a day (federation clock skew)", () => {
+  const day = 24 * 60; // minutes
+  const rows = buildRows([m("a", "@x", 0), m("b", "@y", day), m("c", "@z", 1), m("d", "@x", day + 1), m("a", "@x", 2)]);
+  const keys = rows.map((r) => r.key);
+  assert.equal(new Set(keys).size, keys.length, keys.join());
+  assert.equal(rows[0].key, "day-" + rows[0].key.slice(4)); // the usual day row keeps its plain key
+});

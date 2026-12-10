@@ -33,9 +33,18 @@ export function FrameStack({ children, closing, className = "" }: { children: Re
 export function FramePage({ top, first, still, onBack, children }: { top: boolean; first: boolean; still?: boolean; onBack: () => void; children: (back: () => void) => ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const [closing, back] = useDismiss(onBack, first ? 0 : 280);
+  // a pushed page waits off-screen for two frames so its layer is painted before it slides in: sliding straight away showed
+  // a half-drawn page (toggles, no text) beside the page under it on Android
+  const [parked, setParked] = useState(!first && !still);
+  useEffect(() => {
+    if (!parked) return;
+    document.documentElement.classList.add("moving"); // bars in their sliding look already, so they don't repaint as the slide starts (motion.ts clears it)
+    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setParked(false)); });
+    return () => cancelAnimationFrame(id);
+  }, []);
   useEffect(() => { if (top) ref.current?.focus({ preventScroll: true }); }, [top]);
   return (
-    <section ref={ref} className={"ti-page" + (closing ? " closing" : "") + (still ? " still" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
+    <section ref={ref} className={"ti-page" + (closing ? " closing" : "") + (still ? " still" : "") + (parked ? " parked" : "")} role="dialog" aria-modal tabIndex={-1} inert={!top}>
       {children(first ? onBack : back)}
     </section>
   );
@@ -57,13 +66,15 @@ export function Bar({ nav, title, sub, avatar, plain, centred, children }: { nav
   );
 }
 
-/** Scrolls under the bar; sets --p (0 → 1 over the first 150px) on the page for the hero → bar hand-over. */
+/** Browsers with CSS scroll timelines drive --tp in styles.css (.ti-scroll); others get it from the scroll handler. */
+export const SCROLL_ANIM = CSS.supports("animation-timeline: --a");
+/** Scrolls under the bar; --tp (0 → 1 over the first 150px) on the page drives the hero → bar hand-over. */
 export function Scroll({ children, onScroll, sref }: { children: ReactNode; onScroll?: (top: number) => void; sref?: React.RefObject<HTMLDivElement | null> }) {
   const own = useRef<HTMLDivElement>(null), ref = sref ?? own;
   return (
     <div className="ti-scroll" ref={ref} onScroll={(e) => {
       const y = e.currentTarget.scrollTop;
-      e.currentTarget.parentElement!.style.setProperty("--p", Math.min(y / 150, 1).toFixed(3));
+      if (!SCROLL_ANIM) e.currentTarget.parentElement!.style.setProperty("--tp", Math.min(y / 150, 1).toFixed(3));
       onScroll?.(y);
     }}>{children}</div>
   );

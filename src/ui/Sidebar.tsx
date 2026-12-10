@@ -1,6 +1,6 @@
 import { rtl, t } from "../i18n.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { client, dmPeer, emoteMap, seenBy } from "../matrix.ts";
@@ -23,6 +23,7 @@ import { MessageResults, requestJump } from "./Search.tsx";
 import { QuickSwitch } from "./QuickSwitch.tsx";
 import { CallsList } from "./Calls.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
+import { SCROLL_ANIM } from "./InfoFrame.tsx";
 
 type Props = { loading?: boolean; selected?: string; onSelect: (id: string) => void; onSettings: () => void; banner?: ReactNode };
 const FOLDER_KEY = (userId = client.getUserId()) => `panbeh.folder:${userId}`;
@@ -73,7 +74,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const setFold = (st: number) => {
     const f = Math.min(Math.max(st, 0), FOLD_AT);
     if (!searchList) foldRef.current = f;
-    top.current?.parentElement?.style.setProperty("--fold", String(FOLDS && !typing ? f : 0));
+    if (!SCROLL_ANIM) top.current?.parentElement?.style.setProperty("--fold", String(FOLDS && !typing ? f : 0));
     setAtTop(st < FOLD_AT);
   };
   const onList = (e: React.UIEvent<HTMLElement>) => {
@@ -168,7 +169,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     return false;
   }, { low: true }), []);
   const item = (r: RoomRow) => (
-    <RoomItem row={r} active={r.id === selected} onClick={() => onSelect(r.id)} onMenu={(x, y) => setMenu({ row: r, x, y })} />
+    <RoomItem row={r} active={r.id === selected} sig={rowSig(r)} onClick={() => onSelect(r.id)} onMenu={(x, y) => setMenu({ row: r, x, y })} />
   );
 
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
@@ -300,7 +301,20 @@ function snapOf(row: RoomRow, userId: string): SnapRow {
   };
 }
 
-function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: boolean; onClick: () => void; onMenu: (x: number, y: number) => void }) {
+type ItemProps = { row: RoomRow; active: boolean; sig: string; onClick: () => void; onMenu: (x: number, y: number) => void };
+
+/** What a row shows, worked out when the list renders: the SDK changes events and rooms in place, so the old props can't
+ *  be compared with the new. Typing, presence and ticks re-render themselves. The callbacks are left out: they only use
+ *  the row's id and setters. */
+function rowSig(r: RoomRow) {
+  const l = r.last, k = r.kept;
+  return [r.id, r.ts, r.unread, r.pinned, r.archived, r.marked, r.muted, r.invite, r.isDM, r.draft?.body,
+    k?.lastId, k?.preview, k?.ticks, r.room.name, roomAvatarMxc(r.room), unreadCount(r.room, NotificationCountType.Highlight),
+    l?.getId(), l?.status, l?.getType(), l?.isDecryptionFailure(), l?.isRedacted(), l?.replacingEventId(), l?.sender?.name].join("\u0000");
+}
+const RoomItem = memo(RoomItemInner, (a, b) => a.active === b.active && a.sig === b.sig);
+
+function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
   const { room, last } = row;
   const { click, handlers } = useLongPress(row.invite ? undefined : onMenu);
   let { preview, emotes } = lastPreview(row);
@@ -315,7 +329,7 @@ function RoomItem({ row, active, onClick, onMenu }: { row: RoomRow; active: bool
   const previewChanged = useChange(preview, 350);
   const mentioned = row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0;
   return (
-    <button className={"room-item" + (active ? " active" : "")} onClick={click(onClick)} {...handlers}>
+    <button className={"room-item" + (active && HILITE ? " active" : "")} data-room={room.roomId} onClick={click(onClick)} {...handlers}>
       <span className="avatar-wrap"><RoomAvatar room={room} size={52} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
       <div className="room-item-body">
         <div className="room-item-top">
@@ -360,10 +374,14 @@ const snapFolders = (f: Folder[]) => f.map((x) => BASE_FOLDERS.find((b) => b.id 
 
 /** The tabs' underline slides to the active tab; the first placement and resizes don't animate. */
 function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTMLSpanElement | null>, deps: unknown[]) {
+  const last = useRef<string>(undefined);
   useLayoutEffect(() => {
     const bar = nav.current, ind = indicator.current, tab = bar?.querySelector<HTMLElement>("button.on");
     if (!bar || !ind) return;
     if (!tab) { ind.style.opacity = "0"; return; }
+    // the pill slides only to a newly chosen tab: same tab (dropped after a reorder, tabs shown again) and it is put there
+    if (tab.dataset.id === last.current) ind.classList.remove("ready");
+    last.current = tab.dataset.id;
     const place = () => { ind.style.opacity = "1"; ind.style.width = tab.offsetWidth + "px"; ind.style.transform = `translateX(${tab.offsetLeft}px)`; };
     place();
     requestAnimationFrame(() => ind.classList.add("ready"));
@@ -383,7 +401,7 @@ function useTopHeight() {
     const el = top.current, side = el?.parentElement;
     if (!el || !side) return;
     // not while typing: the search unfolds over a moment, and the list's top gap would shrink and grow back with it
-    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + (Number(side.style.getPropertyValue("--fold")) || 0) + "px"); };
+    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + "px"); };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
@@ -396,7 +414,10 @@ const TOP_SPACE = { Header: ({ context }: { context?: ReactNode }) => <><div cla
 /** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
  *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */
 const FOLD_AT = 44; // the search pill (38px) and the 6px under it
-const FOLDS = matchMedia("(hover: none), (pointer: coarse)").matches;
+const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
+const FOLDS = TOUCH;
+/** Phones show the open chat over the list: no accent fill on its row there, only the tap's ripple and press shade (desktop keeps it) */
+const HILITE = !TOUCH;
 /** Telegram: the list's scrollbar shows while it scrolls (and a while after) or under the mouse, hidden otherwise */
 function useScrollbar() {
   const [shown, setShown] = useState(false);
@@ -416,7 +437,7 @@ const SavedTicks = ({ seen }: { seen: boolean }) =>
 /** A saved row, as RoomItem draws it; a tap opens the chat once the client is ready. */
 function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick: () => void }) {
   return (
-    <button className={"room-item" + (active ? " active" : "")} onClick={onClick}>
+    <button className={"room-item" + (active && HILITE ? " active" : "")} onClick={onClick}>
       <span className="avatar-wrap"><Avatar mxc={r.avatar} name={r.name} id={r.id} size={52} /></span>
       <div className="room-item-body">
         <div className="room-item-top">

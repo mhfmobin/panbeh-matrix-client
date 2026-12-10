@@ -9,7 +9,10 @@
       "پیوست با نوار شیشه‌ای کوچکی از دکمه‌ها بالای نوار نوشتن باز می‌شود، و بی‌صدا کردن گفتگو در منوی ⋮ آمد",
       "رشته‌های گفتگو ظاهری تازه گرفتند: زیر هر پیام می‌بینید چه کسانی پاسخ داده‌اند و آخرین پاسخ کی بوده، و همهٔ رشته‌های یک گفتگو در منوی ⋮ فهرست شده‌اند",
       "نمایشگر عکس و ویدیو از نو طراحی شد: نوار بالا با منوی ⋮، نوار تصاویر آلبوم، پنهان‌شدن نوارها با یک ضربه، بستن با کشیدن به پایین، و کنترل‌های ویدیو با دکمهٔ پخش بزرگ، سرعت، تکرار و بی‌صدا در منو",
-      "ارسال عکس و ویدیو مثل تلگرام شد: عکس‌ها و ویدیوهای گوشی داخل خود برنامه نشان داده می‌شوند، انتخاب‌ها شماره می‌خورند، نوار توضیح زیر عکس‌هاست، و پیش‌نمایش تمام‌صفحه ویرایش هم دارد؛ آلبوم تا وقتی بارگذاری می‌شود یک حباب است و هر عکسش را جدا می‌شود لغو کرد"
+      "ارسال عکس و ویدیو مثل تلگرام شد: عکس‌ها و ویدیوهای گوشی داخل خود برنامه نشان داده می‌شوند، انتخاب‌ها شماره می‌خورند، نوار توضیح زیر عکس‌هاست، و پیش‌نمایش تمام‌صفحه ویرایش هم دارد؛ آلبوم تا وقتی بارگذاری می‌شود یک حباب است و هر عکسش را جدا می‌شود لغو کرد",
+      "روان‌تر: صفحه‌ها بی‌لرزش جابه‌جا می‌شوند، گفتگوهای بلند سبک‌تر پیمایش می‌شوند و گفتگو از همان لحظهٔ لمس انگشت آماده می‌شود",
+      "تنظیمات و اطلاعات گفتگو: نوار بالا با پیمایش نرم پدیدار می‌شود و جستجوی فهرست گفتگوها بی‌گیر جمع می‌شود",
+      "در گوشی، گفتگوی باز دیگر در فهرست رنگی نمی‌شود و لمس آن موج نشان می‌دهد"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -20,7 +23,10 @@
       "Attach opens a small frosted bar of buttons above the composer, and Mute is now in the chat's ⋮ menu",
       "Threads got a new look: under each message you see who replied and when the last reply came, and a chat's threads are listed in the ⋮ menu",
       "The photo and video viewer was redesigned: a top bar with a ⋮ menu, an album strip, tap to hide the bars, swipe down to close, and video controls with a big play button and speed, loop and mute in the menu",
-      "Sending photos and videos works like Telegram: your phone's photos and videos show inside the app, picks are numbered, the caption bar sits under them, and the full-screen preview can edit; an album is one bubble while it uploads, and you can cancel each photo on its own"
+      "Sending photos and videos works like Telegram: your phone's photos and videos show inside the app, picks are numbered, the caption bar sits under them, and the full-screen preview can edit; an album is one bubble while it uploads, and you can cancel each photo on its own",
+      "Smoother: screens slide without stutter, long chats scroll lighter, and a chat starts loading the moment your finger touches it",
+      "Settings and chat info: the top bar fades in smoothly as you scroll, and the chat list's search folds away without jank",
+      "On phones, the open chat is no longer highlighted in the list; a tap shows a ripple instead"
     ]
   },
   "0.12.2": {

@@ -1,7 +1,7 @@
 import { t } from "../i18n.ts";
 import { useState } from "react";
 import { EventType, RelationType, RoomEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { client, seenBy } from "../matrix.ts";
+import { seenBy } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
 import { num, stamp } from "../logic.ts";
 import { Icon } from "../icons.tsx";
@@ -12,7 +12,7 @@ import { ReactionKey } from "./Emoji.tsx";
 
 /** Who has read one of my messages, and when. */
 export function SeenBy({ room, ev, onClose }: { room: Room; ev: MatrixEvent; onClose: () => void }) {
-  useTick(client, [RoomEvent.Receipt]);
+  useTick(room, [RoomEvent.Receipt]);
   const seen = seenBy(room, ev);
   const [profile, setProfile] = useState<string | null>(null);
   return (
@@ -32,7 +32,7 @@ export function SeenBy({ room, ev, onClose }: { room: Room; ev: MatrixEvent; onC
 
 /** Who reacted to a message, with what; one tab per emoji when there are several. */
 export function ReactedBy({ room, ev, onClose }: { room: Room; ev: MatrixEvent; onClose: () => void }) {
-  useTick(client, [RoomEvent.Timeline, RoomEvent.Redaction]);
+  useTick(room, [RoomEvent.Timeline, RoomEvent.Redaction]);
   const [key, setKey] = useState<string | null>(null); // null = all
   const pill = useSlider<HTMLDivElement>();
   const [profile, setProfile] = useState<string | null>(null);

@@ -1,5 +1,5 @@
 import { rtl, t } from "../i18n.ts";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { handleIncomingLink } from "../openTarget.ts";
@@ -8,7 +8,7 @@ import { Direction, EventStatus, EventType, M_POLL_START, MatrixEventEvent, Rela
 import { DecryptionFailureCode, EventShieldColour, EventShieldReason, type EventEncryptionInfo } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGif, loadEvent, mediaUrl, pinnedIds, prefetch, quickReaction, seenBy, toggleGif, togglePin } from "../matrix.ts";
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
-import { chainOf, usePromise } from "../hooks.ts";
+import { chainOf, usePromise, useTick } from "../hooks.ts";
 import { threadSummary } from "../chats.ts";
 import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
@@ -197,9 +197,15 @@ function openRoomPill(id: string, href: string) {
 }
 
 /** album: photos/videos shown as one grid; `ev` is the one that speaks for them (caption, time, menu) and the actions cover all. */
-type Props = { ev: MatrixEvent; room: Room; first: boolean; last: boolean; actions: Actions; flash?: boolean; enter?: boolean; album?: MatrixEvent[] };
+/** v: the row's version (Timeline's rowVersion): the SDK changes events in place, so their props can't tell a change apart. */
+type Props = { ev: MatrixEvent; room: Room; first: boolean; last: boolean; actions: Actions; flash?: boolean; enter?: boolean; album?: MatrixEvent[]; v: string };
+const sameProps = (a: Props, b: Props) => a.v === b.v && a.ev === b.ev && a.room === b.room && a.first === b.first && a.last === b.last
+  && a.actions === b.actions && a.flash === b.flash && a.enter === b.enter
+  && (a.album === b.album || (!!a.album && !!b.album && a.album.length === b.album.length && a.album.every((e, i) => e === b.album![i])));
+/** Re-renders only when its row changed, not on every event in the chat. */
+export const Message = memo(MessageView, sameProps);
 
-export function Message({ ev, room, first, last, actions, flash, enter, album }: Props) {
+function MessageView({ ev, room, first, last, actions, flash, enter, album }: Props) {
   const [fullPicker, setFullPicker] = useState<DOMRect | null>(null); // the button that opened it
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null); // touch screens have no hover: a tap (or right-click) opens this
   const [sel, setSel] = useState(""); // what was selected inside this message when its menu opened (the menu's focus can collapse it)
@@ -512,11 +518,23 @@ function Shield({ ev, onVerify }: { ev: MatrixEvent; onVerify: (userId: string) 
   return <button className="shield" title={why} aria-label={why} onClick={open}><Icon name="shield" size={13} /></button>;
 }
 
+// rows mount again and again while scrolling: each formatted message is cleaned once, until names may have changed
+const cleaned = new Map<string, string>();
+/** Pills carry names: forget what was cleaned when members change (Timeline). */
+export const forgetCleanHtml = () => cleaned.clear();
+
 /** A formatted_body made safe to show, its reply fallback dropped; pills resolve against `room`. */
 export function cleanHtml(html: string, room: Room) {
+  const key = room.roomId + "\0" + html;
+  const hit = cleaned.get(key);
+  if (hit !== undefined) return hit;
   pillRoom = room;
-  try { return tagHtml(DOMPurify.sanitize(html.replace(/<mx-reply>[\s\S]*?<\/mx-reply>/, ""), PURIFY)); }
-  finally { pillRoom = null; }
+  try {
+    const out = tagHtml(DOMPurify.sanitize(html.replace(/<mx-reply>[\s\S]*?<\/mx-reply>/, ""), PURIFY));
+    if (cleaned.size >= 1000) cleaned.clear(); // ponytail: wholesale clear, an LRU if it shows up in a trace
+    cleaned.set(key, out);
+    return out;
+  } finally { pillRoom = null; }
 }
 
 /** Opens search for a hashtag: Room listens for this, as for Ctrl+F. */
@@ -665,7 +683,7 @@ function Mention({ id, room, onUser }: { id: string; room: Room; onUser: (id: st
   return (
     <a className={"mention" + (id === me() ? " me" : "")} href={href} data-mxid={id} target="_blank" rel="noreferrer noopener"
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (id.startsWith("@")) onUser(id); else openRoomPill(id, href); }}>
-      <span className="mention-av" style={{ background: colorFor(id) }}>{img ? <img src={img} alt="" /> : [...name.replace(/^[@#!]/, "")][0]?.toUpperCase() ?? "?"}</span>{name}
+      <span className="mention-av" style={{ background: colorFor(id) }}>{img ? <img decoding="async" src={img} alt="" /> : [...name.replace(/^[@#!]/, "")][0]?.toUpperCase() ?? "?"}</span>{name}
     </a>
   );
 }
@@ -731,7 +749,7 @@ function Pending({ c, dl, label, noBg }: { c: Content; dl: ReturnType<typeof use
   const bg = blur ?? tiny;
   return (
     <>
-      {bg ? <img className="media-blur" src={bg} alt="" /> : !dl.idle && dl.prog === null && <span className="shimmer" />}
+      {bg ? <img decoding="async" className="media-blur" src={bg} alt="" /> : !dl.idle && dl.prog === null && <span className="shimmer" />}
       {dl.idle ? (
         <button className="dl-btn" onClick={(e) => { e.stopPropagation(); dl.start(); }} aria-label={t("media.download")}>
           <Icon name="download" size={22} />
@@ -754,8 +772,8 @@ function Image({ c, onView, auto, tile, minW }: { c: Content; onView: () => void
   if (!dl.url) return <div className="media-box" style={style}><Pending c={c} dl={dl} /></div>;
   return (
     <button className={"media-box" + (fill ? " fill" : "")} style={style} onClick={onView}>
-      {fill && <img className="media-blur" src={dl.url} alt="" />}
-      <img src={dl.url} alt={c.body} onLoad={size ? undefined : (e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+      {fill && <img decoding="async" className="media-blur" src={dl.url} alt="" />}
+      <img decoding="async" src={dl.url} alt={c.body} onLoad={size ? undefined : (e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
     </button>
   );
 }
@@ -767,7 +785,7 @@ function GifBox({ c, auto, minW }: { c: Content; auto: boolean; minW?: number })
   const b = mediaBox(size?.w, size?.h, minW), blur = b.fill && dl.url && blurUrl(c.info?.[BLURHASH]);
   return (
     <div className={"media-box gif" + (b.fill ? " fill" : "")} style={boxStyle(b)}>
-      {blur && <img className="media-blur" src={blur} alt="" />}
+      {blur && <img decoding="async" className="media-blur" src={blur} alt="" />}
       {dl.url ? <video src={dl.url} autoPlay loop muted playsInline disablePictureInPicture onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
         : <Pending c={c} dl={dl} label="GIF" />}
     </div>
@@ -781,8 +799,8 @@ function Video({ c, onView, tile, minW }: { c: Content; onView: () => void; tile
   const b = mediaBox(c.info?.w, c.info?.h, minW), fill = !tile && b.fill && poster;
   return (
     <button className={"media-box video-box" + (fill ? " fill" : "")} style={tile ? undefined : boxStyle(b)} onClick={onView} aria-label={t("media.playVideo")}>
-      {fill && <img className="media-blur" src={poster} alt="" />}
-      {poster && <img src={poster} alt="" />}
+      {fill && <img decoding="async" className="media-blur" src={poster} alt="" />}
+      {poster && <img decoding="async" src={poster} alt="" />}
       <span className="play-badge"><Icon name="play" size={26} /></span>
       {c.info?.duration > 0 && <span className="dur-badge">{fmtDuration(c.info.duration)}</span>}
     </button>
@@ -836,7 +854,7 @@ function VideoNote({ c, room }: { c: Content; room: Room }) {
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(e as unknown as MouseEvent); } }}>
       {dl.url ? <video ref={v} src={dl.url} poster={poster ?? undefined} autoPlay={auto} muted loop playsInline disablePictureInPicture
         onTimeUpdate={(e) => sound && setPos(e.currentTarget.currentTime)} onEnded={quiet} />
-        : poster ? <img src={poster} alt="" /> : <span className="shimmer" />}
+        : poster ? <img decoding="async" src={poster} alt="" /> : <span className="shimmer" />}
       {!dl.url && <Pending c={c} dl={dl} noBg={!!poster} />}
       {sound && <NoteRing className="note-ring" video={v} duration={dur} />}
       {sound && paused && <span className="play-badge"><Icon name="play" size={26} /></span>}
@@ -961,6 +979,7 @@ function ReplyQuote({ room, id, onJump }: { room: Room; id: string; onJump?: (id
 }
 
 export function Ticks({ ev, room }: { ev: MatrixEvent; room: Room }) {
+  useTick(room, [RoomEvent.Receipt]); // its message (and the chat list's row) doesn't re-render for receipts
   const failed = ev.status === EventStatus.NOT_SENT;
   const sending = !failed && !!ev.status;
   const seen = failed || sending ? [] : seenBy(room, ev);
@@ -1000,6 +1019,7 @@ async function fetchReactions(room: Room, ev: MatrixEvent) {
       }
       from = r.next_batch ?? undefined;
     } while (from);
+    return true;
   } catch (e) {
     askedReactions.delete(id); // try again when it's next shown
     console.warn("reactions fetch failed", e);
@@ -1007,7 +1027,8 @@ async function fetchReactions(room: Room, ev: MatrixEvent) {
 }
 
 function Reactions({ ev, room }: { ev: MatrixEvent; room: Room }) {
-  useEffect(() => { void fetchReactions(room, ev); }, [room, ev]);
+  const [, fetched] = useState(0); // fetched ones aren't timeline events: nothing else re-renders this message for them
+  useEffect(() => { void fetchReactions(room, ev).then((got) => { if (got) fetched((n) => n + 1); }); }, [room, ev]);
   const rel = room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction);
   const list = rel?.getSortedAnnotationsByKey()?.filter(([, set]) => set.size > 0);
   // chips present when the message mounted don't animate (scrolling a row back into view); ones added later pop in

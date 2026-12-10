@@ -16,6 +16,7 @@ import { drainLinks, handleIncomingLink } from "./openTarget.ts";
 import { isDesktop, onDesktopLink } from "./desktop.ts";
 import { parseMatrixHash } from "./uri.ts";
 import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
+import { startMotionWatch } from "./motion.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
 import { BootSidebar, Sidebar } from "./ui/Sidebar.tsx";
 import { loadSnapshot } from "./listSnapshot.ts";
@@ -38,6 +39,7 @@ import "./ui/ripple.ts";
 // the wallpaper's gradient is laid out on the screen's height, which the keyboard (or the emoji panel taking its place) doesn't change
 const screenH = () => document.documentElement.style.setProperty("--screen-h", screen.height + "px");
 screenH();
+startMotionWatch();
 addEventListener("resize", screenH); // rotation
 import logo from "./logo.svg";
 
@@ -128,19 +130,59 @@ function Shell() {
   }, []);
 
   // left/declined/kicked rooms linger in the SDK; treat them as closed. Joined spaces are folders, not chats.
-  const found = roomId && synced ? client.getRoom(roomId) : null;
-  const room = found && ["join", "invite"].includes(found.getMyMembership()) && !(found.isSpaceRoom() && found.getMyMembership() === "join") ? found : null;
-  // phones slide the chat away on back: keep it mounted until the slide ends instead of flashing the placeholder
-  const lastRoom = useRef(room);
-  const [leaving, setLeaving] = useState(false);
+  const usable = (id?: string | null) => {
+    const r = id && synced ? client.getRoom(id) : null;
+    return r && ["join", "invite"].includes(r.getMyMembership()) && !(r.isSpaceRoom() && r.getMyMembership() === "join") ? r : null;
+  };
+  const room = usable(roomId);
+  // phones: a finger down on a chat starts building it off-screen, so the time until the tap lands (~0.1s) is already
+  // spent on it. Dropped when the finger scrolls instead (pointercancel) or holds for the menu; it sends no read receipt.
+  const [peek, setPeek] = useState<string | null>(null);
   useEffect(() => {
-    if (room) { lastRoom.current = room; setLeaving(false); return; }
-    if (!lastRoom.current || !matchMedia("(max-width: 700px)").matches) { lastRoom.current = null; return; }
-    setLeaving(true);
-    const t = setTimeout(() => { lastRoom.current = null; setLeaving(false); }, 350);
+    let t = 0;
+    const down = (e: PointerEvent) => {
+      const id = (e.target as Element).closest?.<HTMLElement>(".sidebar .room-item")?.dataset.room;
+      if (!id || !matchMedia("(max-width: 700px)").matches) return;
+      setPeek(id);
+      clearTimeout(t);
+      t = window.setTimeout(() => setPeek(null), 450); // a long press (500ms) is the menu, not an open
+    };
+    const cancel = () => { clearTimeout(t); setPeek(null); };
+    addEventListener("pointerdown", down, true);
+    addEventListener("pointercancel", cancel, true);
+    return () => { cancel(); removeEventListener("pointerdown", down, true); removeEventListener("pointercancel", cancel, true); };
+  }, []);
+  // phones slide the chat away on back: it stays mounted, in that same render (an effect would first show the
+  // placeholder for a frame and then mount the chat again, which was the flash), until the slide ends
+  const lastRoom = useRef(room);
+  const [, gone] = useState(0);
+  useEffect(() => {
+    if (room) { lastRoom.current = room; return; }
+    if (!lastRoom.current) return;
+    const t = setTimeout(() => { lastRoom.current = null; gone((n) => n + 1); }, 350);
     return () => clearTimeout(t);
   }, [room]);
-  const shown = room ?? (leaving ? lastRoom.current : null);
+  const phone = matchMedia("(max-width: 700px)").matches;
+  const shown = room ?? (phone ? usable(peek) ?? lastRoom.current : null);
+  // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
+  // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
+  const [built, setBuilt] = useState(false);
+  useEffect(() => {
+    if (!room) { setBuilt(false); return; }
+    const t0 = performance.now();
+    let id = 0, seen = false;
+    const next = () => { id = requestAnimationFrame(() => {
+      if (seen || performance.now() - t0 > 400) { setBuilt(true); return; }
+      // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
+      // timeline at all (an invite): nothing to wait for.
+      const list = document.querySelector<HTMLElement>('.main [data-testid="virtuoso-item-list"]');
+      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 : !document.querySelector(".main .timeline-wrap");
+      next();
+    }); };
+    next();
+    return () => cancelAnimationFrame(id);
+  }, [!room]);
+  const slideIn = !!room && (built || !phone);
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
@@ -148,7 +190,7 @@ function Shell() {
 
   return (
     <>
-    <div className={"app" + (room || opening ? " room-open" : "")} inert={locked}>
+    <div className={"app" + (slideIn || opening ? " room-open" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
@@ -161,7 +203,7 @@ function Shell() {
           {!room && <CallBar />}
         </>} />
       <main className="main wallpaper" inert={!room && !!shown}>
-        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} />
+        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} />
           : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>
       {share && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}

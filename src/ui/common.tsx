@@ -19,7 +19,7 @@ export function Avatar({ mxc, name, id, size = 42 }: { mxc?: string | null; name
   const letter = [...name.replace(/^[@#!]/, "")][0]?.toUpperCase() ?? "?";
   return (
     <div className="avatar" style={{ width: size, height: size, fontSize: size * 0.42, background: url ? undefined : colorFor(id) }}>
-      {url ? <img src={url} alt="" draggable={false} /> : letter}
+      {url ? <img decoding="async" src={url} alt="" draggable={false} /> : letter}
     </div>
   );
 }
