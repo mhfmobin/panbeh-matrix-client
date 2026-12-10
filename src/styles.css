@@ -874,13 +874,10 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
   position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline-start: 12px; width: max-content; max-width: calc(100% - 24px); display: flex; padding: 4px; border-radius: 20px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
 }
-.attach-menu, .ms-compact, .ms-sheet .ms-tabs, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big { background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); } /* the chat's frost */
+.attach-menu, .ms-compact, .ms-sheet .ms-tabs, .ms-cap, .pv-tools, .mv-count, .vp-big { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); } /* the chat's frost */
+.thr-pill { background: color-mix(in srgb, var(--panel) 92%, transparent); } /* no blur: one per threaded message, re-blurred on every scroll frame */
 @media (prefers-reduced-transparency: reduce) { .attach-menu, .ms-compact, .ms-sheet .ms-tabs, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .attach-menu > button, .ms-tabs > button {
-.attach-menu { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
-.thr-pill { background: color-mix(in srgb, var(--panel) 92%, transparent); } /* no blur: one per threaded message, re-blurred on every scroll frame */
-@media (prefers-reduced-transparency: reduce) { .attach-menu, .thr-pill { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-.attach-menu > button {
   flex: none; min-width: 60px; display: grid; justify-items: center; gap: 4px; padding: 8px 8px 6px; border-radius: 16px;
   font-size: calc(11px * var(--text-scale)); line-height: 1.3; text-align: center; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* one line each: the labels sit level */
