@@ -894,6 +894,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: max-content; gap: 2px; padding: 0; overscroll-behavior: contain; }
 .ms-cell { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--hover); }
 .ms-compact .ms-grid { grid-template-columns: repeat(3, 130px); justify-content: center; }
+.ms-grid > :first-child { border-start-start-radius: 14px; } /* the grid's top corners follow the sheet's */
+.ms-grid > :nth-child(3) { border-start-end-radius: 14px; }
 .ms-tile { position: absolute; inset: 0; width: 100%; height: 100%; display: block; padding: 0; overflow: hidden; }
 .ms-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ms-camera, .ms-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--accent); font-size: calc(12px * var(--text-scale)); cursor: pointer; }
