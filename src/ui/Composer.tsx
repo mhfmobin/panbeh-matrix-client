@@ -5,11 +5,11 @@ import { client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, star
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
 import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, onImeImage } from "../native.ts";
 import { Icon } from "../icons.tsx";
-import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, Sheet, stripReplyFallback, toast } from "./common.tsx";
 import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
-import { PollForm } from "./Poll.tsx";
+import { PollEditor } from "./Poll.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
 import { caretOf, EmoteInput, focusAt, placeCaret } from "./EmoteInput.tsx";
 import { alertDialog, editable, editImage, promptDialog } from "./dialog.tsx";
@@ -613,7 +613,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
       )}
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); schedule(ts); }} onClose={() => setPicking(false)} />}
       {schedList && <ScheduledList room={room} list={sched.list} onClose={() => setSchedList(false)} />}
-      {pollForm && <PollForm room={room} threadId={threadId} onClose={() => setPollForm(false)} />}
+      {pollForm && <Sheet title={t("poll.new")} onClose={() => setPollForm(false)}><PollEditor room={room} threadId={threadId} onDone={() => setPollForm(false)} head={(c) => c} /></Sheet>} {/* until the media sheet hosts it (Task 4) */}
       {livePick && <LiveLocationPicker room={room} onClose={() => setLivePick(false)} />}
       {mapPick && (
         <Suspense fallback={null}>

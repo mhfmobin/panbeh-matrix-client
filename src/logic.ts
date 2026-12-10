@@ -251,8 +251,6 @@ export const neshanUrl = (lat: number, lon: number) => `https://neshan.org/maps/
 
 export type Vote = { sender: string; ts: number; answers: unknown };
 
-/** Poll results from response events: each voter's latest vote counts. Per MSC3381 a vote with an unknown
- *  or no answer is spoiled (and still replaces that voter's earlier vote); answers past `max` are dropped. */
 export const POLL_MAX = 20;
 // Poll form rows: typing in the last row grows a fresh empty one (up to POLL_MAX).
 export function pollRows(rows: string[], i: number, value: string): string[] {
@@ -276,6 +274,8 @@ export function pollMaxPicks(options: number, picked: number | null): number {
   return picked === null ? options : Math.min(Math.max(2, picked), Math.max(2, options));
 }
 
+/** Poll results from response events: each voter's latest vote counts. Per MSC3381 a vote with an unknown
+ *  or no answer is spoiled (and still replaces that voter's earlier vote); answers past `max` are dropped. */
 export function tallyPoll(votes: Vote[], answerIds: string[], max: number) {
   const latest = new Map<string, Vote>();
   for (const v of votes) if (!((latest.get(v.sender)?.ts ?? -Infinity) > v.ts)) latest.set(v.sender, v);
