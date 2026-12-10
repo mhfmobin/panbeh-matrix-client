@@ -82,8 +82,8 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const seen = useRef(new Set<File>());
 
   // refs: the back handler registers once, so it keeps its place in the back stack under the editor, picker or map opened over the sheet
-  const live = useRef({ onClose, emoji, busy, full });
-  live.current = { onClose, emoji, busy, full };
+  const live = useRef({ onClose, emoji, busy });
+  live.current = { onClose, emoji, busy };
   const closed = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => () => { closed.current = true; }, []);
@@ -99,7 +99,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   useEffect(() => {
     // a menu, dialog or editor opened after the sheet (album switcher, ⋮, schedule picker, map) is on top: back and Esc are theirs
     const covered = () => [...document.querySelectorAll(OVERLAY + ", .modal")].some((d) => d !== root.current && !root.current?.contains(d) && !!(root.current!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const back = () => { if (covered()) return false; if (live.current.emoji) setEmoji(false); else if (live.current.full) toHalf(); else close(); };
+    const back = () => { if (covered()) return false; if (live.current.emoji) setEmoji(false); else close(); }; // one back closes, even from full (scrolling down still stops at half)
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !covered()) { e.preventDefault(); back(); } };
     document.addEventListener("keydown", esc);
     const off = pushBack(back);
