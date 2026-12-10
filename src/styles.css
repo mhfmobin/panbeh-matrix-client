@@ -1110,7 +1110,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 /* the map tab: the map fills it, everything else floats; --foot is the room the tab bar takes at the bottom */
 .mt { position: relative; flex: 1; min-height: 200px; overflow: hidden; isolation: isolate; }
 .map { position: absolute; inset: 0; }
-.mt .leaflet-bottom.leaflet-right { bottom: auto; right: auto; top: 0; inset-inline-start: 0; } /* the credit up here: at the bottom the tab bar covers it, the cards sit above */
+.mt .leaflet-bottom.leaflet-right { bottom: auto; right: auto; top: 11px; inset-inline-start: 0; } /* the credit up here: at the bottom the tab bar covers it, the cards sit above */
 .leaflet-container { background: var(--bg); font: inherit; }
 .mt-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
 .mt-dark .leaflet-container { background: #1d1d1d; }

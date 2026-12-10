@@ -12,7 +12,8 @@
       "ارسال عکس و ویدیو مثل تلگرام شد: عکس‌ها و ویدیوهای گوشی داخل خود برنامه نشان داده می‌شوند، انتخاب‌ها شماره می‌خورند، نوار توضیح زیر عکس‌هاست، و پیش‌نمایش تمام‌صفحه ویرایش هم دارد؛ آلبوم تا وقتی بارگذاری می‌شود یک حباب است و هر عکسش را جدا می‌شود لغو کرد",
       "روان‌تر: صفحه‌ها بی‌لرزش جابه‌جا می‌شوند، گفتگوهای بلند سبک‌تر پیمایش می‌شوند و گفتگو از همان لحظهٔ لمس انگشت آماده می‌شود",
       "تنظیمات و اطلاعات گفتگو: نوار بالا با پیمایش نرم پدیدار می‌شود و جستجوی فهرست گفتگوها بی‌گیر جمع می‌شود",
-      "در گوشی، گفتگوی باز دیگر در فهرست رنگی نمی‌شود و لمس آن موج نشان می‌دهد"
+      "در گوشی، گفتگوی باز دیگر در فهرست رنگی نمی‌شود و لمس آن موج نشان می‌دهد",
+      "نظرسنجی و موقعیت مکانی حالا زبانه‌های همان برگه‌ی پیوست‌اند؛ فرم نظرسنجی ظاهری تازه دارد و نقشه در حالت تیره، تیره است (با دکمه‌ی تغییر)"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -26,7 +27,8 @@
       "Sending photos and videos works like Telegram: your phone's photos and videos show inside the app, picks are numbered, the caption bar sits under them, and the full-screen preview can edit; an album is one bubble while it uploads, and you can cancel each photo on its own",
       "Smoother: screens slide without stutter, long chats scroll lighter, and a chat starts loading the moment your finger touches it",
       "Settings and chat info: the top bar fades in smoothly as you scroll, and the chat list's search folds away without jank",
-      "On phones, the open chat is no longer highlighted in the list; a tap shows a ripple instead"
+      "On phones, the open chat is no longer highlighted in the list; a tap shows a ripple instead",
+      "Poll and Location are now tabs of the attach sheet; the poll form has a new look, and the map is dark in dark mode (with a toggle)"
     ]
   },
   "0.12.2": {
