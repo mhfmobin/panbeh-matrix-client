@@ -309,6 +309,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   border-radius: 12px; text-align: start; transition: background 0.2s, color 0.2s;
 }
 @media (hover: hover) { .room-item:hover { background: var(--hover); } }
+@media (hover: none), (pointer: coarse) { .room-item:active { background: var(--hover); } } /* touch: a shade while pressed, with the ripple */
 .room-item.active { background: var(--accent); color: #fff; }
 .room-item.active .room-time, .room-item.active .room-preview { color: rgba(255, 255, 255, 0.85); }
 .room-item.active .badge { background: #fff; color: var(--accent); }

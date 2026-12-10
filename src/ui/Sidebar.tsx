@@ -329,7 +329,7 @@ function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
   const previewChanged = useChange(preview, 350);
   const mentioned = row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0;
   return (
-    <button className={"room-item" + (active ? " active" : "")} data-room={room.roomId} onClick={click(onClick)} {...handlers}>
+    <button className={"room-item" + (active && HILITE ? " active" : "")} data-room={room.roomId} onClick={click(onClick)} {...handlers}>
       <span className="avatar-wrap"><RoomAvatar room={room} size={52} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
       <div className="room-item-body">
         <div className="room-item-top">
@@ -414,7 +414,10 @@ const TOP_SPACE = { Header: ({ context }: { context?: ReactNode }) => <><div cla
 /** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
  *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */
 const FOLD_AT = 44; // the search pill (38px) and the 6px under it
-const FOLDS = matchMedia("(hover: none), (pointer: coarse)").matches;
+const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
+const FOLDS = TOUCH;
+/** Phones show the open chat over the list: no accent fill on its row there, only the tap's ripple and press shade (desktop keeps it) */
+const HILITE = !TOUCH;
 /** Telegram: the list's scrollbar shows while it scrolls (and a while after) or under the mouse, hidden otherwise */
 function useScrollbar() {
   const [shown, setShown] = useState(false);
@@ -434,7 +437,7 @@ const SavedTicks = ({ seen }: { seen: boolean }) =>
 /** A saved row, as RoomItem draws it; a tap opens the chat once the client is ready. */
 function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick: () => void }) {
   return (
-    <button className={"room-item" + (active ? " active" : "")} onClick={onClick}>
+    <button className={"room-item" + (active && HILITE ? " active" : "")} onClick={onClick}>
       <span className="avatar-wrap"><Avatar mxc={r.avatar} name={r.name} id={r.id} size={52} /></span>
       <div className="room-item-body">
         <div className="room-item-top">
