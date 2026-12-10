@@ -857,7 +857,7 @@ function AlbumGrid({ evs, room, onView }: { evs: MatrixEvent[]; room: Room; onVi
 }
 
 /** Columns (of 6) cell `i` of an `n`-item album takes past 4 items: 2 on the first row, then rows of 3; the last row's cells widen to fill it. */
-function albumSpan(i: number, n: number) {
+export function albumSpan(i: number, n: number) {
   if (i < 2) return 3;
   const left = (n - 2) % 3 || 3;
   return i >= n - left ? 6 / left : 2;

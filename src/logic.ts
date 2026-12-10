@@ -934,3 +934,15 @@ export const galleryView = (s: GalleryState): { grid: boolean; card: "none" | "a
 
 /** A small popover on desktop (mouse, wider than the app's 700px breakpoint), else the bottom sheet. */
 export const sheetSize = (vw: number, finePointer: boolean): "compact" | "sheet" => (finePointer && vw >= 701 ? "compact" : "sheet");
+
+/** Pending uploads with consecutive equal album ids become one array (even a lone survivor of a cancel); the rest stay single. */
+export function albumUploads<U extends { id: number | string; album?: { id: string } }>(us: U[]): (U | U[])[] {
+  const out: (U | U[])[] = [];
+  for (const u of us) {
+    const last = out.at(-1);
+    if (!u.album) out.push(u);
+    else if (Array.isArray(last) && last[0].album!.id === u.album.id) last.push(u);
+    else out.push([u]);
+  }
+  return out;
+}
