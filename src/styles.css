@@ -859,8 +859,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-back { position: fixed; inset: 0; z-index: 40; }
 .ms-back.dim { background: rgba(0, 0, 0, 0.35); animation: fade 0.18s; }
 .ms { z-index: 41; display: flex; flex-direction: column; color: var(--text); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); }
-.ms-compact { position: absolute; bottom: calc(100% + 4px); inset-inline-start: 12px; width: min(420px, calc(100% - 24px)); max-height: min(520px, 70vh); border-radius: 20px; padding: 6px; animation: pop 0.16s var(--ease-out); transform-origin: bottom right; }
-:root[dir="ltr"] .ms-compact { transform-origin: bottom left; }
+.ms-compact { position: fixed; left: 0; top: 0; translate: calc(var(--cx, 50vw) - 50%) calc(var(--cy, 50vh) - 50%); width: min(420px, calc(100vw - 24px)); max-height: min(520px, 70vh); border-radius: 20px; padding: 6px; animation: pop 0.16s var(--ease-out); } /* centred on the pane (--cx/--cy): translate, so the pop keeps transform */
 /* the phone's sheet (Telegram's): the whole screen is one native scroller, the panel starts half way down it; scrolling lifts the
    panel to the top, where the full gallery's bar fades in. Solid, no frost: blur under a scrolling panel costs every frame */
 .ms-sheet { position: fixed; inset: 0; display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: none; box-shadow: none; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { Room } from "matrix-js-sdk";
 import { isHeicBlob, viewable } from "../heic.ts";
@@ -246,6 +246,20 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   }, []);
 
   const sheet = size === "sheet";
+  // desktop: centred on the chat (or thread) pane it was opened from, the rest of the window dimmed (Telegram's)
+  const anchor = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (sheet) return;
+    const place = () => {
+      const r = anchor.current?.closest(".drop-zone")?.getBoundingClientRect();
+      if (!r || !root.current) return;
+      root.current.style.setProperty("--cx", r.left + r.width / 2 + "px");
+      root.current.style.setProperty("--cy", r.top + r.height / 2 + "px");
+    };
+    place();
+    addEventListener("resize", place);
+    return () => removeEventListener("resize", place);
+  }, []);
   const fileTiles = hasGallery ? [...files.keys()].reverse() : [...files.keys()]; // web: in the order added; Android: newest first, like the gallery
   const tiles: Pick[] = [...fileTiles.map((i): Pick => ({ kind: "file", file: files[i] })), ...(grid ? items.map((item): Pick => ({ kind: "gallery", item })) : [])];
   // the albums count every photo, so the full view says "3 of 1,240" while the grid has loaded only a page
@@ -276,7 +290,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
   const albumBtn = <button className="ms-album" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAlbumMenu({ x: r.left, y: r.bottom }); }}>{album?.name ?? t("ms.recent")} <Icon name="down" size={16} /></button>;
   const out = (
     <>
-      <div className={"ms-back" + (sheet ? " dim" : "") + (closing ? " closing" : "")} onClick={close} />
+      <div className={"ms-back dim" + (closing ? " closing" : "")} onClick={close} />
       <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (grid ? " has-grid" : "")} role="dialog" aria-label={t("ms.title")} ref={root}
         {...(sheet ? { onScroll: onSheetScroll, ...pull } : {})}>
         {/* the sheet: no bar at half (Recent, like Telegram); the full gallery's bar fades in at the top. compact: the bar is always there */}
@@ -354,6 +368,6 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); void go(ts); }} onClose={() => setPicking(false)} />}
     </>
   );
-  // the phone's sheet goes over the chat header: inside the composer it would stay under it
-  return sheet ? createPortal(out, document.body) : out;
+  // over the chat header and the sidebar: inside the composer it would stay under them. the anchor stays behind to find the pane
+  return <>{createPortal(out, document.body)}{!sheet && <i ref={anchor} hidden />}</>;
 }
