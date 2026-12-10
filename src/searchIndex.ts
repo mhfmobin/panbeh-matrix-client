@@ -6,7 +6,7 @@ import { client, historyPage } from "./matrix.ts";
 import { isMessage } from "./hooks.ts";
 import { normalize } from "./logic.ts";
 
-type Rec = { id: string; roomId: string; ts: number; sender: string; text: string };
+type Rec = { id: string; roomId: string; ts: number; sender: string; text: string; root?: string }; // root: a thread reply's thread
 type Meta = { roomId: string; token: string | null; done: boolean }; // where backfill goes on in a room
 
 export const indexName = (userId: string) => `panbeh-search:${userId}`;
@@ -86,7 +86,8 @@ function add(ev: MatrixEvent) {
   if (!isMessage(ev)) return;
   const text = textOf(ev.getContent()); // with its latest edit, if that arrived first
   if (!text.trim()) return;
-  puts.set(id, { id, roomId, ts: ev.getTs(), sender: ev.getSender()!, text });
+  const root = ev.threadRootId;
+  puts.set(id, { id, roomId, ts: ev.getTs(), sender: ev.getSender()!, text, ...(root && root !== id && { root }) });
   schedule();
 }
 
@@ -148,7 +149,8 @@ export async function searchIndex(term: string, roomId?: string, limit = 50): Pr
       if (!c || out.length >= limit) return resolve();
       const r = c.value as Rec;
       if (normalize(r.text).includes(t)) out.push(new MatrixEvent({
-        event_id: r.id, room_id: r.roomId, sender: r.sender, origin_server_ts: r.ts, type: EventType.RoomMessage, content: { msgtype: "m.text", body: r.text },
+        event_id: r.id, room_id: r.roomId, sender: r.sender, origin_server_ts: r.ts, type: EventType.RoomMessage,
+        content: { msgtype: "m.text", body: r.text, ...(r.root && { "m.relates_to": { rel_type: "m.thread", event_id: r.root } }) }, // so it opens in its thread
       }));
       c.continue();
     };

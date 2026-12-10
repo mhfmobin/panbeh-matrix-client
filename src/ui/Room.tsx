@@ -55,8 +55,9 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const [forwarding, setForwarding] = useState<MatrixEvent[] | null>(null);
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null); // multi-select: event ids of the main timeline
   const forward1 = useCallback((ev: MatrixEvent | MatrixEvent[]) => setForwarding([ev].flat()), []);
-  const [search, setSearch] = useState<{ term: string; i: number; list: boolean } | null>(null); // search mode: the term, the current match (0 = newest), list view
-  const openSearch = useCallback((term = "") => setSearch({ term, i: 0, list: false }), []);
+  // search mode: the term, the current match (by id: new matches arriving shift the indexes; null = the newest), list view
+  const [search, setSearch] = useState<{ term: string; id: string | null; list: boolean } | null>(null);
+  const openSearch = useCallback((term = "") => setSearch({ term, id: null, list: false }), []);
 
   const isOpen = useRef(false), setTermRef = useRef<(t: string) => void>(() => {}), inputRef = useRef<HTMLInputElement>(null);
   isOpen.current = !!search;
@@ -92,7 +93,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const matches = cs.matches ?? [];
   const sinceTerm = useRef<typeof cs.matches>(null); // the matches that were showing when the term last changed
   const stale = cs.matches === sinceTerm.current;
-  const at = Math.min(search?.i ?? 0, matches.length - 1);
+  const at = !matches.length ? -1 : Math.max(0, search?.id ? matches.findIndex((e) => e.getId() === search.id) : 0);
   const cur = search && !stale && at >= 0 ? matches[at] : undefined;
   const curId = cur?.getId();
   const curRoot = cur?.threadRootId && cur.threadRootId !== curId ? cur.threadRootId : null;
@@ -107,7 +108,13 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const skipJump = useRef<string | null>(null);
   const jumpCur = async () => {
     setTooOld(false);
-    const ok = await jumper.current?.(curRoot ?? curId!, curRoot || isEncrypted(room) ? undefined : 50).catch(() => false);
+    let root = curRoot;
+    if (!root && isEncrypted(room)) { // a hit from the search index made before it kept threads: the server knows
+      const r = (await loadEvent(room, curId!).catch(() => null))?.threadRootId;
+      if (r && r !== curId) root = r;
+    }
+    // a thread reply isn't in the main timeline (the SDK won't open a window on one): its root is
+    const ok = await jumper.current?.(root ?? curId!, root || isEncrypted(room) ? undefined : 50).catch(() => false);
     if (!ok) setTooOld(true); // stays until retried or another match is chosen: it was a failure to open, not a clock
   };
   useEffect(() => { // jump when the current match changes (older() appends don't change it)
@@ -117,9 +124,22 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   }, [curId]);
   const mark: SearchMark | null = useMemo(() => search && ({ term: cs.shown, currentId: markId.current, threadHit: markHit.current, open: (id: string) => void jump(id) }),
     [cs.shown, curId, cs.matches]);
-  const setTerm = (term: string) => { skipJump.current = null; sinceTerm.current = cs.matches; setSearch((s) => s && { ...s, term, i: 0 }); };
+  const setTerm = (term: string) => { skipJump.current = null; sinceTerm.current = cs.matches; setSearch((s) => s && { ...s, term, id: null }); };
   setTermRef.current = setTerm;
-  const step = (dir: "older" | "newer") => { skipJump.current = null; setTooOld(false); setSearch((s) => s && { ...s, i: stepMatch(at, matches.length, dir) }); };
+  const goTo = (ev: MatrixEvent | undefined) => ev && setSearch((s) => s && { ...s, id: ev.getId()! });
+  const wantOlder = useRef<{ from: string; was: typeof cs.matches } | null>(null); // ↑ past the oldest found: the next page, then on
+  const step = (dir: "older" | "newer") => {
+    skipJump.current = null; setTooOld(false);
+    const j = stepMatch(at, matches.length, dir);
+    if (j !== at) goTo(matches[j]);
+    else if (dir === "older" && cs.more && !cs.paging && cur) { wantOlder.current = { from: cur.getId()!, was: cs.matches }; void cs.older(); }
+  };
+  useEffect(() => {
+    const w = wantOlder.current;
+    if (!w || cs.paging || cs.matches === w.was) return; // wait for the rescan after the page
+    wantOlder.current = null;
+    goTo(matches[matches.findIndex((e) => e.getId() === w.from) + 1]); // none new: stays, the bar says whether more remain
+  }, [cs.matches, cs.paging]);
 
   // search mode swaps the composer for the counter bar, and with it what --composer-h holds
   const composerBox = useRef<HTMLDivElement>(null), barRef = useRef<HTMLDivElement>(null);
@@ -236,7 +256,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const pickRow = (i: number) => { // a row in the list: back to the timeline at that match (a thread reply opens its thread)
     const ev = matches[i], id = ev?.getId();
     if (id && id !== curId) skipJump.current = id; // the effect would jump too
-    setSearch((s) => s && { ...s, i, list: false });
+    setSearch((s) => s && { ...s, id: id ?? s.id, list: false });
     const reply = !!ev?.threadRootId && ev.threadRootId !== id;
     if (id) requestAnimationFrame(() => void searchJump(id, reply || isEncrypted(room) ? undefined : 50)); // also when it was already current: the user lands on it
   };
@@ -330,7 +350,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
             </div>
             {search && <>
               {!search.list && <div className="search-steps">
-                <button className="search-step" disabled={at < 0 || stepMatch(at, matches.length, "older") === at} onClick={() => step("older")} title={t("search.stepOlder")} aria-label={t("search.stepOlder")}><Icon name="up" /></button>
+                <button className="search-step" disabled={at < 0 || cs.paging || (stepMatch(at, matches.length, "older") === at && !cs.more)} onClick={() => step("older")} title={t("search.stepOlder")} aria-label={t("search.stepOlder")}><Icon name="up" /></button>
                 <button className="search-step" disabled={at < 0 || stepMatch(at, matches.length, "newer") === at} onClick={() => step("newer")} title={t("search.stepNewer")} aria-label={t("search.stepNewer")}><Icon name="down" /></button>
               </div>}
               <div className="search-bar" ref={barRef}>

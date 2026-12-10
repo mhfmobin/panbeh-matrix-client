@@ -142,8 +142,14 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
   const [olderFailed, setOlderFailed] = useState(false);
   useEffect(() => setOlderFailed(false), [term, room]); // a failed older page belongs to the term it failed for
   const found = useResults<{ next: string | null; total: number | null }>(term, async (t, failed) => {
-    if (indexed) return { evs: await searchIndex(t, room.roomId).then((ix) => merge([...ix, ...scanLoaded(room, t)]), () => scanLoaded(room, t)), next: null, total: null };
-    if (enc) return { evs: scanLoaded(room, t), next: null, total: null };
+    // while older history is still unsearched, a hit found locally further back (a loaded thread's reply) would come
+    // before the ones in between: it waits until paging reaches it
+    const floor = (evs: MatrixEvent[], ts: number | undefined) => ts === undefined ? evs : evs.filter((e) => e.getTs() >= ts);
+    if (indexed) return { evs: await searchIndex(t, room.roomId).then((ix) => merge([...scanLoaded(room, t), ...ix]) /* the loaded copy first: the index's knows less */, () => scanLoaded(room, t)), next: null, total: null };
+    if (enc) {
+      const live = room.getLiveTimeline();
+      return { evs: floor(scanLoaded(room, t), live.getPaginationToken(EventTimeline.BACKWARDS) ? live.getEvents()[0]?.getTs() : undefined), next: null, total: null };
+    }
     const k = room.roomId + "\n" + t;
     let s = srv.current?.k === k ? srv.current : null;
     if (!s) {
@@ -155,7 +161,8 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
     }
     if (s.failed) failed();
     // the server doesn't fold ي/ك or ZWNJ; the local scan catches loaded messages it misses
-    return { evs: merge([...s.events, ...scanLoaded(room, t)]), next: s.next, total: s.total };
+    const oldest = s.next && s.events.length ? Math.min(...s.events.map((e) => e.getTs())) : undefined;
+    return { evs: merge([...s.events, ...floor(scanLoaded(room, t), oldest)]), next: s.next, total: s.total };
   }, [round], true);
   const older = async () => {
     setPaging(true);
