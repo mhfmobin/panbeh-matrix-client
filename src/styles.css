@@ -1,5 +1,6 @@
 /* ---------- tokens ---------- */
 :root {
+  --glass-fill: 72%; --glass-blur: 22px; --glass-sat: 1.5; /* frosted bars and pills (chat list top, chat header, composer, attach, emoji bar, info pills/tabs, Settings title): one recipe */
   --accent: #007ded;
   --text-scale: 1; /* text size (Settings → Chats), app-wide. Fixed on purpose: text over media, the call screen, the image editor,
                      emoji drawn as pictures (pickers, quick reactions, verification), the PIN keys, the slider's own A's */
@@ -254,7 +255,7 @@ button:disabled { opacity: 0.6; cursor: default; }
    useTopHeight) is their height, the space every list keeps above its first row */
 .sidebar-top {
   position: absolute; inset-inline: 0; top: 0; padding-top: env(safe-area-inset-top); z-index: 5; display: flex; flex-direction: column; /* the sidebar reaches up under the status bar (below), so the bar frosts it and the list scrolls under both */
-  background: color-mix(in srgb, var(--panel) 88%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 @media (prefers-reduced-transparency: reduce) { .sidebar-top { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .top-space { height: var(--top-h, 0px); }
@@ -345,7 +346,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 @media (max-width: 700px) { .room-head .back { display: inline-grid; } }
 .thread-panel .room-head .back { display: inline-grid; } /* the panel's own way out, on desktop too */
 .room-head-info.center { justify-content: center; padding-inline: 16px; }
-.room-head-info.center:hover, .room-top .room-head-info.center:hover { background: color-mix(in srgb, var(--panel) 85%, transparent); } /* not a button: no hover */
+.room-head-info.center:hover, .room-top .room-head-info.center:hover { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); } /* not a button: no hover */
 .room-head-info.center .room-head-text { flex: none; max-width: 100%; text-align: center; }
 .room-head-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 6px; border-radius: 12px; text-align: start; transition: background 0.15s; }
 .room-head-info:hover { background: var(--hover); }
@@ -367,8 +368,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room-top::before { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.5) 25%, rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.27) 65%, rgb(0 0 0 / 0.13) 82%, rgb(0 0 0 / 0.04) 94%, transparent); } }
 .room-top .room-head { min-height: 0; padding: 0; gap: 8px; background: none; border: 0; }
 .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor, .folders) { /* :is() outranks .pinned-bar's own solid background further down */
-  background: color-mix(in srgb, var(--panel) 85%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
 }
 .room-top .room-head-text b { text-overflow: clip; }
@@ -624,7 +625,7 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
   flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: end; padding-inline: 4px;
   background: var(--panel); border-radius: 18px; box-shadow: var(--shadow);
   /* frosted like the header pills: messages show faintly through */
-  background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 @media (prefers-reduced-transparency: reduce) { .composer-field { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .composer-field > .composer-mode { grid-column: 1 / -1; }
@@ -877,7 +878,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
   position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline-start: 12px; width: max-content; max-width: calc(100% - 24px); display: flex; padding: 4px; border-radius: 20px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
 }
-.attach-menu { background: color-mix(in srgb, var(--panel) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+.attach-menu { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
 .thr-pill { background: color-mix(in srgb, var(--panel) 92%, transparent); } /* no blur: one per threaded message, re-blurred on every scroll frame */
 @media (prefers-reduced-transparency: reduce) { .attach-menu, .thr-pill { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .attach-menu > button {
@@ -1189,7 +1190,7 @@ button.select-row { width: 100%; }
 }
 .emoji-float.away { transform: translateY(calc(100% + 16px)); opacity: 0; }
 .emoji-float > * {
-  pointer-events: auto; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(12px);
+  pointer-events: auto; background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
 }
 .emoji-float.away > * { pointer-events: none; }
@@ -1904,8 +1905,8 @@ img.tint {
 :root[data-theme="dark"] .ti-bar:not(.plain)::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ti-bar:not(.plain)::before { background: linear-gradient(rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.35) 60%, transparent); } }
 .ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends) {
-  background: color-mix(in srgb, var(--panel) 78%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
 }
 /* own layers: :root.moving swaps their blur for a solid fill; without this each swap re-drew the whole page and the bar blinked */
 .ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends) { will-change: transform; }
@@ -2010,7 +2011,7 @@ img.tint {
 /* tabs: the chat list's pill tabs (.folders), sticky under the header pills; the chosen tab's filled pill slides (useSlider: --px/--pw) */
 .ti-tabs {
   position: sticky; top: 64px; z-index: 2; display: flex; gap: 2px; margin: 12px 12px 0; padding: 4px; border-radius: 24px; overflow-x: auto; scrollbar-width: none;
-  background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 .ti-tabs::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-transparency: reduce) { .ti-tabs { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
@@ -2099,9 +2100,9 @@ img.tint {
 .ti-bar.st-bar:not(.plain) > .ti-title {
   flex: 0 1 auto; max-width: calc(100% - 128px); margin-inline: auto; align-self: center; justify-content: center; min-height: 40px;
   opacity: 1; transform: none; padding: 0 16px;
-  background: color-mix(in srgb, var(--panel) calc(var(--tp) * 78%), transparent);
+  background: color-mix(in srgb, var(--panel) calc(var(--tp) * var(--glass-fill)), transparent);
   box-shadow: 0 1px 6px rgb(0 0 0 / calc(var(--tp) * 0.12));
-  -webkit-backdrop-filter: blur(calc(var(--tp) * 18px)) saturate(1.4); backdrop-filter: blur(calc(var(--tp) * 18px)) saturate(1.4);
+  -webkit-backdrop-filter: blur(calc(var(--tp) * var(--glass-blur))) saturate(var(--glass-sat)); backdrop-filter: blur(calc(var(--tp) * var(--glass-blur))) saturate(var(--glass-sat));
 }
 .st-bar .ti-title b { text-align: center; }
 /* with buttons at the end: no spacer; the end pill hugs the edge like the back circle, the title is centred on the screen out of the flow */
