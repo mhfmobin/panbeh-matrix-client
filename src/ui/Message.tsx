@@ -417,6 +417,13 @@ const autoDl = (room: Room, kind: DlKind, c: Content) => {
 };
 
 /** framed: a name / reply / forward header sits above the media. */
+/** A media message's caption (body, or its formatted_body): the sent message's and the pending upload's. */
+export function Caption({ c, room, onUser }: { c: Content; room: Room; onUser: (id: string) => void }) {
+  const body = c.body ?? "", rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
+  return rich ? <div className="msg-text caption" dir={textDir(body)}><Html html={rich} room={room} onUser={onUser} /></div>
+    : <p className="msg-text caption" dir={textDir(body)}>{linkify(body, room, onUser)}</p>;
+}
+
 function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; room: Room; onView: (ev: MatrixEvent) => void; onUser: (id: string) => void; album?: MatrixEvent[]; framed?: boolean }) {
   useEffect(() => { // auto-download: videos, files and voice go into the media cache, so opening them needs no network
     const c: Content = ev.getContent();
@@ -429,9 +436,7 @@ function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; ro
   const c = ev.getContent();
   if (M_POLL_START.matches(ev.getType())) return <PollBody ev={ev} room={room} />;
   const rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
-  const caption = c.msgtype !== "m.audio" && captionOf(c) && (rich
-    ? <div className="msg-text caption" dir={textDir(c.body)}><Html html={rich} room={room} onUser={onUser} /></div>
-    : <p className="msg-text caption" dir={textDir(c.body)}>{linkify(c.body, room, onUser)}</p>);
+  const caption = c.msgtype !== "m.audio" && captionOf(c) && <Caption c={c} room={room} onUser={onUser} />;
   const minW = framed || caption ? FRAMED_MIN_W : undefined;
   if (album) return <><AlbumGrid evs={album} room={room} onView={onView} />{caption}</>;
   if (c.msgtype === "m.image" || ev.getType() === EventType.Sticker) return <><Image c={c} onView={() => onView(ev)} auto={ev.getType() === EventType.Sticker || autoDl(room, isGif(c) ? "gifs" : "photos", c)} minW={minW} />{caption}</>;
@@ -857,7 +862,7 @@ function AlbumGrid({ evs, room, onView }: { evs: MatrixEvent[]; room: Room; onVi
 }
 
 /** Columns (of 6) cell `i` of an `n`-item album takes past 4 items: 2 on the first row, then rows of 3; the last row's cells widen to fill it. */
-function albumSpan(i: number, n: number) {
+export function albumSpan(i: number, n: number) {
   if (i < 2) return 3;
   const left = (n - 2) % 3 || 3;
   return i >= n - left ? 6 / left : 2;

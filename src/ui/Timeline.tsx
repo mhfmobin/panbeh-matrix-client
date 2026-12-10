@@ -5,8 +5,8 @@ import { ClientEvent, EventStatus, EventTimeline, NotificationCountType, RoomEve
 import { cancelUpload, client, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
-import { FRAMED_MIN_W, Message, ProgressRing, boxStyle, type Actions } from "./Message.tsx";
+import { albumUploads, buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
+import { Caption, FRAMED_MIN_W, Message, albumSpan, ProgressRing, boxStyle, type Actions } from "./Message.tsx";
 import { audioDuration, bdi, formatSize, isVoice, me, noticeText } from "./common.tsx";
 import { AudioPlayer } from "./Voice.tsx";
 import { albumOf } from "./Media.tsx";
@@ -170,10 +170,12 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
     el.addEventListener("keydown", (e) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) unpin(); });
   }, []);
 
+  // an album still uploading is one pending bubble: the echoes of its photos already sent stay out of the list until it settles
+  const pendingAlbums = new Set(useUploads(room.roomId, thread?.id ?? null).flatMap((u) => (u.album ? [u.album.id] : [])));
   const byId = new Map<string, MatrixEvent>();
   const msgs: Msg[] = [];
   for (const ev of events) {
-    if (!shown(ev)) continue;
+    if (!shown(ev) || pendingAlbums.has(ev.getContent()["app.panbeh.album"]?.id)) continue;
     const id = rowId(ev);
     byId.set(id, ev);
     msgs.push({ id, sender: ev.getSender()!, ts: ev.getTs(), kind: isMessage(ev) ? "msg" : "notice", album: isMessage(ev) ? albumOf(ev) : undefined });
@@ -594,49 +596,65 @@ const COMPONENTS = {
 };
 
 function PendingUploads({ roomId, threadId }: Ctx) {
-  return useUploads(roomId, threadId).map((u) => <PendingUpload key={u.id} u={u} />);
+  return albumUploads(useUploads(roomId, threadId)).map((g) => !Array.isArray(g) ? <PendingUpload key={g.id} u={g} />
+    : g.length === 1 ? <PendingUpload key={g[0].id} u={g[0]} /> // a lone survivor of a cancel is an ordinary single upload
+    : <PendingUpload key={"a" + g[0].id} u={g[0]} group={g} />);
 }
 
 function Ring({ u }: { u: Upload }) {
   return <ProgressRing f={u.error ? 0 : u.loaded ? Math.min(1, u.loaded / (u.total || 1)) : 0.04} label={t("upload.cancel")} onClick={() => cancelUpload(u.id)} />;
 }
 
-function PendingUpload({ u }: { u: Upload }) {
+/** The preview of one pending photo/video with its ring (alone in a bubble, or a cell of an album's grid). */
+function UpBox({ u, cell }: { u: Upload; cell?: boolean }) {
+  const [size, setSize] = useState<{ w: number; h: number }>(); // the preview's, so the bubble keeps the size it'll have once sent
+  const note = !!u.extra?.["app.panbeh.video_note"], b = mediaBox(size?.w, size?.h, u.framed ? FRAMED_MIN_W : undefined), fill = !cell && !note && b.fill;
+  return (
+    <div className={"media-box up-box" + (u.done ? " done" : "") + (note ? " note" : "") + (fill ? " fill" : "")} style={note || cell ? undefined : boxStyle(b)}>
+      {u.file.type.startsWith("video/")
+        ? <video src={u.previewUrl} preload="metadata" muted onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
+        : <>{fill && <img className="media-blur" src={u.previewUrl} alt="" />}<img src={u.previewUrl} alt="" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} /></>}
+      {!u.error && !u.done && <Ring u={u} />}
+      {u.error && <span className="up-state">{t("upload.failed")}</span>}
+    </div>
+  );
+}
+
+function PendingUpload({ u, group }: { u: Upload; group?: Upload[] }) {
   const queued = !u.loaded && !u.error;
   const state = u.error ? t("upload.failed") : queued ? t("upload.queued") : `${formatSize(u.loaded)} / ${formatSize(u.total)}`;
   const voice = !!u.extra && isVoice(u.extra);
-  const [size, setSize] = useState<{ w: number; h: number }>(); // the preview's, so the bubble keeps the size it'll have once sent
-  const note = !!u.extra?.["app.panbeh.video_note"], b = mediaBox(size?.w, size?.h, u.framed ? FRAMED_MIN_W : undefined), fill = !note && b.fill;
+  const failed = (group ?? [u]).filter((x) => x.error);
+  const capped = (group ?? [u]).find((x) => x.caption), room = capped && client.getRoom(u.roomId);
   return (
-    <div className="row"><div className={"msg mine first last" + (u.error ? " failed" : "")}><div className="msg-col">
+    <div className="row"><div className={"msg mine first last" + (failed.length ? " failed" : "")}><div className="msg-col">
       <div className={"bubble" + (u.previewUrl && !voice ? " media" : "")} dir="auto">
-        {voice ? (
+        {group ? (
+          <div className={"album n" + Math.min(group.length, 5)}>
+            {group.map((x, i) => <div key={x.id} className="album-cell" style={group.length > 4 ? { gridColumn: `span ${albumSpan(i, group.length)}` } : undefined}><UpBox u={x} cell /></div>)}
+          </div>
+        ) : voice ? (
           // looks like the voice note it becomes, the ring where play will be
           <AudioPlayer track={{ id: "upload:" + u.id, load: () => Promise.resolve(u.previewUrl!), duration: audioDuration(u.extra!),
             waveform: (u.extra!["org.matrix.msc1767.audio"] as { waveform?: number[] } | undefined)?.waveform }}
             lead={u.error ? <span className="file-icon"><Icon name="mic" /></span> : <Ring u={u} />} />
         ) : u.previewUrl ? (
-          <div className={"media-box up-box" + (note ? " note" : "") + (fill ? " fill" : "")} style={note ? undefined : boxStyle(b)}>
-            {u.file.type.startsWith("video/")
-              ? <video src={u.previewUrl} preload="metadata" muted onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
-              : <>{fill && <img className="media-blur" src={u.previewUrl} alt="" />}<img src={u.previewUrl} alt="" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} /></>}
-            {!u.error && <Ring u={u} />}
-            {u.error && <span className="up-state">{state}</span>}
-          </div>
+          <UpBox u={u} />
         ) : (
           <div className="file-row">
             {u.error ? <span className="file-icon"><Icon name="file" /></span> : <Ring u={u} />}
             <span><b>{bdi(u.file.name)}</b><small dir="auto">{state}</small></span>
           </div>
         )}
+        {capped && room && !voice && <Caption c={{ ...capped.extra, body: capped.caption }} room={room} onUser={() => {}} />}
       </div>
     </div>
-    {u.error && (
-      <div className="msg-actions">
-        <button title={t("msg.resend")} aria-label={t("msg.resend")} onClick={u.retry}><Icon name="send" size={17} /></button>
-        <button title={t("common.delete")} aria-label={t("common.delete")} onClick={() => cancelUpload(u.id)}><Icon name="trash" size={17} /></button>
+    {failed.map((x) => (
+      <div className="msg-actions" key={x.id}>
+        <button title={t("msg.resend")} aria-label={t("msg.resend")} onClick={x.retry}><Icon name="send" size={17} /></button>
+        <button title={t("common.delete")} aria-label={t("common.delete")} onClick={() => cancelUpload(x.id)}><Icon name="trash" size={17} /></button>
       </div>
-    )}
+    ))}
     </div></div>
   );
 }
