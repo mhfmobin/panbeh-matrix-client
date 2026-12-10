@@ -2200,15 +2200,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sub > form.ti-card { display: grid; gap: 10px; }
 .st-out > svg:first-child { margin-inline: 9px; } /* centred under the 40px platform circle above */
 
-/* a screen sliding (motion.ts): the frosted bars turn solid (panel colour) and drop the blur until it stops. Re-blurring what's
-   behind them on every frame was the slides' stutter on phones. */
-:root.moving :is(.sidebar-top, .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor),
-  .pill, .composer-field, .emoji-float > *, .ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends), .ti-bar.st-bar:not(.plain) > .ti-title, .ti-tabs) {
-  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--panel);
-}
-/* the clear glass over the wallpaper (see-through pills) goes dark instead of clear; the settings title keeps its scroll-driven tint */
-:root.moving :is(.pill) { background: rgb(0 0 0 / 0.55); }
-:root.moving .ti-bar.st-bar:not(.plain) > .ti-title { background: color-mix(in srgb, var(--panel) calc(var(--tp) * 100%), transparent); }
+/* test: the glass stays on while a screen slides (no :root.moving swap) */
 /* threads list: the panel's All / Mine tabs (in the frosted header) and a card per thread */
 .room-top .folders { margin: 0; }
 .room-top .folders button { flex: 1; justify-content: center; }
