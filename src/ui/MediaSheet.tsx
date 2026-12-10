@@ -229,6 +229,13 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
     onPointerUp: (e: React.PointerEvent) => release(e.clientY - (y0.current?.y ?? e.clientY)),
     onPointerCancel: () => release(0),
   };
+  // full: pulling the grid down once it's at the top (or the wheel up there) drops the sheet back to half
+  const pullY = useRef<number | null>(null);
+  const pull = {
+    onTouchStart: (e: React.TouchEvent<HTMLElement>) => { pullY.current = e.currentTarget.scrollTop <= 0 ? e.touches[0].clientY : null; },
+    onTouchMove: (e: React.TouchEvent<HTMLElement>) => { if (pullY.current !== null && e.currentTarget.scrollTop <= 0 && e.touches[0].clientY - pullY.current > 60) { pullY.current = null; setFull(false); } },
+    onWheel: (e: React.WheelEvent<HTMLElement>) => { if (e.deltaY < 0 && e.currentTarget.scrollTop <= 0) setFull(false); },
+  };
   const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const f = foot.current;
@@ -282,7 +289,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, onCa
         </div>
         {files.length > 0 && cardEl(true)}
         {files.length === 0 && cardEl(false) ? cardEl(false) : (
-          <div className="ms-grid" onScroll={(e) => { near(e); if (sheet && !full && e.currentTarget.scrollTop > 4) setFull(true); }}>
+          <div className="ms-grid" onScroll={(e) => { near(e); if (sheet && !full && e.currentTarget.scrollTop > 4) setFull(true); }} {...(sheet && full ? pull : {})}>
             {grid ? (
               <button className="ms-cell ms-camera" onClick={onCamera}><Icon name="camera" size={30} />{t("composer.camera")}</button>
             ) : (
