@@ -878,8 +878,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-back.closing { opacity: 0; transition: opacity 0.28s; }
 /* the full gallery's bar: back and ⋮ in circles, the album in a pill between them; over the status bar too */
 .ms-top { pointer-events: auto; position: fixed; z-index: 2; top: 0; inset-inline: 0; display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 20px;
-  opacity: 0; transform: translateY(-6px); transition: opacity 0.18s, transform 0.18s var(--ease-out); }
-.ms-sheet.full:not(.closing) .ms-top { opacity: 1; transform: none; }
+  transform: translateY(-100%); transition: transform 0.22s var(--ease-out); } /* slides, not fades: opacity under 1 would cut the blur off from the grid until the end */
+.ms-sheet.full:not(.closing) .ms-top { transform: none; }
 .ms-sheet:not(.full) .ms-top { pointer-events: none; }
 .ms-top > :nth-child(2) { grid-column: 2; justify-self: center; }
 .ms-top > .ms-more { grid-column: 3; }
