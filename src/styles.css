@@ -923,8 +923,9 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .ms-top > .icon-btn { width: 46px; border-radius: 50%; }
 .ms-top .ms-album, .ms-top > b { display: flex; align-items: center; gap: 4px; padding: 0 20px; border-radius: 23px; font-size: calc(17px * var(--text-scale)); font-weight: 600; }
 @keyframes ms-up { from { transform: translateY(100%); } }
-.ms-handle { position: relative; z-index: 1; flex: none; display: grid; place-items: center; height: 22px; touch-action: none; cursor: grab; }
+.ms-handle { position: relative; flex: none; display: grid; place-items: center; height: 22px; touch-action: none; cursor: grab; }
 .ms-handle::before { content: ""; position: absolute; inset-inline: 0; top: -11px; bottom: -11px; } /* a 44px touch zone around the small bar */
+.ms-map .ms-handle { z-index: 1; } /* only the map paints over its touch zone; elsewhere the zone would swallow the first row */
 .ms-handle i { width: 36px; height: 4px; border-radius: 2px; background: var(--muted); opacity: 0.5; }
 .ms-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 10px; font-size: calc(16px * var(--text-scale)); }
 .ms-compact .ms-head { min-height: 36px; }

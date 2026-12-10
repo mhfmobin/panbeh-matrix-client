@@ -126,7 +126,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
     setFull(false);
     root.current?.scrollTo({ top: 0 });
   }
-  const goTab = (t: Tab) => { if (t === "gallery" && !hasGallery && !files.length) onPickPhotos(); else if (t !== tab) show(t); }; // the web has no gallery to show: Media is the photo dialog
+  const goTab = (t: Tab) => { if (t === "gallery" && !grid && (tab === "gallery" || (!hasGallery && !files.length))) onPickPhotos(); else if (t !== tab) show(t); }; // no gallery grid (web, or access denied): Media is the photo dialog
 
   // a file arriving (drop, paste, share, camera, picker) is ticked at once
   useEffect(() => {
