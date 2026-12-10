@@ -185,11 +185,11 @@ export default {
   "composer.location": "موقعیت", // the attach bar's short label
   "loc.mine": "موقعیت من",
   "loc.locating": "در حال پیدا کردن موقعیت…",
-  "loc.drag": "نقشه را بکشید تا نشانگر روی جای دلخواهتان بیفتد.",
+  "loc.dark": "نقشه‌ی تیره",
+  "loc.light": "نقشه‌ی روشن",
   "loc.sendCurrent": "ارسال موقعیت فعلی من",
   "loc.accuracy": "دقت حدود {count} متر",
   "msg.locAccuracy": "دقت {count} متر",
-  "loc.notFoundTap": "موقعیت پیدا نشد؛ دکمه‌ی موقعیت روی نقشه را بزنید",
   "loc.shareLive": "اشتراک موقعیت زنده",
   "loc.shareLiveHint": "برای مدتی که انتخاب می‌کنید",
   "loc.sendPoint": "ارسال این نقطه",

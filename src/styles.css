@@ -874,9 +874,9 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
   position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline-start: 12px; width: max-content; max-width: calc(100% - 24px); display: flex; padding: 4px; border-radius: 20px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
 }
-.attach-menu, .ms-compact, .ms-sheet .ms-tabs, .ms-cap, .pv-tools, .mv-count, .vp-big { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); } /* the chat's frost */
+.attach-menu, .ms-compact, .ms-sheet .ms-tabs, .ms-cap, .pv-tools, .mv-count, .vp-big, .mt-round, .mt-card { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); } /* the chat's frost */
 .thr-pill { background: color-mix(in srgb, var(--panel) 92%, transparent); } /* no blur: one per threaded message, re-blurred on every scroll frame */
-@media (prefers-reduced-transparency: reduce) { .attach-menu, .ms-compact, .ms-sheet .ms-tabs, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .attach-menu, .ms-compact, .ms-sheet .ms-tabs, .ms-cap, .pv-tools, .thr-pill, .mv-count, .vp-big, .mt-round, .mt-card { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .attach-menu > button, .ms-tabs > button {
   flex: none; min-width: 60px; display: grid; justify-items: center; gap: 4px; padding: 8px 8px 6px; border-radius: 16px;
   font-size: calc(11px * var(--text-scale)); line-height: 1.3; text-align: center; cursor: pointer;
@@ -1089,23 +1089,27 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 
 /* ---------- map picker ---------- */
 .map-modal { width: min(560px, 100%); height: min(720px, 100%); }
-.map-wrap { position: relative; flex: 1; min-height: 200px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); isolation: isolate; }
+/* the map tab: the map fills it, everything else floats; --foot is the room the tab bar takes at the bottom */
+.mt { position: relative; flex: 1; min-height: 200px; overflow: hidden; isolation: isolate; }
 .map { position: absolute; inset: 0; }
 .leaflet-container { background: var(--bg); font: inherit; }
+.mt-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
+.mt-dark .leaflet-container { background: #1d1d1d; }
 /* the pin's tip on the map's center; it lifts while the map moves */
 .map-pin { position: absolute; left: 50%; top: 50%; z-index: 1000; width: 32px; height: 40px; margin: -38px 0 0 -16px; fill: var(--accent); pointer-events: none;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); transition: transform 0.15s var(--ease-out); }
 .map-pin.lifted { transform: translateY(-8px); }
-.map-locate { position: absolute; inset-inline-end: 10px; bottom: 28px; z-index: 1000; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
-.map-locate:hover { background: var(--panel); color: var(--text); }
-.map-options { display: grid; margin: -4px -8px 0; }
-.map-options button { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; text-align: start; }
-.map-options button:hover:not(:disabled) { background: var(--hover); }
-.map-options button:disabled { opacity: 0.6; cursor: default; }
-.map-options svg { flex: none; color: var(--accent); }
-.map-options span { display: grid; }
-.map-options small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
-.map-locating { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); white-space: nowrap; }
+.mt-round, .mt-card { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.mt-round { position: absolute; z-index: 1000; width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
+.mt-theme { top: 12px; inset-inline-end: 12px; }
+.mt-locate { position: static; justify-self: end; pointer-events: auto; } /* rides above the card stack */
+.mt-cards { position: absolute; z-index: 1000; inset-inline: 8px; bottom: var(--foot, 16px); display: grid; gap: 8px; pointer-events: none; }
+.mt-card { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px; padding-inline-end: 12px; border-radius: 20px; text-align: start; color: var(--text); }
+.mt-ico { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.mt-txt { display: grid; min-width: 0; }
+.mt-txt b { color: var(--accent); font-weight: 600; font-size: calc(16px * var(--text-scale)); }
+.mt-txt small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.map-locating { position: absolute; top: 12px; inset-inline-start: 12px; z-index: 1000; display: flex; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); white-space: nowrap; }
 
 /* ---------- pinned ---------- */
 .pinned-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--border); }

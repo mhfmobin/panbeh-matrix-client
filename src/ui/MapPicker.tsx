@@ -4,22 +4,24 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Icon } from "../icons.tsx";
 import { alertDialog } from "./dialog.tsx";
-import { num } from "../logic.ts";
+import { appDark } from "../logic.ts";
 
 /** Where the map opens before a GPS fix arrives (Tehran). */
 const TEHRAN: [number, number] = [35.6892, 51.389];
 
-/** Everything location, Telegram-style: any spot on a map (the pin stays in the middle and the map moves under it),
+/** The map body of the location tab: everything location, Telegram-style: any spot on a map (the pin stays in the middle and the map moves under it),
  *  the GPS fix itself, or live sharing (`onLive`, where it's allowed). Opens on the user when the position comes
  *  quickly enough (`canLocate`: not where there's no location source). */
-export function MapPicker({ canLocate, onClose, onPick, onPickSelf, onLive }: {
-  canLocate: boolean; onClose: () => void; onPick: (lat: number, lon: number) => void;
+export function MapTab({ canLocate, onPick, onPickSelf, onLive }: {
+  canLocate: boolean; onPick: (lat: number, lon: number) => void;
   onPickSelf: (lat: number, lon: number, acc: number) => void; onLive?: () => void;
 }) {
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const me = useRef<L.CircleMarker | null>(null);
   const moved = useRef(false); // the user picked a spot: a late GPS fix mustn't take the map away from it
+  const [, tick] = useState(0); // moved is a ref (the GPS callback reads it); the send card needs a re-render when it flips
+  const [dark, setDark] = useState(() => appDark(document.documentElement.dataset.theme, matchMedia("(prefers-color-scheme: dark)").matches)); // per open, not saved
   const [moving, setMoving] = useState(false);
   const [center, setCenter] = useState<L.LatLng>(L.latLng(TEHRAN));
   const [locating, setLocating] = useState(canLocate); // the fix at open starts right away
@@ -46,64 +48,52 @@ export function MapPicker({ canLocate, onClose, onPick, onPickSelf, onLive }: {
 
   useEffect(() => {
     const el = mapEl.current!;
-    const m = L.map(el).setView(TEHRAN, 13);
+    const m = L.map(el, { zoomControl: false }).setView(TEHRAN, 13);
     m.attributionControl.setPrefix(false);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer noopener">OpenStreetMap</a>' }).addTo(m);
     map.current = m;
-    m.on("dragstart", () => { moved.current = true; });
-    m.on("click", (e) => { moved.current = true; m.panTo(e.latlng); });
+    const touch = () => { if (!moved.current) { moved.current = true; tick((n) => n + 1); } };
+    m.on("dragstart", touch);
+    m.on("click", (e) => { touch(); m.panTo(e.latlng); });
     m.on("movestart", () => setMoving(true));
     m.on("moveend", () => { setMoving(false); setCenter(m.getCenter()); });
-    // the dialog sizes the map (and resizes it with the window or the keyboard): Leaflet only watches the window
+    // the sheet sizes the map (and resizes it with the window or the keyboard): Leaflet only watches the window
     const ro = new ResizeObserver(() => m.invalidateSize());
     ro.observe(el);
-    el.focus({ preventScroll: true }); // Escape closes, arrows pan
     if (canLocate) locate(true);
     return () => { ro.disconnect(); m.remove(); map.current = null; me.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = center.wrap(); // panning past the date line runs longitude beyond ±180
   const lat = +pick.lat.toFixed(6), lon = +pick.lng.toFixed(6);
+  const self = !!fix && !moved.current; // still on the GPS fix: send that, with its accuracy
+  const card = (icon: "clock" | "location", title: string, sub: React.ReactNode, go: () => void) => (
+    <button className="mt-card" onClick={go}>
+      <span className="mt-ico"><Icon name={icon} size={26} /></span>
+      <span className="mt-txt"><b>{title}</b><small>{sub}</small></span>
+    </button>
+  );
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal map-modal" role="dialog" aria-label={t("loc.title")} onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}>
-        <h2>{t("loc.title")}</h2>
-        <div className="map-wrap">
-          <div className="map" ref={mapEl} />
-          <svg className={`map-pin${moving ? " lifted" : ""}`} viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true">
-            <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
-          </svg>
-          {canLocate && (
-            <button className="icon-btn map-locate" title={t("loc.mine")} aria-label={t("loc.mine")} onClick={() => locate()}>
-              <Icon name="location" />
-            </button>
-          )}
-          {locating && <div className="map-locating"><span className="spinner inline" /> {t("loc.locating")}</div>}
-        </div>
-        <p className="muted">{t("loc.drag")} <bdi dir="ltr">{lat.toFixed(5)}, {lon.toFixed(5)}</bdi></p>
-        {(canLocate || onLive) && (
-          <div className="map-options">
-            {/* the GPS fix itself, not the pin; its accuracy is in sight, so no confirm */}
-            {canLocate && (
-              <button disabled={!fix} onClick={() => fix && onPickSelf(+fix.lat.toFixed(6), +fix.lon.toFixed(6), fix.acc)}>
-                <Icon name="location" />
-                <span>{t("loc.sendCurrent")}<small>{fix ? t("loc.accuracy", { count: fix.acc }) : locating ? t("loc.locating") : t("loc.notFoundTap")}</small></span>
-              </button>
-            )}
-            {onLive && (
-              <button onClick={onLive}>
-                <Icon name="clock" />
-                <span>{t("loc.shareLive")}<small>{t("loc.shareLiveHint")}</small></span>
-              </button>
-            )}
-          </div>
+    <div className={`mt${dark ? " mt-dark" : ""}`}>
+      <div className="map" ref={mapEl} />
+      <svg className={`map-pin${moving ? " lifted" : ""}`} viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true">
+        <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
+      </svg>
+      <button className="mt-round mt-theme" title={t(dark ? "loc.light" : "loc.dark")} aria-label={t(dark ? "loc.light" : "loc.dark")} onClick={() => setDark(!dark)}>
+        <Icon name={dark ? "sun" : "moon"} />
+      </button>
+      {locating && <div className="map-locating"><span className="spinner inline" /> {t("loc.locating")}</div>}
+      <div className="mt-cards">
+        {canLocate && (
+          <button className="mt-round mt-locate" title={t("loc.mine")} aria-label={t("loc.mine")} onClick={() => locate()}>
+            <Icon name="crosshair" />
+          </button>
         )}
-        <div className="modal-actions">
-          <button onClick={onClose}>{t("common.cancel")}</button>
-          <button className="primary" onClick={() => onPick(lat, lon)}>{t("loc.sendPoint")}</button>
-        </div>
+        {onLive && card("clock", t("loc.shareLive"), t("loc.shareLiveHint"), onLive)}
+        {self
+          ? card("location", t("loc.sendCurrent"), t("loc.accuracy", { count: fix!.acc }), () => onPickSelf(+fix!.lat.toFixed(6), +fix!.lon.toFixed(6), fix!.acc))
+          : card("location", t("loc.sendPoint"), <bdi dir="ltr">{pick.lat.toFixed(6)}, {pick.lng.toFixed(6)}</bdi>, () => onPick(lat, lon))}
       </div>
     </div>
   );

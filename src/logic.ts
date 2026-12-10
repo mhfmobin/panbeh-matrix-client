@@ -995,3 +995,6 @@ export function handOver<U extends { id: number; album?: { id: string }; done?: 
   if (carries.caption && !free.length) return { asText: true };
   return { ...(carries.caption && { caption: free.at(-1)!.id }), ...(carries.reply && free.length && { reply: free[0].id }) };
 }
+
+/** Whether the app shows dark: an explicit theme attribute wins, otherwise the system's preference. */
+export const appDark = (attr: string | undefined, prefersDark: boolean) => attr === "dark" || (attr !== "light" && prefersDark);

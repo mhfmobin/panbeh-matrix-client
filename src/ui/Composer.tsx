@@ -23,7 +23,7 @@ import { hasGallery } from "../gallery.ts";
 import { MediaSheet, pasteFiles } from "./MediaSheet.tsx";
 
 // Leaflet only loads when the map opens
-const MapPicker = lazy(() => import("./MapPicker.tsx").then((m) => ({ default: m.MapPicker })));
+const MapTab = lazy(() => import("./MapPicker.tsx").then((m) => ({ default: m.MapTab })));
 
 export type Mode = { kind: "reply" | "edit"; ev: MatrixEvent } | null;
 const MEDIA = ["m.image", "m.video", "m.file"];
@@ -617,10 +617,17 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
       {livePick && <LiveLocationPicker room={room} onClose={() => setLivePick(false)} />}
       {mapPick && (
         <Suspense fallback={null}>
-          <MapPicker canLocate={!noGeo} onClose={() => setMapPick(false)}
-            onPick={(lat, lon) => { setMapPick(false); sendLocation(lat, lon, LocationAssetType.Pin); }}
-            onPickSelf={(lat, lon, acc) => { setMapPick(false); sendLocation(lat, lon, LocationAssetType.Self, acc); }}
-            onLive={!noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => { setMapPick(false); setLivePick(true); } : undefined} />
+          {/* until the media sheet hosts it (Task 4) */}
+          <div className="modal-backdrop" onClick={() => setMapPick(false)}>
+            <div className="modal map-modal" role="dialog" aria-label={t("loc.title")} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && setMapPick(false)}>
+              <h2>{t("loc.title")}</h2>
+              <MapTab canLocate={!noGeo}
+                onPick={(lat, lon) => { setMapPick(false); sendLocation(lat, lon, LocationAssetType.Pin); }}
+                onPickSelf={(lat, lon, acc) => { setMapPick(false); sendLocation(lat, lon, LocationAssetType.Self, acc); }}
+                onLive={!noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => { setMapPick(false); setLivePick(true); } : undefined} />
+              <div className="modal-actions"><button onClick={() => setMapPick(false)}>{t("common.cancel")}</button></div>
+            </div>
+          </div>
         </Suspense>
       )}
     </div>
