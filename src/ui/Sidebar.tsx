@@ -386,7 +386,7 @@ function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTM
     place();
     requestAnimationFrame(() => ind.classList.add("ready"));
     const ro = new ResizeObserver(() => { ind.classList.remove("ready"); place(); requestAnimationFrame(() => ind.classList.add("ready")); });
-    ro.observe(tab);
+    bar.querySelectorAll("button").forEach((b) => ro.observe(b)); // a tab before the active one gaining or losing its badge moves the active tab without resizing it
     ro.observe(bar); // the tab moves without resizing when the bar does: RTL measures from the right, and the phone's width settles after the first paint
 
     return () => ro.disconnect();
