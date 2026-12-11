@@ -3,7 +3,7 @@ import { useLongPress } from "./useLongPress.ts";
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject, type TouchEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
-import { client, dmPeer, emoteMap, seenBy } from "../matrix.ts";
+import { client, dmPeer, emoteMap, seenBy, whenSynced } from "../matrix.ts";
 import { setMuted } from "../notify.ts";
 import { isCallStart, useFolderOrder, useRooms, useSyncStatus, useTick, useTyping, type RoomRow } from "../hooks.ts";
 import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, unreadCount } from "../chats.ts";
@@ -28,7 +28,7 @@ import { SCROLL_ANIM } from "./InfoFrame.tsx";
 
 type Props = { loading?: boolean; selected?: string; onSelect: (id: string) => void; onSettings: () => void; banner?: ReactNode };
 const FOLDER_KEY = (userId = client.getUserId()) => `panbeh.folder:${userId}`;
-type Menu = { row: RoomRow; x: number; y: number };
+type Menu = { row: RoomRow | SnapRow; x: number; y: number };
 
 export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Props) {
   const { rows, spaces } = useRooms();
@@ -174,7 +174,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     return false;
   }, { low: true }), []);
   const item = (r: RoomRow | SnapRow, fromSearch = false) => (
-    <RoomItem row={r} active={r.id === selected} sig={"room" in r ? rowSig(r) : r} onClick={() => { if (fromSearch) addRecent(r.id); onSelect(r.id); }} onMenu={(x, y) => { if ("room" in r) setMenu({ row: r, x, y }); }} />
+    <RoomItem row={r} active={r.id === selected} sig={"room" in r ? rowSig(r) : r} onClick={() => { if (fromSearch) addRecent(r.id); onSelect(r.id); }} onMenu={(x, y) => setMenu({ row: r, x, y })} />
   );
 
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
@@ -261,8 +261,9 @@ function busyEsc(e: KeyboardEvent) {
 }
 
 /** The chat actions in the context menu. */
-function chatOps(row: RoomRow) {
-  const { room } = row, unread = isUnread(row);
+/** What the row's menu does, as the row showed it (a saved row's choices are made before its room has loaded). */
+function chatOps(row: RoomRow | SnapRow, room: Room) {
+  const unread = isUnread(row);
   return {
     unread,
     pin: () => setTag(room, PINNED, !row.pinned),
@@ -365,7 +366,7 @@ const RoomItem = memo(RoomItemInner, (a, b) => a.active === b.active && a.sig ==
  *  saved one's place without drawing a row again. */
 function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
   const live = "room" in row ? row : undefined, room = live?.room, last = live?.last, kept = live ? undefined : (row as SnapRow);
-  const { click, handlers } = useLongPress(live && !row.invite ? onMenu : undefined);
+  const { click, handlers } = useLongPress(row.invite ? undefined : onMenu);
   let { preview, emotes } = live ? lastPreview(live) : { preview: kept!.preview, emotes: kept!.emotes && new Map(kept!.emotes) };
   const typers = useTyping(room);
   const typing = row.invite ? [] : typers;
@@ -399,21 +400,24 @@ function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
 }
 
 function ChatMenu({ row, x, y, onClose }: Menu & { onClose: () => void }) {
-  const { room } = row;
-  const run = (fn: () => Promise<unknown>) => { onClose(); fn().catch((e) => alertDialog(errText(e))); };
-  const ops = chatOps(row), unread = ops.unread;
+  // a saved row (the client is still loading): the choice is made now and carried out once its room is in
+  const roomOf = async () => { if (!("room" in row)) await whenSynced(); return client.getRoom(row.id); }; // gone since: nothing to do
+  const run = (fn: (room: Room) => Promise<unknown>) => { onClose(); roomOf().then((r) => r && fn(r)).catch((e) => alertDialog(errText(e))); };
+  const unread = isUnread(row);
+  const op = (k: "pin" | "archive" | "read") => run((room) => chatOps(row, room)[k]());
+  const name = "room" in row ? row.room.name : row.name;
   return (
     <ContextMenu x={x} y={y} target=".room-item" onClose={onClose}>
-        <button role="menuitem" onClick={() => run(ops.pin)}>
+        <button role="menuitem" onClick={() => op("pin")}>
           <Icon name="pin" /> {row.pinned ? t("msg.unpin") : t("msg.pin")}</button>
-        <button role="menuitem" onClick={() => run(ops.archive)}>
+        <button role="menuitem" onClick={() => op("archive")}>
           <Icon name="archive" /> {row.archived ? t("chat.unarchive") : t("archive")}</button>
-        <button role="menuitem" onClick={() => run(ops.read)}>
+        <button role="menuitem" onClick={() => op("read")}>
           <Icon name={unread ? "checks" : "unread"} /> {unread ? t("chat.markRead") : t("chat.markUnread")}</button>
-        <button role="menuitem" onClick={() => run(() => setMuted(room, !row.muted))}>
+        <button role="menuitem" onClick={() => run((room) => setMuted(room, !row.muted))}>
           <Icon name={row.muted ? "bell" : "bellOff"} /> {row.muted ? t("chat.unmute") : t("chat.mute")}</button>
         <button role="menuitem" className="danger-item"
-          onClick={() => confirmDialog(t("chat.leaveQ", { name: room.name }), { danger: true }).then((y) => y && run(() => leaveAndForget(room)))}>
+          onClick={() => confirmDialog(t("chat.leaveQ", { name }), { danger: true }).then((y) => y && run((room) => leaveAndForget(room)))}>
           <Icon name="trash" /> {t("chat.leave")}</button>
     </ContextMenu>
   );

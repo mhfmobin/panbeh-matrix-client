@@ -215,7 +215,7 @@ function Shell({ started }: { started: boolean }) {
           : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>
       {share && started && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
-      {settings && started && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
+      {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
       {started && <><VerificationListener onTrustChange={refreshSecurity} />
       <CallLayer /></>}
     </div>

@@ -175,6 +175,12 @@ const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): 
  *  reconnecting, so the messages a reconnect brings in still notify. */
 let firstSyncDone = false;
 export const pastFirstSync = () => firstSyncDone;
+/** Resolves once the cached (or first) sync is in: what was tapped before then runs on the live chats. */
+export const whenSynced = () => new Promise<void>((resolve) => {
+  if (firstSyncDone) return resolve();
+  const on = (state: SyncState) => { if (state === SyncState.Prepared || state === SyncState.Syncing) { client.off(ClientEvent.Sync, on); resolve(); } };
+  client.on(ClientEvent.Sync, on);
+});
 
 // the headers' connection line (syncStatusOf): catching up after opening (the list is the cached one) or a reconnect
 let status: SyncStatus = navigator.onLine ? "updating" : "offline"; // the page opens catching up

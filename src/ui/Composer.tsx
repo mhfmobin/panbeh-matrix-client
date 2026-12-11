@@ -39,6 +39,10 @@ type Props = { room: Room; threadId: string | null; mode: Mode; setMode: (m: Mod
 type Mention = { name: string; id: string };
 type Suggestion = Mention & { mxc?: string | null; emote?: Emote; tag?: boolean };
 
+/** The chat's first screen (RoomOpening) had the keyboard up: the real composer takes the focus over, so it stays up. */
+let focusNext: string | null = null;
+export const focusComposerNext = (roomId: string | null) => { focusNext = roomId; };
+
 export function Composer({ room, threadId, mode, setMode, files, setFiles }: Props) {
   const draftKey = room.roomId + (threadId ?? "");
   const [text, setText] = useState(getDraft(draftKey)?.body ?? "");
@@ -66,6 +70,15 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const [schedList, setSchedList] = useState(false);
   const sendPress = useLongPress(canSched ? (x, y) => { if (text.trim() && mode?.kind !== "edit") setSendMenu({ x, y }); } : undefined);
   const ta = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (threadId || focusNext !== room.roomId) return;
+    focusNext = null;
+    const el = ta.current;
+    if (!el) return;
+    el.focus();
+    getSelection()?.selectAllChildren(el);
+    getSelection()?.collapseToEnd(); // after what was typed
+  }, []);
   const sending = useRef(false); // the send dialog is open: a keyboard image typed into its caption joins it
   sending.current = files.length > 0;
   useEffect(() => onImeImage((f) => { if (sending.current || document.activeElement === ta.current) setFiles((x) => [...x, ...f]); }), [setFiles]);

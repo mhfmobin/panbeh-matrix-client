@@ -98,6 +98,17 @@ function replay() {
   }
 }
 
+/** Sent before the client had started (a chat opened on the first screen): straight into the outbox, which goes out
+ *  with the rest once the first sync is in. Plain text: mentions and markdown need the chat's members. */
+export function queueSend(roomId: string, body: string) {
+  const o = load();
+  o[`pb${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}`] = { roomId, threadId: null, type: "m.room.message", content: { msgtype: "m.text", body } };
+  save(o);
+}
+/** The texts waiting in a chat's outbox, oldest first. */
+export const queuedIn = (roomId: string) =>
+  Object.values(load()).filter((i) => i.roomId === roomId && !i.threadId && i.type === "m.room.message").map((i) => String(i.content.body ?? ""));
+
 /** Not in the headless page: one sender per device. Returns an unsubscribe. */
 export function startSendQueue() {
   let last = client.getSyncState();
