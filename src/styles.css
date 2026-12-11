@@ -205,7 +205,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .sidebar-top { clip-path: inset(-100vh -100vw calc(var(--fold) * 1px) -100vw); }
 .sidebar.typing .search { transition: border-color 0.15s, background 0.15s, transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .sidebar.typing .search ~ * { transition: translate var(--dur-slow) var(--ease-out); }
-.sidebar.typing .sidebar-top { transition: clip-path var(--dur-slow) var(--ease-out); }
+.sidebar.typing .sidebar-top { transition: clip-path var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out); } /* both: clip-path alone here made the bar snap away */
 /* touch: --fold follows the list's scroll on the compositor's clock (Sidebar.tsx writes it only without scroll timelines) */
 @supports (animation-timeline: --a) {
   @media (hover: none), (pointer: coarse) {
@@ -224,6 +224,10 @@ button:disabled { opacity: 0.6; cursor: default; }
 .sidebar.typing .banner { display: none; }
 .sidebar.typing > .room-list.scroll, .sidebar.typing .list-swipe > .skeleton-list { padding-top: var(--typ-h, 0px); }
 .sidebar.typing .top-space { height: var(--typ-h, 0px); }
+/* the search list rises with the pill as the bar slides away, instead of appearing in place */
+.sidebar.typing > .room-list.scroll { animation: search-in var(--dur-slow) var(--ease-out) both; }
+@keyframes search-in { from { opacity: 0; transform: translateY(var(--head-h)); } }
+@media (prefers-reduced-motion: reduce) { .sidebar.typing > .room-list.scroll { animation: none; } }
 .sidebar-head { position: relative; z-index: 1; } /* the title stays over the search as it slides up under it */
 .search-icon { width: 0; padding: 0; opacity: 0; overflow: hidden; flex: none; transition: width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folded .search-icon { width: 40px; opacity: 1; }
