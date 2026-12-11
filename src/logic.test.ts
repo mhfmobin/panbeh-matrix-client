@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads } from "./logic.ts";
-import { aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
+import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -671,4 +671,101 @@ test("sortThreads: unread first, then latest reply", () => {
   const xs = [{ id: "r", unread: 0, last: 50 }, { id: "u1", unread: 2, last: 10 }, { id: "u2", unread: 1, last: 30 }, { id: "r2", unread: 0, last: 90 }];
   assert.deepEqual(sortThreads(xs).map((x) => x.id), ["u2", "u1", "r2", "r"]);
   assert.equal(xs[0].id, "r"); // input untouched
+});
+
+import { albumSpan, shouldDismiss } from "./logic.ts";
+test("albumSpan agrees with buildRows, shouldDismiss gates the swipe", () => {
+  const at = (id: string, sec: number, album?: string): Msg => ({ id, sender: "@x", ts: T + sec * 1000, kind: "msg", album });
+  const list = [at("p", 0), at("a", 10, "t:a"), at("b", 11, "t:a"), at("c", 12, "t:a"), at("q", 20)];
+  assert.deepEqual(albumSpan(list, 2), [1, 3]);
+  assert.deepEqual(albumSpan(list, 0), [0, 0]);
+  const h = [at("a", 0, "h"), at("b", 30, "h")];
+  assert.deepEqual([albumSpan(h, 0), albumSpan(h, 1)], [[0, 0], [1, 1]]);
+  const big = Array.from({ length: 12 }, (_, k) => at("m" + k, k, "t:big"));
+  const ids = buildRows(big, T).flatMap((r) => r.type === "album" ? [r.ids.length] : []);
+  assert.deepEqual(ids, [10, 2]);
+  assert.deepEqual([albumSpan(big, 9), albumSpan(big, 10), albumSpan(big, 11)], [[0, 9], [10, 11], [10, 11]]);
+  assert.ok(shouldDismiss(200, 10, 1, 800));
+  assert.ok(!shouldDismiss(100, 10, 1, 800));
+  assert.ok(!shouldDismiss(200, 10, 2, 800));
+  assert.ok(!shouldDismiss(200, 300, 1, 800));
+  assert.ok(!shouldDismiss(-200, 0, 1, 800));
+});
+
+test("togglePick appends, removes, and keeps the order of the rest", () => {
+  const eq = (a: string, b: string) => a === b;
+  assert.deepEqual(togglePick(["a"], "b", eq), ["a", "b"]);
+  assert.deepEqual(togglePick(["a", "b"], "b", eq), ["a"]);
+  assert.deepEqual(togglePick(["a", "b", "c"], "b", eq), ["a", "c"]);
+});
+
+test("galleryView maps each permission state", () => {
+  assert.deepEqual(galleryView("granted"), { grid: true, card: "none", manage: false });
+  assert.deepEqual(galleryView("partial"), { grid: true, card: "none", manage: true });
+  assert.deepEqual(galleryView("unasked"), { grid: false, card: "ask", manage: false });
+  assert.deepEqual(galleryView("denied"), { grid: false, card: "denied", manage: false });
+  assert.deepEqual(galleryView("blocked"), { grid: false, card: "blocked", manage: false });
+});
+
+test("sheetSize is compact only for a fine pointer above 700px", () => {
+  assert.equal(sheetSize(1280, true), "compact");
+  assert.equal(sheetSize(1280, false), "sheet");
+  assert.equal(sheetSize(700, true), "sheet");
+  assert.equal(sheetSize(384, false), "sheet");
+});
+
+test("albumUploads groups consecutive uploads of one album, even a lone survivor", () => {
+  const a1 = { id: 1, album: { id: "a" } }, a2 = { id: 2, album: { id: "a" } }, x = { id: 3 }, b1 = { id: 4, album: { id: "b" } };
+  assert.deepEqual(albumUploads([a1, a2, x, b1]), [[a1, a2], x, [b1]]);
+  assert.deepEqual(albumUploads([a1, x, b1]), [[a1], x, [b1]]);
+  const a3 = { id: 5, album: { id: "a" } };
+  assert.deepEqual(albumUploads([a1, x, a3]), [[a1], x, [a3]]);
+});
+
+test("settledAlbums: an album leaves the pending list only when every upload of it is done", () => {
+  const a1 = { id: 1, album: { id: "a" }, done: true }, a2 = { id: 2, album: { id: "a" } }, a3 = { id: 3, album: { id: "a" }, done: true };
+  const x = { id: 4 }, b1 = { id: 5, album: { id: "b" }, done: true };
+  assert.deepEqual(settledAlbums([a1, a2, a3, x, b1]), [5]); // a still has a2 pending; singles are never held
+  assert.deepEqual(settledAlbums([a1, a3, x, b1]), [1, 3, 5]); // a2 was cancelled: the rest settle together
+  assert.deepEqual(settledAlbums([x]), []);
+});
+
+test("handOver: a cancelled album photo passes its caption to the last and its reply to the first not-yet-started sibling", () => {
+  const u = (id: number, o = {}) => ({ id, album: { id: "a" }, ...o });
+  const all = [u(1), u(2), u(3), u(4)];
+  assert.deepEqual(handOver(all[3], { caption: true, reply: false }, all), { caption: 3 });
+  assert.deepEqual(handOver(all[0], { caption: false, reply: true }, all), { reply: 2 });
+  assert.deepEqual(handOver(all[0], { caption: true, reply: true }, [u(1), u(2, { started: true }), u(3, { done: true })]), { asText: true }); // nobody left to carry: text keeps the reply
+  assert.deepEqual(handOver(all[3], { caption: true, reply: false }, [u(1, { done: true }), u(2, { started: true }), u(4)]), { asText: true });
+  assert.deepEqual(handOver(all[3], { caption: true, reply: false }, [{ id: 9, album: { id: "b" } }, u(4)]), { asText: true }); // other albums don't count
+});
+
+test("row keys stay unique when server order goes back a day (federation clock skew)", () => {
+  const day = 24 * 60; // minutes
+  const rows = buildRows([m("a", "@x", 0), m("b", "@y", day), m("c", "@z", 1), m("d", "@x", day + 1), m("a", "@x", 2)]);
+  const keys = rows.map((r) => r.key);
+  assert.equal(new Set(keys).size, keys.length, keys.join());
+  assert.equal(rows[0].key, "day-" + rows[0].key.slice(4)); // the usual day row keeps its plain key
+});
+
+test("poll helpers: rows, move, max picks", () => {
+  assert.deepEqual(pollRows(["a", ""], 1, "b"), ["a", "b", ""]);
+  assert.deepEqual(pollRows(["a", "b", ""], 0, "x"), ["x", "b", ""]);
+  assert.equal(pollRows(Array(POLL_MAX).fill("q"), POLL_MAX - 1, "z").length, 20);
+  assert.deepEqual(dropEmptyRow(["a", "", "c", ""], 1), ["a", "c", ""]);
+  const two = ["", ""], last = ["a", "b", ""];
+  assert.equal(dropEmptyRow(two, 0), two);
+  assert.equal(dropEmptyRow(last, 2), last);
+  assert.deepEqual(moveItem([1, 2, 3], 0, 2), [2, 3, 1]);
+  assert.equal(pollMaxPicks(5, null), 5);
+  assert.equal(pollMaxPicks(3, 4), 3);
+  assert.equal(pollMaxPicks(5, 1), 2);
+  assert.equal(pollMaxPicks(1, null), 1);
+});
+
+test("appDark: the theme attribute wins, else the system", () => {
+  assert.ok(appDark("dark", false));
+  assert.ok(!appDark("light", true));
+  assert.ok(appDark(undefined, true));
+  assert.ok(!appDark(undefined, false));
 });

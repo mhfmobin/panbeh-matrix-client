@@ -139,6 +139,11 @@
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <!-- proximity sensor: screen off while a voice call is held to the ear -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- media sheet gallery (MediaPlugin): photos and videos; 34+ can grant just the ones the user selects -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

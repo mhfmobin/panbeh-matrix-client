@@ -2,39 +2,34 @@ import { t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { ClientEvent, EventStatus, EventTimeline, NotificationCountType, RoomEvent, RoomStateEvent, ThreadEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
-import { cancelUpload, client, loadEvent, type Upload } from "../matrix.ts";
+import { cancelUpload, client, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { buildRows, dayLabel, isGif, mediaBox, num, type Msg, type Row } from "../logic.ts";
-import { FRAMED_MIN_W, Message, ProgressRing, boxStyle, type Actions } from "./Message.tsx";
+import { albumUploads, buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
+import { Caption, FRAMED_MIN_W, Message, albumSpan, ProgressRing, boxStyle, forgetCleanHtml, type Actions } from "./Message.tsx";
 import { audioDuration, bdi, formatSize, isVoice, me, noticeText } from "./common.tsx";
 import { AudioPlayer } from "./Voice.tsx";
+import { albumOf } from "./Media.tsx";
 import { captionOf } from "./Composer.tsx";
 import { useAttentive } from "../desktop.ts";
 import { clearLocalUnread, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
 
-const EVENTS = [
+// from the room itself, so other chats' traffic doesn't re-render this one
+const ROOM_EVENTS = [
   RoomEvent.Timeline, RoomEvent.TimelineReset, RoomEvent.LocalEchoUpdated, RoomEvent.Redaction, RoomEvent.RedactionCancelled, RoomEvent.Receipt,
-  RoomEvent.UnreadNotifications, ThreadEvent.Update, ThreadEvent.NewReply, "Event.decrypted", "Event.replaced", "Event.status",
+  RoomEvent.UnreadNotifications, ThreadEvent.Update, ThreadEvent.NewReply,
   RoomStateEvent.Members, // late-loaded profiles
-  ClientEvent.AccountData, // block list
 ];
+const EVENT_EVENTS = ["Event.decrypted", "Event.replaced", "Event.status"]; // only the client re-emits these: filtered to this room
+const CLIENT_EVENTS = [ClientEvent.AccountData]; // block list
 const THREAD_EVENTS = [RoomEvent.Timeline, RoomEvent.TimelineReset, ThreadEvent.Update, ThreadEvent.NewReply];
 const START = 1_000_000_000;
 
 const shown = (ev: MatrixEvent) => isMessage(ev) || !!noticeText(ev);
 const rowId = (ev: MatrixEvent) => ev.getTxnId() ?? ev.getId()!; // stable across local echo → remote echo, so rows don't remount
 
-/** Album grouping (see buildRows): Panbeh's tag, else uncaptioned photos/videos (not GIFs) that may group by time. */
-function albumOf(ev: MatrixEvent): string | undefined {
-  const c = ev.getContent();
-  if ((c.msgtype !== "m.image" && c.msgtype !== "m.video") || isGif(c) || c["app.panbeh.video_note"] || ev.status === EventStatus.NOT_SENT) return;
-  const tag = c["app.panbeh.album"]?.id;
-  if (typeof tag === "string") return "t:" + tag;
-  return captionOf(c) || ev.replyEventId ? undefined : "h";
-}
 /** The event an album row speaks for: its captioned item (caption, edits, reply target), else the last. */
 export const albumMain = (evs: MatrixEvent[]) => evs.findLast((e) => captionOf(e.getContent())) ?? evs.at(-1)!;
 const rowEvents = (r: Row) => (r.type === "album" ? r.ids : r.type === "msg" ? [r.id] : []);
@@ -97,10 +92,14 @@ async function openWindow(room: Room, id: string) {
 
 /** Scrolls to an event, opening the history around it if it isn't loaded; false if it can't be found. */
 export type Jumper = (eventId: string, maxPages?: number) => Promise<boolean>;
-type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObject<Jumper | null> };
+// peek: built off-screen before the chat is open (main.tsx), or sliding away after it closed: nobody is reading it
+type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObject<Jumper | null>; peek?: boolean };
 
-export function Timeline({ room, thread, actions, jumpRef }: Props) {
-  useTick(client, EVENTS);
+export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
+  useTick(room, ROOM_EVENTS);
+  useTick(client, EVENT_EVENTS, (e?: MatrixEvent) => e?.getRoomId() === room.roomId);
+  useTick(client, CLIENT_EVENTS);
+  const rowVersion = useRowVersions(room);
   useTick(thread, THREAD_EVENTS); // thread loads its own events and resets its timeline; the client doesn't re-emit that
   const live: EventTimeline = thread ? thread.liveTimeline : room.getLiveTimeline();
   // what's shown: the live timeline, or (after jumping to an old event) a window around it that grows both ways.
@@ -177,10 +176,12 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
     el.addEventListener("keydown", (e) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) unpin(); });
   }, []);
 
+  // an album still uploading is one pending bubble: the echoes of its photos already sent stay out of the list until it settles
+  const pendingAlbums = new Set(useUploads(room.roomId, thread?.id ?? null).flatMap((u) => (u.album ? [u.album.id] : [])));
   const byId = new Map<string, MatrixEvent>();
   const msgs: Msg[] = [];
   for (const ev of events) {
-    if (!shown(ev)) continue;
+    if (!shown(ev) || pendingAlbums.has(ev.getContent()["app.panbeh.album"]?.id)) continue;
     const id = rowId(ev);
     byId.set(id, ev);
     msgs.push({ id, sender: ev.getSender()!, ts: ev.getTs(), kind: isMessage(ev) ? "msg" : "notice", album: isMessage(ev) ? albumOf(ev) : undefined });
@@ -344,14 +345,14 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
   const attentive = useAttentive();
   const lastEv = events.at(-1);
   useEffect(() => {
-    if (!atBottom || !settled || !atLive || !lastEv || lastEv.status || !attentive) return;
+    if (peek || !atBottom || !settled || !atLive || !lastEv || lastEv.status || !attentive) return;
     clearLocalUnread(room, thread?.id); // even when no receipt follows: the server never gets to say zero
     if (lastEv.getSender() === me()) return;
     if (room.hasUserReadEvent(me(), lastEv.getId()!)) return;
     client.sendReadReceipt(lastEv).catch(() => {});
     // fully-read marker (where the divider goes next time) only; the receipt above keeps its thread semantics
     if (!thread) client.setRoomReadMarkers(room.roomId, lastEv.getId()!).catch(() => {});
-  }, [atBottom, settled, atLive, lastEv, room, attentive]);
+  }, [atBottom, settled, atLive, lastEv, room, attentive, peek]);
 
   // jump to an event (pinned messages): page back until it's loaded, then scroll once its row renders
   const [target, setTarget] = useState<string | null>(null);
@@ -538,12 +539,42 @@ export function Timeline({ room, thread, actions, jumpRef }: Props) {
         : r.type === "unread" ? <div className="unread-divider">{t("timeline.unread")}</div>
         : r.type === "album" ? (() => {
           const evs = r.ids.map((id) => byId.get(id)!);
-          return <Message ev={albumMain(evs)} album={evs} room={room} first={r.first} last={r.last} actions={actions} flash={evs.some((e) => flash === e.getId())} enter={enterKey === r.key} />;
+          return <Message ev={albumMain(evs)} album={evs} v={rowVersion(evs)} room={room} first={r.first} last={r.last} actions={actions} flash={evs.some((e) => flash === e.getId())} enter={enterKey === r.key} />;
         })()
-        : <Message ev={byId.get(r.id)!} room={room} first={r.first} last={r.last} actions={actions} flash={flash === byId.get(r.id)!.getId()} enter={enterKey === r.key} />}</div>}
+        : <Message ev={byId.get(r.id)!} v={rowVersion([byId.get(r.id)!])} room={room} first={r.first} last={r.last} actions={actions} flash={flash === byId.get(r.id)!.getId()} enter={enterKey === r.key} />}</div>}
     />
     </div>
   );
+}
+
+/** Each message row's version, for Message's memo: counted up for an event when it, or something on it (a reaction, an edit,
+ *  its thread, the message it quotes), changes; for every row when something they all show may have (names, pins, the
+ *  block list, a redaction, a reset). The SDK changes events in place, so the events themselves can't say. */
+function useRowVersions(room: Room) {
+  const ref = useRef({ all: 0, by: new Map<string, number>() });
+  useEffect(() => {
+    const V = ref.current;
+    const touch = (id?: string | null) => { if (id) V.by.set(id, (V.by.get(id) ?? 0) + 1); };
+    const all = () => { V.all++; forgetCleanHtml(); };
+    const onEvent = (e?: MatrixEvent) => {
+      if (!e || e.getRoomId() !== room.roomId) return;
+      // a redaction strips the relation it would be found by; state: pins, power levels
+      if (e.isRedaction() || e.isState()) return void V.all++;
+      touch(e.getId()); touch(e.getTxnId()); touch(e.getRelation()?.event_id); touch(e.threadRootId);
+    };
+    const onThread = (th?: Thread) => touch(th?.id);
+    const roomOn: [string, (...a: never[]) => void][] = [
+      [RoomEvent.Timeline, onEvent], [RoomEvent.LocalEchoUpdated, onEvent], [RoomEvent.Redaction, all], [RoomEvent.RedactionCancelled, all],
+      [RoomEvent.TimelineReset, all], [RoomStateEvent.Members, all], [ThreadEvent.Update, onThread], [ThreadEvent.NewReply, onThread],
+    ];
+    const clientOn: [string, (...a: never[]) => void][] = [...EVENT_EVENTS.map((n) => [n, onEvent] as [string, typeof onEvent]), [ClientEvent.AccountData, all]];
+    const R = room as unknown as { on(e: string, f: unknown): void; off(e: string, f: unknown): void }, C = client as unknown as typeof R;
+    roomOn.forEach(([e, f]) => R.on(e, f));
+    clientOn.forEach(([e, f]) => C.on(e, f));
+    return () => { roomOn.forEach(([e, f]) => R.off(e, f)); clientOn.forEach(([e, f]) => C.off(e, f)); };
+  }, [room]);
+  const n = (id?: string | null) => (id ? ref.current.by.get(id) ?? 0 : "");
+  return (evs: MatrixEvent[]) => ref.current.all + evs.map((e) => `|${e.getId()}:${e.status}:${n(e.getId())}:${n(e.getTxnId())}:${n(e.replyEventId)}`).join("");
 }
 
 /** Telegram's thread and @ buttons over the ↓: each tap takes the oldest unread one not taken yet while the chat is open. */
@@ -551,17 +582,19 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
   const taken = useRef(new Set<string>());
   const [searching, setSearching] = useState(false);
   const [gaveUp, setGaveUp] = useState(false); // the server counts mentions we can't find (read point too far back, or stale)
-  const threads = unreadThreads(room).filter((th) => !taken.current.has(th.id));
+  const lastThread = useRef(0); // root time of the thread jumped to last: the button cycles on from there
+  const threads = unreadThreads(room);
   const found = unreadMentions(room);
   const mentions = found.filter((e) => !taken.current.has(e.getId()!));
   // the server's count also has mentions not loaded yet (before what's shown); taken ones stay unread until read
   const left = gaveUp ? mentions.length : Math.max(mentions.length, unreadCount(room, NotificationCountType.Highlight) - (found.length - mentions.length));
 
-  const openThread = async () => {
-    const th = threads[0];
-    taken.current.add(th.id);
-    const root = th.rootEvent ?? await loadEvent(room, th.id).catch(() => null);
-    if (root) actions.thread?.(root);
+  // scrolls the chat to the thread's root (its replies row shows the unread badge); opening it is up to the reader
+  const nextThread = () => {
+    const ts = (th: (typeof threads)[number]) => th.rootEvent?.getTs() ?? 0;
+    const th = threads.find((t) => ts(t) > lastThread.current) ?? threads[0]; // past the last one: wrap round
+    lastThread.current = ts(th);
+    actions.jump?.(th.id);
   };
   const nextMention = async () => {
     const untaken = () => unreadMentions(room).find((e) => !taken.current.has(e.getId()!));
@@ -584,7 +617,7 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
 
   return <>
     {threads.length > 0 && (
-      <button className="tl-fab" onClick={openThread} title={t("timeline.nextThread")} aria-label={t("timeline.nextThread")}>
+      <button className="tl-fab" onClick={nextThread} title={t("timeline.nextThread")} aria-label={t("timeline.nextThread")}>
         <Icon name="thread" />
         <span className="badge">{num(threads.length)}</span>
       </button>
@@ -608,49 +641,65 @@ const COMPONENTS = {
 };
 
 function PendingUploads({ roomId, threadId }: Ctx) {
-  return useUploads(roomId, threadId).map((u) => <PendingUpload key={u.id} u={u} />);
+  return albumUploads(useUploads(roomId, threadId)).map((g) => !Array.isArray(g) ? <PendingUpload key={g.id} u={g} />
+    : g.length === 1 ? <PendingUpload key={g[0].id} u={g[0]} /> // a lone survivor of a cancel is an ordinary single upload
+    : <PendingUpload key={"a" + g[0].id} u={g[0]} group={g} />);
 }
 
 function Ring({ u }: { u: Upload }) {
   return <ProgressRing f={u.error ? 0 : u.loaded ? Math.min(1, u.loaded / (u.total || 1)) : 0.04} label={t("upload.cancel")} onClick={() => cancelUpload(u.id)} />;
 }
 
-function PendingUpload({ u }: { u: Upload }) {
+/** The preview of one pending photo/video with its ring (alone in a bubble, or a cell of an album's grid). */
+function UpBox({ u, cell }: { u: Upload; cell?: boolean }) {
+  const [size, setSize] = useState<{ w: number; h: number }>(); // the preview's, so the bubble keeps the size it'll have once sent
+  const note = !!u.extra?.["app.panbeh.video_note"], b = mediaBox(size?.w, size?.h, u.framed ? FRAMED_MIN_W : undefined), fill = !cell && !note && b.fill;
+  return (
+    <div className={"media-box up-box" + (u.done ? " done" : "") + (note ? " note" : "") + (fill ? " fill" : "")} style={note || cell ? undefined : boxStyle(b)}>
+      {u.file.type.startsWith("video/")
+        ? <video src={u.previewUrl} preload="metadata" muted onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
+        : <>{fill && <img decoding="async" className="media-blur" src={u.previewUrl} alt="" />}<img decoding="async" src={u.previewUrl} alt="" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} /></>}
+      {!u.error && !u.done && <Ring u={u} />}
+      {u.error && <span className="up-state">{t("upload.failed")}</span>}
+    </div>
+  );
+}
+
+function PendingUpload({ u, group }: { u: Upload; group?: Upload[] }) {
   const queued = !u.loaded && !u.error;
   const state = u.error ? t("upload.failed") : queued ? t("upload.queued") : `${formatSize(u.loaded)} / ${formatSize(u.total)}`;
   const voice = !!u.extra && isVoice(u.extra);
-  const [size, setSize] = useState<{ w: number; h: number }>(); // the preview's, so the bubble keeps the size it'll have once sent
-  const note = !!u.extra?.["app.panbeh.video_note"], b = mediaBox(size?.w, size?.h, u.framed ? FRAMED_MIN_W : undefined), fill = !note && b.fill;
+  const failed = (group ?? [u]).filter((x) => x.error);
+  const capped = (group ?? [u]).find((x) => x.caption), room = capped && client.getRoom(u.roomId);
   return (
-    <div className="row"><div className={"msg mine first last" + (u.error ? " failed" : "")}><div className="msg-col">
+    <div className="row"><div className={"msg mine first last" + (failed.length ? " failed" : "")}><div className="msg-col">
       <div className={"bubble" + (u.previewUrl && !voice ? " media" : "")} dir="auto">
-        {voice ? (
+        {group ? (
+          <div className={"album n" + Math.min(group.length, 5)}>
+            {group.map((x, i) => <div key={x.id} className="album-cell" style={group.length > 4 ? { gridColumn: `span ${albumSpan(i, group.length)}` } : undefined}><UpBox u={x} cell /></div>)}
+          </div>
+        ) : voice ? (
           // looks like the voice note it becomes, the ring where play will be
           <AudioPlayer track={{ id: "upload:" + u.id, load: () => Promise.resolve(u.previewUrl!), duration: audioDuration(u.extra!),
             waveform: (u.extra!["org.matrix.msc1767.audio"] as { waveform?: number[] } | undefined)?.waveform }}
             lead={u.error ? <span className="file-icon"><Icon name="mic" /></span> : <Ring u={u} />} />
         ) : u.previewUrl ? (
-          <div className={"media-box up-box" + (note ? " note" : "") + (fill ? " fill" : "")} style={note ? undefined : boxStyle(b)}>
-            {u.file.type.startsWith("video/")
-              ? <video src={u.previewUrl} preload="metadata" muted onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
-              : <>{fill && <img className="media-blur" src={u.previewUrl} alt="" />}<img src={u.previewUrl} alt="" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} /></>}
-            {!u.error && <Ring u={u} />}
-            {u.error && <span className="up-state">{state}</span>}
-          </div>
+          <UpBox u={u} />
         ) : (
           <div className="file-row">
             {u.error ? <span className="file-icon"><Icon name="file" /></span> : <Ring u={u} />}
             <span><b>{bdi(u.file.name)}</b><small dir="auto">{state}</small></span>
           </div>
         )}
+        {capped && room && !voice && <Caption c={{ ...capped.extra, body: capped.caption }} room={room} onUser={() => {}} />}
       </div>
     </div>
-    {u.error && (
-      <div className="msg-actions">
-        <button title={t("msg.resend")} aria-label={t("msg.resend")} onClick={u.retry}><Icon name="send" size={17} /></button>
-        <button title={t("common.delete")} aria-label={t("common.delete")} onClick={() => cancelUpload(u.id)}><Icon name="trash" size={17} /></button>
+    {failed.map((x) => (
+      <div className="msg-actions" key={x.id}>
+        <button title={t("msg.resend")} aria-label={t("msg.resend")} onClick={x.retry}><Icon name="send" size={17} /></button>
+        <button title={t("common.delete")} aria-label={t("common.delete")} onClick={() => cancelUpload(x.id)}><Icon name="trash" size={17} /></button>
       </div>
-    )}
+    ))}
     </div></div>
   );
 }

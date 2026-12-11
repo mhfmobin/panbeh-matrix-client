@@ -19,7 +19,7 @@ export function Avatar({ mxc, name, id, size = 42 }: { mxc?: string | null; name
   const letter = [...name.replace(/^[@#!]/, "")][0]?.toUpperCase() ?? "?";
   return (
     <div className="avatar" style={{ width: size, height: size, fontSize: size * 0.42, background: url ? undefined : colorFor(id) }}>
-      {url ? <img src={url} alt="" draggable={false} /> : letter}
+      {url ? <img decoding="async" src={url} alt="" draggable={false} /> : letter}
     </div>
   );
 }
@@ -264,6 +264,8 @@ function callLine(ev: MatrixEvent, who: string, video: boolean, o: CallOutcome) 
 export const isGroupChat = (room: Room) => room.getJoinedMemberCount() > 2;
 
 export const me = () => client.getSafeUserId();
+/** Whether we may delete this message: our own, or we hold redaction rights in the room. */
+export const canRedact = (room: Room | null | undefined, ev: MatrixEvent) => ev.getSender() === me() || !!room?.currentState.maySendRedactionForEvent(ev, me());
 
 export function formatSize(n: number) {
   const u = [t("size.b"), t("size.kb"), t("size.mb"), t("size.gb")];

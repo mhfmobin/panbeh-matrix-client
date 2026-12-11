@@ -5,7 +5,7 @@ import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent } from "../
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
-import { clock, neshanUrl, num, stamp, stepMatch, textDir } from "../logic.ts";
+import { clock, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
 import { geoClick } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
@@ -22,7 +22,7 @@ import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
 import { ForwardSheet } from "./Forward.tsx";
 import { pendingJump, SearchCtx, SearchList, useChatSearch, type SearchMark } from "./Search.tsx";
-import { MediaViewer, timelineMedia } from "./Media.tsx";
+import { MediaViewer, pageAround, timelineMedia } from "./Media.tsx";
 import { Predecessor, Upgraded } from "./Admin.tsx";
 import { liveBeacons, onBeaconChange, sharingIn, stopSharing, useLiveLocation } from "../liveLocation.ts";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
@@ -32,8 +32,8 @@ import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
 import { bumpOpen } from "../searchRecent.ts";
 
-export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
-  useTick(client, ["Room.myMembership", "Room.name"]);
+export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; onBack: () => void }) {
+  useTick(room, ["Room.myMembership", "Room.name"]);
   const seen = usePresence(isDirect(room) && room.getMyMembership() === KnownMembership.Join ? dmPeer(room) : undefined);
   const status = useSyncStatus();
   // lazy-loaded sync only has members who spoke recently; thread replies (/relations) bring none, so senders showed as IDs
@@ -49,6 +49,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   const fromList = useRef(false); // the open thread came from a card: back returns to the list
   const [viewing, setViewing] = useState<MatrixEvent | null>(null);
   const [info, setInfo] = useState(false);
+  const [infoTab, setInfoTab] = useState<MediaKind>();
   const [seenFor, setSeenFor] = useState<MatrixEvent | null>(null);
   const [reactionsFor, setReactionsFor] = useState<MatrixEvent | null>(null);
   const [profile, setProfile] = useState<string | null>(null);
@@ -341,7 +342,7 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
             <SearchCtx.Provider value={mark}>
               <div className="search-tl" inert={!!search?.list}>{/* stays mounted under the list: it keeps its scroll place */}
-                <Timeline room={room} actions={actions} jumpRef={jumper} />
+                <Timeline room={room} actions={actions} jumpRef={jumper} peek={peek} />
               </div>
               {search?.list && <SearchList s={cs} onPick={pickRow} />}
             </SearchCtx.Provider>
@@ -377,12 +378,12 @@ export function Room({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
           <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={setSeenFor} reactions={setReactionsFor} profile={setProfile} forward={forward1} /></>}
         </aside>
       )}
-      {info && <RoomInfo room={room} onClose={() => setInfo(false)} onSearch={openSearch} />}
+      {info && <RoomInfo room={room} tab={infoTab} forward={forward1} onClose={() => { setInfo(false); setInfoTab(undefined); }} onSearch={openSearch} />}
       {seenFor && <SeenBy room={room} ev={seenFor} onClose={() => setSeenFor(null)} />}
       {reactionsFor && <ReactedBy room={room} ev={reactionsFor} onClose={() => setReactionsFor(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}
       {forwarding && <ForwardSheet evs={forwarding} onClose={() => setForwarding(null)} onSent={() => setSel(null)} />}
-      {viewing && <MediaViewer items={timelineMedia(room, viewing)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} />}
+      {viewing && <MediaViewer items={() => timelineMedia(room, viewing)} load={(older) => pageAround(room, viewing, older)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} actions={{ reply: !viewing.threadRootId || viewing.isThreadRoot ? actions.reply : undefined, forward: forward1, showAll: () => { setViewing(null); setInfoTab("media"); setInfo(true); } }} />}
     </section>
   );
 }

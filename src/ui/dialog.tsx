@@ -67,7 +67,7 @@ export const editable = (f: File) => /^image\/(jpeg|png|webp|bmp|avif|heic|heif)
 /** A picked profile or room photo, cropped square in the editor first (GIFs and SVGs as they are); null: cancelled. */
 export const editAvatar = (f: File) => (editable(f) ? editImage(f, { avatar: true }) : Promise.resolve(f));
 
-export async function editImage(file: File, o: { avatar?: boolean; room?: Room } = {}): Promise<File | null> {
+export async function editImage(file: File, o: { avatar?: boolean; room?: Room; tool?: "crop" | "draw" | "adjust" } = {}): Promise<File | null> {
   const { ImageEditor } = await import("./ImageEditor.tsx");
   return new Promise((resolve) => {
     const host = document.body.appendChild(document.createElement("div"));

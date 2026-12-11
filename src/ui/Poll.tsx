@@ -1,5 +1,5 @@
 import { t } from "../i18n.ts";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { M_POLL_END, M_POLL_KIND_DISCLOSED, M_POLL_KIND_UNDISCLOSED, M_POLL_RESPONSE, M_POLL_START, PollEvent, type MatrixEvent, type Poll, type Room } from "matrix-js-sdk";
 import { PollStartEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollStartEvent.js";
@@ -7,12 +7,11 @@ import { PollResponseEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollRe
 import { PollEndEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollEndEvent.js";
 import { client } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
-import { num, tallyPoll } from "../logic.ts";
-import { Icon } from "../icons.tsx";
+import { dropEmptyRow, moveItem, num, POLL_MAX, pollMaxPicks, pollRows, tallyPoll } from "../logic.ts";
+import { Icon, type IconName } from "../icons.tsx";
 import { errText, me, parsePoll, Sheet } from "./common.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 
-const MAX_ANSWERS = 20;
 // ponytail: Matrix has no anonymous polls; votes stay signed events, so this only asks clients (ours) not to show names
 const ANONYMOUS = "ir.panbeh.poll.anonymous";
 
@@ -28,59 +27,110 @@ const responsesOf = (poll: Poll) => {
   return responses.get(poll)!;
 };
 
-/** New poll, or (edit) a replacement for one nobody has voted on yet. Sent with the unstable types, which every client reads. */
-export function PollForm({ room, threadId, edit, onClose }: { room: Room; threadId: string | null; edit?: MatrixEvent; onClose: () => void }) {
+/** New poll, or (edit) a replacement for one nobody has voted on yet. Sent with the unstable types, which every client reads.
+ *  `head` places the ready «Create» button, so the sheet and the edit page each put it in their own header. */
+export function PollEditor({ room, threadId, edit, onDone, head, autoFocus }: { room: Room; threadId: string | null; edit?: MatrixEvent; onDone: () => void; head: (create: ReactNode) => ReactNode; autoFocus?: boolean }) {
   const old = edit ? parsePoll(edit) : null;
   const [question, setQuestion] = useState(old?.question.text ?? "");
-  const [answers, setAnswers] = useState(old ? old.answers.map((a) => a.text) : ["", ""]);
+  const nextId = useRef(0);
+  const row = (text: string) => ({ id: nextId.current++, text }); // stable keys, so focus stays put when a row is removed
+  const [items, setItems] = useState(() => { // the last row is always a blank one to type into
+    const r = old ? old.answers.map((a) => a.text) : [];
+    return (r.length < POLL_MAX ? [...r, ...(r.length ? [""] : ["", ""])] : r).map(row);
+  });
+  const rows = items.map((x) => x.text);
   const [multi, setMulti] = useState((old?.maxSelections ?? 1) > 1);
+  const [picked, setPicked] = useState<number | null>(old && old.maxSelections > 1 && old.maxSelections < old.answers.length ? old.maxSelections : null);
   const [hidden, setHidden] = useState(!!old && M_POLL_KIND_UNDISCLOSED.matches(old.rawKind));
-  const [anonymous, setAnonymous] = useState(!!edit?.getContent()[ANONYMOUS]);
   const [busy, setBusy] = useState(false);
-  const opts = answers.map((a) => a.trim()).filter(Boolean);
+  const [drag, setDrag] = useState<{ i: number; dy: number } | null>(null);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const y0 = useRef(0);
+  const focusAt = useRef<number | null>(null);
+  useEffect(() => { if (focusAt.current !== null) inputs.current[focusAt.current]?.focus(); focusAt.current = null; }, [items]);
+  const opts = rows.map((a) => a.trim()).filter(Boolean);
+  const picks = pollMaxPicks(opts.length, picked);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setBusy(true);
     const kind = (hidden ? M_POLL_KIND_UNDISCLOSED : M_POLL_KIND_DISCLOSED).name;
-    const content = { ...PollStartEvent.from(question.trim(), opts, kind, multi ? opts.length : 1).serialize().content, ...(anonymous && { [ANONYMOUS]: true }) };
+    const keepAnon = edit?.getContent()[ANONYMOUS]; // the form has no anonymous switch, but an edit keeps what the poll had
+    const content = { ...PollStartEvent.from(question.trim(), opts, kind, multi ? picks : 1).serialize().content, ...(keepAnon && { [ANONYMOUS]: true }) };
     try {
       if (edit) await client.sendEvent(room.roomId, M_POLL_START.name as never, {
         ...content, "m.new_content": content, "m.relates_to": { rel_type: "m.replace", event_id: edit.getId()! },
       } as never);
       else await client.sendEvent(room.roomId, threadId, M_POLL_START.name as never, content as never);
-      onClose();
+      onDone();
     } catch (err) {
       alertDialog(errText(err));
       setBusy(false);
     }
   }
 
-  const setAnswer = (i: number, v: string) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)));
+  const drop = (i: number, to: number) => setItems((r) => { // the blank last row stays last: it has no grip action and nothing lands below it
+    const last = r[r.length - 1].text === "" && r.length < POLL_MAX ? r.length - 2 : r.length - 1;
+    return i > last ? r : moveItem(r, i, Math.min(Math.max(to, 0), last));
+  });
+  const grip = (i: number) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { e.currentTarget.setPointerCapture(e.pointerId); y0.current = e.clientY; setDrag({ i, dy: 0 }); },
+    onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => { if (drag?.i === i) setDrag({ i, dy: e.clientY - y0.current }); },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (drag?.i !== i) return;
+      drop(i, i + Math.round(drag.dy / (e.currentTarget.closest(".pe-opt") as HTMLElement).offsetHeight));
+      setDrag(null);
+    },
+    onPointerCancel: () => setDrag(null),
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); drop(i, i + (e.key === "ArrowUp" ? -1 : 1)); } },
+  });
+  const create = <button type="button" className="pe-create" disabled={busy || !question.trim() || opts.length < 2} onClick={submit}>{edit ? t("common.save") : t("poll.create")}</button>;
+  const tile = (c: string, icon: IconName) => <i className="st-sq" style={{ "--c": c } as CSSProperties}><Icon name={icon} size={19} /></i>;
   return (
-    <Sheet title={edit ? t("poll.editTitle") : t("poll.new")} onClose={onClose}>
-      <form className="form" onSubmit={submit}>
-        <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.question")} aria-label={t("poll.question")} dir="auto" required autoFocus />
+    <div className="pe">
+      {head(create)}
+      <section className="pe-card">
+        <h3>{t("poll.question")}</h3>
+        <input className="pe-in" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.ask")} aria-label={t("poll.question")} dir={question ? "auto" : undefined} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[0]?.focus(); } }} autoFocus={autoFocus} />
+      </section>
+      <section className="pe-card">
         <h3>{t("poll.options")}</h3>
-        {answers.map((a, i) => (
-          <div key={i} className="poll-edit-opt">
-            <input value={a} onChange={(e) => setAnswer(i, e.target.value)} placeholder={t("poll.option", { n: i + 1 })} aria-label={t("poll.option", { n: i + 1 })} dir="auto" />
-            {answers.length > 2 && (
-              <button type="button" className="icon-btn" aria-label={t("poll.removeOption")} onClick={() => setAnswers((x) => x.filter((_, j) => j !== i))}><Icon name="close" size={18} /></button>
-            )}
+        {items.map(({ id, text: a }, i) => (
+          <div key={id} className={"pe-opt" + (drag?.i === i ? " drag" : "")} style={drag?.i === i ? { translate: `0 ${drag.dy}px` } : undefined}>
+            <button type="button" className="pe-grip" disabled={!a && i === rows.length - 1 && rows.length < POLL_MAX} aria-label={t("poll.reorder")} {...grip(i)}><Icon name="list" size={20} /></button>
+            <input ref={(el) => { inputs.current[i] = el; }} className="pe-in" value={a} dir={a ? "auto" : undefined} placeholder={t("poll.option", { n: num(i + 1) })} aria-label={t("poll.option", { n: num(i + 1) })}
+              onChange={(e) => setItems((r) => pollRows(rows, i, e.target.value).map((text, k) => (k < r.length ? { ...r[k], text } : row(text))))}
+              onBlur={() => setItems((r) => (dropEmptyRow(r.map((x) => x.text), i).length < r.length ? r.filter((_, k) => k !== i) : r))}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[i + 1]?.focus(); } if (e.key === "Backspace" && !a && i > 0) { e.preventDefault(); const n = dropEmptyRow(rows, i); if (n === rows) inputs.current[i - 1]?.focus(); else { focusAt.current = i - 1; setItems((r) => r.filter((_, k) => k !== i)); } } }} />
           </div>
         ))}
-        {answers.length < MAX_ANSWERS && (
-          <div className="row-actions"><button type="button" onClick={() => setAnswers((a) => [...a, ""])}><Icon name="plus" /> {t("poll.addOption")}</button></div>
+        {rows.length < POLL_MAX && (
+          <button type="button" className="pe-add" onClick={() => { focusAt.current = rows.length; setItems((r) => [...r, row("")]); }}>
+            <i className="pe-plus"><Icon name="plus" size={18} /></i>{t("poll.addOptionRow")}
+          </button>
         )}
-        <label className="switch-row"><span>{t("poll.multi")}<small>{t("poll.multiHint")}</small></span>
+      </section>
+      {opts.length < POLL_MAX && <p className="pe-note">{t("poll.moreLeft", { count: POLL_MAX - opts.length })}</p>}
+      <section className="pe-card">
+        <h3>{t("poll.settings")}</h3>
+        <label className="pe-row">{tile("#f5a623", "checks")}<span><b>{t("poll.multi")}</b><small>{t("poll.multiHint")}</small></span>
           <input type="checkbox" role="switch" checked={multi} onChange={(e) => setMulti(e.target.checked)} /></label>
-        <label className="switch-row"><span>{t("poll.hidden")}<small>{t("poll.hiddenHint")}</small></span>
+        {multi && (
+          <div className="pe-row pe-step"><span><b>{t("poll.maxPicks", { count: num(picks) })}</b></span>
+            <button type="button" className="icon-btn" aria-label={t("poll.fewer")} disabled={picks <= 2} onClick={() => setPicked(pollMaxPicks(opts.length, picks - 1))}><Icon name="minus" size={18} /></button>
+            <button type="button" className="icon-btn" aria-label={t("poll.more")} disabled={picks >= opts.length} onClick={() => setPicked(pollMaxPicks(opts.length, picks + 1))}><Icon name="plus" size={18} /></button>
+          </div>
+        )}
+        <label className="pe-row">{tile("#8e5cf0", "lock")}<span><b>{t("poll.hidden")}</b><small>{t("poll.hiddenHint")}</small></span>
           <input type="checkbox" role="switch" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /></label>
-        <label className="switch-row"><span>{t("poll.anon")}<small>{t("poll.anonHint")}</small></span>
-          <input type="checkbox" role="switch" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} /></label>
-        <button className="primary" disabled={busy || !question.trim() || opts.length < 2}>{edit ? t("common.save") : t("poll.send")}</button>
-      </form>
+      </section>
+    </div>
+  );
+}
+
+export function PollEditPage({ room, edit, onClose }: { room: Room; edit: MatrixEvent; onClose: () => void }) {
+  return (
+    <Sheet title={t("poll.editTitle")} onClose={onClose}>
+      <PollEditor room={room} threadId={null} edit={edit} onDone={onClose} head={(c) => <div className="pe-top">{c}</div>} />
     </Sheet>
   );
 }
@@ -114,10 +164,9 @@ export function PollBody({ ev, room }: { ev: MatrixEvent; room: Room }) {
 
   function vote(id: string) {
     if (ended || !poll) return;
-    const next = max === 1 ? [id] : mine.includes(id) ? mine.filter((x) => x !== id) : [...mine, id].slice(-max);
-    if (max === 1 && mine[0] === id) return;
+    const next = mine.includes(id) ? mine.filter((x) => x !== id) : max === 1 ? [id] : [...mine, id].slice(-max);
     setPending({ answers: next, at: votes.length });
-    // empty selection = a spoiled vote, which is how a multi-choice voter takes their vote back
+    // empty selection = a spoiled vote (MSC3381): a second tap on your only pick takes the vote back
     client.sendEvent(room.roomId, M_POLL_RESPONSE.name as never, PollResponseEvent.from(next, poll.pollId).serialize().content as never)
       .catch((e) => { setPending(null); alertDialog(errText(e)); });
   }
@@ -157,7 +206,7 @@ export function PollBody({ ev, room }: { ev: MatrixEvent; room: Room }) {
         {canEnd && <button onClick={end}>{t("poll.end")}</button>}
       </div>
       {/* portal: a fixed sheet inside the virtualized bubble would be clipped and catch its clicks */}
-      {editing && createPortal(<PollForm room={room} threadId={null} edit={ev} onClose={() => setEditing(false)} />, document.body)}
+      {editing && createPortal(<PollEditPage room={room} edit={ev} onClose={() => setEditing(false)} />, document.body)}
     </div>
   );
 }

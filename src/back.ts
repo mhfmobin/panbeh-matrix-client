@@ -13,7 +13,7 @@ export function pushBack(fn: Handler, opts?: { low?: boolean }) {
   return () => { const i = s.lastIndexOf(fn); if (i >= 0) s.splice(i, 1); };
 }
 
-const OVERLAY = "[role=dialog], [role=menu], [role=listbox], .composer-mode, .select-bar";
+export const OVERLAY = "[role=dialog], [role=menu], [role=listbox], .composer-mode, .select-bar";
 /** Whether a menu, sheet, reply bar or selection is open: back closes that first. */
 const openOverlays = () => [...document.querySelectorAll(OVERLAY)].filter((el) => !el.closest("[hidden]")); // a hidden composer (search mode) has no reply bar to close
 export const overlayOpen = () => openOverlays().length > 0;
