@@ -164,10 +164,9 @@ export function PollBody({ ev, room }: { ev: MatrixEvent; room: Room }) {
 
   function vote(id: string) {
     if (ended || !poll) return;
-    const next = max === 1 ? [id] : mine.includes(id) ? mine.filter((x) => x !== id) : [...mine, id].slice(-max);
-    if (max === 1 && mine[0] === id) return;
+    const next = mine.includes(id) ? mine.filter((x) => x !== id) : max === 1 ? [id] : [...mine, id].slice(-max);
     setPending({ answers: next, at: votes.length });
-    // empty selection = a spoiled vote, which is how a multi-choice voter takes their vote back
+    // empty selection = a spoiled vote (MSC3381): a second tap on your only pick takes the vote back
     client.sendEvent(room.roomId, M_POLL_RESPONSE.name as never, PollResponseEvent.from(next, poll.pollId).serialize().content as never)
       .catch((e) => { setPending(null); alertDialog(errText(e)); });
   }
