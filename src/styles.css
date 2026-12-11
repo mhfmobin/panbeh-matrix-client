@@ -1086,6 +1086,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .pe-in:focus-visible { outline: none; }
 .pe-in { caret-color: var(--accent); }
 .ms-sheet.ms-poll.kb .ms-foot { transform: translateY(100%); visibility: hidden; transition: none; } /* the tabs would cover the form above the keyboard; they slide back after it */
+.ms-sheet.ms-poll.kb .ms-panel { margin-top: 0; border-radius: 0; } /* typing: full screen */
 .pe-in { display: block; flex: 1; width: 100%; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .pe-opt { position: relative; display: flex; align-items: center; min-height: 56px; background: inherit; }
 .pe-opt:not(:last-of-type)::after { content: ""; position: absolute; inset-inline: 56px 20px; bottom: 0; height: 1px; background: color-mix(in srgb, var(--text) 12%, transparent); } /* inset from the text start */
