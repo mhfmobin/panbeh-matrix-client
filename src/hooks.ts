@@ -108,14 +108,15 @@ export function usePromise<T>(p: Promise<T> | null | undefined): T | undefined {
 }
 
 /** Who else is typing in `room`; re-renders only for typing in this room, not the client's every typing event. */
-export function useTyping(room: Room) {
+export function useTyping(room?: Room) {
   const [, bump] = useState(0);
   useEffect(() => {
+    if (!room) return;
     const on = (_e: MatrixEvent, m: RoomMember) => { if (m.roomId === room.roomId) bump((n) => n + 1); };
     client.on(RoomMemberEvent.Typing, on);
     return () => { client.off(RoomMemberEvent.Typing, on); };
   }, [room]);
-  return room.getMembers().filter((m) => m.typing && m.userId !== client.getUserId());
+  return !room ? [] : room.getMembers().filter((m) => m.typing && m.userId !== client.getUserId());
 }
 
 // ---------- rooms ----------

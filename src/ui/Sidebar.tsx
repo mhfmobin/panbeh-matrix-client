@@ -105,7 +105,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     });
     return () => cancelAnimationFrame(raf);
   }, [listKey, inCalls, typing, searchList]);
-  const shown = rows.filter((r) => (q ? normalize(r.room.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)));
+  const shown = listed.filter((r) => (q ? normalize(nameOf(r)).includes(q) : inFolder(r, inArchiveView ? "archive" : active)));
   const unreadIn = (id: string) => listed.filter((r) => isUnread(r) && inFolder(r, id)).length;
   const unreadChats = listed.filter((r) => isUnread(r) && !r.muted).length;
   useEffect(() => { // saved as it's shown, for the next open
@@ -173,8 +173,8 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     if (b.active !== BASE_FOLDERS[0].id) { b.pick(BASE_FOLDERS[0].id); return true; }
     return false;
   }, { low: true }), []);
-  const item = (r: RoomRow, fromSearch = false) => (
-    <RoomItem row={r} active={r.id === selected} sig={rowSig(r)} onClick={() => { if (fromSearch) addRecent(r.id); onSelect(r.id); }} onMenu={(x, y) => setMenu({ row: r, x, y })} />
+  const item = (r: RoomRow | SnapRow, fromSearch = false) => (
+    <RoomItem row={r} active={r.id === selected} sig={"room" in r ? rowSig(r) : r} onClick={() => { if (fromSearch) addRecent(r.id); onSelect(r.id); }} onMenu={(x, y) => { if ("room" in r) setMenu({ row: r, x, y }); }} />
   );
 
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
@@ -238,8 +238,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         <div className="room-list scroll" onScroll={onList}><SearchStart rows={rows} onPick={(id) => { addRecent(id); onSelect(id); setQuery(""); searchInput.current?.blur(); }} /></div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
-          {snap ? <SnapList key={listKey} top={startTop(listKey)} onScrollEnd={onEnd} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
-            : loading // not a list still filling in from the sync cache: chats would land between the ones already shown
+          {loading && !snap // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : shown.length === 0 ? <EmptyList onScroll={onList} />
             : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} key={listKey} initialScrollTop={startTop(listKey)} data={shown} onScroll={onList} onScrollEnd={onEnd} components={TOP_SPACE} context={archiveRow} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
@@ -348,7 +347,8 @@ function SearchStart({ rows, onPick }: { rows: RoomRow[]; onPick: (id: string) =
   </>;
 }
 
-type ItemProps = { row: RoomRow; active: boolean; sig: string; onClick: () => void; onMenu: (x: number, y: number) => void };
+type ItemProps = { row: RoomRow | SnapRow; active: boolean; sig: unknown; onClick: () => void; onMenu: (x: number, y: number) => void };
+const nameOf = (r: RoomRow | SnapRow) => ("room" in r ? r.room.name : r.name);
 
 /** What a row shows, worked out when the list renders: the SDK changes events and rooms in place, so the old props can't
  *  be compared with the new. Typing, presence and ticks re-render themselves. The callbacks are left out: they only use
@@ -361,28 +361,31 @@ function rowSig(r: RoomRow) {
 }
 const RoomItem = memo(RoomItemInner, (a, b) => a.active === b.active && a.sig === b.sig);
 
+/** A chat's row, live or as saved (until the client has loaded its cache): one component, so the live list takes the
+ *  saved one's place without drawing a row again. */
 function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
-  const { room, last } = row;
-  const { click, handlers } = useLongPress(row.invite ? undefined : onMenu);
-  let { preview, emotes } = lastPreview(row);
+  const live = "room" in row ? row : undefined, room = live?.room, last = live?.last, kept = live ? undefined : (row as SnapRow);
+  const { click, handlers } = useLongPress(live && !row.invite ? onMenu : undefined);
+  let { preview, emotes } = live ? lastPreview(live) : { preview: kept!.preview, emotes: kept!.emotes && new Map(kept!.emotes) };
   const typers = useTyping(room);
   const typing = row.invite ? [] : typers;
   if (typing.length) preview = row.isDM ? t("typing.dm") : t("typing.single", { a: bdi(typing[0].name.split(" ")[0]) });
-  const draft = !typing.length && row.draft;
-  if (draft) { preview = draft.body.split("\n")[0]; emotes = emoteMap(room); } // composer text: this room's emoji
-  const mine = last && !row.invite && !isCallStart(last) && last.getSender() === me(); // sent/seen, like in the chat
+  const draft = !typing.length && (live ? live.draft?.body.split("\n")[0] : kept!.draft);
+  if (draft) { preview = draft; emotes = room && emoteMap(room); } // composer text: this room's emoji
+  const mine = last && room && !row.invite && !isCallStart(last) && last.getSender() === me(); // sent/seen, like in the chat
+  const saved = live ? live.kept?.ticks : !kept!.draft && kept!.ticks;
   const muted = !!row.muted;
   const bumped = useChange(row.unread);
   const previewChanged = useChange(preview, 350);
-  const mentioned = row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0;
+  const mentioned = room ? row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0 : kept!.mention;
   return (
-    <button className={"room-item" + (active && HILITE ? " active" : "")} data-room={room.roomId} onClick={click(onClick)} {...handlers}>
-      <span className="avatar-wrap"><RoomAvatar room={room} size={52} />{row.isDM && !row.invite && <OnlineDot room={room} />}</span>
+    <button className={"room-item" + (active && HILITE ? " active" : "")} data-room={row.id} onClick={click(onClick)} {...handlers}>
+      <span className="avatar-wrap"><Avatar mxc={room ? roomAvatarMxc(room) : kept!.avatar} name={nameOf(row)} id={row.id} size={52} />{room && row.isDM && !row.invite && <OnlineDot room={room} />}</span>
       <div className="room-item-body">
         <div className="room-item-top">
-          <span className="room-name">{room.name}</span>
+          <span className="room-name">{nameOf(row)}</span>
           {muted && <span className="room-muted" aria-label={t("chat.muted")}><Icon name="bellOff" size={14} /></span>}
-          <span className={"room-time" + (row.pinned ? " pinned" : "")}>{row.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{mine ? <Ticks ev={last} room={room} /> : row.kept?.ticks && <SavedTicks seen={row.kept.ticks === "seen"} />}{listTime(row.ts)}</span>
+          <span className={"room-time" + (row.pinned ? " pinned" : "")}>{row.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{mine ? <Ticks ev={last} room={room} /> : saved && <SavedTicks seen={saved === "seen"} />}{listTime(row.ts)}</span>
         </div>
         <div className="room-item-bottom">
           <span className={"room-preview" + (typing.length ? " typing" : "") + (previewChanged ? " changed" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
@@ -484,75 +487,7 @@ const firstRows = (rows: unknown[]) => Math.min(rows.length, 20);
 const SavedTicks = ({ seen }: { seen: boolean }) =>
   <span className={"tick" + (seen ? " read" : "")}><Icon name={seen ? "checks" : "check"} size={15} /></span>;
 
-/** A saved row, as RoomItem draws it; a tap opens the chat once the client is ready. */
-function SnapItem({ r, active, onClick }: { r: SnapRow; active: boolean; onClick: () => void }) {
-  return (
-    <button className={"room-item" + (active && HILITE ? " active" : "")} onClick={onClick}>
-      <span className="avatar-wrap"><Avatar mxc={r.avatar} name={r.name} id={r.id} size={52} /></span>
-      <div className="room-item-body">
-        <div className="room-item-top">
-          <span className="room-name">{r.name}</span>
-          {r.muted && <span className="room-muted" aria-label={t("chat.muted")}><Icon name="bellOff" size={14} /></span>}
-          <span className={"room-time" + (r.pinned ? " pinned" : "")}>{r.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{r.ticks && !r.draft && <SavedTicks seen={r.ticks === "seen"} />}{listTime(r.ts)}</span>
-        </div>
-        <div className="room-item-bottom">
-          <span className="room-preview">{r.draft ? <><span className="draft">{t("sidebar.draft")} </span>{r.draft}</>
-            : r.invite ? t("room.invite") : <EmoteText text={r.preview} emotes={r.emotes && new Map(r.emotes)} />}</span>
-          {r.mention && <span className="badge">@</span>}
-          {(r.unread > 0 || r.invite) ? <span className={"badge" + (r.muted ? " muted" : "")}>{r.invite ? "!" : num(r.unread)}</span>
-            : r.marked && <span className={"badge dot" + (r.muted ? " muted" : "")} aria-label={t("folder.unread")} />}
-        </div>
-      </div>
-    </button>
-  );
-}
-
 /** An empty folder still scrolls (the search folds in it too), so it sits in a scroller like the lists do. */
 const EmptyList = ({ onScroll }: { onScroll?: (e: React.UIEvent<HTMLElement>) => void }) =>
   <div className="room-list scroll empty-scroll" onScroll={onScroll}><div><p className="empty-list">{t("sidebar.empty")}</p></div></div>;
 
-function SnapList({ rows, selected, onSelect, onScroll, onScrollEnd, top = 0 }: { rows: SnapRow[]; selected?: string; onSelect: (id: string) => void; onScroll?: (e: React.UIEvent<HTMLElement>) => void; onScrollEnd?: (e: React.UIEvent<HTMLElement>) => void; top?: number }) {
-  const scroll = useScrollbar();
-  return rows.length === 0 ? <EmptyList onScroll={onScroll} />
-    : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} initialScrollTop={top} data={rows} onScroll={onScroll} onScrollEnd={onScrollEnd} components={TOP_SPACE} initialItemCount={firstRows(rows)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => <SnapItem r={r} active={r.id === selected} onClick={() => onSelect(r.id)} />} />;
-}
-
-/** The chat list while the app starts, before there's a client: the saved one, in the sidebar's own layout, so the
- *  live sidebar replaces it without a jump. null: nothing saved (first start), the splash shows instead. */
-export function BootSidebar({ userId }: { userId: string }) {
-  const snap = loadSnapshot(userId);
-  const [folder, setFolder] = useState(() => localStorage.getItem(FOLDER_KEY(userId)) ?? "all");
-  const [selected, setSelected] = useState(() => location.hash.slice(1) || undefined);
-  const nav = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
-  const top = useTopHeight();
-  const folders = snapFolders(snap?.folders ?? BASE_FOLDERS);
-  const active = folders.some((f) => f.id === folder) ? folder : "all";
-  useTabLine(nav, indicator, [active]);
-  const status = useSyncStatus();
-  if (!snap) return null;
-  const pick = (id: string) => { setFolder(id); localStorage.setItem(FOLDER_KEY(userId), id); };
-  const open = (id: string) => { setSelected(id); location.hash = id; }; // the shell opens it once it's up
-  const unreadIn = (id: string) => snap.rows.filter((r) => isUnread(r) && inFolder(r, id)).length;
-  return (
-    <aside className="sidebar">
-      <div className="sidebar-top" ref={top}>
-      <header className="sidebar-head">
-        <img className="logo" src={logo} alt="" />
-        {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{t("app.name")}</h1>}
-        <button className="icon-btn" aria-label={t("calls.title")}><Icon name="phone" /></button>
-        <button className="icon-btn" aria-label={t("settings.title")}><Icon name="gear" /></button>
-      </header>
-      <label className="search"><Icon name="search" size={16} /><input readOnly placeholder={t("common.search")} aria-label={t("sidebar.searchChats")} /></label>
-      <nav className="folders" role="tablist" ref={nav}>
-        {folders.map((f) => {
-          const n = unreadIn(f.id);
-          return <button key={f.id} role="tab" aria-selected={f.id === active} className={f.id === active ? "on" : ""} onClick={() => pick(f.id)}>
-            {f.label}{n > 0 && <span className="folder-badge">{num(n)}</span>}</button>;
-        })}
-        <span className="folder-indicator" ref={indicator} aria-hidden />
-      </nav>
-      </div>
-      <div className="list-swipe"><SnapList rows={snap.rows.filter((r) => inFolder(r, active))} selected={selected} onSelect={open} /></div>
-    </aside>
-  );
-}

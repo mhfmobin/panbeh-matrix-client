@@ -18,7 +18,7 @@ import { parseMatrixHash } from "./uri.ts";
 import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
 import { startMotionWatch } from "./motion.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
-import { BootSidebar, Sidebar } from "./ui/Sidebar.tsx";
+import { Sidebar } from "./ui/Sidebar.tsx";
 import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
 import { ShareSheet } from "./ui/Forward.tsx";
@@ -51,6 +51,9 @@ try { navigator.registerProtocolHandler?.("matrix", location.origin + location.p
 
 function App() {
   const [phase, setPhase] = useState<"boot" | "login" | "ready" | "error">((savedSession() && !isAdding()) || isOAuthCallback() ? "boot" : "login");
+  // started in the first render, not an effect: start() makes the client before its first await, so the shell below draws
+  // the saved list with a client (no rooms yet) from the first frame, and stays the same shell once it's ready
+  const [starting] = useState(() => { const s = savedSession(); return s && !isAdding() && !isOAuthCallback() ? start(s) : null; });
   const [loginError, setLoginError] = useState<unknown>();
   const [bootError, setBootError] = useState<unknown>();
   useEffect(() => {
@@ -66,10 +69,13 @@ function App() {
       setLoginError(e);
       setPhase("login");
       });
-    } else if (s && !isAdding()) start(s).then(() => setPhase("ready"), (e) => { console.error(e); setBootError(e); setPhase("error"); });
+    } else if (starting) starting.then(() => setPhase("ready"), (e) => { console.error(e); setBootError(e); setPhase("error"); });
   }, []);
   if (phase === "login") return <Login onDone={() => setPhase("ready")} initialError={loginError} onCancel={savedSession() ? cancelAdd : undefined} />;
-  if (phase === "boot") return <Boot />;
+  if (phase === "boot") { // nothing saved to show (first start): the splash until it's ready
+    const s = isOAuthCallback() ? null : savedSession();
+    if (!s || !loadSnapshot(s.userId)) return <Splash text={t("boot.starting")} />;
+  }
   if (phase === "error") return (
     <div className="splash wallpaper">
       <img className="login-logo" src={logo} alt="" />
@@ -79,10 +85,12 @@ function App() {
       <button className="danger" onClick={() => logout()}>{t("common.signOut")}</button>
     </div>
   );
-  return <Shell />;
+  return <Shell started={phase === "ready"} />;
 }
 
-function Shell() {
+/** The app. Before the client has started (started false) it shows the saved list, already the real one: the same
+ *  components that show the live list, so nothing is drawn again when it's ready. What needs the client waits. */
+function Shell({ started }: { started: boolean }) {
   useTick(client, [ClientEvent.Sync]);
   const [roomId, setRoomId] = useState<string | undefined>(() => location.hash.slice(1) || undefined);
   const [settings, setSettings] = useState<View | null>(null);
@@ -93,18 +101,18 @@ function Shell() {
 
   const synced = pastFirstSync(); // not isInitialSyncComplete(): that drops while offline or reconnecting, closing what was open
   useEffect(() => { if (synced) refreshSecurity(); }, [synced]);
-  useEffect(startNotifications, []);
-  useEffect(startSearchIndex, []);
-  useEffect(startSendQueue, []);
-  useEffect(notesAfterUpdate, []);
+  useEffect(() => (started ? startNotifications() : undefined), [started]);
+  useEffect(() => (started ? startSearchIndex() : undefined), [started]);
+  useEffect(() => (started ? startSendQueue() : undefined), [started]);
+  useEffect(() => (started ? notesAfterUpdate() : undefined), [started]);
   useEffect(() => setSettingsOpener(setSettings), []);
-  useEffect(startCalls, []);
+  useEffect(() => (started ? startCalls() : undefined), [started]);
   useEffect(() => (synced ? startLastMessages() : undefined), [synced]);
   // Android call notification buttons: answering may have cold-started the app, so wait for the rooms
   useEffect(() => (synced ? onCallAction((a) => void onNativeCall(a).catch((e) => alertDialog(errText(e)))) : undefined), [synced]);
   useEffect(startBackButton, []);
   useEffect(() => onOpenRoom((id) => { location.hash = id; }), []);
-  useEffect(() => onNotifyAction((a) => void onNotifyButton(a)), []);
+  useEffect(() => (started ? onNotifyAction((a) => void onNotifyButton(a)) : undefined), [started]);
   useEffect(() => { // links from outside (Android intents, desktop protocol handler, web handler) wait here until the first sync
     const off = [onOpenLink(handleIncomingLink), onDesktopLink(handleIncomingLink)];
     return () => off.forEach((f) => f());
@@ -199,45 +207,19 @@ function Shell() {
               <Icon name="lock" size={16} /> {security === "unlock" ? t("banner.verify") : t("banner.setupRecovery")}
             </button>
           )}
-          {!room && <NowPlaying />}
-          {!room && <CallBar />}
+          {!room && started && <NowPlaying />}
+          {!room && started && <CallBar />}
         </>} />
       <main className="main wallpaper" inert={!room && !!shown}>
         {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} />
           : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
       </main>
-      {share && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
-      {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
-      <VerificationListener onTrustChange={refreshSecurity} />
-      <CallLayer />
+      {share && started && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
+      {settings && started && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
+      {started && <><VerificationListener onTrustChange={refreshSecurity} />
+      <CallLayer /></>}
     </div>
     {locked && <LockScreen />}
-    </>
-  );
-}
-
-/** Starting: the chat list as last shown, if there is one (the app opens on it at once), else the splash. */
-function Boot() {
-  const locked = useLocked();
-  const [roomId, setRoomId] = useState(() => location.hash.slice(1));
-  useEffect(() => {
-    const f = () => setRoomId(location.hash.slice(1));
-    addEventListener("hashchange", f);
-    return () => removeEventListener("hashchange", f);
-  }, []);
-  const s = isOAuthCallback() ? null : savedSession();
-  const snap = s && loadSnapshot(s.userId);
-  if (!s || !snap) return <Splash text={t("boot.starting")} />;
-  const opening = roomId ? snap.rows.find((r) => r.id === roomId) : undefined; // tapped already: its screen at once
-  return (
-    <>
-      <div className={"app" + (opening ? " room-open" : "")} inert={locked}>
-        <BootSidebar userId={s.userId} />
-        <main className="main wallpaper">
-          {opening ? <RoomOpening row={opening} onBack={() => { location.hash = ""; }} /> : <div className="pill center">{t("main.pick")}</div>}
-        </main>
-      </div>
-      {locked && <LockScreen />}
     </>
   );
 }
