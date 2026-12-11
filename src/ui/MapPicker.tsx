@@ -71,7 +71,7 @@ export function MapTab({ canLocate, onPick, onPickSelf, onLive }: {
   const self = !!fix && !moved.current; // still on the GPS fix: send that, with its accuracy
   const card = (icon: "clock" | "location", title: string, sub: React.ReactNode, go: () => void) => (
     <button className="mt-card" onClick={go}>
-      <span className="mt-ico"><Icon name={icon} size={26} /></span>
+      <span className="mt-ico"><Icon name={icon} size={22} /></span>
       <span className="mt-txt"><b>{title}</b><small>{sub}</small></span>
     </button>
   );
@@ -81,20 +81,22 @@ export function MapTab({ canLocate, onPick, onPickSelf, onLive }: {
       <svg className={`map-pin${moving ? " lifted" : ""}`} viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true">
         <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
       </svg>
-      <button className="mt-round mt-theme" title={t(dark ? "loc.light" : "loc.dark")} aria-label={t(dark ? "loc.light" : "loc.dark")} onClick={() => setDark(!dark)}>
-        <Icon name={dark ? "sun" : "moon"} />
-      </button>
       {locating && <div className="map-locating"><span className="spinner inline" /> {t("loc.locating")}</div>}
       <div className="mt-cards">
-        {canLocate && (
-          <button className="mt-round mt-locate" title={t("loc.mine")} aria-label={t("loc.mine")} onClick={() => locate()}>
-            <Icon name="crosshair" />
+        <div className="mt-tools">
+          <button className="mt-round" title={t(dark ? "loc.light" : "loc.dark")} aria-label={t(dark ? "loc.light" : "loc.dark")} onClick={() => setDark(!dark)}>
+            <Icon name={dark ? "sun" : "moon"} />
           </button>
-        )}
-        {onLive && card("clock", t("loc.shareLive"), t("loc.shareLiveHint"), onLive)}
+          {canLocate && (
+            <button className="mt-round" title={t("loc.mine")} aria-label={t("loc.mine")} onClick={() => locate()}>
+              <Icon name="crosshair" />
+            </button>
+          )}
+        </div>
+        {onLive && card("clock", t("loc.live"), t("loc.shareLiveHint"), onLive)}
         {self
           ? card("location", t("loc.sendCurrent"), t("loc.accuracy", { count: fix!.acc }), () => onPickSelf(+fix!.lat.toFixed(6), +fix!.lon.toFixed(6), fix!.acc))
-          : card("location", t("loc.sendPoint"), <bdi dir="ltr">{pick.lat.toFixed(6)}, {pick.lng.toFixed(6)}</bdi>, () => onPick(lat, lon))}
+          : card("location", t("loc.sendPoint"), <bdi dir="ltr">{pick.lat.toFixed(4)}, {pick.lng.toFixed(4)}</bdi>, () => onPick(lat, lon))}
       </div>
     </div>
   );

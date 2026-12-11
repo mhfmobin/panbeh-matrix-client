@@ -1124,16 +1124,15 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); transition: transform 0.15s var(--ease-out); }
 .map-pin.lifted { transform: translateY(-8px); }
 .mt-round, .mt-card { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
-.mt-round { position: absolute; z-index: 1000; width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
-.mt-theme { top: 12px; inset-inline-end: 12px; }
-.ms-sheet.full .mt-theme { top: calc(66px + env(safe-area-inset-top)); } /* clear of the fixed top bar */
-.mt-locate { position: static; justify-self: end; pointer-events: auto; } /* rides above the card stack */
-.mt-cards { position: absolute; z-index: 1000; inset-inline: 8px; bottom: calc(var(--foot, 8px) + 8px); display: grid; gap: 8px; pointer-events: none; }
-.mt-card { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px; padding-inline-end: 12px; border-radius: 20px; text-align: start; color: var(--text); }
-.mt-ico { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.mt-round { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--text); pointer-events: auto; }
+/* theme and my-location stacked above the cards, which share one row */
+.mt-cards { position: absolute; z-index: 1000; inset-inline: 8px; bottom: calc(var(--foot, 8px) + 8px); display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+.mt-tools { width: 100%; display: grid; justify-items: end; gap: 8px; }
+.mt-card { flex: 1 1 0; min-width: 0; pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 20px; text-align: start; color: var(--text); }
+.mt-ico { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
 .mt-txt { display: grid; min-width: 0; }
-.mt-txt b { color: var(--accent); font-weight: 600; font-size: calc(16px * var(--text-scale)); }
-.mt-txt small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.mt-txt b { color: var(--accent); font-weight: 600; font-size: calc(14px * var(--text-scale)); line-height: 1.35; }
+.mt-txt small { color: var(--muted); font-size: calc(12px * var(--text-scale)); line-height: 1.35; }
 .ms-sheet.full .mt .leaflet-bottom.leaflet-right { top: calc(56px + env(safe-area-inset-top)); } /* under the full bar */
 .ms-sheet.full .map-locating { top: calc(66px + env(safe-area-inset-top)); }
 .map-locating { position: absolute; top: 30px; inset-inline-start: 12px; z-index: 1000; display: flex; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); white-space: nowrap; }
