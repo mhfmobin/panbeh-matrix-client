@@ -606,17 +606,19 @@ function Plain({ text, className, dir, children }: { text: string; className: st
 function ThreadStrip({ hit, term, open }: { hit: NonNullable<SearchMark["threadHit"]>; term: string; open: (id: string) => void }) {
   const text = previewText(hit.reply), r = matchRanges(text, term.trim(), 1)[0];
   const from = r ? Math.max(0, r[0] - 20) : 0;
-  return (
-    <div className="search-strip">
-      <span className="search-strip-label"><Icon name="thread" size={14} /> {t("search.inThread")} · <b dir="auto">{senderName(hit.reply)}</b><i>:</i></span>
+  return ( // the whole strip opens the reply; "Open" is its visible label
+    <button className="search-strip" dir={rtl ? "rtl" : "ltr"} onClick={(e) => { e.stopPropagation(); open(hit.reply.getId()!); }}>
+      <span className="search-strip-top">
+        <Icon name="thread" size={14} /> {t("search.inThread")} · <b dir="auto">{senderName(hit.reply)}</b>
+        <span className="search-strip-end">
+          {hit.of > 1 && <span className="muted">{t("search.nOfThread", { n: num(hit.nth), m: num(hit.of) })}</span>}
+          <span className="search-strip-open">{t("search.open")}</span>
+        </span>
+      </span>
       <span className="search-strip-line" dir="auto">
         {r ? <>{from > 0 && "…"}{text.slice(from, r[0])}<b className="hit">{text.slice(...r)}</b>{text.slice(r[1])}</> : text}
       </span>
-      <span className="search-strip-end">
-        {hit.of > 1 && <span className="muted">{t("search.nOfThread", { n: num(hit.nth), m: num(hit.of) })}</span>}
-        <button onClick={(e) => { e.stopPropagation(); open(hit.reply.getId()!); }}>{t("search.open")}</button>
-      </span>
-    </div>
+    </button>
   );
 }
 

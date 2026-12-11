@@ -432,14 +432,13 @@ button:disabled { opacity: 0.6; cursor: default; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .msg.search-current .bubble { filter: brightness(1.2); } }
 ::highlight(search) { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; }
 ::highlight(search-mine) { background: color-mix(in srgb, var(--out-text) 22%, transparent); color: inherit; } /* the accent bubble would swallow the accent mix; --out-text contrasts with the bubble in both themes */
-.search-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 12px; border-radius: 14px; font-size: calc(13px * var(--text-scale)); }
-.search-strip-label { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.search-strip-label > :not(b) { flex: none; }
-.search-strip-label i { font-style: normal; margin-inline-start: -4px; }
-.search-strip-label b { font-weight: 600; min-width: 0; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
-.search-strip-line { flex: 1 1 6em; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.search-strip-end { flex: none; margin-inline-start: auto; display: flex; align-items: center; gap: 8px; }
-.search-strip-end button { color: var(--accent); font-weight: 500; }
+.search-strip { display: grid; gap: 2px; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 12px; border-radius: 14px; text-align: start; color: var(--text); font-size: calc(13px * var(--text-scale)); }
+.search-strip-top { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.search-strip-top > svg { flex: none; color: var(--accent); }
+.search-strip-top b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.search-strip-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-strip-end { flex: none; margin-inline-start: auto; padding-inline-start: 8px; display: flex; align-items: center; gap: 8px; }
+.search-strip-open { color: var(--accent); font-weight: 500; }
 .hit { color: var(--accent); font-weight: inherit; }
 .search-tl { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .search-tl[inert] { visibility: hidden; }
