@@ -29,7 +29,7 @@ const responsesOf = (poll: Poll) => {
 
 /** New poll, or (edit) a replacement for one nobody has voted on yet. Sent with the unstable types, which every client reads.
  *  `head` places the ready «Create» button, so the sheet and the edit page each put it in their own header. */
-export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room; threadId: string | null; edit?: MatrixEvent; onDone: () => void; head: (create: ReactNode) => ReactNode }) {
+export function PollEditor({ room, threadId, edit, onDone, head, autoFocus }: { room: Room; threadId: string | null; edit?: MatrixEvent; onDone: () => void; head: (create: ReactNode) => ReactNode; autoFocus?: boolean }) {
   const old = edit ? parsePoll(edit) : null;
   const [question, setQuestion] = useState(old?.question.text ?? "");
   const nextId = useRef(0);
@@ -90,7 +90,7 @@ export function PollEditor({ room, threadId, edit, onDone, head }: { room: Room;
       {head(create)}
       <section className="pe-card">
         <h3>{t("poll.question")}</h3>
-        <input className="pe-in" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.ask")} aria-label={t("poll.question")} dir={question ? "auto" : undefined} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[0]?.focus(); } }} autoFocus={!edit} />
+        <input className="pe-in" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("poll.ask")} aria-label={t("poll.question")} dir={question ? "auto" : undefined} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); inputs.current[0]?.focus(); } }} autoFocus={autoFocus} />
       </section>
       <section className="pe-card">
         <h3>{t("poll.options")}</h3>

@@ -283,6 +283,37 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
   }, []);
 
   const sheet = size === "sheet";
+  // the phone's keyboard: the page shrinks by it. Focus can't tell (hiding the keyboard keeps it), the height can
+  const [kb, setKb] = useState(false);
+  const rising = useRef(false); // a tap took the form up from half: aim again once the keyboard has resized the page
+  /** Poll form: a field in use takes the sheet to full (by scrolling: `full` follows the scroll), clear of the keyboard. */
+  function rise() {
+    const el = document.activeElement, r = root.current;
+    if (!sheet || !r || !el?.matches(".pe-in")) return;
+    const top = r.querySelector<HTMLElement>(".ms-panel")!.offsetTop;
+    const to = Math.max(top, r.scrollTop + el.getBoundingClientRect().bottom + 16 - r.clientHeight);
+    if (r.scrollTop < top) rising.current = true;
+    else if (!rising.current && r.scrollTop >= to) return;
+    r.scrollTo({ top: to, behavior: "smooth" });
+  }
+  useEffect(() => {
+    if (!sheet) return;
+    let tall = innerHeight, width = innerWidth;
+    const fit = () => {
+      if (innerWidth !== width) { width = innerWidth; tall = 0; } // rotated: a new baseline
+      tall = Math.max(tall, innerHeight);
+      const up = tall - innerHeight > 120;
+      setKb(up);
+      if (up) { rise(); rising.current = false; return; }
+      // keyboard gone: half the screen is taller again, so a full form has to scroll further to stay full
+      const r = root.current;
+      if (r?.matches(".ms-poll.full")) r.scrollTop = Math.max(r.scrollTop, r.querySelector<HTMLElement>(".ms-panel")!.offsetTop);
+    };
+    addEventListener("resize", fit);
+    return () => removeEventListener("resize", fit);
+  }, []);
+  // the poll and map tabs open with no keyboard, the composer's included
+  useEffect(() => { if (sheet && tab !== "gallery") (document.activeElement as HTMLElement | null)?.blur(); }, [tab]);
   // desktop: centred on the chat (or thread) pane it was opened from, the rest of the window dimmed (Telegram's)
   const anchor = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -328,7 +359,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
   const out = (
     <>
       <div className={"ms-back dim" + (closing ? " closing" : "")} onClick={close} />
-      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (tab === "map" ? " ms-map" : tab === "poll" ? " ms-poll" : "")} role="dialog" aria-label={t("ms.title")} ref={root}
+      <div className={"ms ms-" + size + (full ? " full" : "") + (closing ? " closing" : "") + (tab === "map" ? " ms-map" : tab === "poll" ? " ms-poll" + (kb ? " kb" : "") : "")} role="dialog" aria-label={t("ms.title")} ref={root}
         {...(sheet ? { onScroll: onSheetScroll, ...pull } : {})}>
         {/* the sheet: no bar at half (Recent, like Telegram); the full gallery's bar fades in at the top. compact: the bar is always there.
             Poll: the title and «Create»; map: the title */}
@@ -344,8 +375,8 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
         <div className="ms-panel">
         {sheet && <div className="ms-handle" {...handle}><i /></div>}
         {opened.poll && (
-          <div className="ms-body ms-pollb" hidden={tab !== "poll"}>
-            <PollEditor room={room} threadId={threadId} onDone={close} head={(create) => (
+          <div className="ms-body ms-pollb" hidden={tab !== "poll"} onFocus={rise} onClick={rise}>
+            <PollEditor room={room} threadId={threadId} onDone={close} autoFocus={!sheet} head={(create) => (
               <>
                 {slot && createPortal(create, slot)}
                 {sheet && <div className="pe-head"><b>{t("poll.new")}</b>{create}</div>}
