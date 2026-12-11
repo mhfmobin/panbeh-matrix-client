@@ -470,7 +470,7 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
             </div></div></div>
           ))}</div>}
         </div>
-        <div className="composer"><div className="composer-row">
+        {!row.invite && <div className="composer"><div className="composer-row">
           <button className={"send-btn" + (text.trim() ? " ready" : "")} onClick={send} onMouseDown={(e) => e.preventDefault()} disabled={!text.trim()} aria-label={t("composer.send")}><Icon name="send" /></button>
           <div className="composer-field">
             <textarea className="composer-text opening-text"
@@ -478,7 +478,7 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
               onFocus={() => focusComposerNext(row.id)} onBlur={() => focusComposerNext(null)} rows={1} dir="auto" value={text} placeholder={t("composer.message")} aria-label={t("composer.message")}
               onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !isNative) { e.preventDefault(); send(); } }} />
           </div>
-        </div></div>
+        </div></div>}
       </div>
     </section>
   );

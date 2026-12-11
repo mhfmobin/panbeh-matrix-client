@@ -100,7 +100,7 @@ Object.assign(globalThis, { __boot: boot });
 const netFetch: typeof fetch = (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   // paging a chat back: what's kept on the device first (offline too)
-  if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) { const t = trimmedPage(url); return t ? Promise.resolve(t) : cachedPage(url).then((r) => r ?? plainFetch(url, input, init)); }
+  if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) return cachedPage(url).then((r) => r ?? trimmedPage(url) ?? plainFetch(url, input, init)); // the cache has deletions applied
   const ev = url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
   if (ev) {
     const [roomId, id] = [decodeURIComponent(ev[1]), decodeURIComponent(ev[2])];
@@ -181,12 +181,13 @@ const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): 
  *  reconnecting, so the messages a reconnect brings in still notify. */
 let firstSyncDone = false;
 export const pastFirstSync = () => firstSyncDone;
+const later = () => { let resolve!: () => void; const p = new Promise<void>((r) => { resolve = r; }); return { p, resolve }; };
+// one each per page (switching accounts reloads it), whichever client gets there: a retried start doesn't strand them
+const synced = later(), cryptoUp = later();
 /** Resolves once the cached (or first) sync is in: what was tapped before then runs on the live chats. */
-export const whenSynced = () => new Promise<void>((resolve) => {
-  if (firstSyncDone) return resolve();
-  const on = (state: SyncState) => { if (state === SyncState.Prepared || state === SyncState.Syncing) { client.off(ClientEvent.Sync, on); resolve(); } };
-  client.on(ClientEvent.Sync, on);
-});
+export const whenSynced = () => synced.p;
+/** The crypto API, once the crypto store has opened (Settings can open before). */
+export const readyCrypto = () => cryptoUp.p.then(() => client.getCrypto()!);
 
 // the headers' connection line (syncStatusOf): catching up after opening (the list is the cached one) or a reconnect
 let status: SyncStatus = navigator.onLine ? "updating" : "offline"; // the page opens catching up
@@ -294,6 +295,7 @@ export async function start(s: Session) {
     return start(fixed);
   }
   boot.mark("crypto");
+  cryptoUp.resolve();
   applyIsolation();
   c.once(ClientEvent.Sync, () => { boot.mark("prepared"); requestAnimationFrame(() => setTimeout(() => {
     boot.mark("painted");
@@ -301,7 +303,7 @@ export async function start(s: Session) {
   })); });
   // the SDK never retries a message refused for its sender's device, even once that device turns out to be verified
   for (const e of [CryptoEvent.UserTrustStatusChanged, CryptoEvent.DevicesUpdated] as const) c.on(e, () => retryHidden(true));
-  c.on(ClientEvent.Sync, (state) => { if (state === SyncState.Prepared || state === SyncState.Syncing) firstSyncDone = true; });
+  c.on(ClientEvent.Sync, (state) => { if (state === SyncState.Prepared || state === SyncState.Syncing) { firstSyncDone = true; synced.resolve(); } });
   c.on(ClientEvent.Sync, updateStatus);
   if (isNative) {
     c.on(ClientEvent.Sync, (state) => nativeSyncState(state));

@@ -3,7 +3,7 @@
 // Last write wins by `ts`; a cleared draft stays as {body: "", ts} so an older copy elsewhere can't bring it back.
 import { useSyncExternalStore } from "react";
 import { RoomEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { client } from "./matrix.ts";
+import { client, pastFirstSync, whenSynced } from "./matrix.ts";
 import { deriveDraftKey, openDraft, sealDraft } from "./logic.ts";
 
 export type Draft = { body: string; reply?: string; ts: number };
@@ -74,6 +74,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 async function push(roomId: string) {
   timers.delete(roomId);
   const d = all().get(roomId), room = client.getRoom(roomId);
+  if (d && !room && !pastFirstSync()) { void whenSynced().then(() => push(roomId)); return; } // typed on a chat's first screen
   if (!d || !room) return;
   let content: Remote = { ts: d.ts };
   if (d.body) {

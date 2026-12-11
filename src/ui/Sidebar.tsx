@@ -159,6 +159,14 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     setSlide(animate && i >= 0 && j >= 0 && Math.abs(j - i) > 1 ? { id, cls: (j > i) !== rtl ? "slide-r" : "slide-l" } : null);
     setFolder(id); localStorage.setItem(FOLDER_KEY(), id); setArchive(false);
   };
+  // a tap overrides a scroll of the pages still under way (a swipe's glide, the last tap's scroll)
+  const tapTab = (id: string) => {
+    clearTimeout(settleTimer.current);
+    paging.current = false;
+    pillAnim.current?.cancel();
+    pillAnim.current = null;
+    pick(id);
+  };
   const tabOf = (id: string) => nav.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) ?? null;
   const pillAnim = useRef<Animation | null>(null);
   const pillAt = (a: HTMLElement, b: HTMLElement, k: number) => {
@@ -181,14 +189,18 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     pillAnim.current = ind.animate(tabs.map((x, i) => ({ offset: i / (tabs.length - 1), transform: `translateX(${x!.offsetLeft}px) scaleX(${x!.offsetWidth / base})` })),
       { timeline: new ScrollTimeline({ source: el, axis: "x" }), fill: "both" });
   };
-  const pageAt = () => { const el = pager.current!; return folders[Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1))]; };
+  const pageAt = (el: HTMLElement) => folders[Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1))];
   const settle = () => {
+    gliding.current = false;
     if (!paging.current) return;
     paging.current = false;
-    const f = pageAt(), tab = f && tabOf(f.id);
-    if (tab) pillAt(tab, tab, 0); // where the animation ends, before it goes
+    const el = pager.current;
     pillAnim.current?.cancel();
     pillAnim.current = null;
+    if (!el) return; // gone meanwhile (a search started)
+    const f = pageAt(el), tab = f && tabOf(f.id);
+    if (tab) pillAt(tab, tab, 0); // where the animation ends (already dropped: the inline place holds it)
+    requestAnimationFrame(() => indicator.current?.classList.add("ready")); // a tap's move slides again
     if (f && f.id !== active) pick(f.id, false);
   };
   const settleTimer = useRef(0);
@@ -220,13 +232,15 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   });
   // the chosen folder's page in view: next to it, scrolled there; further, or the first time, at once
   const pagerShown = !inArchiveView && !(loading && !snap) && !q && !typing;
-  const placed = useRef(-1);
+  const placed = useRef(-1), gliding = useRef(false);
   useLayoutEffect(() => {
     const el = pager.current, i = folders.findIndex((f) => f.id === active);
     if (!el || i < 0 || paging.current) { if (!el) placed.current = -1; return; }
     const w = el.clientWidth, at = Math.round(Math.abs(el.scrollLeft) / (w || 1));
     if (at !== i) {
-      const near = placed.current >= 0 && Math.abs(at - i) === 1 && !reducedMotion();
+      // still gliding to the last tapped tab: glide on to this one (a jump in the middle of a glide stopped between pages)
+      const near = placed.current >= 0 && (Math.abs(at - i) === 1 || gliding.current) && !reducedMotion();
+      gliding.current = near;
       el.scrollTo({ left: (rtl ? -1 : 1) * i * w, behavior: near ? "smooth" : "instant" });
     }
     placed.current = i;
@@ -299,7 +313,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
               {folders.map((f) => {
                 const n = unreadIn(f.id);
                 return (
-                  <button key={f.id} data-id={f.id} role="tab" aria-selected={f.id === active} className={(f.id === active ? "on" : "") + (f.id === dragging ? " dragging" : "")} onClick={() => pick(f.id)}>
+                  <button key={f.id} data-id={f.id} role="tab" aria-selected={f.id === active} className={(f.id === active ? "on" : "") + (f.id === dragging ? " dragging" : "")} onClick={() => tapTab(f.id)}>
                     {f.label}{n > 0 && <span className="folder-badge">{num(n)}</span>}
                   </button>
                 );

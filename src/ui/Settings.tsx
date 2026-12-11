@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { ClientEvent, PushRuleActionName, PushRuleKind, RuleId, TweakName, type PushRuleAction } from "matrix-js-sdk";
 import { CryptoEvent, type DeviceVerificationStatus } from "matrix-js-sdk/lib/crypto-api/index.js";
-import { accountManageUrl, addAccount, client, sessions, switchAccount, deleteDevices, deviceManageUrl, isOAuth, logout, NeedsPassword, quickReaction, recoveryState, setBlocked, setMyAvatar, setQuickReaction, setShareLastSeen, applyIsolation, setupRecovery, unlock, withPassword, type Quick } from "../matrix.ts";
+import { accountManageUrl, addAccount, client, sessions, switchAccount, deleteDevices, deviceManageUrl, isOAuth, logout, NeedsPassword, quickReaction, readyCrypto, recoveryState, setBlocked, setMyAvatar, setQuickReaction, setShareLastSeen, applyIsolation, setupRecovery, unlock, withPassword, type Quick } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { copyText, toast, Avatar, errText, formatSize, me, Select } from "./common.tsx";
@@ -844,7 +844,7 @@ function Encryption({ onChange, children }: { onChange: () => void; children?: R
     setBusy(false);
   }
   const otherDevice = async () => {
-    try { showVerification(await client.getCrypto()!.requestOwnUserVerification()); } catch (e) { setError(errText(e)); }
+    try { showVerification(await (await readyCrypto()).requestOwnUserVerification()); } catch (e) { setError(errText(e)); }
   };
 
   const form = state === "unlock" || state === "setup";
@@ -929,7 +929,7 @@ function Devices() {
   useEffect(() => {
     if (!list) return;
     const check = () => {
-      Promise.all(list.map((d) => client.getCrypto()!.getDeviceVerificationStatus(me(), d.device_id).catch(() => null)))
+      Promise.all(list.map(async (d) => (await readyCrypto()).getDeviceVerificationStatus(me(), d.device_id).catch(() => null)))
         .then((s) => setTrust(Object.fromEntries(list.map((d, i) => [d.device_id, s[i]]))));
     };
     check();
@@ -957,7 +957,7 @@ function Devices() {
     refresh();
   };
   const verify = async (id: string) => {
-    try { showVerification(await client.getCrypto()!.requestDeviceVerification(me(), id)); } catch (e) { setError(errText(e)); }
+    try { showVerification(await (await readyCrypto()).requestDeviceVerification(me(), id)); } catch (e) { setError(errText(e)); }
   };
 
   if (!list) return <p className="muted">{error || t("common.loading")}</p>;
@@ -1079,7 +1079,7 @@ function Keys() {
     e.preventDefault();
     ex.run(async () => {
       if (pass !== again) throw new Error(t("keys.mismatch"));
-      const text = await encryptKeyFile(await client.getCrypto()!.exportRoomKeysAsJson(), pass);
+      const text = await encryptKeyFile(await (await readyCrypto()).exportRoomKeysAsJson(), pass);
       const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
       const saved = await saveFile(url, "element-keys.txt").finally(() => setTimeout(() => URL.revokeObjectURL(url), 1000));
       if (!saved) return;
@@ -1091,7 +1091,7 @@ function Keys() {
     e.preventDefault();
     im.run(async () => {
       const json = await decryptKeyFile(await file!.text(), inPass);
-      await client.getCrypto()!.importRoomKeysAsJson(json, {
+      await (await readyCrypto()).importRoomKeysAsJson(json, {
         progressCallback: (p) => { if (p.stage === "load_keys") setProgress(`${num(p.successes + p.failures)} / ${num(p.total)}`); },
       });
       setProgress(""); setInPass("");

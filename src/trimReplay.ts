@@ -9,16 +9,20 @@ type JoinedRoom = { timeline?: Timeline; state?: { events?: Ev[] }; ephemeral?: 
 export const TRIM_PREFIX = "pbcache.";
 const MSG = new Set(["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start", "m.call.invite"]);
 const relOf = (e: Ev) => (e.content?.["m.relates_to"] as { rel_type?: string; event_id?: string } | undefined);
-// what a chat shows as a message (and as the list's preview): not a reaction, an edit or a thread reply
-const isMsg = (e: Ev) => !e.state_key && MSG.has(e.type ?? "") && !["m.annotation", "m.replace", "m.thread"].includes(relOf(e)?.rel_type ?? "");
+// what a chat shows as a message (and as the list's preview): not a reaction, an edit or a thread reply. An encrypted
+// one may turn out to be call signalling: then the list keeps its saved preview until the real one is found
+const isMsg = (e: Ev) => !e.state_key && MSG.has(e.type ?? "") && !["m.annotation", "m.replace", "m.thread", "m.reference"].includes(relOf(e)?.rel_type ?? "");
 
-/** The newest event my read receipt is on, from the room's saved receipts. */
+/** The events my main-timeline read receipt is on (a thread's own receipt says nothing about the chat's read point). */
 function readAt(room: JoinedRoom, userId: string): Set<string> {
   const at = new Set<string>();
   for (const e of room.ephemeral?.events ?? []) {
     if (e.type !== "m.receipt") continue;
     for (const [id, kinds] of Object.entries(e.content ?? {})) {
-      for (const k of ["m.read", "m.read.private"]) if ((kinds as Record<string, Record<string, unknown>>)[k]?.[userId]) at.add(id);
+      for (const k of ["m.read", "m.read.private"]) {
+        const r = (kinds as Record<string, Record<string, { thread_id?: string }>>)[k]?.[userId];
+        if (r && (!r.thread_id || r.thread_id === "main")) at.add(id);
+      }
     }
   }
   return at;
@@ -35,24 +39,28 @@ export function trimRoom(room: JoinedRoom, userId: string, keepMsgs = 3): Droppe
   let iRead = -1;
   for (let i = evs.length - 1; i >= 0; i--) if (read.has(evs[i].event_id!)) { iRead = i; break; }
   if (iRead < 0) return null;
-  let cut = iRead + 1, n = 0;
+  // the read event itself stays: the chat finds its read point (and the unread line) among its own events
+  let cut = iRead, n = 0;
   for (let i = evs.length - 1; i >= 0 && n < keepMsgs; i--) if (isMsg(evs[i])) { n++; cut = Math.min(cut, i); }
   if (!n || cut <= 0) return null; // no message among them: the list would fetch one at start, keep all
-  const dropped = evs.slice(0, cut), gone = new Set(dropped.map((e) => e.event_id));
-  // a reaction, edit, thread reply or redaction of a dropped message goes with it: the SDK would fetch its target
-  const kept: Ev[] = [];
-  for (const e of evs.slice(cut)) {
-    const target = relOf(e)?.event_id ?? (e.type === "m.room.redaction" ? (e.content?.redacts as string | undefined) ?? (e as { redacts?: string }).redacts : undefined);
-    if (!e.state_key && target && gone.has(target)) { dropped.push(e); gone.add(e.event_id); } else kept.push(e);
-  }
+  // reactions, edits, thread replies and deletions stay where they are, in order, even for a dropped message: moved
+  // into its pages they came back out of order (and the history cache kept them so). The SDK looks their targets up,
+  // all at once from the device (askTargets, historyCache)
+  const dropped = evs.slice(0, cut), kept = evs.slice(cut);
   if (!kept.length) return null;
+  // saved events are as they arrived: a deletion that came later was applied live, which a page back doesn't do
+  const byId = new Map(dropped.map((e) => [e.event_id, e]));
+  for (const r of evs) {
+    if (r.type !== "m.room.redaction") continue;
+    const target = byId.get(((r.content?.redacts as string | undefined) ?? (r as { redacts?: string }).redacts)!);
+    if (target && !target.state_key) { target.content = {}; (target as { unsigned?: object }).unsigned = { ...(target as { unsigned?: object }).unsigned, redacted_because: r }; }
+  }
   // the saved state is the state at the timeline's start: the dropped state events move into it
   const state = new Map<string, Ev>();
   for (const e of [...(room.state?.events ?? []), ...dropped]) if (e.state_key !== undefined) state.set(e.type + "\0" + e.state_key, e);
   room.state = { events: [...state.values()] };
   const prev = tl.prev_batch;
   room.timeline = { events: kept, prev_batch: TRIM_PREFIX + kept[0].event_id, limited: true };
-  dropped.sort((a, b) => evs.indexOf(a) - evs.indexOf(b));
   return { events: dropped, prev };
 }
 
