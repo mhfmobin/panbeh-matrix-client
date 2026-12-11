@@ -1,6 +1,6 @@
 import { rtl, t } from "../i18n.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject, type TouchEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { client, dmPeer, emoteMap, seenBy, whenSynced } from "../matrix.ts";
@@ -25,6 +25,7 @@ import { QuickSwitch } from "./QuickSwitch.tsx";
 import { CallsList } from "./Calls.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { SCROLL_ANIM } from "./InfoFrame.tsx";
+import { reducedMotion } from "./useDismiss.ts";
 
 type Props = { loading?: boolean; selected?: string; onSelect: (id: string) => void; onSettings: () => void; banner?: ReactNode };
 const FOLDER_KEY = (userId = client.getUserId()) => `panbeh.folder:${userId}`;
@@ -98,7 +99,8 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     // a short list has not grown its spare scroll yet when the list mounts, so the position can be clamped away: put it
     // back once laid out, and let the fold follow where the list really is
     const raf = requestAnimationFrame(() => {
-      const sc = top.current?.parentElement?.querySelector<HTMLElement>("[data-virtuoso-scroller], .room-list.scroll");
+      const side = top.current?.parentElement;
+      const sc = side?.querySelector<HTMLElement>(".page.cur :is([data-virtuoso-scroller], .room-list.scroll)") ?? side?.querySelector<HTMLElement>("[data-virtuoso-scroller], .room-list.scroll");
       if (!sc) return;
       if (target && sc.scrollTop !== target) sc.scrollTop = target;
       setFold(sc.scrollTop);
@@ -146,22 +148,97 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   }, []);
 
   const activeSpace = spaces.find((s) => s.roomId === active);
-  const pick = (id: string) => { setFolder(id); localStorage.setItem(FOLDER_KEY(), id); setArchive(false); };
-  // touch: swipe the chat list sideways to change folder. RTL: the next tab sits to the left,
-  // so a swipe to the right brings it in
-  const touch = useRef<{ x: number; y: number } | null>(null);
-  const swipe = {
-    onTouchStart: (e: TouchEvent) => { const t = e.touches[0]; touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; },
-    onTouchEnd: (e: TouchEvent) => {
-      const s = touch.current, t = e.changedTouches[0];
-      touch.current = null;
-      if (!s || q) return;
-      const dx = t.clientX - s.x, dy = t.clientY - s.y;
-      if (Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-      const next = folders[folders.findIndex((f) => f.id === active) + ((dx > 0) === rtl ? 1 : -1)];
-      if (next) pick(next.id);
-    },
+  // Folders are pages of one sideways scroller (.pager): the browser moves them with the finger and snaps them, off the
+  // main thread, so a swipe stays smooth while the app is busy (starting, syncing). The tab pill follows the same
+  // scroll (pillFollow). A tapped tab next to this one scrolls there; one further away comes in with a slide.
+  const pager = useRef<HTMLDivElement>(null);
+  const paging = useRef(false); // a scroll of the pages is under way: don't steer it
+  const [slide, setSlide] = useState<{ id: string; cls: string } | null>(null);
+  const pick = (id: string, animate = true) => {
+    const i = folders.findIndex((f) => f.id === active), j = folders.findIndex((f) => f.id === id);
+    setSlide(animate && i >= 0 && j >= 0 && Math.abs(j - i) > 1 ? { id, cls: (j > i) !== rtl ? "slide-r" : "slide-l" } : null);
+    setFolder(id); localStorage.setItem(FOLDER_KEY(), id); setArchive(false);
   };
+  const tabOf = (id: string) => nav.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) ?? null;
+  const pillAnim = useRef<Animation | null>(null);
+  const pillAt = (a: HTMLElement, b: HTMLElement, k: number) => {
+    const ind = indicator.current;
+    if (!ind) return;
+    ind.style.width = a.offsetWidth + (b.offsetWidth - a.offsetWidth) * k + "px";
+    ind.style.transform = `translateX(${a.offsetLeft + (b.offsetLeft - a.offsetLeft) * k}px)`;
+  };
+  // a swipe starts: the pill is driven by the pages' scroll (a scroll timeline, on the compositor too), scaled from the
+  // current tab's width; at rest it is placed exactly again (scaled, its round ends would stretch)
+  const pillFollow = () => {
+    const el = pager.current, ind = indicator.current, cur = tabOf(active);
+    const tabs = folders.map((f) => tabOf(f.id));
+    if (!el || !ind || !cur || tabs.length < 2 || tabs.some((x) => !x) || typeof ScrollTimeline === "undefined") return;
+    const base = cur.offsetWidth;
+    ind.classList.remove("ready");
+    ind.style.width = base + "px";
+    ind.style.transformOrigin = "0 50%";
+    pillAnim.current?.cancel();
+    pillAnim.current = ind.animate(tabs.map((x, i) => ({ offset: i / (tabs.length - 1), transform: `translateX(${x!.offsetLeft}px) scaleX(${x!.offsetWidth / base})` })),
+      { timeline: new ScrollTimeline({ source: el, axis: "x" }), fill: "both" });
+  };
+  const pageAt = () => { const el = pager.current!; return folders[Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1))]; };
+  const settle = () => {
+    if (!paging.current) return;
+    paging.current = false;
+    const f = pageAt(), tab = f && tabOf(f.id);
+    if (tab) pillAt(tab, tab, 0); // where the animation ends, before it goes
+    pillAnim.current?.cancel();
+    pillAnim.current = null;
+    if (f && f.id !== active) pick(f.id, false);
+  };
+  const settleTimer = useRef(0);
+  const onPager = () => {
+    const el = pager.current;
+    if (!el) return;
+    if (!paging.current) {
+      paging.current = true;
+      // the bar's fold belongs to the bar: the pages beside line up with it before they come into view
+      for (const p of el.querySelectorAll<HTMLElement>(".page:not(.cur)")) {
+        const sc = p.querySelector<HTMLElement>("[data-virtuoso-scroller], .room-list.scroll"), want = startTop(p.dataset.id!);
+        if (sc && Math.abs(sc.scrollTop - want) > 1) sc.scrollTop = want;
+      }
+      pillFollow();
+    }
+    if (!pillAnim.current) { // no scroll timelines here: the pill follows each scroll event
+      const p = Math.abs(el.scrollLeft) / (el.clientWidth || 1), i = Math.floor(p);
+      const a = folders[i] && tabOf(folders[i].id), b = folders[i + 1] ? tabOf(folders[i + 1].id) : a;
+      if (a && b) { indicator.current?.classList.remove("ready"); pillAt(a, b, p - i); }
+    }
+    clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(settle, 200); // no scrollend (older engines), or a scroll that never ends one
+  };
+  useEffect(() => {
+    const el = pager.current;
+    if (!el) return;
+    el.addEventListener("scrollend", settle);
+    return () => el.removeEventListener("scrollend", settle);
+  });
+  // the chosen folder's page in view: next to it, scrolled there; further, or the first time, at once
+  const pagerShown = !inArchiveView && !(loading && !snap) && !q && !typing;
+  const placed = useRef(-1);
+  useLayoutEffect(() => {
+    const el = pager.current, i = folders.findIndex((f) => f.id === active);
+    if (!el || i < 0 || paging.current) { if (!el) placed.current = -1; return; }
+    const w = el.clientWidth, at = Math.round(Math.abs(el.scrollLeft) / (w || 1));
+    if (at !== i) {
+      const near = placed.current >= 0 && Math.abs(at - i) === 1 && !reducedMotion();
+      el.scrollTo({ left: (rtl ? -1 : 1) * i * w, behavior: near ? "smooth" : "instant" });
+    }
+    placed.current = i;
+  }, [active, folders.map((f) => f.id).join("\n"), pagerShown]);
+  // the folders beyond the neighbors are drawn once the phone is idle: none of them costs the start anything
+  const [allPages, setAllPages] = useState(false);
+  useEffect(() => {
+    if (allPages || loading) return;
+    const ric = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
+    const id = ric(() => setAllPages(true), { timeout: 3000 });
+    return () => (window.cancelIdleCallback ?? clearTimeout)(id);
+  }, [allPages, loading]);
   // Android back, last resort (an open chat closes first): leave the search, the archive, then return to the first folder
   const backState = useRef({ query, typing, archive, calls, active, pick });
   backState.current = { query, typing, archive, calls, active, pick };
@@ -177,8 +254,15 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     <RoomItem row={r} active={r.id === selected} sig={"room" in r ? rowSig(r) : r} onClick={() => { if (fromSearch) addRecent(r.id); onSelect(r.id); }} onMenu={(x, y) => setMenu({ row: r, x, y })} />
   );
 
+  /** A folder's list. The shown one scrolls the bar's fold and keeps its place; the others wait beside it. */
+  const listOf = (id: string) => {
+    const main = id === listKey, list = main ? shown : listed.filter((r) => inFolder(r, id));
+    return list.length === 0 ? <EmptyList onScroll={main ? onList : undefined} />
+      : <Virtuoso className={"room-list" + (main ? scroll.cls : "")} isScrolling={main ? scroll.on : undefined} initialScrollTop={startTop(id)} data={list} onScroll={main ? onList : undefined} onScrollEnd={main ? onEnd : undefined}
+        components={TOP_SPACE} context={id === "all" ? archiveRow : undefined} initialItemCount={firstRows(list)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />;
+  };
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
-  const archiveRow = !q && !inArchiveView && active === "all" && archived.length > 0 && (
+  const archiveRow = !q && !inArchiveView && archived.length > 0 && (
     <button className="space-row archive-row" onClick={() => setArchive(true)}>
       <Icon name="archive" size={18} /> {t("archive")} <small>{num(archived.length)}</small>
       {unreadIn("archive") > 0 && <span className="badge muted">{num(unreadIn("archive"))}</span>}
@@ -237,11 +321,21 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       ) : typing && !inArchiveView ? (
         <div className="room-list scroll" onScroll={onList}><SearchStart rows={rows} onPick={(id) => { addRecent(id); onSelect(id); setQuery(""); searchInput.current?.blur(); }} /></div>
       ) : (
-        <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
+        <div className="list-swipe">
           {loading && !snap // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
-            : shown.length === 0 ? <EmptyList onScroll={onList} />
-            : <Virtuoso className={"room-list" + scroll.cls} isScrolling={scroll.on} key={listKey} initialScrollTop={startTop(listKey)} data={shown} onScroll={onList} onScrollEnd={onEnd} components={TOP_SPACE} context={archiveRow} initialItemCount={firstRows(shown)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />}
+            : !pagerShown ? listOf(listKey)
+            : <div className="pager" ref={pager} onScroll={onPager}>
+              {folders.map((f, i) => {
+                const near = Math.abs(i - folders.findIndex((x) => x.id === active)) <= 1;
+                return (
+                  <div key={f.id} data-id={f.id} className={"page" + (f.id === active ? " cur" : "") + (slide?.id === f.id ? " " + slide.cls : "")}
+                    aria-hidden={f.id !== active || undefined} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setSlide(null); }}>
+                    {(near || allPages) && listOf(f.id)}
+                  </div>
+                );
+              })}
+            </div>}
         </div>
       )}
       </>}
