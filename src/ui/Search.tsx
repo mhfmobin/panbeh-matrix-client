@@ -8,7 +8,6 @@ import { hashtagsOf, listTime, matchRange, matchRanges, mediaKind, normalize, so
 import { Avatar, bdi, isGroupChat, previewText, RoomAvatar, senderMember, senderName } from "./common.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { Ticks } from "./Message.tsx";
-import { useSlider } from "./useSlider.ts";
 
 /** A search result waiting for its room to open; `requestJump` also pings an already-open Room. */
 export const pendingJump = { current: null as { roomId: string; eventId: string } | null };
@@ -186,27 +185,19 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
 
 const ServerFailed = () => <p className="muted">{t("search.serverFailed")}</p>;
 
-/** The results as a list in place of the chat: this chat's matches (thread replies tagged) or, switched, every chat's. */
-export function SearchList({ s, onPick, onPickGlobal }: { s: ChatSearch; onPick: (i: number) => void; onPickGlobal: (roomId: string, eventId: string) => void }) {
-  const [all, setAll] = useState(false);
-  const pill = useSlider<HTMLDivElement>();
+/** The results as a list in place of the chat: this chat's matches, thread replies tagged. */
+export function SearchList({ s, onPick }: { s: ChatSearch; onPick: (i: number) => void }) {
   const term = useContext(SearchCtx)?.term ?? "";
   const res = s.matches;
   return (
     <div className="search-list scroll">
       <div className="search-list-in">
-        <div className="segmented" data-pill ref={pill}>
-          <button className={all ? "" : "on"} onClick={() => setAll(false)}>{t("search.thisChat")}</button>
-          <button className={all ? "on" : ""} onClick={() => setAll(true)}>{t("search.allChats")}</button>
-        </div>
-        {all ? <MessageResults term={term} onPick={onPickGlobal} /> : <>
-          {s.note && <p className="muted">{s.note === "indexed" ? t("search.indexed") : t("search.loadedOnly")}</p>}
-          {s.ready && !res && <p className="muted">{t("search.searching")}</p>}
-          {s.failed && <ServerFailed />}
-          {res?.length === 0 && <p className="muted">{t("search.none")}</p>}
-          {res?.map((ev, i) => <ResultRow key={ev.getId()} ev={ev} term={term} tag={!!ev.threadRootId && ev.threadRootId !== ev.getId()} onClick={() => onPick(i)} />)}
-          {s.ready && s.more && <button className="primary" disabled={s.paging} onClick={() => void s.older()}>{s.paging ? t("search.searching") : t("search.older")}</button>}
-        </>}
+        {s.note && <p className="muted">{s.note === "indexed" ? t("search.indexed") : t("search.loadedOnly")}</p>}
+        {s.ready && !res && <p className="muted">{t("search.searching")}</p>}
+        {s.failed && <ServerFailed />}
+        {res?.length === 0 && <p className="muted">{t("search.none")}</p>}
+        {res?.map((ev, i) => <ResultRow key={ev.getId()} ev={ev} term={term} tag={!!ev.threadRootId && ev.threadRootId !== ev.getId()} onClick={() => onPick(i)} />)}
+        {s.ready && s.more && <button className="primary" disabled={s.paging} onClick={() => void s.older()}>{s.paging ? t("search.searching") : t("search.older")}</button>}
       </div>
     </div>
   );

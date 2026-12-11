@@ -238,8 +238,6 @@ export default {
   "schedule.tooFar": "That's too far ahead for the server",
   "search.serverFailed": "The server search failed; only messages on this device were searched",
   "search.inChat": "Search in chat",
-  "search.thisChat": "This chat",
-  "search.allChats": "All chats",
   "search.indexed": "Encrypted messages are searched in this device's index",
   "search.loadedOnly": "In encrypted chats, only loaded messages are searched",
   "search.searching": "Searching…",
