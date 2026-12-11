@@ -12,6 +12,7 @@ import { CACHE_MAX_FILE, cacheClear, cacheGet, cacheHas, cachePut } from "./medi
 import { clearStaleBeacons, stopAll } from "./liveLocation.ts";
 import { syncDrafts } from "./drafts.ts";
 import { cachedEvent, cachedPage, historyName, keepEvent, startHistoryCache } from "./historyCache.ts";
+import { trimSaved, trimmedPage } from "./trimReplay.ts";
 
 type Session = { baseUrl: string; userId: string; deviceId: string; accessToken: string; refreshToken?: string; oauthClientId?: string; legacy?: boolean; perDevice?: boolean };
 // several accounts, one running client at a time; switching reloads the page so every cache starts clean
@@ -91,10 +92,15 @@ setInterval(() => {
 
 /** The SDK's fetch. A /sync whose socket died while the phone slept can hang for minutes (its timeout is a frozen JS
  *  timer), so kick() can fail it, which drops the SDK into its normal reconnect. */
+/** Start-up timings, ms since the page started, and how much the saved sync was trimmed: counts only, logged once on
+ *  Android (nativeLog) and kept on window.__boot for the start-up benchmark. */
+const boot = { t: {} as Record<string, number>, trim: null as null | ReturnType<typeof trimSaved>, mark(k: string) { this.t[k] ??= Math.round(performance.now()); } };
+Object.assign(globalThis, { __boot: boot });
+
 const netFetch: typeof fetch = (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   // paging a chat back: what's kept on the device first (offline too)
-  if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) return cachedPage(url).then((r) => r ?? plainFetch(url, input, init));
+  if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) { const t = trimmedPage(url); return t ? Promise.resolve(t) : cachedPage(url).then((r) => r ?? plainFetch(url, input, init)); }
   const ev = url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
   if (ev) {
     const [roomId, id] = [decodeURIComponent(ev[1]), decodeURIComponent(ev[2])];
@@ -262,17 +268,23 @@ export async function start(s: Session) {
   const savedSync = store.getSavedSync.bind(store);
   store.getSavedSync = async () => {
     const saved = await savedSync();
+    boot.mark("savedSync");
+    // each chat's last message and what's unread, not its last 50 events: all of them decrypted again, every start (trimReplay.ts)
+    if (saved && !isHeadless) boot.trim = trimSaved(saved.roomsData, s.userId, 1);
+    boot.mark("trimmed");
     if (saved) askTargets(`${s.baseUrl.replace(/\/$/, "")}/_matrix/client/v3/sync?`, { headers: { Authorization: `Bearer ${c.getAccessToken()}` } }, { rooms: saved.roomsData });
     return saved;
   };
+  boot.mark("start");
+  // the crypto store opens while the sync store does: neither needs the other, and each takes a while on a phone
+  const crypto = c.initRustCrypto({ cryptoDatabasePrefix: dbNames(s).crypto }).then(() => null, (e: unknown) => e ?? new Error("crypto"));
   await store.startup(); // after createClient: restoring cached presence needs the client's createUser
   // token revoked elsewhere: the SDK just stops syncing, so drop the session and go back to login. But only once the
   // server says so: one stray 401 (a stale token on some request) wiped a live account and revoked it for good
   c.once(HttpApiEvent.SessionLoggedOut, () => void sessionGone(c).then((gone) => gone ? logout() : restartOnce()));
   c.on(ClientEvent.Room, (r) => { if (r.getMyMembership() === "invite") r.recalculate(); });
-  try {
-    await c.initRustCrypto({ cryptoDatabasePrefix: dbNames(s).crypto });
-  } catch (e) {
+  const e = await crypto;
+  if (e) {
     // an older version's login on another device's leftover stores: start again on stores of this device's own
     if (s.perDevice || !/doesn't match the account in the constructor/.test(String(e))) throw e;
     const fixed = { ...s, perDevice: true };
@@ -281,7 +293,12 @@ export async function start(s: Session) {
     for (const n of [`matrix-js-sdk:${old.sync}`, `${old.crypto}::matrix-sdk-crypto`, `${old.crypto}::matrix-sdk-crypto-meta`]) indexedDB.deleteDatabase(n);
     return start(fixed);
   }
+  boot.mark("crypto");
   applyIsolation();
+  c.once(ClientEvent.Sync, () => { boot.mark("prepared"); requestAnimationFrame(() => setTimeout(() => {
+    boot.mark("painted");
+    if (isNative && !isHeadless) nativeLog("[boot] " + JSON.stringify(boot.t) + " trim " + JSON.stringify(boot.trim));
+  })); });
   // the SDK never retries a message refused for its sender's device, even once that device turns out to be verified
   for (const e of [CryptoEvent.UserTrustStatusChanged, CryptoEvent.DevicesUpdated] as const) c.on(e, () => retryHidden(true));
   c.on(ClientEvent.Sync, (state) => { if (state === SyncState.Prepared || state === SyncState.Syncing) firstSyncDone = true; });
@@ -294,6 +311,7 @@ export async function start(s: Session) {
   await c.startClient({ threadSupport: true, lazyLoadMembers: true, initialSyncLimit: 30, filter: isHeadless ? headlessFilter(s.userId) : undefined });
   // a reload leaves our live-location beacons live with nothing watching or stopping them: turn them off
   // (not in the headless page: it shares the device with the app page, which may be sharing right now)
+  boot.mark("startClient");
   if (!isHeadless) clearStaleBeacons(c);
   if (!shareLastSeen()) setShareLastSeen(false).catch(() => {}); // not awaited: a slow network mustn't hold the start up
   if (isNative) { // the app syncs in the background too: that mustn't show the user as online
