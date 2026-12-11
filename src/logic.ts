@@ -251,6 +251,29 @@ export const neshanUrl = (lat: number, lon: number) => `https://neshan.org/maps/
 
 export type Vote = { sender: string; ts: number; answers: unknown };
 
+export const POLL_MAX = 20;
+// Poll form rows: typing in the last row grows a fresh empty one (up to POLL_MAX).
+export function pollRows(rows: string[], i: number, value: string): string[] {
+  const next = rows.slice();
+  next[i] = value;
+  if (i === next.length - 1 && value && next.length < POLL_MAX) next.push("");
+  return next;
+}
+// Clearing a middle row removes it; the last row and the 2-row minimum stay.
+export function dropEmptyRow(rows: string[], i: number): string[] {
+  if (rows[i] !== "" || i === rows.length - 1 || rows.length <= 2) return rows;
+  return rows.filter((_, k) => k !== i);
+}
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+  const next = list.slice();
+  next.splice(to, 0, next.splice(from, 1)[0]);
+  return next;
+}
+// null = the picker was never touched, so "any number of options" is allowed.
+export function pollMaxPicks(options: number, picked: number | null): number {
+  return picked === null ? options : Math.min(Math.max(2, picked), Math.max(2, options));
+}
+
 /** Poll results from response events: each voter's latest vote counts. Per MSC3381 a vote with an unknown
  *  or no answer is spoiled (and still replaces that voter's earlier vote); answers past `max` are dropped. */
 export function tallyPoll(votes: Vote[], answerIds: string[], max: number) {
@@ -972,3 +995,6 @@ export function handOver<U extends { id: number; album?: { id: string }; done?: 
   if (carries.caption && !free.length) return { asText: true };
   return { ...(carries.caption && { caption: free.at(-1)!.id }), ...(carries.reply && free.length && { reply: free[0].id }) };
 }
+
+/** Whether the app shows dark: an explicit theme attribute wins, otherwise the system's preference. */
+export const appDark = (attr: string | undefined, prefersDark: boolean) => attr === "dark" || (attr !== "light" && prefersDark);

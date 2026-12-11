@@ -1,15 +1,14 @@
 import { t } from "../i18n.ts";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, startUpload, type Emote } from "../matrix.ts";
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
 import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, onImeImage } from "../native.ts";
-import { Icon } from "../icons.tsx";
+import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
 import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
-import { PollForm } from "./Poll.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
 import { caretOf, EmoteInput, focusAt, placeCaret } from "./EmoteInput.tsx";
 import { alertDialog, editable, editImage, promptDialog } from "./dialog.tsx";
@@ -20,10 +19,7 @@ import { SchedulePicker, ScheduledList, useScheduled } from "./Scheduled.tsx";
 import { DURATIONS, sharingIn, startSharing, stopSharing } from "../liveLocation.ts";
 import { isDesktop } from "../desktop.ts";
 import { hasGallery } from "../gallery.ts";
-import { MediaSheet, pasteFiles } from "./MediaSheet.tsx";
-
-// Leaflet only loads when the map opens
-const MapPicker = lazy(() => import("./MapPicker.tsx").then((m) => ({ default: m.MapPicker })));
+import { MediaSheet, pasteFiles, type Tab } from "./MediaSheet.tsx";
 
 export type Mode = { kind: "reply" | "edit"; ev: MatrixEvent } | null;
 const MEDIA = ["m.image", "m.video", "m.file"];
@@ -48,9 +44,8 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const [text, setText] = useState(getDraft(draftKey)?.body ?? "");
   const mediaEdit = mode?.kind === "edit" && MEDIA.includes(mode.ev.getContent().msgtype ?? "");
   const [menu, setMenu] = useState(false);
-  const [sheet, setSheet] = useState(false); // the media sheet opened from 📎 (Android gallery); dropped/picked files open it too
+  const [sheet, setSheet] = useState<Tab | null>(null); // the media sheet (opened from 📎 on Android, or on its Location/Poll tab from the web bar) and the tab it opens on; dropped/picked files open it too
   const [menuShown, menuClosing] = useExit(menu);
-  const [pollForm, setPollForm] = useState(false);
   const [editNext, setEditNext] = useState<File | null>(null); // a photo just taken: the send dialog opens the editor on it
   // recording a voice or video message: held while the finger is down (slide up locks, slide toward the text cancels)
   const [rec, setRec] = useState<{ kind: "voice" | "video"; locked: boolean; dx: number } | null>(null);
@@ -58,7 +53,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const recControl = useRef<RecControl | null>(null);
   const [recordMode, setRecordMode] = useState(() => loadPrefs().recordMode);
   const [livePick, setLivePick] = useState(false);
-  const [mapPick, setMapPick] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [emojiShown, emojiClosing] = useExit(emoji && !recording, 220); // outlasts the docked panel's slide
   const [caret, setCaret] = useState(0);
@@ -317,7 +311,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     const replyTo = mode?.kind === "reply" ? mode.ev : undefined;
     setMode(null);
     setFiles(() => []);
-    setSheet(false);
+    setSheet(null);
     const gif = (f: File) => asGif && !asFile && f.type.startsWith("video/");
     const media = list.filter((f) => !asFile && /^(image|video)\//.test(f.type) && f.type !== "image/gif" && !gif(f));
     // photos and videos go as albums of up to 10 (Telegram's limit), each tagged so Panbeh shows them as one grid.
@@ -499,18 +493,22 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const hasSched = canSched && sched.list.length > 0; // its button sits by attach and slides away with it
   const canCamera = isNative || matchMedia("(pointer: coarse)").matches; // a desktop file dialog can't take a photo
 
-  const sheetOpen = sheet || files.length > 0;
-  const closeSheet = () => { setSheet(false); setFiles(() => []); };
-  const tabs = (
-    <>
-      {canCamera && <button role="menuitem" onClick={takePhoto}><Icon name="camera" /> {t("composer.camera")}</button>}
-      <button role="menuitem" data-tab="photos" onClick={pickPhotos}><Icon name="image" /> {t("media.tabMedia")}</button>
-      <button role="menuitem" onClick={() => fileInput.current?.click()}><Icon name="file" /> {t("composer.file")}</button>
-      {/* one location entry: the map opens first, then it's a spot chosen on it, the GPS position or live sharing */}
-      <button role="menuitem" onClick={() => { closeSheet(); setMapPick(true); }}><Icon name="location" /> {t("composer.location")}</button>
-      <button role="menuitem" onClick={() => { closeSheet(); setPollForm(true); }}><Icon name="poll" /> {t("poll.poll")}</button>
-    </>
-  );
+  const sheetOpen = sheet !== null || files.length > 0;
+  const closeSheet = () => { setSheet(null); setFiles(() => []); };
+  /** Media, Location and Poll are tabs (`go`; the active one gets the pill); Camera and File run as actions and the sheet stays open */
+  const tabs = (active: Tab | null, go: (t: Tab) => void) => {
+    const tab = (id: Tab, icon: IconName, label: string) => <button role="menuitem" className={active === id ? "on" : undefined} aria-current={active === id ? "page" : undefined} onClick={() => go(id)}><Icon name={icon} /> {label}</button>;
+    return (
+      <>
+        {canCamera && <button role="menuitem" onClick={takePhoto}><Icon name="camera" /> {t("composer.camera")}</button>}
+        {tab("gallery", "image", t("media.tabMedia"))}
+        <button role="menuitem" onClick={() => fileInput.current?.click()}><Icon name="file" /> {t("composer.file")}</button>
+        {/* one location entry: the map opens first, then it's a spot chosen on it, the GPS position or live sharing */}
+        {tab("map", "location", t("composer.location"))}
+        {tab("poll", "poll", t("poll.poll"))}
+      </>
+    );
+  };
 
   const FORMATS: [string, string, ReactNode][] = [["**", t("fmt.bold"), <b>B</b>], ["*", t("fmt.italic"), <i>I</i>], ["__", t("fmt.underline"), <u>U</u>],
     ["~~", t("fmt.strike"), <s>S</s>], ["`", t("fmt.code"), <code>{"</>"}</code>], ["||", t("fmt.spoiler"), <span className="fmt-spoiler">S</span>], ["> ", t("fmt.quote"), "”"]];
@@ -546,7 +544,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
       {menuShown && !sheetOpen && (
         <>
           <div className="menu-backdrop" onClick={() => setMenu(false)} />
-          <div className={"attach-menu" + (menuClosing ? " closing" : "")} role="menu" onClick={() => setMenu(false)}>{tabs}</div>
+          <div className={"attach-menu" + (menuClosing ? " closing" : "")} role="menu" onClick={() => setMenu(false)}>{tabs(null, (t) => (t === "gallery" ? void pickPhotos() : setSheet(t)))}</div>
         </>
       )}
       {suggestions.length > 0 && (
@@ -589,7 +587,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { const f = [...e.target.files!]; setFiles((x) => [...x, ...f]); e.target.value = ""; }} />
             <input ref={imgInput} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...e.target.files!]; setFiles((x) => [...x, ...f]); e.target.value = ""; }} />
             <input ref={camInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = [...e.target.files!]; shot(f); e.target.value = ""; }} />
-            <button className="icon-btn" title={t("composer.attach")} aria-label={t("composer.attach")} aria-expanded={menu || sheetOpen} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined} onClick={() => (hasGallery ? setSheet(true) : setMenu((m) => !m))}><Icon name="attach" /></button>
+            <button className="icon-btn" title={t("composer.attach")} aria-label={t("composer.attach")} aria-expanded={menu || sheetOpen} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined} onClick={() => (hasGallery ? setSheet("gallery") : setMenu((m) => !m))}><Icon name="attach" /></button>
             {hasSched && <button className="icon-btn" title={t("composer.scheduled")} aria-label={t("composer.scheduled")} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined}
               onClick={() => setSchedList(true)}><Icon name="clock" /></button>}
           </div>
@@ -604,8 +602,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
         </div>
       </div>
       {DOCK ? <div className="emoji-dock">{emojiPanel}</div> : emojiPanel}
-      <MediaSheet room={room} open={sheetOpen} onClose={closeSheet} files={files} setFiles={setFiles} canSchedule={canSched} onSend={sendFiles} tabs={tabs}
-        onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} editNext={editNext} onEditing={() => setEditNext(null)} />
+      <MediaSheet room={room} open={sheetOpen} onClose={closeSheet} files={files} setFiles={setFiles} canSchedule={canSched} onSend={sendFiles} tabs={tabs} tab={sheet ?? "gallery"} threadId={threadId}
+        map={{ canLocate: !noGeo, onPick: (lat, lon) => sendLocation(lat, lon, LocationAssetType.Pin), onPickSelf: (lat, lon, acc) => sendLocation(lat, lon, LocationAssetType.Self, acc),
+          onLive: !noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => setLivePick(true) : undefined }}
+        onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} onPickPhotos={pickPhotos} editNext={editNext} onEditing={() => setEditNext(null)} />
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".send-btn" onClose={() => setSendMenu(null)}>
           <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="clock" /> {t("schedule.title")}</button>
@@ -613,16 +613,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
       )}
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); schedule(ts); }} onClose={() => setPicking(false)} />}
       {schedList && <ScheduledList room={room} list={sched.list} onClose={() => setSchedList(false)} />}
-      {pollForm && <PollForm room={room} threadId={threadId} onClose={() => setPollForm(false)} />}
       {livePick && <LiveLocationPicker room={room} onClose={() => setLivePick(false)} />}
-      {mapPick && (
-        <Suspense fallback={null}>
-          <MapPicker canLocate={!noGeo} onClose={() => setMapPick(false)}
-            onPick={(lat, lon) => { setMapPick(false); sendLocation(lat, lon, LocationAssetType.Pin); }}
-            onPickSelf={(lat, lon, acc) => { setMapPick(false); sendLocation(lat, lon, LocationAssetType.Self, acc); }}
-            onLive={!noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => { setMapPick(false); setLivePick(true); } : undefined} />
-        </Suspense>
-      )}
     </div>
   );
 }
