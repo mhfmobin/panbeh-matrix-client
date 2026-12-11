@@ -100,7 +100,7 @@ Object.assign(globalThis, { __boot: boot });
 const netFetch: typeof fetch = (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   // paging a chat back: what's kept on the device first (offline too)
-  if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) return cachedPage(url).then((r) => r ?? trimmedPage(url) ?? plainFetch(url, input, init)); // the cache has deletions applied
+  if (!isHeadless && /\/rooms\/[^/]+\/messages\?/.test(url)) { const t = trimmedPage(url); return t ? Promise.resolve(t) : cachedPage(url).then((r) => r ?? plainFetch(url, input, init)); } // a trimmed chat's first pages: on hand
   const ev = url.match(/\/rooms\/([^/]+)\/event\/([^/?]+)/);
   if (ev) {
     const [roomId, id] = [decodeURIComponent(ev[1]), decodeURIComponent(ev[2])];

@@ -66,7 +66,8 @@ function onEcho(ev: MatrixEvent, room: Room) {
   if (ev.status === EventStatus.NOT_SENT) {
     failed.set(txn, ev);
     // a redaction's target is outside its content in older rooms: those stay in memory only
-    if (ev.getType() !== "m.room.redaction" && !refused(ev)) out[txn] = { roomId: ev.getRoomId()!, threadId: ev.threadRootId ?? null, type: ev.getType(), content: ev.getContent() };
+    if (refused(ev)) delete out[txn]; // won't go through on a retry either
+    else if (ev.getType() !== "m.room.redaction") out[txn] = { roomId: ev.getRoomId()!, threadId: ev.threadRootId ?? null, type: ev.getType(), content: ev.getContent() };
   } else if (ev.status === EventStatus.SENT || ev.status === EventStatus.CANCELLED || ev.status === null) {
     failed.delete(txn);
     delete out[txn];

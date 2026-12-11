@@ -191,10 +191,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   };
   const pageAt = (el: HTMLElement) => folders[Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1))];
   const settle = () => {
+    const el = pager.current;
+    if (gliding.current && el && pageAt(el)?.id !== active) return; // an interrupted glide's end: the new one is still on its way
     gliding.current = false;
     if (!paging.current) return;
     paging.current = false;
-    const el = pager.current;
     pillAnim.current?.cancel();
     pillAnim.current = null;
     if (!el) return; // gone meanwhile (a search started)
