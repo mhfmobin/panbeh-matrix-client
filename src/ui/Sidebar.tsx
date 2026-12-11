@@ -1,6 +1,6 @@
 import { rtl, t } from "../i18n.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject, type TouchEvent } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { client, dmPeer, emoteMap, seenBy } from "../matrix.ts";
@@ -10,7 +10,7 @@ import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, un
 import { applyFolderOrder, BASE_FOLDERS, inFolder, isUnread, listTime, moveFolder, normalize, num, type Folder } from "../logic.ts";
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
 import { useSortableTabs } from "./useSortableTabs.ts";
-import { pushBack } from "../back.ts";
+import { overlayOpen, pushBack } from "../back.ts";
 import { setBadge } from "../desktop.ts";
 import logo from "../logo.svg";
 import { Icon } from "../icons.tsx";
@@ -20,6 +20,7 @@ import { Ticks } from "./Message.tsx";
 import { NewChat } from "./NewChat.tsx";
 import { RoomInfo } from "./ChatInfo.tsx";
 import { MessageResults, requestJump } from "./Search.tsx";
+import { addRecent, clearRecent, frequentChats, recentChats } from "../searchRecent.ts";
 import { QuickSwitch } from "./QuickSwitch.tsx";
 import { CallsList } from "./Calls.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
@@ -45,6 +46,10 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const folded = FOLDS && !atTop && !typing; // Telegram: scrolled down, the search folds into an icon in the bar
   const scroll = useScrollbar();
   const searchInput = useRef<HTMLInputElement>(null);
+  // Touch-and-hold on the pill: focus slides the pill up from under the finger, which cancels the hold (no paste menu). So while
+  // a finger is down the slide waits for it to lift; if Android takes the hold for its paste menu (pointercancel) it waits for typing/paste.
+  const touching = useRef(false), pending = useRef(false);
+  const commitSearching = () => { if (pending.current) { pending.current = false; if (document.activeElement === searchInput.current) setSearching(true); } };
   const top = useTopHeight();
 
   const [order, setOrder] = useFolderOrder();
@@ -158,18 +163,18 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     },
   };
   // Android back, last resort (an open chat closes first): leave the search, the archive, then return to the first folder
-  const backState = useRef({ query, archive, calls, active, pick });
-  backState.current = { query, archive, calls, active, pick };
+  const backState = useRef({ query, typing, archive, calls, active, pick });
+  backState.current = { query, typing, archive, calls, active, pick };
   useEffect(() => pushBack(() => {
     const b = backState.current;
-    if (b.query) { setQuery(""); (document.activeElement as HTMLElement | null)?.blur(); return true; }
+    if (b.typing) { setQuery(""); (document.activeElement as HTMLElement | null)?.blur(); return true; }
     if (b.calls) { setCalls(false); return true; }
     if (b.archive) { setArchive(false); return true; }
     if (b.active !== BASE_FOLDERS[0].id) { b.pick(BASE_FOLDERS[0].id); return true; }
     return false;
   }, { low: true }), []);
-  const item = (r: RoomRow) => (
-    <RoomItem row={r} active={r.id === selected} sig={rowSig(r)} onClick={() => onSelect(r.id)} onMenu={(x, y) => setMenu({ row: r, x, y })} />
+  const item = (r: RoomRow, fromSearch = false) => (
+    <RoomItem row={r} active={r.id === selected} sig={rowSig(r)} onClick={() => { if (fromSearch) addRecent(r.id); onSelect(r.id); }} onMenu={(x, y) => setMenu({ row: r, x, y })} />
   );
 
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
@@ -194,9 +199,10 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         </header>
         <label className="search">
           <Icon name="search" size={16} />
-          <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
-            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
-          {query && <button className="icon-btn" onClick={(e) => { setQuery(""); e.currentTarget.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
+          <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} onPointerDown={(e) => { if (e.pointerType === "touch") { touching.current = true; const up = (ev: PointerEvent) => { touching.current = false; if (ev.type === "pointerup") commitSearching(); }; addEventListener("pointerup", up, { once: true }); addEventListener("pointercancel", up, { once: true }); } }}
+            onFocus={() => { if (touching.current) pending.current = true; else setSearching(true); }} onBlur={() => { pending.current = false; setSearching(false); }} placeholder={inArchiveView ? t("sidebar.searchAll") : t("common.search")} aria-label={t("sidebar.searchChats")}
+            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { if (q.length >= 2) addRecent(shown[0].id); onSelect(shown[0].id); setQuery(""); } if (e.key === "Escape") setQuery(""); }} />
+          {typing && <button className="icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQuery(""); searchInput.current?.blur(); }} title={t("sidebar.closeSearch")} aria-label={t("sidebar.closeSearch")}><Icon name="close" size={16} /></button>}
         </label>
         {banner}
         {inArchiveView && <h2 className="archive-title">{t("archive")}</h2>}
@@ -225,9 +231,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       {inCalls ? <div className="calls-pane"><CallsList rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} /></div> : <>
       {q.length >= 2 ? (
         <div className="room-list scroll" onScroll={onList}>
-          {shown.length === 0 ? <p className="empty-list">{t("quick.none")}</p> : shown.map((r) => <div key={r.id}>{item(r)}</div>)}
-          <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); onSelect(roomId); setQuery(""); }} />
+          {shown.length === 0 ? null : <><h3 className="band">{t("search.chats")}</h3>{shown.map((r) => <div key={r.id}>{item(r, true)}</div>)}</>}
+          <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); addRecent(roomId); onSelect(roomId); setQuery(""); }} />
         </div>
+      ) : typing && !inArchiveView ? (
+        <div className="room-list scroll" onScroll={onList}><SearchStart rows={rows} onPick={(id) => { addRecent(id); onSelect(id); setQuery(""); searchInput.current?.blur(); }} /></div>
       ) : (
         <div className="list-swipe" {...(inArchiveView ? {} : swipe)}>
           {snap ? <SnapList key={listKey} top={startTop(listKey)} onScrollEnd={onEnd} rows={snap.rows.filter((r) => (q ? normalize(r.name).includes(q) : inFolder(r, inArchiveView ? "archive" : active)))} selected={selected} onSelect={onSelect} onScroll={onList} />
@@ -248,7 +256,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
 
 /** Esc belongs to whatever is open on top (sheets, menus, mention list, reply/edit bar) or to a field being typed in. */
 function busyEsc(e: KeyboardEvent) {
-  if (document.querySelector("[role=dialog], [role=menu], [role=listbox], .composer-mode, .select-bar")) return true;
+  if (overlayOpen() || document.querySelector(".search-pill")) return true; // .search-pill: in-chat search closes itself
   const t = e.target as HTMLInputElement | null;
   return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && t.value !== "";
 }
@@ -299,6 +307,45 @@ function snapOf(row: RoomRow, userId: string): SnapRow {
       ticks: row.kept?.ticks ?? (mine && last ? (seenBy(room, last).length ? "seen" : "sent") : undefined),
     }),
   };
+}
+
+/** The search before typing: frequent chats in a row, recent ones below. Rooms gone or not joined are skipped. */
+function SearchStart({ rows, onPick }: { rows: RoomRow[]; onPick: (id: string) => void }) {
+  const byId = new Map(rows.filter((r) => !r.invite && !r.room.isSpaceRoom()).map((r) => [r.id, r]));
+  const counted = frequentChats().flatMap((id) => byId.get(id) ?? []);
+  const frequent = counted.length ? counted : [...byId.values()].filter((r) => r.isDM).sort((a, b) => b.ts - a.ts).slice(0, 8);
+  const [recent, setRecent] = useState(recentChats);
+  const list = recent.flatMap((id) => byId.get(id) ?? []);
+  const arrows = (e: ReactKey<HTMLElement>) => {
+    const step = (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0) * (rtl ? -1 : 1);
+    if (!step) return;
+    const btns = [...e.currentTarget.querySelectorAll("button")];
+    btns[btns.indexOf(document.activeElement as HTMLButtonElement) + step]?.focus();
+    e.preventDefault();
+  };
+  return <>
+    {frequent.length > 0 && (
+      <div className="frequent" onKeyDown={arrows} onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollBy({ left: rtl ? -e.deltaY : e.deltaY }); }}>
+        {frequent.map((r) => (
+          <button key={r.id} className="frequent-item" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(r.id)}>
+            <RoomAvatar room={r.room} size={54} /><span>{r.room.name.split(/\s+/)[0]}</span>
+          </button>
+        ))}
+      </div>
+    )}
+    {list.length > 0 && <>
+      <h3 className="band recent-band">{t("search.recent")}<button onMouseDown={(e) => e.preventDefault()} onClick={() => { clearRecent(); setRecent([]); }}>{t("search.clearAll")}</button></h3>
+      {list.map((r) => {
+        const peer = r.isDM ? dmPeer(r.room) : undefined; // the new-chat picker's line: the Matrix id; groups: member count
+        return (
+          <button key={r.id} className="user-row recent-row" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(r.id)}>
+            <RoomAvatar room={r.room} size={42} />
+            <span><b>{r.room.name}</b><small dir={peer ? "ltr" : undefined}>{peer ?? t("room.members", { count: r.room.getJoinedMemberCount() })}</small></span>
+          </button>
+        );
+      })}
+    </>}
+  </>;
 }
 
 type ItemProps = { row: RoomRow; active: boolean; sig: string; onClick: () => void; onMenu: (x: number, y: number) => void };
@@ -402,8 +449,11 @@ function useTopHeight() {
     if (!el || !side) return;
     // not while typing: the search unfolds over a moment, and the list's top gap would shrink and grow back with it
     const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + "px"); };
-    set();
-    const ro = new ResizeObserver(set);
+    // searching, the bar slides away: the list keeps the room of what is left (the pill; the tabs and banners are gone then)
+    const head = el.querySelector<HTMLElement>(".sidebar-head");
+    const left = () => side.style.setProperty("--typ-h", el.offsetHeight - (head?.offsetHeight ?? 0) + "px");
+    set(); left();
+    const ro = new ResizeObserver(() => { set(); left(); });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);

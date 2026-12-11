@@ -640,6 +640,27 @@ test("profileGap: only a 404 means the user is missing", () => {
   assert.equal(profileGap(new TypeError("Failed to fetch")), "unknown");
 });
 
+import { matchRanges, stepMatch, pushRecent, topByCount } from "./logic.ts";
+test("matchRanges: every hit, Persian folding and ZWNJ", () => {
+  assert.deepEqual(matchRanges("تست و تست", "تست"), [[0, 3], [6, 9]]);
+  assert.deepEqual(matchRanges("كتاب", "کتاب"), [[0, 4]]);
+  assert.deepEqual(matchRanges("می‌روم", "میروم"), [[0, 6]]);
+  assert.deepEqual(matchRanges("abc", ""), []);
+  assert.deepEqual(matchRanges("aaa", "aa"), [[0, 2]]);
+});
+test("stepMatch: clamps, never wraps", () => {
+  assert.equal(stepMatch(0, 3, "older"), 1);
+  assert.equal(stepMatch(2, 3, "older"), 2);
+  assert.equal(stepMatch(0, 3, "newer"), 0);
+  assert.equal(stepMatch(0, 0, "older"), -1);
+});
+test("pushRecent: moves to top, dedupes, caps", () => {
+  assert.deepEqual(pushRecent(["a", "b", "c"], "b"), ["b", "a", "c"]);
+  assert.deepEqual(pushRecent(["a", "b"], "c", 2), ["c", "a"]);
+});
+test("topByCount: highest first, capped", () => {
+  assert.deepEqual(topByCount({ a: 1, b: 5, c: 3 }, 2), ["b", "c"]);
+});
 test("recentSenders: distinct, newest first, capped", () => {
   assert.deepEqual(recentSenders(["@a", "@b", "@a", "@c", "@d"]), ["@d", "@c", "@a"]);
   assert.deepEqual(recentSenders(["@a", "@a"]), ["@a"]);

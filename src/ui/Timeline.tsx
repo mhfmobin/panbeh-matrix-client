@@ -222,6 +222,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   }, []);
 
   const [opened, setOpened] = useState(!opening && !resume);
+  const jumped = useRef(false); // a jump came in while the chat was still opening at its saved spot or the unread divider
   useEffect(() => {
     if (resume) { // reopen around the saved position
       (async () => {
@@ -234,6 +235,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
         }
         await Promise.all(live.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
         const tl = above() >= 0 ? live : await openWindow(room, resume).catch(() => null);
+        if (jumped.current) return setOpened(true); // a search result or link jumped meanwhile: it wins over the old spot
         if (tl) { // set before Virtuoso mounts: its at-bottom report on mount mustn't pin a window joined to the live end
           jumpingUntil.current = resumeUntil.current = Date.now() + 1500;
           setView({ win: tl === room.getLiveTimeline() ? null : tl, n: 0, at: resume });
@@ -245,6 +247,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
     if (!opening) return;
     (async () => {
       const tl = await openWindow(room, opening).catch(() => null);
+      if (jumped.current) return setOpened(true);
       const anchor = tl && unreadAnchor(room, chainOf(tl).flatMap((t) => t.getEvents()));
       if (anchor) { setUnreadAfter(anchor); setView({ win: tl === room.getLiveTimeline() ? null : tl, n: 0 }); }
       setOpened(true); // not found: the live end, as before
@@ -354,10 +357,11 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   // jump to an event (pinned messages): page back until it's loaded, then scroll once its row renders
   const [target, setTarget] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  if (jumpRef) jumpRef.current = async (id, maxPages = 10) => {
+  if (jumpRef) jumpRef.current = async (id, maxPages = 100) => { // maxPages: threads only (the main timeline opens a window); 100 pages = 4000 events
+    jumped.current = true;
     setLoading(true);
     try {
-      if (thread) { // ponytail: threads page back (maxPages cap, ~40 events each); they're rarely long enough to need windows
+      if (thread) { // ponytail: threads page back (maxPages cap, ~40 events each, stops at the thread's start); rarely long enough to need windows
         for (let page = 0; !live.getEvents().some((e) => e.getId() === id); page++) {
           if (page >= maxPages || !live.getPaginationToken(EventTimeline.BACKWARDS)) return false;
           await client.paginateEventTimeline(live, { backwards: true, limit: 40 });
@@ -408,6 +412,9 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
     if (!target || indexOf(target) < 0) return; // not rendered yet
     stuck.current = false;
     jumpingUntil.current = Date.now() + 1000;
+    // no pages in or out until the last aim below: a page landing between our index lookup and Virtuoso taking in the
+    // new rows makes that aim land a page off, and nothing aims again after it
+    mountedAt.current = Date.now() + 300;
     const id = target;
     // looked up each time: landing near the top makes startReached prepend older rows, shifting the index
     const go = () => { const pos = indexOf(id); if (pos >= 0) list.current?.scrollToIndex({ index: pos, align: "center" }); };
@@ -501,7 +508,9 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
       alignToBottom
       // my message being sent (local echo) follows even when scrolled up; mine arriving otherwise (another device,
       // or a window linking up with the live end) mustn't yank the reader down
-      followOutput={() => (appended && atLive && (stuck.current || (lastIsMine && !!lastEv?.status)) ? "smooth" : false)}
+      // false, not a function returning false, in a window: given a function, Virtuoso also scrolls to the end whenever the
+      // list grows while at its end (a jump landing near a window's end would then chase every page loaded below it)
+      followOutput={atLive && (() => (appended && (stuck.current || (lastIsMine && !!lastEv?.status)) ? "smooth" : false))}
       ref={list}
       scrollerRef={scrollerRef}
       atBottomStateChange={(b) => { bottomRef.current = b; if (b && atLive && Date.now() > jumpingUntil.current && Date.now() > pagingUntil.current) stuck.current = true; setAtBottom(b); if (b) savePos(); }} // back at the newest: wiped at once

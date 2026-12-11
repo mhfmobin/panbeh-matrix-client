@@ -13,7 +13,8 @@
       "روان‌تر: صفحه‌ها بی‌لرزش جابه‌جا می‌شوند، گفتگوهای بلند سبک‌تر پیمایش می‌شوند و گفتگو از همان لحظهٔ لمس انگشت آماده می‌شود",
       "تنظیمات و اطلاعات گفتگو: نوار بالا با پیمایش نرم پدیدار می‌شود و جستجوی فهرست گفتگوها بی‌گیر جمع می‌شود",
       "در گوشی، گفتگوی باز دیگر در فهرست رنگی نمی‌شود و لمس آن موج نشان می‌دهد",
-      "نظرسنجی و موقعیت مکانی حالا زبانه‌های همان برگه‌ی پیوست‌اند؛ فرم نظرسنجی ظاهری تازه دارد و نقشه در حالت تیره، تیره است (با دکمه‌ی تغییر)"
+      "نظرسنجی و موقعیت مکانی حالا زبانه‌های همان برگه‌ی پیوست‌اند؛ فرم نظرسنجی ظاهری تازه دارد و نقشه در حالت تیره، تیره است (با دکمه‌ی تغییر)",
+      "جستجو ظاهری تازه گرفت: در گفتگو نتیجه‌ها همان‌جا در پیام‌ها پیدا می‌شوند، با شمارنده و فهرست؛ جستجوی فهرست گفتگوها گفتگوهای اخیر را نشان می‌دهد"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -28,7 +29,8 @@
       "Smoother: screens slide without stutter, long chats scroll lighter, and a chat starts loading the moment your finger touches it",
       "Settings and chat info: the top bar fades in smoothly as you scroll, and the chat list's search folds away without jank",
       "On phones, the open chat is no longer highlighted in the list; a tap shows a ripple instead",
-      "Poll and Location are now tabs of the attach sheet; the poll form has a new look, and the map is dark in dark mode (with a toggle)"
+      "Poll and Location are now tabs of the attach sheet; the poll form has a new look, and the map is dark in dark mode (with a toggle)",
+      "Search has a new look: in a chat, results are found right in the conversation, with a counter and a list; the chat list's search shows your recent chats"
     ]
   },
   "0.12.2": {

@@ -1213,10 +1213,12 @@ export async function accountManageUrl(action?: string) {
 
 // ---------- search ----------
 
-/** Server-side search; finds nothing in encrypted rooms. Throws if the server couldn't search. */
-export async function searchServer(term: string, roomId?: string): Promise<MatrixEvent[]> {
-  const r = await client.search({ body: { search_categories: { room_events: { search_term: term, order_by: SearchOrderBy.Recent, filter: roomId ? { rooms: [roomId] } : {} /* Conduit rejects a missing filter */ } } } });
-  return (r.search_categories.room_events?.results ?? []).map((x) => new MatrixEvent(x.result));
+/** Server-side search; finds nothing in encrypted rooms. Throws if the server couldn't search.
+ *  Pass the previous call's `next` for the following page; `count` is the total hits when the server says. */
+export async function searchServer(term: string, roomId?: string, next?: string): Promise<{ events: MatrixEvent[]; next: string | null; count: number | null }> {
+  const r = await client.search({ next_batch: next, body: { search_categories: { room_events: { search_term: term, order_by: SearchOrderBy.Recent, filter: roomId ? { rooms: [roomId] } : {} /* Conduit rejects a missing filter */ } } } });
+  const re = r.search_categories.room_events;
+  return { events: (re?.results ?? []).map((x) => new MatrixEvent(x.result)), next: re?.next_batch ?? null, count: re?.count ?? null };
 }
 
 export const isEncrypted = (room: Room) => room.hasEncryptionStateEvent();
