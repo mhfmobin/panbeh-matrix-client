@@ -203,6 +203,7 @@ export function SearchList({ s, onPick }: { s: ChatSearch; onPick: (i: number) =
   );
 }
 
+const PAGE = 50;
 /** Sidebar: messages matching across all joined chats. */
 // ponytail: without the search index, global search only scans what's loaded in encrypted rooms; per-chat search can page back.
 export function MessageResults({ term, onPick }: { term: string; onPick: (roomId: string, eventId: string) => void }) {
@@ -210,9 +211,17 @@ export function MessageResults({ term, onPick }: { term: string; onPick: (roomId
     const joined = client.getRooms().filter((r) => r.getMyMembership() === KnownMembership.Join);
     const server = (await serverOr(searchServer(t).then((r) => r.events), failed)).filter((e) => joined.some((r) => r.roomId === e.getRoomId()));
     const local = joined.filter((r) => !r.isSpaceRoom() && isEncrypted(r)).flatMap((r) => scanLoaded(r, t));
-    if (indexOn()) local.push(...(await searchIndex(t).catch(() => [])).filter((e) => joined.some((r) => r.roomId === e.getRoomId())));
-    return { evs: merge([...server, ...local]).slice(0, 50) };
+    if (indexOn()) local.push(...(await searchIndex(t, undefined, Infinity).catch(() => [])).filter((e) => joined.some((r) => r.roomId === e.getRoomId())));
+    return { evs: merge([...server, ...local]) }; // every match: many encrypted messages may be indexed locally
   });
+  // a common term can match thousands: rows go on screen a page at a time, the next as the list nears its end
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [found]);
+  const end = useRef<IntersectionObserver | null>(null);
+  const sentinel = (el: HTMLElement | null) => {
+    end.current?.disconnect();
+    if (el) (end.current = new IntersectionObserver((e) => { if (e[0].isIntersecting) setShown((n) => n + PAGE); }, { rootMargin: "600px" })).observe(el);
+  };
   if (term.trim().length < MIN) return null;
   const res = found?.evs;
   return (
@@ -221,7 +230,8 @@ export function MessageResults({ term, onPick }: { term: string; onPick: (roomId
       {!res && <p className="muted">{t("search.searching")}</p>}
       {found?.failed && <ServerFailed />}
       {res?.length === 0 && <p className="muted">{t("search.none")}</p>}
-      {res?.map((ev) => <MessageRow key={ev.getId()} ev={ev} term={term} onClick={() => onPick(ev.getRoomId()!, ev.getId()!)} />)}
+      {res?.slice(0, shown).map((ev) => <MessageRow key={ev.getId()} ev={ev} term={term} onClick={() => onPick(ev.getRoomId()!, ev.getId()!)} />)}
+      {res && res.length > shown && <div key={shown} ref={sentinel} />}
     </div>
   );
 }
