@@ -445,7 +445,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       if (e.key === "Escape") { e.preventDefault(); setClosedAt(atPos); return; }
     }
     if (isSendKey(e)) { e.preventDefault(); send(); }
-    else if (e.key === "Escape" && mode) setMode(null);
+    else if (e.key === "Escape" && mode) { e.preventDefault(); setMode(null); }
     else if (e.key === "ArrowUp" && !text && !mode) { // ↑ edits your last message
       const tl = threadId ? room.getThread(threadId)?.liveTimeline : room.getLiveTimeline();
       const mine = tl?.getEvents().findLast((ev) => ev.getSender() === me() && !ev.status && isMessage(ev) && EDITABLE.includes(ev.getContent().msgtype ?? ""));

@@ -51,6 +51,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
   const [schedFiles, setSchedFiles] = useState<File[]>([]);
   const [editing, setEditing] = useState<Scheduled | null>(null);
   const sched = useScheduled(room);
+  useEffect(() => { if (!schedMode) setEditing(null); }, [schedMode]); // an edit cancelled (Esc, the bar's X) leaves nothing stale
   useEffect(() => { // Android Back and Esc leave it (registered when it opens: a thread opened later closes first)
     if (!scheduled) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen() && !(e.target as Element | null)?.closest?.(".thread-panel")) { e.preventDefault(); setScheduled(false); } };
@@ -365,7 +366,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
         {room.getMyMembership() === KnownMembership.Invite ? (
           <Invite room={room} />
         ) : (
-          <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
+          <DropZone onFiles={(f) => (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f])}>
             <SearchCtx.Provider value={mark}>
               <div className={"search-tl" + (scheduled ? " away" : "")} inert={!!search?.list || scheduled}>{/* stays mounted under the list: it keeps its scroll place */}
                 <Timeline room={room} actions={actions} jumpRef={jumper} peek={peek} />
