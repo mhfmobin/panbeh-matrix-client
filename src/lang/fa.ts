@@ -272,7 +272,7 @@ export default {
   "schedule.title": "ارسال زمان‌بندی‌شده",
   "schedule.day": "روز",
   "schedule.time": "ساعت",
-  "schedule.past": "این زمان گذشته است",
+  "schedule.minute": "دقیقه",
   "schedule.sendAt": "ارسال {when}",
   "schedule.otherDevice": "پیام رمزنگاری‌شده از دستگاهی دیگر",
   "schedule.list": "پیام‌های زمان‌بندی‌شده ({count})",

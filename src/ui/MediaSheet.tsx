@@ -443,7 +443,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
       )}
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".ms-send" onClose={() => setSendMenu(null)}>
-          <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="clock" /> {t("schedule.title")}</button>
+          <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="calendar" /> {t("schedule.title")}</button>
         </ContextMenu>
       )}
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); void go(ts); }} onClose={() => setPicking(false)} />}

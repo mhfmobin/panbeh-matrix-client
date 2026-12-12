@@ -283,7 +283,7 @@ export default {
   "schedule.title": "Schedule message",
   "schedule.day": "Day",
   "schedule.time": "Time",
-  "schedule.past": "That time has passed",
+  "schedule.minute": "Minute",
   "schedule.sendAt": "Send {when}",
   "schedule.otherDevice": "Encrypted message from another device",
   "schedule.list": "Scheduled messages ({count})",

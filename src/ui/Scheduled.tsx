@@ -1,37 +1,75 @@
 import { t } from "../i18n.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, canSchedule, onScheduledChange, scheduledIn, scheduleMessage, sendScheduledNow, type Scheduled } from "../matrix.ts";
 import { usePromise } from "../hooks.ts";
-import { formatMessage, num, scheduleDays, scheduleLabel } from "../logic.ts";
+import { clampPick, earliestPick, formatMessage, num, scheduleDays, scheduleLabel, wheelHours, wheelMinutes } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { errText, me, previewText, Select, Sheet } from "./common.tsx";
+import { errText, me, previewText, Sheet } from "./common.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 
-const HOURS: [number, string][] = Array.from({ length: 24 }, (_, h) => [h, num(h).padStart(2, num(0))]);
-const MINUTES: [number, string][] = Array.from({ length: 12 }, (_, i) => [i * 5, num(i * 5).padStart(2, num(0))]);
-const STEP = 5 * 60_000;
+const ROW = 44;
+const pad2 = (n: number) => num(n).padStart(2, num(0));
 
-/** A Jalali day, hour and minute (5-minute steps) for a message to go out; starts an hour ahead unless `initial` is given. */
+/** One snapping column: the row nearest the centre when scrolling settles is the value. */
+function Wheel({ label, items, value, onChange }: { label: string; items: [number, string][]; value: number; onChange: (v: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const uid = useId();
+  const idx = Math.max(0, items.findIndex(([v]) => v === value));
+  const key = items.map(([v]) => v).join();
+  const latest = useRef({ items, onChange, idx });
+  latest.current = { items, onChange, idx };
+  useLayoutEffect(() => { ref.current!.scrollTop = idx * ROW; }, [idx, key]); // follows the value and rebuilt lists
+  useEffect(() => {
+    const el = ref.current!;
+    const settle = () => {
+      const { items, onChange, idx } = latest.current;
+      const i = Math.min(items.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)));
+      if (i !== idx) onChange(items[i][0]);
+    };
+    let timer: ReturnType<typeof setTimeout>;
+    const ev = "onscrollend" in window ? "scrollend" : "scroll";
+    const on = ev === "scroll" ? () => { clearTimeout(timer); timer = setTimeout(settle, 120); } : settle;
+    el.addEventListener(ev, on);
+    return () => { el.removeEventListener(ev, on); clearTimeout(timer); };
+  }, []);
+  const go = (i: number) => ref.current!.scrollTo({ top: Math.min(items.length - 1, Math.max(0, i)) * ROW, behavior: "smooth" });
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    go(Math.round(ref.current!.scrollTop / ROW) + (e.key === "ArrowDown" ? 1 : -1));
+  };
+  return (
+    <div className="wheel" ref={ref} role="listbox" tabIndex={0} aria-label={label} aria-activedescendant={`${uid}-${idx}`} onKeyDown={onKey}>
+      {items.map(([v, text], i) => (
+        <div key={v} id={`${uid}-${i}`} role="option" aria-selected={i === idx} className={i === idx ? "on" : undefined} onClick={() => go(i)}>{text}</div>
+      ))}
+    </div>
+  );
+}
+
+/** A Jalali day, hour and minute wheel for a message to go out; starts at the earliest allowed time unless `initial` is given. */
 export function SchedulePicker({ initial, onPick, onClose }: { initial?: number; onPick: (ts: number) => void; onClose: () => void }) {
-  const [days] = useState(() => scheduleDays());
-  const start = new Date(initial ?? Math.ceil((Date.now() + 3_600_000) / STEP) * STEP);
-  const [day, setDay] = useState(() => days.findLast((d) => d.ts <= start.getTime())?.ts ?? days[0].ts);
-  const [hour, setHour] = useState(start.getHours());
-  const [minute, setMinute] = useState(start.getMinutes() - (start.getMinutes() % 5));
-  const at = new Date(day).setHours(hour, minute);
-  const past = at < Date.now() + 60_000;
+  const [at, setAt] = useState(() => clampPick(Math.floor((initial ?? earliestPick()) / 60_000) * 60_000));
+  useEffect(() => { // the clock moves on: re-clamp, so a time that has come up (or midnight) pushes the selection forward
+    const id = setInterval(() => setAt((a) => clampPick(a)), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const days = scheduleDays().filter((d) => wheelHours(d.ts).length); // today drops out once the earliest pick is tomorrow
+  const day = days.findLast((d) => d.ts <= at)?.ts ?? days[0].ts;
+  const d = new Date(at), hour = d.getHours(), minute = d.getMinutes();
+  const set = (ts: number) => setAt(clampPick(ts));
   return (
     <Sheet title={t("schedule.title")} onClose={onClose}>
-      <label className="select-row">{t("schedule.day")}
-        <Select value={day} options={days.map((d) => [d.ts, d.label] as [number, string])} onChange={setDay} /></label>
-      <label className="select-row">{t("schedule.time")}
-        <span className="time-pick" dir="ltr">
-          <Select value={hour} options={HOURS} onChange={setHour} />:<Select value={minute} options={MINUTES} onChange={setMinute} />
-        </span>
-      </label>
-      {past && <p className="error">{t("schedule.past")}</p>}
-      <button className="primary" disabled={past} onClick={() => onPick(at)}>{t("schedule.sendAt", { when: scheduleLabel(at) })}</button>
+      <div className="wheels">
+        <Wheel label={t("schedule.day")} items={days.map((x) => [x.ts, x.label])} value={day} onChange={(v) => set(new Date(v).setHours(hour, minute))} />
+        <div className="tpick" dir="ltr">
+          <Wheel label={t("schedule.time")} items={wheelHours(day).map((h) => [h, pad2(h)])} value={hour} onChange={(h) => set(new Date(day).setHours(h, minute))} />
+          <span className="colon">:</span>
+          <Wheel label={t("schedule.minute")} items={wheelMinutes(day, hour).map((m) => [m, pad2(m)])} value={minute} onChange={(m) => set(new Date(day).setHours(hour, m))} />
+        </div>
+      </div>
+      <button className="primary" onClick={() => onPick(at)}>{t("schedule.sendAt", { when: scheduleLabel(at) })}</button>
     </Sheet>
   );
 }

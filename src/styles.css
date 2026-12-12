@@ -822,7 +822,22 @@ button.user-row:hover { background: var(--hover); }
 .avatar-edit { position: relative; border-radius: 50%; }
 .avatar-edit::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.3); opacity: 0; transition: opacity 0.15s; }
 .avatar-edit:hover::after { opacity: 1; }
-.time-pick { display: inline-flex; align-items: center; gap: 4px; }
+/* schedule picker: three scroll-snap wheels, the picked row between two accent lines across the sheet */
+.wheels { position: relative; display: flex; margin: 4px -20px 0; padding-inline: 12px; }
+.wheels::before, .wheels::after { content: ""; position: absolute; inset-inline: 0; height: 1.5px; background: var(--accent); pointer-events: none; z-index: 1; }
+.wheels::before { top: 88px; }
+.wheels::after { top: 132px; }
+.wheels > .wheel { flex: 1.5; }
+.tpick { flex: 1.3; display: flex; align-items: stretch; }
+.tpick .wheel { flex: 1; }
+.tpick .colon { width: 8px; display: grid; place-items: center; color: var(--text); font-weight: 600; margin-top: -3px; }
+.wheel {
+  height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; padding-block: 88px; overscroll-behavior: contain; touch-action: pan-y; outline: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent);
+}
+.wheel::-webkit-scrollbar { display: none; }
+.wheel > div { height: 44px; scroll-snap-align: center; display: grid; place-items: center; font-size: calc(18px * var(--text-scale)); color: var(--muted); cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wheel > div.on { color: var(--text); font-weight: 600; }
 /* scheduled messages: a card each — when, the text (3 lines at most), then send now / edit / delete */
 .scheduled-list { display: grid; gap: 8px; }
 .scheduled-item { display: grid; gap: 4px; padding: 10px 12px 4px; border-radius: 14px; background: var(--hover); }
