@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, orderPacks, codeErrors, nearestSlot } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -788,4 +788,27 @@ test("justifyRows fills the width and keeps the last row at target", () => {
   assert.deepEqual(rows.at(-1), { start: 2, end: 4, height: 100 });  // last row not stretched
   const sq = justifyRows([{}, { w: 0, h: 0 }, { w: NaN, h: 5 }], 300, 100, 0);
   assert.ok(sq.every((r) => r.height > 0));
+});
+
+test("reorderImages moves inside the visible slots only", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const images = { a: img("a"), x: img("x"), b: img("b"), c: img("c") }; // x is the other usage
+  const out = reorderImages(images, ["a", "b", "c"], 2, 0); // c to the front
+  assert.deepEqual(Object.keys(out), ["c", "x", "a", "b"]);
+  assert.equal(out.c.url, "mxc://s/c");
+  assert.deepEqual(Object.keys(reorderImages(images, ["a", "b", "c"], 0, 0)), ["a", "x", "b", "c"]);
+});
+test("orderPacks: saved keys first, the rest after in their order, unknown keys ignored", () => {
+  const p = (key: string) => ({ key });
+  assert.deepEqual(orderPacks([p("r1"), p("r2"), p("r3")], ["r3", "gone", "r1"]).map((x) => x.key), ["r3", "r1", "r2"]);
+  assert.deepEqual(orderPacks([p("r1")], []).map((x) => x.key), ["r1"]);
+});
+test("codeErrors flags empty, taken and repeated codes", () => {
+  assert.deepEqual(codeErrors(["smile", "", "cat", "smile", "cat"], { cat: 1 }), [null, "empty", "exists", "dup", "exists"]);
+});
+test("nearestSlot picks the closest center", () => {
+  const c = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 0, y: 50 }];
+  assert.equal(nearestSlot(c, { x: 40, y: 5 }), 1);
+  assert.equal(nearestSlot(c, { x: 5, y: 40 }), 2);
+  assert.equal(nearestSlot([], { x: 0, y: 0 }), -1);
 });

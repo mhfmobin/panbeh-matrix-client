@@ -295,6 +295,24 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   next.splice(to, 0, next.splice(from, 1)[0]);
   return next;
 }
+/** Moves visible[from] to `to` among the visible codes; they fill only the key slots the visible codes held. Other keys stay put. */
+export function reorderImages(images: Record<string, PackImage>, visible: string[], from: number, to: number): Record<string, PackImage> {
+  const moved = moveItem(visible, from, to), vis = new Set(visible), out: Record<string, PackImage> = {};
+  let k = 0;
+  for (const key of Object.keys(images)) {
+    if (vis.has(key)) { const code = moved[k++]; out[code] = images[code]; }
+    else out[key] = images[key];
+  }
+  return out;
+}
+/** Packs in the saved key order; unknown keys ignored; the rest follow in their incoming order. */
+export function orderPacks<T extends { key: string }>(packs: T[], order: string[]): T[] {
+  const rank = (k: string) => order.indexOf(k);
+  return [
+    ...packs.filter((p) => rank(p.key) >= 0).sort((a, b) => rank(a.key) - rank(b.key)),
+    ...packs.filter((p) => rank(p.key) < 0),
+  ];
+}
 // null = the picker was never touched, so "any number of options" is allowed.
 export function pollMaxPicks(options: number, picked: number | null): number {
   return picked === null ? options : Math.min(Math.max(2, picked), Math.max(2, options));
@@ -480,6 +498,27 @@ export function freeCode(code: string, taken: Record<string, unknown>) {
   let c = code, n = 1;
   while (Object.hasOwn(taken, c)) c = `${code}_${++n}`;
   return c;
+}
+/** Per row: "empty" after cleanCode, "exists" in `taken`, "dup" if an earlier row has the same code, else null. */
+export function codeErrors(codes: string[], taken: Record<string, unknown>): ("empty" | "exists" | "dup" | null)[] {
+  const seen = new Set<string>();
+  return codes.map((raw) => {
+    const c = cleanCode(raw);
+    if (!c) return "empty";
+    if (Object.hasOwn(taken, c)) return "exists";
+    if (seen.has(c)) return "dup";
+    seen.add(c);
+    return null;
+  });
+}
+/** Index of the center nearest `p` (squared distance); -1 if there are none. */
+export function nearestSlot(centers: { x: number; y: number }[], p: { x: number; y: number }): number {
+  let best = -1, bd = Infinity;
+  centers.forEach((c, i) => {
+    const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
 }
 
 const TLDS = "com|org|net|edu|gov|int|io|ir|co|me|app|dev|info|biz|ai|tv|xyz|ly|gl|us|uk|de|fr|ru|tech|online|site|chat|link|page";
