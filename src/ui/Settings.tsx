@@ -92,7 +92,7 @@ const packView = (r: PackRef): View => "mine" in r ? `pack:me-${r.mine}` : `pack
 const packRefOf = (v: View): PackRef => {
   const k = v.slice(5);
   if (k.startsWith("me-")) return { mine: k.slice(3) as "emoticon" | "sticker" };
-  const i = k.lastIndexOf("|");
+  const i = k.indexOf("|");
   return { roomId: k.slice(0, i), stateKey: k.slice(i + 1) };
 };
 
