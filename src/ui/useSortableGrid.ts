@@ -61,8 +61,14 @@ export function useSortableGrid(box: RefObject<HTMLElement | null>, ids: string[
       }
       s.raf = requestAnimationFrame(tick);
     };
-    tick();
     layout(s);
+    s.raf = requestAnimationFrame(() => { // onHold may have changed the layout (select bar, ticks): measure again
+      s.items.forEach((t) => { t.style.transform = ""; });
+      s.centers = s.items.map((t) => { const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      s.scroll0 = s.sc?.scrollTop ?? 0;
+      layout(s);
+      tick();
+    });
   };
   const end = (commit: boolean) => {
     const s = d.current;
@@ -115,13 +121,15 @@ export function useSortableGrid(box: RefObject<HTMLElement | null>, ids: string[
       },
       onPointerMove: (e: PointerEvent) => {
         const s = d.current;
-        if (!s) return;
+        if (!s || e.pointerId !== s.pointer) return;
         s.x = e.clientX; s.y = e.clientY;
         if (!s.started) { if (Math.hypot(s.x - s.x0, s.y - s.y0) > SLOP) stop(); return; }
         layout(s);
       },
-      onPointerUp: () => end(true),
-      onPointerCancel: () => end(false),
+      onPointerUp: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(true); },
+      onPointerCancel: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(false); },
+      onLostPointerCapture: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(true); }, // the tile left the DOM mid-hold
+      onContextMenu: (e: { preventDefault(): void }) => { if (d.current) e.preventDefault(); }, // Android long-press menu
       onClickCapture: (e: { stopPropagation(): void; preventDefault(): void }) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); } },
     },
   };
