@@ -32,8 +32,8 @@ export function NewChat({ activeSpace, onOpen }: { activeSpace?: string; onOpen:
 export const addableSpaces = () => client.getRooms().filter((r) => r.isSpaceRoom() && r.getMyMembership() === "join" &&
   r.currentState.maySendStateEvent(EventType.SpaceChild, me()));
 
-export type Draft = { kind: "group" | "space"; picked: Person[]; name: string; topic: string; avatar: File | null; isPublic: boolean; alias: string; encrypted: boolean; parent: string; spaceJoin: boolean };
-export const newDraft = (kind: Draft["kind"], parent: string): Draft =>
+export type ChatDraft = { kind: "group" | "space"; picked: Person[]; name: string; topic: string; avatar: File | null; isPublic: boolean; alias: string; encrypted: boolean; parent: string; spaceJoin: boolean };
+export const newDraft = (kind: ChatDraft["kind"], parent: string): ChatDraft =>
   ({ kind, picked: [], name: "", topic: "", avatar: null, isPublic: false, alias: "", encrypted: true, parent, spaceJoin: true });
 
 function NewStack({ activeSpace, onClose, onOpen }: { activeSpace?: string; onClose: () => void; onOpen: (roomId: string, space: boolean) => void }) {
@@ -42,7 +42,7 @@ function NewStack({ activeSpace, onClose, onOpen }: { activeSpace?: string; onCl
   // all group/space state lives here, so going 2 → 1 → 2 keeps everything
   const [draft, setDraft] = useState(() => newDraft("group", ""));
   const chain = viewChain(view, PARENT, "new");
-  const start = (kind: Draft["kind"]) => {
+  const start = (kind: ChatDraft["kind"]) => {
     // the open folder only if I may add rooms to it: otherwise the picker hides it, yet it would still be used
     setDraft(newDraft(kind, addableSpaces().some((s) => s.roomId === activeSpace) ? activeSpace! : ""));
     setView(kind);
@@ -80,7 +80,7 @@ export async function startDM(userId: string, ask?: string): Promise<string | nu
   return openDM(userId);
 }
 
-function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: Draft["kind"]) => void; go: (v: View) => void; onDone: (roomId: string) => void }) {
+function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: ChatDraft["kind"]) => void; go: (v: View) => void; onDone: (roomId: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const { list, empty } = usePeople(q, []);
@@ -96,7 +96,8 @@ function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: Draft["ki
     <>
       <Bar nav={nav} title={t("new.dm")} centred />
       <Scroll>
-        <div className="st-sub">
+        <fieldset className="st-sub nc-lock" disabled={busy}>
+          {busy && <p className="ti-note">{t("new.creatingChat")}</p>}
           <SearchPill value={q} onChange={setQ} placeholder={t("new.userPlaceholder")} autoFocus />
           {!q.trim() && (
             <div className="ti-card">
@@ -106,7 +107,7 @@ function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: Draft["ki
             </div>
           )}
           <PeopleCard q={q} list={list} empty={empty} onPick={pick} />
-        </div>
+        </fieldset>
         <div className="ti-gap" />
       </Scroll>
     </>
@@ -115,7 +116,7 @@ function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: Draft["ki
 
 // ---------- new group / space ----------
 
-export function MembersPage({ draft, setDraft, nav, onNext }: { draft: Draft; setDraft: (d: Draft) => void; nav: FrameNav; onNext: () => void }) {
+export function MembersPage({ draft, setDraft, nav, onNext }: { draft: ChatDraft; setDraft: (d: ChatDraft) => void; nav: FrameNav; onNext: () => void }) {
   return (
     <>
       <Bar nav={nav} title={draft.kind === "space" ? t("new.space") : t("new.group")} centred />
@@ -128,9 +129,9 @@ export function MembersPage({ draft, setDraft, nav, onNext }: { draft: Draft; se
   );
 }
 
-export function DetailsPage({ draft, setDraft, nav, onEditMembers, onDone }: { draft: Draft; setDraft: (d: Draft) => void; nav: FrameNav; onEditMembers: () => void; onDone: (roomId: string) => void }) {
+export function DetailsPage({ draft, setDraft, nav, onEditMembers, onDone }: { draft: ChatDraft; setDraft: (d: ChatDraft) => void; nav: FrameNav; onEditMembers: () => void; onDone: (roomId: string) => void }) {
   const { kind, name, topic, isPublic, alias, encrypted, parent, spaceJoin } = draft;
-  const up = (p: Partial<Draft>) => setDraft({ ...draft, ...p });
+  const up = (p: Partial<ChatDraft>) => setDraft({ ...draft, ...p });
   const spaces = addableSpaces();
   // the room gets the server's default version, which must know the "restricted" join rule
   const caps = usePromise(useMemo(() => client.getCapabilities().catch(() => undefined), []));
@@ -190,7 +191,7 @@ export function DetailsPage({ draft, setDraft, nav, onEditMembers, onDone }: { d
           </Card>
           {kind === "group" && <Card hint={t("new.e2eeHint")}><SwitchRow title={t("new.e2ee")} checked={encrypted} onChange={(on) => up({ encrypted: on })} /></Card>}
           {spaces.length > 0 && (
-            <Card hint={t("new.inSpaceHint")}>
+            <Card hint={parent ? t("new.inSpaceHint") : undefined}>
               <SelectRow title={t("new.inSpace")} value={parent} options={[["", t("common.none")], ...spaces.map((s): [string, string] => [s.roomId, s.name])]} onChange={(v) => up({ parent: v })} />
             </Card>
           )}

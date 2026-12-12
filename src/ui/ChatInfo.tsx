@@ -11,7 +11,7 @@ import { useSlider } from "./useSlider.ts";
 import { useDismiss } from "./useDismiss.ts";
 import { Bar, FramePage, FrameStack, Item, Row, Scroll, useMenu } from "./InfoFrame.tsx";
 import { useLongPress } from "./useLongPress.ts";
-import { DetailsPage, MembersPage, joinOrKnock, newDraft, startDM, type Draft } from "./NewChat.tsx";
+import { DetailsPage, MembersPage, joinOrKnock, newDraft, startDM, type ChatDraft } from "./NewChat.tsx";
 import { MemberStep, type Person } from "./People.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
 import { MediaPanel, PhotoViewer } from "./Media.tsx";
@@ -37,7 +37,7 @@ const MUTE_FOR: [string, string][] = [["on", t("mute.on")], ["1", t("mute.for", 
 const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["file", t("media.tabFiles")], ["link", t("media.tabLinks")], ["audio", t("media.tabAudio")]];
 
 type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" | "new-group-2" } | { kind: "user" | "common"; id: string };
-type Nav = { draft?: Draft; setDraft: (d: Draft) => void; push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
+type Nav = { draft?: ChatDraft; setDraft: (d: ChatDraft) => void; push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
 /** `tab`: open on that shared-media tab. `forward`: the viewer opened from the media tab gets a Forward button. */
@@ -55,7 +55,7 @@ function InfoStack({ room, first, onClose, onSearch, onLeave }: { room?: Room; f
   useEffect(() => { room?.loadMembersIfNeeded().catch(() => {}); }, [room]); // spaces open here without Room.tsx loading them
   const [pages, setPages] = useState<Pg[]>([first]);
   const [closing, close] = useDismiss(onClose, 300);
-  const [draft, setDraft] = useState<Draft>();
+  const [draft, setDraft] = useState<ChatDraft>();
   const nav: Nav = {
     draft, setDraft,
     push: (p) => { if (p.kind === "new-group" && room) setDraft(newDraft("group", room.roomId)); setPages((s) => [...s, p]); },
@@ -183,7 +183,7 @@ function InviteMembers({ room, onDone }: { room: Room; onDone: () => void }) {
   }
   return (
     <>
-      {!busy && <MemberStep picked={picked} setPicked={setPicked} exclude={exclude} placeholder={t("new.addWho")} />}
+      <fieldset className="nc-lock" disabled={busy}><MemberStep picked={picked} setPicked={setPicked} exclude={exclude} placeholder={t("new.addWho")} /></fieldset>
       {picked.length > 0 && <button className="primary" disabled={busy} onClick={send}>{t("info.inviteN", { n: num(picked.length) })}</button>}
     </>
   );

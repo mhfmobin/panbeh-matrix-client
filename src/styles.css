@@ -1219,8 +1219,6 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 button.msg-sender { display: block; max-width: 100%; text-align: start; }
 .sheet > button.primary { width: 100%; margin-top: 12px; }
 /* the confirm button stays in reach however long the list above it is */
-.sheet-foot { position: sticky; bottom: -28px; margin: 12px -20px -28px; padding: 12px 20px 28px; background: var(--panel); }
-.sheet-foot > button.primary { width: 100%; }
 .fwd-from { display: block; margin-bottom: 2px; font-size: calc(13px * var(--text-scale)); color: var(--accent); text-align: start; unicode-bidi: plaintext; }
 .msg.mine .fwd-from { color: inherit; opacity: .85; }
 
@@ -2452,8 +2450,6 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 
 /* People picker (new chat, add members): the chat list's search pill, chips, and a card of person rows */
 .people-step { display: grid; gap: 8px; }
-.people-step .search { margin: 0 12px; }
-.people-step .chips { margin: 0 12px; }
 .people-step .ti-card { margin-top: 0; }
 .person-row { gap: 12px; }
 .person-row > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
@@ -2475,10 +2471,11 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .nc-alias { padding-block: 6px; }
 .nc-alias .alias-input { flex: 1; min-width: 0; }
 .nc-alias .alias-input input { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; padding: 6px 0; color: var(--text); outline: none; font: inherit; }
-.st-sub .chips { padding: 8px 16px 4px; }
-.st-sub .search { margin-inline: 12px; }
+.people-step .search, .st-sub .search { margin-inline: 12px; }
+.people-step .chips, .st-sub .chips { margin: 0 12px; padding: 8px 16px 4px; }
+.nc-lock { border: 0; margin: 0; min-width: 0; }
+.nc-lock:not(.st-sub) { padding: 0; }
 .st-sub .ti-card > h3 { margin-top: 8px; }
-.st-sub .ti-row mark { background: none; color: var(--accent); font-weight: 600; }
 .st-sub > form > .ti-card, .st-sub > .people-step > .ti-card { margin-top: 12px; }
 
 /* ---------- forward page (Forward.tsx) ---------- */

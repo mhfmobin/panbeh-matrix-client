@@ -1,5 +1,5 @@
 import { t } from "../i18n.ts";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { M_POLL_START, type MatrixEvent } from "matrix-js-sdk";
 import { forwardTo } from "../matrix.ts";
 import { useFolders, useRooms } from "../hooks.ts";
@@ -42,7 +42,7 @@ export function ForwardSheet({ evs, onClose, onSent }: { evs: MatrixEvent[]; onC
       setBusy(false);
     }
   };
-  const names = sel.map((id) => joined.find((r) => r.room.roomId === id)?.room.name ?? "").join(t("forward.nameSep"));
+  const names = sel.map((id) => joined.find((r) => r.room.roomId === id)?.room.name).filter(Boolean);
   return (
     <FrameStack closing={closing}>
       <FramePage top first onBack={close}>
@@ -51,27 +51,27 @@ export function ForwardSheet({ evs, onClose, onSent }: { evs: MatrixEvent[]; onC
             <Bar nav={{ back }} title={t("forward.title")} centred />
             <Scroll>
               <div className="st-sub">
-              <SearchPill value={q} onChange={setQ} placeholder={t("common.search")} autoFocus />
-              {!term && (
-                <nav className="folders fw-tabs" role="tablist" ref={nav}>
-                  {folders.map((f) => {
-                    const n = rows.filter((r) => isUnread(r) && inFolder(r, f.id)).length; // the chat list's unreadIn rule
-                    return <button key={f.id} data-id={f.id} role="tab" aria-selected={f.id === active} className={f.id === active ? "on" : ""} onClick={() => setTab(f.id)}>
-                      {f.label}{n > 0 && <span className="folder-badge">{num(n)}</span>}
-                    </button>;
-                  })}
-                  <span className="folder-indicator" ref={indicator} aria-hidden />
-                </nav>
-              )}
-              <div className="fw-list">
-                {shown.map((r) => <PickRow key={r.room.roomId} row={r} picked={sel.includes(r.room.roomId)} onClick={() => toggle(r.room.roomId)} />)}
-              </div>
+                <SearchPill value={q} onChange={setQ} placeholder={t("common.search")} autoFocus />
+                {!term && (
+                  <nav className="folders fw-tabs" role="tablist" ref={nav}>
+                    {folders.map((f) => {
+                      const n = rows.filter((r) => isUnread(r) && inFolder(r, f.id)).length; // the chat list's unreadIn rule
+                      return <button key={f.id} data-id={f.id} role="tab" aria-selected={f.id === active} className={f.id === active ? "on" : ""} onClick={() => setTab(f.id)}>
+                        {f.label}{n > 0 && <span className="folder-badge">{num(n)}</span>}
+                      </button>;
+                    })}
+                    <span className="folder-indicator" ref={indicator} aria-hidden />
+                  </nav>
+                )}
+                <div className="fw-list">
+                  {shown.map((r) => <PickRow key={r.room.roomId} row={r} picked={sel.includes(r.room.roomId)} onClick={() => toggle(r.room.roomId)} />)}
+                </div>
               </div>
               {sel.length > 0 && <div className="nc-fab-gap" />}
             </Scroll>
             {sel.length > 0 && (
               <div className="fw-bar">
-                <span dir="auto">{names}</span>
+                <span dir="auto">{names.map((n, i) => <Fragment key={i}>{i > 0 && t("forward.nameSep")}<bdi>{n}</bdi></Fragment>)}</span>
                 <button className="primary" disabled={busy} onClick={send}>
                   {busy ? t("common.sending") : t("forward.sendTo", { count: sel.length })}
                 </button>

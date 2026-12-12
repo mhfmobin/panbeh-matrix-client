@@ -87,10 +87,10 @@ function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
 }
 
 /** The same row to choose from (new group, forward): no menu, no highlight. `picked` set makes it a checkbox with a tick on the avatar. */
-export function PickRow({ row, picked, onClick }: { row: RoomRow; picked?: boolean; onClick: () => void }) {
+function PickRowInner({ row, picked, onClick }: { row: RoomRow; picked?: boolean; onClick: () => void }) {
   return <RowView row={row} className="room-item" onClick={onClick} picked={picked} />;
 }
-
+export const PickRow = memo(PickRowInner, (a, b) => a.picked === b.picked && rowSig(a.row) === rowSig(b.row));
 
 const SavedTicks = ({ seen }: { seen: boolean }) =>
   <span className={"tick" + (seen ? " read" : "")}><Icon name={seen ? "checks" : "check"} size={15} /></span>;
