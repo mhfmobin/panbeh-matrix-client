@@ -67,11 +67,16 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
-* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 65%, transparent); }
+/* Scrollbars (Telegram): a thin, faint thumb, only under the mouse; the chat list's also fades in while scrolling.
+   None on touch screens (the end of this file). The thumb's colour is a registered property, so it can transition */
+@property --thumb { syntax: "<color>"; inherits: true; initial-value: transparent; }
+:where(*) { --thumb: transparent; } /* each scroller its own: a hovered one doesn't light up the ones inside it */
+@media (hover: hover) and (pointer: fine) { :where(*):hover { --thumb: color-mix(in srgb, var(--muted) 26%, transparent); } }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 2px; }
 ::-webkit-scrollbar-track { background: transparent; }
+/* Firefox has no ::-webkit-scrollbar (in Chromium a scrollbar-color would switch those rules off) */
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; } }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--accent); }
@@ -263,6 +268,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 .folders::-webkit-scrollbar { display: none; }
 .folders button { flex: none; display: inline-flex; align-items: center; } /* the count's circle on the label's middle, not its baseline */
 .list-swipe { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* folders as pages (Sidebar.tsx pager): the browser moves them with the finger and snaps one folder per swipe */
+.pager { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.pager::-webkit-scrollbar { display: none; }
+.page { flex: none; width: 100%; min-width: 0; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
+.sidebar .page:not(.cur) :is([data-virtuoso-scroller], .room-list.scroll) { scroll-timeline: none; } /* the bar's fold follows the shown folder only */
 /* Telegram: the bar, search, banner and tabs float over the list, which scrolls under them frosted; --top-h (Sidebar.tsx
    useTopHeight) is their height, the space every list keeps above its first row */
 .sidebar-top {
@@ -275,15 +285,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* touch: every list can be pushed up by the search's height, however few chats it has, so the search folds in a short folder too (the blank end is Telegram's too) */
 @media (hover: none), (pointer: coarse) { .sidebar [data-viewport-type="element"] > :last-child { min-height: calc(100% + 44px - var(--top-h, 0px)); }
   .empty-scroll > div { min-height: calc(100% + 44px); } }
-.list-swipe > .empty-scroll { padding-top: var(--top-h, 0px); }
+.list-swipe .empty-scroll { padding-top: var(--top-h, 0px); }
 .calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {
   position: relative; z-index: 1; padding: 6px 9px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
-  border-radius: 20px; transition: color 0.15s, background 0.15s;
+  border-radius: 20px; transition: background 0.15s; /* no color transition: it follows the pages frame by frame */
 }
 @media (hover: hover) { .folders button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } } /* touch: :hover sticks to the last tapped tab */
-.folders button.on { color: var(--accent); }
+.folders button { --on: 0; color: color-mix(in srgb, var(--accent) calc(var(--on) * 100%), var(--muted)); }
+.folders button.on { --on: 1; } /* with the pages shown, --on is set inline from their position (Sidebar syncTabs): the color crosses over with the pill */
 /* reordering: the bar stops scrolling under the finger, the held tab floats above its neighbours */
 .folders.sorting { touch-action: none; user-select: none; -webkit-user-select: none; }
 .folders button { -webkit-touch-callout: none; }
@@ -300,20 +311,18 @@ button:disabled { opacity: 0.6; cursor: default; }
   background: var(--muted); color: var(--panel); font-size: calc(12px * var(--text-scale)); font-weight: 600;
 }
 .folder-badge { margin-inline-start: 6px; line-height: 1; position: relative; top: -1px; } /* on the pill's middle: Vazirmatn's line box sits a little low */
-.folders button.on .folder-badge, .badge { background: var(--accent); color: #fff; }
+.badge { background: var(--accent); color: #fff; }
+.folders .folder-badge { background: color-mix(in srgb, var(--accent) calc(var(--on) * 100%), var(--muted)); color: color-mix(in srgb, #fff calc(var(--on) * 100%), var(--panel)); } /* crosses over with the label */
 
 .room-list { flex: 1; overflow-x: hidden; }
-/* Telegram: the scrollbar shows only while scrolling or under the mouse, and runs below the frosted top, not behind it.
-   The ::-webkit-scrollbar rules (they allow the track's margin) apply only once the standard scrollbar-* are back to auto */
-.room-list { scrollbar-width: auto; scrollbar-color: auto; }
+/* the chat list's scrollbar runs below the frosted top, not behind it, and fades */
 .room-list::-webkit-scrollbar-track { margin-top: var(--top-h, 0px); }
-.room-list::-webkit-scrollbar { width: 4px; }
-/* the thumb fades: its colour is a registered property, which can transition (a scrollbar's own styles can't) */
 @property --tp { syntax: "<number>"; inherits: true; initial-value: 0; } /* chat info / Settings: 0 → 1 over the first 150px scrolled */
 @property --fold { syntax: "<number>"; inherits: true; initial-value: 0; } /* chat list: how far the search has folded, 0..44 (px) */
-@property --thumb { syntax: "<color>"; inherits: true; initial-value: transparent; }
-.room-list { --thumb: transparent; transition: --thumb 0.6s var(--ease-out); }
-.room-list:hover, .room-list.scrolling { --thumb: color-mix(in srgb, var(--muted) 26%, transparent); transition-duration: 0.2s; }
+/* every scroller's thumb fades in and out. :where() so a scroller's own transition still wins (it would drop the fade) */
+:where(.room-list, .timeline, .thread-list, .search-list, .ti-scroll, .sheet, .st-sheet, .modal, .select-menu, .mention-list, .msg-menu-actions, .composer-text, .ms-grid, .ms-body, .ms-caption, .mv-caption, .emoji-grid, .gif-grid, .call-people, .source-picker > div, .lock-screen) { transition: --thumb 0.6s var(--ease-out); }
+:where(.room-list, .timeline, .thread-list, .search-list, .ti-scroll, .sheet, .st-sheet, .modal, .select-menu, .mention-list, .msg-menu-actions, .composer-text, .ms-grid, .ms-body, .ms-caption, .mv-caption, .emoji-grid, .gif-grid, .call-people, .source-picker > div, .lock-screen):hover { transition-duration: 0.2s; }
+.room-list.scrolling { --thumb: color-mix(in srgb, var(--muted) 26%, transparent); transition-duration: 0.2s; }
 .room-list::-webkit-scrollbar-thumb { background: var(--thumb); }
 .empty-list { color: var(--muted); text-align: center; margin-top: 40px; font-size: calc(15px * var(--text-scale)); }
 .room-item {
@@ -341,7 +350,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 /* ---------- room ---------- */
 .room { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr; }
-.room-opening { flex: 1; position: relative; } /* RoomOpening: the spinner where the messages will be */
+.room-opening { flex: 1; position: relative; display: grid; place-items: center; } /* RoomOpening: the spinner where the messages will be (the header and composer float over it) */
+.opening-sent { position: absolute; inset-inline: 0; bottom: calc(env(safe-area-inset-bottom) + 66px); display: flex; flex-direction: column; gap: 2px; padding: 8px 0; } /* sent before the chat was ready: waiting in the outbox */
+.opening-text { resize: none; border: 0; background: none; outline: none; font: inherit; color: inherit; width: 100%; field-sizing: content; max-height: 8lh; }
 .room.with-thread { grid-template-columns: 1fr minmax(320px, 400px); }
 .room-main, .thread-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; /* minus #root's safe-area padding, or the composer sits under the gesture bar */ height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .thread-panel { position: relative; background: var(--chat-bg); border-inline-start: 1px solid var(--border); animation: slide-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -860,7 +871,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .row-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; color: var(--accent); font-weight: 500; }
 .row-actions button:hover { background: var(--hover); }
 .space-row {
-  display: flex; align-items: center; gap: 8px; margin: 6px 12px 2px; padding: 8px 12px; border-radius: 10px;
+  /* a list row, as wide as the chats under it */
+  display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 2px 4px; padding: 10px 12px; border-radius: 12px;
   color: var(--accent); font-size: calc(14px * var(--text-scale)); font-weight: 500;
 }
 .space-row:hover { background: var(--hover); }
@@ -2442,3 +2454,9 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .pv .ms-compose { padding: 0; }
 .pv-play, .pv-file { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 14px; border-radius: 16px; background: rgba(0, 0, 0, 0.55); pointer-events: none; font-size: calc(13px * var(--text-scale)); }
 .pv-file { position: static; background: none; max-width: 80%; word-break: break-all; }
+
+/* Telegram: no scrollbars on touch screens (a mouse keeps them). Last and !important: it beats every scroller's own scrollbar rules */
+@media (pointer: coarse) {
+  * { scrollbar-width: none !important; }
+  ::-webkit-scrollbar { display: none !important; }
+}

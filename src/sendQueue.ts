@@ -66,7 +66,8 @@ function onEcho(ev: MatrixEvent, room: Room) {
   if (ev.status === EventStatus.NOT_SENT) {
     failed.set(txn, ev);
     // a redaction's target is outside its content in older rooms: those stay in memory only
-    if (ev.getType() !== "m.room.redaction") out[txn] = { roomId: ev.getRoomId()!, threadId: ev.threadRootId ?? null, type: ev.getType(), content: ev.getContent() };
+    if (refused(ev)) delete out[txn]; // won't go through on a retry either
+    else if (ev.getType() !== "m.room.redaction") out[txn] = { roomId: ev.getRoomId()!, threadId: ev.threadRootId ?? null, type: ev.getType(), content: ev.getContent() };
   } else if (ev.status === EventStatus.SENT || ev.status === EventStatus.CANCELLED || ev.status === null) {
     failed.delete(txn);
     delete out[txn];
@@ -97,6 +98,17 @@ function replay() {
     client.sendEvent(it.roomId, it.threadId, it.type as never, it.content as never, txn).catch(() => {});
   }
 }
+
+/** Sent before the client had started (a chat opened on the first screen): straight into the outbox, which goes out
+ *  with the rest once the first sync is in. Plain text: mentions and markdown need the chat's members. */
+export function queueSend(roomId: string, body: string) {
+  const o = load();
+  o[`pb${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}`] = { roomId, threadId: null, type: "m.room.message", content: { msgtype: "m.text", body } };
+  save(o);
+}
+/** The texts waiting in a chat's outbox, oldest first. */
+export const queuedIn = (roomId: string) =>
+  Object.values(load()).filter((i) => i.roomId === roomId && !i.threadId && i.type === "m.room.message").map((i) => String(i.content.body ?? ""));
 
 /** Not in the headless page: one sender per device. Returns an unsubscribe. */
 export function startSendQueue() {

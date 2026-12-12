@@ -3,7 +3,7 @@
 // Last write wins by `ts`; a cleared draft stays as {body: "", ts} so an older copy elsewhere can't bring it back.
 import { useSyncExternalStore } from "react";
 import { RoomEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { client } from "./matrix.ts";
+import { client, pastFirstSync, whenSynced } from "./matrix.ts";
 import { deriveDraftKey, openDraft, sealDraft } from "./logic.ts";
 
 export type Draft = { body: string; reply?: string; ts: number };
@@ -71,9 +71,14 @@ addEventListener("pagehide", flush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 
 // ponytail: a failed upload (offline) isn't retried; the draft is still local and the next edit sends it
+const waiting = new Set<string>();
 async function push(roomId: string) {
   timers.delete(roomId);
   const d = all().get(roomId), room = client.getRoom(roomId);
+  if (d && !room && !pastFirstSync()) { // typed on a chat's first screen: up once its room is in
+    if (!waiting.has(roomId)) { waiting.add(roomId); void whenSynced().then(() => { waiting.delete(roomId); void push(roomId); }); }
+    return;
+  }
   if (!d || !room) return;
   let content: Remote = { ts: d.ts };
   if (d.body) {

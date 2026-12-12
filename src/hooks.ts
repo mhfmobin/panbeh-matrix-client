@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, type MatrixEvent } from "matrix-js-sdk";
-import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
+import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, whenSynced, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
 import { byListOrder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
 import { snapRow, type SnapRow } from "./listSnapshot.ts";
 import { ARCHIVED, hasTag, isMarkedUnread, PINNED, unreadCount } from "./chats.ts";
@@ -42,6 +42,13 @@ type Emitter = { on(e: string, f: () => void): unknown; off(e: string, f: () => 
 /** Re-render when any of `events` fire, at most once a frame. The SDK is the store.
  *  React only batches within one task; a page of history decrypts event by event across many, re-rendering each time.
  *  `only`: skip the ones it returns false for (given the event's arguments), e.g. another room's. */
+// While the cache loads, nothing redraws: every decrypted event would redraw the list, and that took a third of the
+// start's time. What fired meanwhile redraws once, after it.
+const held = new Set<() => void>();
+const hold = (run: () => void) => {
+  if (!held.size) void whenSynced().then(() => { const all = [...held]; held.clear(); all.forEach((f) => f()); });
+  held.add(run);
+};
 export function useTick(emitter: Emitter | undefined, events: string[], only?: (...args: any[]) => boolean) {
   const [, set] = useState(0);
   const key = events.join();
@@ -50,9 +57,10 @@ export function useTick(emitter: Emitter | undefined, events: string[], only?: (
   useEffect(() => {
     if (!emitter) return;
     let cancel: (() => void) | null = null;
+    const redraw = () => set((n) => n + 1); // one per hook: held once however often it fires
     const bump = (...args: any[]) => {
       if (cancel || (onlyRef.current && !onlyRef.current(...args))) return;
-      const run = () => { cancel = null; set((n) => n + 1); };
+      const run = () => { cancel = null; if (pastFirstSync()) redraw(); else hold(redraw); };
       if (document.hidden) { const t = setTimeout(run, 50); cancel = () => clearTimeout(t); } // no frames while hidden
       else { const f = requestAnimationFrame(run); cancel = () => cancelAnimationFrame(f); }
     };
@@ -108,14 +116,15 @@ export function usePromise<T>(p: Promise<T> | null | undefined): T | undefined {
 }
 
 /** Who else is typing in `room`; re-renders only for typing in this room, not the client's every typing event. */
-export function useTyping(room: Room) {
+export function useTyping(room?: Room) {
   const [, bump] = useState(0);
   useEffect(() => {
+    if (!room) return;
     const on = (_e: MatrixEvent, m: RoomMember) => { if (m.roomId === room.roomId) bump((n) => n + 1); };
     client.on(RoomMemberEvent.Typing, on);
     return () => { client.off(RoomMemberEvent.Typing, on); };
   }, [room]);
-  return room.getMembers().filter((m) => m.typing && m.userId !== client.getUserId());
+  return !room ? [] : room.getMembers().filter((m) => m.typing && m.userId !== client.getUserId());
 }
 
 // ---------- rooms ----------

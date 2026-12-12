@@ -6,7 +6,7 @@ import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
 import { clock, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
-import { geoClick } from "../native.ts";
+import { geoClick, isNative } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper } from "./Timeline.tsx";
@@ -14,8 +14,9 @@ import { PinnedBar } from "./Pinned.tsx";
 import { ThreadHead, ThreadList, ThreadQuote } from "./Threads.tsx";
 import { NowPlaying } from "./Voice.tsx";
 import { CallBar, CallButton, useCalls } from "./Call.tsx";
-import { Composer, DropZone, type Mode } from "./Composer.tsx";
-import { takeShared } from "../drafts.ts";
+import { Composer, DropZone, focusComposerNext, type Mode } from "./Composer.tsx";
+import { getDraft, setDraft, takeShared } from "../drafts.ts";
+import { queueSend, queuedIn } from "../sendQueue.ts";
 import { loadThreads, unreadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
 import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
@@ -438,6 +439,18 @@ async function join(room: SdkRoom) {
  *  pictured from the saved list, and the chat itself takes over as soon as it's loaded. */
 export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void }) {
   const status = useSyncStatus();
+  // usable before the client is ready: what's typed becomes the chat's draft, a send waits in the outbox and goes out
+  // with it once the first sync is in (the chat itself takes over then, with these as its own sending messages)
+  const [text, setText] = useState(() => getDraft(row.id)?.body ?? "");
+  const [sent, setSent] = useState(() => queuedIn(row.id));
+  useEffect(() => setDraft(row.id, text), [row.id, text]); // as the composer does: it reads it when it takes over
+  const send = () => {
+    const body = text.trim();
+    if (!body) return;
+    queueSend(row.id, body);
+    setSent((q) => [...q, body]);
+    setText("");
+  };
   return (
     <section className="room">
       <div className="room-main">
@@ -448,7 +461,24 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
             <div className="room-head-text"><HeadName name={row.name} /><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
           </div>
         </header></div>
-        <div className="room-opening"><span className="spinner" /></div>
+        <div className="room-opening">
+          <span className="spinner" />
+          {sent.length > 0 && <div className="opening-sent">{sent.map((body, i) => (
+            <div key={i} className="msg mine first last"><div className="msg-col"><div className="bubble" dir="auto">
+              <div className="msg-text" dir="auto">{body}</div>
+              <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}><span className="tick"><Icon name="clock" size={13} /></span></span>
+            </div></div></div>
+          ))}</div>}
+        </div>
+        {!row.invite && <div className="composer"><div className="composer-row">
+          <button className={"send-btn" + (text.trim() ? " ready" : "")} onClick={send} onMouseDown={(e) => e.preventDefault()} disabled={!text.trim()} aria-label={t("composer.send")}><Icon name="send" /></button>
+          <div className="composer-field">
+            <textarea className="composer-text opening-text"
+              // focused when the chat takes over: the composer takes the focus, so the keyboard stays up
+              onFocus={() => focusComposerNext(row.id)} onBlur={() => focusComposerNext(null)} rows={1} dir="auto" value={text} placeholder={t("composer.message")} aria-label={t("composer.message")}
+              onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !isNative) { e.preventDefault(); send(); } }} />
+          </div>
+        </div></div>}
       </div>
     </section>
   );
