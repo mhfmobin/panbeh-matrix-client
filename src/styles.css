@@ -2452,3 +2452,9 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .pv .ms-compose { padding: 0; }
 .pv-play, .pv-file { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 14px; border-radius: 16px; background: rgba(0, 0, 0, 0.55); pointer-events: none; font-size: calc(13px * var(--text-scale)); }
 .pv-file { position: static; background: none; max-width: 80%; word-break: break-all; }
+
+/* Telegram: no scrollbars on touch screens (a mouse keeps them). Last and !important: it beats every scroller's own scrollbar rules */
+@media (pointer: coarse) {
+  * { scrollbar-width: none !important; }
+  ::-webkit-scrollbar { display: none !important; }
+}
