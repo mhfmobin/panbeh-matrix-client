@@ -243,9 +243,9 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   return (
     <>
       {sel ? (
-        <header className="ti-bar plain">
+        <header className="ti-bar selecting">
           <button className="icon-btn" data-back onClick={() => setSel(null)} aria-label={t("select.cancel")}><Icon name="close" /></button>
-          <div className="ti-title"><h2>{t("packs.selected", { count: picked.length })}</h2></div>
+          <div className="ti-title"><div><b>{t("packs.selected", { count: picked.length })}</b></div></div>
           <div className="ti-ends">
             <button className="icon-btn danger-i" disabled={!picked.length || busy} onClick={() => void removePicked(picked)} aria-label={t("common.delete")} title={t("common.delete")}><Icon name="trash" /></button>
           </div>

@@ -2508,6 +2508,9 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .pack-grid.five button.selected .sel-check { background: var(--accent); border-color: var(--accent); }
 .pack-grid.five button.lifted { background: var(--panel); border-radius: 14px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32); }
 .ti-bar.plain .ti-ends .danger-i { color: var(--danger); }
+/* pack page Select mode: the same floating pills as the page's own bar (no layout jump), title always shown */
+.ti-bar.selecting .ti-title { opacity: 1; transform: none; }
+.ti-bar.selecting > .ti-ends .danger-i { color: var(--danger); }
 .pk-sheet-head { display: grid; justify-items: center; gap: 4px; padding: 6px 20px 12px; text-align: center; }
 .pk-sheet-head small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 .pk-sheet-head .device-box.pk-pic { width: 140px; height: 140px; margin-bottom: 6px; }
