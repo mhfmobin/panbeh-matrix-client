@@ -6,7 +6,7 @@ import { getDraft, setDraft, showingDraft } from "../drafts.ts";
 import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, onImeImage } from "../native.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
-import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif } from "../logic.ts";
+import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
@@ -447,9 +447,9 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     requestAnimationFrame(() => el && placeCaret(el, c));
   }
 
-  function sendSticker(s: Emote) {
+  function sendSticker(s: StickerRef) {
     setEmoji(false);
-    const content: Record<string, unknown> = { body: s.img.body || s.code, url: s.img.url, info: s.img.info ?? {} };
+    const content: Record<string, unknown> = { body: s.body, url: s.url, info: s.info ?? {} };
     if (mode?.kind === "reply") content["m.relates_to"] = { "m.in_reply_to": { event_id: mode.ev.getId() } };
     client.sendEvent(room.roomId, threadId, "m.sticker" as never, content as never).catch((e) => alertDialog(errText(e)));
     setMode(null);

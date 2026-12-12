@@ -5,9 +5,9 @@ import { ClientEvent, RoomStateEvent, type MatrixEvent, type Room } from "matrix
 // fetched as files, not bundled as JS: separate chunks, loaded the first time the panel opens
 import enUrl from "emojibase-data/en/compact.json?url";
 import faUrl from "cldr-annotations-modern/annotations/fa/annotations.json?url";
-import { client, emotesFor, mediaUrl, savedGifs, tintFor, toggleGif, type Emote } from "../matrix.ts";
+import { client, emotesFor, mediaUrl, savedGifs, stickerRef, tintFor, toggleGif, type Emote } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
-import { emoteRe, isDarkMono, normalize, type Gif } from "../logic.ts";
+import { emoteRe, isDarkMono, normalize, type Gif, type StickerRef } from "../logic.ts";
 import { confirmDialog } from "./dialog.tsx";
 import { formattedPlain, previewText } from "./common.tsx";
 import { Icon } from "../icons.tsx";
@@ -60,7 +60,7 @@ function remember(u: string) {
 /** `custom`: a custom emoji was picked; `e` is then its ":code:". `room`: whose packs are offered besides mine. */
 /** `onBackspace`: a ⌫ beside the tabs, for the composer. */
 type Props = { onEmoji: (e: string, custom?: Emote) => void; onClose: () => void; room?: Room; onBackspace?: () => void;
-  gifs?: { onPick: (g: Gif) => void }; stickers?: { onPick: (s: Emote) => void } };
+  gifs?: { onPick: (g: Gif) => void }; stickers?: { onPick: (s: StickerRef) => void } };
 
 /** Emoji (+ optional stickers and saved gifs) popover; closes on outside click / Esc. Picking doesn't close it. */
 /** docked: in the keyboard's place (Composer) — no backdrop, the chat stays scrollable and the composer closes it. */
@@ -227,7 +227,7 @@ export function ReactionKey({ k, ev }: { k: string; ev?: MatrixEvent }) {
   return <EmoteImg url={k} alt={String(ev?.getContent()["com.beeper.reaction.shortcode"] ?? "")} />;
 }
 
-function StickerGrid({ room, onPick }: { room?: Room; onPick: (s: Emote) => void }) {
+function StickerGrid({ room, onPick }: { room?: Room; onPick: (s: StickerRef) => void }) {
   useTick(client, [ClientEvent.AccountData, RoomStateEvent.Events]);
   const list = emotesFor(room, "sticker");
   if (!list.length) return <p className="muted">{t("emoji.noStickers")}</p>;
@@ -236,7 +236,7 @@ function StickerGrid({ room, onPick }: { room?: Room; onPick: (s: Emote) => void
       {list.map((s, i) => (
         <Fragment key={s.pack.key + ":" + s.code}>
           {s.pack !== list[i - 1]?.pack && <h4>{s.pack.name}</h4>}
-          <button title={`:${s.code}:`} aria-label={s.img.body || s.code} onClick={() => onPick(s)}><EmoteImg url={s.img.url} alt="" className="" sticker /></button>
+          <button title={`:${s.code}:`} aria-label={s.img.body || s.code} onClick={() => onPick(stickerRef(s))}><EmoteImg url={s.img.url} alt="" className="" sticker /></button>
         </Fragment>
       ))}
     </div>
