@@ -1,13 +1,15 @@
 import { t } from "../i18n.ts";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EventType, type IPublicRoomsChunkRoom, type Room } from "matrix-js-sdk";
-import { addToSpace, client, createChat, dmPeer, findDM, isDirect, openDM } from "../matrix.ts";
-import { aliasLocalpart, isUserId, num, profileGap, supportsRestricted } from "../logic.ts";
+import { addToSpace, client, createChat, findDM, openDM } from "../matrix.ts";
+import { aliasLocalpart, num, profileGap, supportsRestricted } from "../logic.ts";
 import { usePromise } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, errText, me, Select, Sheet, toast } from "./common.tsx";
 import { alertDialog, confirmDialog, editAvatar } from "./dialog.tsx";
 import { useExit } from "./useDismiss.ts";
+import { MemberStep, PeopleCard, SearchPill, usePeople, type Person } from "./People.tsx";
+export type { Person };
 
 type Kind = "dm" | "group" | "space" | "join";
 const MENU: [Kind, IconName, string][] = [
@@ -70,64 +72,9 @@ function NewDM({ onDone }: { onDone: (roomId: string) => void }) {
     setBusy(true);
     startDM(p.userId).then((id) => (id ? onDone(id) : setBusy(false)), (e) => { alertDialog(errText(e)); setBusy(false); });
   };
-  return busy ? <p className="muted">{t("new.creatingChat")}</p> : <UserPicker onPick={pick} />;
-}
-
-// ---------- user search ----------
-
-export type Person = { userId: string; name: string; avatar?: string };
-
-/** Search the user directory; a full @user:server is also looked up directly, since some servers
- *  (Conduit) only list users you already share a room with. */
-export function UserPicker({ onPick, exclude = [], autoFocus = true }: { onPick: (p: Person) => void; exclude?: string[]; autoFocus?: boolean }) {
   const [q, setQ] = useState("");
-  const [results, setResults] = useState<Person[] | null>(null);
-
-  useEffect(() => {
-    const term = q.trim();
-    if (!term) { setResults(null); return; }
-    let live = true;
-    const t = setTimeout(async () => {
-      const [dir, direct] = await Promise.all([
-        client.searchUserDirectory({ term, limit: 20 }).then((r) => r.results, () => []),
-        isUserId(term)
-          ? client.getProfileInfo(term).then(
-            (p) => ({ userId: term, name: p.displayname ?? term, avatar: p.avatar_url }),
-            // unknown user = drop it; other failures (e.g. profile lookups disabled) still let you try the ID
-            (e) => (e?.errcode === "M_NOT_FOUND" ? null : { userId: term, name: term }))
-          : null,
-      ]);
-      const people: Person[] = dir.map((u) => ({ userId: u.user_id, name: u.display_name ?? u.user_id, avatar: u.avatar_url }));
-      if (direct && !people.some((p) => p.userId === direct.userId)) people.unshift(direct);
-      if (live) setResults(people);
-    }, 250);
-    return () => { live = false; clearTimeout(t); };
-  }, [q]);
-
-  // before anything is typed: people I already have a chat with, latest first
-  const recent = useMemo<Person[]>(() => client.getRooms()
-    .filter((r) => r.getMyMembership() === "join" && isDirect(r))
-    .sort((a, b) => b.getLastActiveTimestamp() - a.getLastActiveTimestamp())
-    .flatMap((r) => { const id = dmPeer(r); if (!id) return []; const m = r.getMember(id), u = client.getUser(id); return [{ userId: id, name: m?.name ?? u?.displayName ?? id, avatar: m?.getMxcAvatarUrl() ?? u?.avatarUrl }]; })
-    .filter((p, i, all) => all.findIndex((x) => x.userId === p.userId) === i), []); // one row per person, even with several DMs
-  const hide = new Set([me(), ...exclude]);
-  const shown = (results ?? (q.trim() ? null : recent))?.filter((p) => !hide.has(p.userId));
-  return (
-    <div className="picker">
-      <label className="search">
-        <Icon name="search" size={16} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("new.userPlaceholder")} aria-label={t("new.searchUser")} autoFocus={autoFocus} />
-      </label>
-      {shown?.length === 0 && results && <p className="muted">{t("new.noUser")}</p>}
-      {!results && !!shown?.length && <p className="muted">{t("new.recent")}</p>}
-      {shown?.map((p) => (
-        <button key={p.userId} type="button" className="user-row" onClick={() => { onPick(p); setQ(""); }}>
-          <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={42} />
-          <span><b>{p.name}</b><small dir="ltr">{p.userId}</small></span>
-        </button>
-      ))}
-    </div>
-  );
+  const { list, empty } = usePeople(q, []);
+  return busy ? <p className="muted">{t("new.creatingChat")}</p> : <><SearchPill value={q} onChange={setQ} placeholder={t("new.userPlaceholder")} autoFocus /><PeopleCard q={q} list={list} empty={empty} onPick={pick} /></>;
 }
 
 // ---------- new group / space ----------
@@ -212,16 +159,7 @@ export function ChatForm({ kind, space, onDone }: { kind: "group" | "space"; spa
       )}
 
       <h3>{t("new.members")} {invite.length > 0 && `(${num(invite.length)})`}</h3>
-      {invite.length > 0 && (
-        <div className="chips">
-          {invite.map((p) => (
-            <button key={p.userId} type="button" className="chip" onClick={() => setInvite(invite.filter((x) => x !== p))} title={t("common.delete")}>
-              <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={24} /> {p.name} <Icon name="close" size={14} />
-            </button>
-          ))}
-        </div>
-      )}
-      <UserPicker exclude={invite.map((p) => p.userId)} onPick={(p) => setInvite([...invite, p])} autoFocus={false} />
+      <MemberStep picked={invite} setPicked={setInvite} placeholder={t("new.userPlaceholder")} />
 
       {error && <p className="error">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? t("new.creating") : kind === "space" ? t("new.createSpace") : t("new.createGroup")}</button>

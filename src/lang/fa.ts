@@ -431,6 +431,8 @@ export default {
   "new.creatingChat": "در حال ساخت گفتگو…",
   "new.userPlaceholder": "نام یا شناسه، مثل ‎@ali:example.org",
   "new.searchUser": "جستجوی کاربر",
+  "new.recentHead": "اخیر",
+  "new.addWho": "چه کسی را اضافه کنید؟",
   "new.noUser": "کاربری پیدا نشد. شناسه‌ی کامل را وارد کنید.",
   "new.recent": "گفتگوهای اخیر",
   "new.notAddedToSpace": "ساخته شد، ولی به فضا افزوده نشد",

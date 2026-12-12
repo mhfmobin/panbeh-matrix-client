@@ -452,6 +452,8 @@ export default {
   "new.creatingChat": "Creating chat…",
   "new.userPlaceholder": "Name or ID, like @ali:example.org",
   "new.searchUser": "Search users",
+  "new.recentHead": "Recent",
+  "new.addWho": "Who would you like to add?",
   "new.noUser": "No users found. Enter the full ID.",
   "new.recent": "Recent chats",
   "new.notAddedToSpace": "Created, but couldn't be added to the space",

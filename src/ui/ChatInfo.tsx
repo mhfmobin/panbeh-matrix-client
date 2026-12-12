@@ -11,7 +11,8 @@ import { useSlider } from "./useSlider.ts";
 import { useDismiss } from "./useDismiss.ts";
 import { Bar, FramePage, FrameStack, Item, Row, Scroll, useMenu } from "./InfoFrame.tsx";
 import { useLongPress } from "./useLongPress.ts";
-import { ChatForm, joinOrKnock, startDM, UserPicker, type Person } from "./NewChat.tsx";
+import { ChatForm, joinOrKnock, startDM } from "./NewChat.tsx";
+import { MemberStep, type Person } from "./People.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
 import { MediaPanel, PhotoViewer } from "./Media.tsx";
 import { Address, Admins, adminsOf, BannedList, canManage, joinRules, KnockRequests, MemberRow, memberOps, Permissions, RoomDetails } from "./Admin.tsx";
@@ -167,7 +168,7 @@ function Tabs<K extends string>({ tabs, tab, setTab, children }: { tabs: [K, str
 function InviteMembers({ room, onDone }: { room: Room; onDone: () => void }) {
   const [picked, setPicked] = useState<Person[]>([]);
   const [busy, setBusy] = useState(false);
-  const exclude = [...room.getMembers().filter((m) => m.membership === "join" || m.membership === "invite").map((m) => m.userId), ...picked.map((p) => p.userId)];
+  const exclude = room.getMembers().filter((m) => m.membership === "join" || m.membership === "invite").map((m) => m.userId);
   async function send() {
     setBusy(true);
     const res = await Promise.allSettled(picked.map((p) => client.invite(room.roomId, p.userId)));
@@ -180,16 +181,7 @@ function InviteMembers({ room, onDone }: { room: Room; onDone: () => void }) {
   }
   return (
     <>
-      {picked.length > 0 && (
-        <div className="chips">
-          {picked.map((p) => (
-            <button key={p.userId} type="button" className="chip" onClick={() => setPicked(picked.filter((x) => x !== p))} disabled={busy} title={t("common.delete")}>
-              <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={24} /> {p.name} <Icon name="close" size={14} />
-            </button>
-          ))}
-        </div>
-      )}
-      {!busy && <UserPicker exclude={exclude} onPick={(p) => setPicked([...picked, p])} />}
+      {!busy && <MemberStep picked={picked} setPicked={setPicked} exclude={exclude} placeholder={t("new.addWho")} />}
       {picked.length > 0 && <button className="primary" disabled={busy} onClick={send}>{t("info.inviteN", { n: num(picked.length) })}</button>}
     </>
   );

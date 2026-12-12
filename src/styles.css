@@ -2296,7 +2296,7 @@ img.tint {
 .st-acc > svg { flex: none; color: var(--accent); }
 .st-acc:disabled { opacity: 1; }
 .st-acc > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
-.st-acc > span > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.st-acc > span > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
 .st-acc.accent > span > b { color: var(--accent); }
 .ti-row.ti-red b { color: var(--danger); }
 .st-ver { margin: 18px 20px 0; text-align: center; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
@@ -2461,3 +2461,14 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
   * { scrollbar-width: none !important; }
   ::-webkit-scrollbar { display: none !important; }
 }
+
+/* People picker (new chat, add members): the chat list's search pill, chips, and a card of person rows */
+.people-step { display: grid; gap: 8px; }
+.people-step .search { margin: 0 12px; }
+.people-step .chips { margin: 0 12px; }
+.people-step .ti-card { margin-top: 0; }
+.person-row { gap: 12px; }
+.person-row > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.person-row > span > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
+.person-row .pick-badge { box-shadow: 0 0 0 2px var(--panel); }
+.person-row > .avatar-wrap { flex: none; display: inline-flex; }
