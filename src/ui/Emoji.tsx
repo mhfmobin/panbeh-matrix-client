@@ -1,5 +1,6 @@
 import { lang, t } from "../i18n.ts";
 import { useSlider } from "./useSlider.ts";
+import { useLongPress } from "./useLongPress.ts";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { ClientEvent, RoomStateEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
 // fetched as files, not bundled as JS: separate chunks, loaded the first time the panel opens
@@ -7,23 +8,33 @@ import enUrl from "emojibase-data/en/compact.json?url";
 import faUrl from "cldr-annotations-modern/annotations/fa/annotations.json?url";
 import { client, emotesFor, mediaUrl, savedGifs, stickerRef, tintFor, toggleGif, type Emote } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
-import { emoteRe, isDarkMono, normalize, type Gif, type StickerRef } from "../logic.ts";
+import { emoteRe, isDarkMono, normalize, stripTone, type Gif, type StickerRef } from "../logic.ts";
 import { confirmDialog } from "./dialog.tsx";
 import { formattedPlain, previewText } from "./common.tsx";
 import { Icon } from "../icons.tsx";
 import { emojiUrl, keep } from "../jsx/jsx-runtime.ts";
 
-type Emoji = { u: string; name: string; search: string; custom?: Emote };
-type Raw = { unicode: string; label: string; tags?: string[]; group?: number; order?: number };
+/** `tones`: the 5 skin-tone versions, light to dark. */
+type Emoji = { u: string; name: string; search: string; custom?: Emote; tones?: string[] };
+type Raw = { unicode: string; label: string; tags?: string[]; group?: number; order?: number; skins?: Raw[] };
 
 // emojibase group ids; 2 = skin-tone/hair components
-// ponytail: no skin tones (base emoji only); add a tone picker from `skins` if people ask
 const GROUPS: [number, string, string][] = [
   [0, "😀", t("emoji.smileys")], [1, "👋", t("emoji.people")], [3, "🐱", t("emoji.nature")], [4, "🍔", t("emoji.food")],
   [5, "✈️", t("emoji.travel")], [6, "⚽", t("emoji.activities")], [7, "💡", t("emoji.objects")], [8, "❤️", t("emoji.symbols")], [9, "🏳️", t("emoji.flags")],
 ];
 
 const IRAN = "🇮🇷", ISRAEL = "🇮🇱";
+/** The 5 uniform tones of an emoji's `skins` (its data has no `tone` numbers): the first entry per modifier whose modifiers all match, so
+ *  a handshake of two different tones is skipped. Not exactly 5 = no tones. */
+function tonesOf(skins?: Raw[]) {
+  const by = new Map<string, string>();
+  for (const { unicode: u } of skins ?? []) {
+    const m = u.match(/[\u{1F3FB}-\u{1F3FF}]/gu);
+    if (m && m.every((x) => x === m[0]) && !by.has(m[0])) by.set(m[0], u);
+  }
+  return by.size === 5 ? [...by.keys()].sort().map((k) => by.get(k)!) : undefined;
+}
 const strip = (s: string) => s.replace(/️/g, ""); // CLDR keys drop the emoji variation selector
 let data: Promise<Map<number, Emoji[]>> | null = null;
 
@@ -37,7 +48,7 @@ function loadEmoji() {
       const f = names.get(strip(e.unicode));
       const name = f?.tts?.[0] ?? e.label;
       if (!groups.has(e.group)) groups.set(e.group, []);
-      groups.get(e.group)!.push({ u: e.unicode, name, search: normalize([name, ...(f?.default ?? []), e.label, ...(e.tags ?? [])].join(" ")) });
+      groups.get(e.group)!.push({ u: e.unicode, name, search: normalize([name, ...(f?.default ?? []), e.label, ...(e.tags ?? [])].join(" ")), tones: tonesOf(e.skins) });
     }
     const flags = groups.get(9) ?? [], ir = flags.findIndex((e) => e.u === IRAN);
     if (ir > 0) flags.unshift(...flags.splice(ir, 1));
@@ -55,6 +66,11 @@ function recent(): string[] {
 }
 function remember(u: string) {
   try { localStorage.setItem(RECENT, JSON.stringify([u, ...recent().filter((x) => x !== u)].slice(0, 24))); } catch { /* storage blocked */ }
+}
+
+const TONE = "panbeh.emojiTone"; // 0 = none, 1–5 = light to dark; one for every emoji panel
+function savedTone() {
+  try { return Math.min(5, Math.max(0, Math.trunc(Number(localStorage.getItem(TONE))) || 0)); } catch { return 0; }
 }
 
 /** `custom`: a custom emoji was picked; `e` is then its ":code:". `room`: whose packs are offered besides mine. */
@@ -114,6 +130,8 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
   useTick(client, [ClientEvent.AccountData, RoomStateEvent.Events]);
   const groups = usePromise(useMemo(loadEmoji, []));
   const [rec] = useState(recent);
+  const [tone, setTone] = useState(savedTone);
+  const [menu, setMenu] = useState<{ e: Emoji; left: number; top: number } | null>(null); // the tone picker, over an emoji
   const [group, setGroup] = useState<number | string | null>(null); // null: the first section
   const [q, setQ] = useState("");
   const [cols, setCols] = useState(8);
@@ -129,7 +147,10 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
   const term = normalize(q.trim());
   const found = !groups || !term ? [] : [...[...custom.values()].flat(), ...all].filter((e) => e.search.includes(term)).slice(0, 240);
   // Recent, my custom packs, then the 9 groups: one scroll. lazy: custom pictures, drawn only near the view
-  const recList = rec.flatMap((u) => byU.get(u) ?? customByU.get(u) ?? (u.includes(":") ? [] : { u, name: u, search: "" })); // a custom one's u is "pack:code" (unicode never has a ":"); one whose pack is gone drops out
+  const recList = rec.flatMap((u) => { // the stored glyph, toned or not; a custom one's u is "pack:code" (unicode never has a ":"), one whose pack is gone drops out
+    const b = byU.get(u) ?? byU.get(stripTone(u));
+    return customByU.get(u) ?? (b ? { ...b, u, tones: undefined } : u.includes(":") ? [] : { u, name: u, search: "" });
+  });
   const sections: { key: number | string; title: string; list: Emoji[]; lazy: boolean }[] = !groups ? [] : [
     ...(recList.length ? [{ key: -1, title: t("emoji.recent"), list: recList, lazy: true }] : []),
     ...[...custom.entries()].map(([key, list]) => ({ key, title: list[0].custom!.pack.name, list, lazy: true })),
@@ -202,9 +223,14 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
     return <button key={g} role="tab" aria-selected={on} className={on ? "on" : ""} title={label} aria-label={label}
       onClick={() => { setGroup(g); if (term) { goTo.current = g; setQ(""); } else scrollTo(g); }}>{icon}</button>;
   };
-  // mousedown default would move focus off the composer: keep its caret where the emoji goes
-  const btn = (e: Emoji) => <button key={e.u} title={e.name} aria-label={e.name} onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(e)}>
-    {e.custom ? <EmoteImg url={e.custom.img.url} alt={e.name} /> : e.u}</button>;
+  const glyph = (e: Emoji) => (tone && e.tones ? e.tones[tone - 1] : e.u);
+  const pick = (e: Emoji, u: string) => { keep(emojiUrl(u)); onPick({ ...e, u }); };
+  const btn = (e: Emoji) => <EmojiBtn key={e.u} e={e} glyph={glyph(e)} onPick={pick}
+    onMenu={e.tones ? (r) => {
+      const p = grid.current!.parentElement!.getBoundingClientRect(), w = 6 * 40 + 12; // the picker's width
+      e.tones!.forEach((u) => keep(emojiUrl(u)));
+      setMenu({ e, left: Math.max(4, Math.min(p.width - w - 4, r.left + r.width / 2 - p.left - w / 2)), top: r.top - p.top });
+    } : undefined} />;
   const rows = (n: number) => Math.ceil(n / cols) * CELL;
   return (
     <>
@@ -216,6 +242,12 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
         <div className="emoji-groups">{GROUPS.map(cat)}</div>
       </nav>
       <input className="emoji-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("emoji.search")} aria-label={t("emoji.search")} />
+      {menu && <TonePicker {...menu} tone={tone} onClose={() => setMenu(null)} onPick={(i) => {
+        setTone(i);
+        try { localStorage.setItem(TONE, String(i)); } catch { /* storage blocked */ }
+        pick(menu.e, i ? menu.e.tones![i - 1] : menu.e.u);
+        setMenu(null);
+      }} />}
       <div className="emoji-grid" ref={grid}>
         {!groups ? <span className="spinner" />
           : term ? (found.length ? <div className="emoji-sec">{found.map(btn)}</div> : <p className="muted">{t("emoji.none")}</p>)
@@ -228,6 +260,33 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
               </div>
             </section>
           ))}
+      </div>
+    </>
+  );
+}
+
+/** One emoji cell. mousedown's default would move focus off the composer: keep its caret where the emoji goes. */
+function EmojiBtn({ e, glyph, onPick, onMenu }: { e: Emoji; glyph: string; onPick: (e: Emoji, u: string) => void; onMenu?: (r: DOMRect) => void }) {
+  const el = useRef<HTMLButtonElement>(null);
+  const lp = useLongPress(onMenu && (() => onMenu(el.current!.getBoundingClientRect())));
+  return <button ref={el} title={e.name} aria-label={e.name} onMouseDown={(ev) => ev.preventDefault()} onClick={lp.click(() => onPick(e, glyph))} {...lp.handlers}>
+    {e.custom ? <EmoteImg url={e.custom.img.url} alt={e.name} /> : glyph}</button>;
+}
+
+/** Six choices (the plain emoji and its 5 tones) in a frosted bubble above the emoji; a tap outside or Esc closes it, not the panel. */
+function TonePicker({ e, left, top, tone, onPick, onClose }: { e: Emoji; left: number; top: number; tone: number; onPick: (i: number) => void; onClose: () => void }) {
+  useEffect(() => {
+    const k = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.stopPropagation(); onClose(); } };
+    addEventListener("keydown", k, true);
+    return () => removeEventListener("keydown", k, true);
+  }, [onClose]);
+  return (
+    <>
+      <div className="tone-away" onPointerDown={onClose} onContextMenu={(ev) => { ev.preventDefault(); onClose(); }} />
+      <div className="tone-picker" role="group" aria-label={t("emoji.tone")} style={{ left, top }}>
+        {[e.u, ...e.tones!].map((u, i) => (
+          <button key={i} className={i === tone ? "on" : ""} aria-pressed={i === tone} onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(i)}>{u}</button>
+        ))}
       </div>
     </>
   );

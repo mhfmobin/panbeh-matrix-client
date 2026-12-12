@@ -1437,6 +1437,15 @@ button.select-row { width: 100%; }
 .emoji-grid section[data-lazy] { content-visibility: visible; }
 .emoji-grid h4 { margin: 0; padding: 8px 6px 4px; min-height: 30px; box-sizing: border-box; color: var(--muted); font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .emoji-grid button { height: 44px; font-size: 32px; line-height: 1; border-radius: 8px; }
+/* skin-tone picker: frosted bubble over the emoji; its backdrop catches the outside tap */
+.tone-away { position: absolute; inset: 0; z-index: 2; }
+.tone-picker {
+  position: absolute; z-index: 3; width: 252px; transform: translateY(calc(-100% - 4px)); display: flex; padding: 6px; border-radius: 22px;
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25); animation: pop 0.14s var(--ease-out);
+}
+.tone-picker button { flex: none; width: 40px; height: 40px; font-size: 26px; line-height: 1; border-radius: 50%; }
+.tone-picker button.on { background: var(--hover); box-shadow: inset 0 0 0 2px var(--accent); }
 .emoji-grid button:hover, .gif-grid button:hover { background: var(--hover); }
 .gif-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: max-content; gap: 4px; } /* auto rows would shrink to fit, overlapping the square buttons */
 .gif-grid button { position: relative; aspect-ratio: 1; padding: 4px; display: grid; place-items: center; border-radius: 10px; overflow: hidden; }

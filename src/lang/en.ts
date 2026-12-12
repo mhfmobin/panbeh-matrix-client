@@ -275,6 +275,7 @@ export default {
   "emoji.gif": "GIFs",
   "common.backspace": "Delete",
   "emoji.recent": "Recent",
+  "emoji.tone": "Skin tone",
   "emoji.search": "Search emoji",
   "emoji.none": "No emoji found",
   "emoji.noStickers": "You have no stickers. Make some in Settings → Emoji & stickers, or save other people's.",

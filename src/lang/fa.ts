@@ -264,6 +264,7 @@ export default {
   "emoji.gif": "گیف",
   "common.backspace": "پاک کردن",
   "emoji.recent": "اخیر",
+  "emoji.tone": "رنگ پوست",
   "emoji.search": "جستجوی اموجی",
   "emoji.none": "اموجی‌ای پیدا نشد",
   "emoji.noStickers": "استیکری ندارید. در تنظیمات ← اموجی و استیکر بسازید یا استیکر دیگران را ذخیره کنید.",
