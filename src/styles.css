@@ -2255,6 +2255,7 @@ img.tint {
 
 @media (prefers-reduced-motion: reduce) {
   .ti-stack, .ti-stack.closing, .ti-page + .ti-page, .ti-page.closing, .ti-panel.slide-l, .ti-panel.slide-r { animation: none; }
+  .people-step .chip, .people-step .pick-badge { animation: none; }
   .ti-page, .ti-page::after, .ti-tabs.ready::after, .ti-av, .ti-av .avatar { transition: none; }
 }
 
@@ -2476,13 +2477,32 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .nc-alias .alias-input input { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; padding: 6px 0; color: var(--text); outline: none; font: inherit; }
 .people-step .search, .st-sub .search { margin-inline: 12px; }
 .people-step .chips, .st-sub .chips { margin: 0 12px; padding: 8px 16px 4px; }
+/* empty: no room and no grid gap, so the list sits right under the search pill */
+.people-step .chips { overflow: hidden; box-sizing: border-box; transition: margin-top 0.25s var(--ease-out); }
+.people-step .chips:empty { padding-block: 0; margin-top: -8px; }
+.people-step .chip { animation: chip-in 0.2s var(--ease-out); }
+.people-step .chip.out { animation: chip-out 0.18s var(--ease-out) forwards; pointer-events: none; }
+.people-step .pick-badge { animation: chip-in 0.2s var(--ease-out); }
+@keyframes chip-in { from { scale: 0.5; opacity: 0; } }
+@keyframes chip-out { to { scale: 0.5; opacity: 0; } }
 .nc-lock { border: 0; margin: 0; min-width: 0; }
 .nc-lock:not(.st-sub) { padding: 0; }
 .st-sub .ti-card > h3 { margin-top: 8px; }
 .st-sub > form > .ti-card, .st-sub > .people-step > .ti-card { margin-top: 12px; }
 
 /* ---------- forward page (Forward.tsx) ---------- */
-.folders.fw-tabs { position: sticky; top: 64px; z-index: 2; margin: 4px 12px 0; padding: 3px; }
+.ti-scroll:has(> .fw-sub) { margin-top: 0; }
+.st-sub.fw-sub { padding-top: 0; }
+.fw-top {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; padding-bottom: 8px;
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+}
+@media (prefers-reduced-transparency: reduce) { .fw-top { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+:root.moving .fw-top { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--panel); }
+.fw-top > .ti-bar.plain { background: none; box-shadow: none; }
+.fw-top > .ti-bar h2 { flex: 1; text-align: center; }
+.fw-top > .ti-bar::after { content: ""; flex: none; width: 40px; } /* balances the back button: the title centres on the page */
+.folders.fw-tabs { margin: 8px 12px 0; padding: 3px; }
 .fw-list { margin-top: 8px; padding-block: 4px; background: var(--panel); min-height: 100%; }
 .fw-list .pick-badge { box-shadow: 0 0 0 2px var(--panel); }
 .ti-page > .fw-bar {

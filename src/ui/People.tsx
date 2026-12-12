@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n.ts";
 import { client, dmPeer, isDirect } from "../matrix.ts";
 import { userCandidate } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { Avatar, me } from "./common.tsx";
+import { reducedMotion } from "./useDismiss.ts";
 
 export type Person = { userId: string; name: string; avatar?: string };
 
@@ -78,20 +79,55 @@ export function PeopleCard({ q, list, empty, picked, onPick }: { q: string; list
 export function MemberStep({ picked, setPicked, exclude = [], placeholder }: { picked: Person[]; setPicked: (p: Person[]) => void; exclude?: string[]; placeholder: string }) {
   const [q, setQ] = useState("");
   const { list, empty } = usePeople(q, exclude);
-  const toggle = (p: Person) => setPicked(picked.some((x) => x.userId === p.userId) ? picked.filter((x) => x.userId !== p.userId) : [...picked, p]);
+  // a removed chip stays in its place a moment to shrink away
+  const [gone, setGone] = useState<{ p: Person; i: number }[]>([]);
+  const toggle = (p: Person) => {
+    const i = picked.findIndex((x) => x.userId === p.userId);
+    if (i < 0) return setPicked([...picked, p]);
+    setPicked(picked.filter((x) => x.userId !== p.userId));
+    if (reducedMotion()) return;
+    setGone((g) => [...g, { p, i }]);
+    setTimeout(() => setGone((g) => g.filter((x) => x.p !== p)), 180);
+  };
+  const chips: { p: Person; out?: boolean }[] = picked.map((p) => ({ p }));
+  for (const g of gone) if (!picked.some((x) => x.userId === g.p.userId)) chips.splice(Math.min(g.i, chips.length), 0, { p: g.p, out: true });
+  const box = useChipMotion(chips.map((c) => c.p.userId).join());
   return (
     <div className="people-step">
       <SearchPill value={q} onChange={setQ} placeholder={placeholder} />
-      {picked.length > 0 && (
-        <div className="chips">
-          {picked.map((p) => (
-            <button key={p.userId} type="button" className="chip" onClick={() => toggle(p)} title={t("common.delete")}>
-              <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={24} /> {p.name} <Icon name="close" size={14} />
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="chips" ref={box}>
+        {chips.map(({ p, out }) => (
+          <button key={p.userId} data-id={p.userId} type="button" className={"chip" + (out ? " out" : "")} onClick={() => toggle(p)} title={t("common.delete")} tabIndex={out ? -1 : undefined}>
+            <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={24} /> {p.name} <Icon name="close" size={14} />
+          </button>
+        ))}
+      </div>
       <PeopleCard q={q} list={list} empty={empty} picked={picked} onPick={toggle} />
     </div>
   );
+}
+
+/** The chip box grows and shrinks (so the list under it slides, not jumps) and the chips glide to their new places. */
+function useChipMotion(sig: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const last = useRef<{ h: number; at: Map<string, [number, number]> }>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const anim = el.getAnimations();
+    const from = anim.length ? el.offsetHeight : last.current?.h; // mid-slide: carry on from where it is
+    anim.forEach((a) => a.cancel());
+    const chips = [...el.children] as HTMLElement[];
+    const at = new Map(chips.map((c) => [c.dataset.id!, [c.offsetLeft, c.offsetTop] as [number, number]])); // offsets ignore the glides' transforms
+    const h = el.offsetHeight;
+    if (last.current && !reducedMotion()) {
+      const opts = { duration: 250, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+      if (from !== undefined && from !== h) el.animate({ height: [from + "px", h + "px"] }, opts);
+      for (const c of chips) {
+        const old = last.current.at.get(c.dataset.id!), now = at.get(c.dataset.id!)!;
+        if (old && (old[0] !== now[0] || old[1] !== now[1])) c.animate({ translate: [`${old[0] - now[0]}px ${old[1] - now[1]}px`, "0 0"] }, opts);
+      }
+    }
+    last.current = { h, at };
+  }, [sig]);
+  return ref;
 }

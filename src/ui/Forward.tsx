@@ -48,9 +48,11 @@ export function ForwardSheet({ evs, onClose, onSent }: { evs: MatrixEvent[]; onC
       <FramePage top first onBack={close}>
         {(back) => (
           <>
-            <Bar nav={{ back }} title={t("forward.title")} centred />
             <Scroll>
-              <div className="st-sub">
+              <div className="st-sub fw-sub">
+                {/* bar, search and tabs: one frosted block the list scrolls under, like the chat list's top */}
+                <div className="fw-top">
+                <Bar nav={{ back }} title={t("forward.title")} plain />
                 <SearchPill value={q} onChange={setQ} placeholder={t("common.search")} autoFocus />
                 {!term && (
                   <nav className="folders fw-tabs" role="tablist" ref={nav}>
@@ -63,6 +65,7 @@ export function ForwardSheet({ evs, onClose, onSent }: { evs: MatrixEvent[]; onC
                     <span className="folder-indicator" ref={indicator} aria-hidden />
                   </nav>
                 )}
+                </div>
                 <div className="fw-list">
                   {shown.map((r) => <PickRow key={r.room.roomId} row={r} picked={sel.includes(r.room.roomId)} onClick={() => toggle(r.room.roomId)} />)}
                 </div>
