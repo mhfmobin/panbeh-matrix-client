@@ -354,7 +354,7 @@ export function EmojiManager({ open }: { open: (r: PackRef) => void }) {
       <PackRows packs={[mineRow("emoticon"), mineRow("sticker")]} onOpen={open} />
       {rows.length > 0 && <h3 className="st-h">{t("packs.roomPacks")}</h3>}
       {rows.length > 0 && <PackRows packs={rows} onOpen={open} onMove={move} />}
-      <p className="ti-note">{t("packs.emojiHelpA")}<code><bdi dir="ltr">{t("packs.codeName")}</bdi></code>{t("packs.emojiHelpB")} {t("packs.stickerHelp")}</p>
+      <p className="ti-note">{t("packs.emojiHelpA")}<bdi>{t("packs.codeName")}</bdi>{t("packs.emojiHelpB")} {t("packs.stickerHelp")}</p>
     </>
   );
 }
@@ -372,7 +372,7 @@ export function RoomPacks({ room, open }: { room: Room; open: (stateKey: string)
   const create = async (use: Usage) => {
     const name = await promptDialog(use === "sticker" ? t("packs.stickerPackName") : t("packs.emojiPackName"), { ok: t("packs.create"), value: room.name });
     if (name === null) return;
-    const key = freeCode(use === "sticker" ? "stickers" : "emoji", Object.fromEntries(packs.map((p) => [p.stateKey, 1])));
+    const key = freeCode(use === "sticker" ? "stickers" : "emoji", Object.fromEntries(room.currentState.getStateEvents("im.ponies.room_emotes").map((e) => [e.getStateKey()!, 1])));
     putRoomPack(room, key, { pack: { display_name: name || room.name, usage: [use] }, images: {} }).then(() => open(key), (e) => alertDialog(errText(e)));
   };
   const add = (use: Usage, label: string) => (
