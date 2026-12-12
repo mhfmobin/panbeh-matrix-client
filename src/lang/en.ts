@@ -542,6 +542,7 @@ export default {
   "packs.name": "Pack name",
   "packs.deletePackQ": "Delete the “{name}” pack for all members?",
   "packs.none": "This chat has no emoji or sticker packs.",
+  "packs.manager": "Emoji & stickers",
   "packs.both": "Emoji & stickers",
   "packs.images": "{count} images",
   "packs.images.one": "{count} image",

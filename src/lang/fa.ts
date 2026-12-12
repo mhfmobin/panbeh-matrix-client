@@ -515,6 +515,7 @@ export default {
   "packs.name": "نام بسته",
   "packs.deletePackQ": "بسته‌ی «{name}» برای همه‌ی اعضا حذف شود؟",
   "packs.none": "این گفتگو بسته‌ی اموجی یا استیکر ندارد.",
+  "packs.manager": "اموجی و استیکر",
   "packs.both": "اموجی و استیکر",
   "packs.images": "{count} تصویر",
   "packs.selected": "{count} تصویر انتخاب شد",

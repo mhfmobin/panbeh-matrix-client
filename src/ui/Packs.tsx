@@ -2,9 +2,9 @@ import { t } from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClientEvent, RoomStateEvent, type Room } from "matrix-js-sdk";
-import { addToMyPack, canEditPacks, client, isPackGlobal, personalPack, putPersonalPack, prepEmote, putRoomPack, roomPack, roomPacks, setPackGlobal, upPrepped, type Pack } from "../matrix.ts";
+import { addToMyPack, canEditPacks, client, isPackGlobal, packOrder, packsFor, personalPack, setPackOrder, putPersonalPack, prepEmote, putRoomPack, roomPack, roomPacks, setPackGlobal, upPrepped, type Pack } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
-import { cleanCode, codeErrors, codeFrom, freeCode, PACK_CAP, packImages, reorderImages, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
+import { cleanCode, codeErrors, codeFrom, freeCode, moveItem, orderPacks, PACK_CAP, packImages, reorderImages, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { errText, Sheet, toast } from "./common.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
@@ -287,9 +287,56 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   );
 }
 
-/** Settings: my stickers. ponytail: temporary, Task 6 makes the manager. */
-export function MyPacks({ nav }: { nav: FrameNav }) {
-  return <PackPage pack={{ mine: "sticker" }} nav={nav} />;
+export type PackRowData = { key: string; ref: PackRef; name: string; kind: string; count: number; pic?: string; strip: string[]; sub?: string; sticker?: boolean };
+
+/** One card per pack: picture, name, `kind · count`, and the first five images. With `onMove`, the ☰ grip picks a card up (hold) to reorder. */
+export function PackRows({ packs, onOpen, onMove }: { packs: PackRowData[]; onOpen: (r: PackRef) => void; onMove?: (from: number, to: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { lifted, props } = useSortableGrid(box, packs.map((p) => p.key), { item: ".ti-card", handle: ".pk-grip", onMove: onMove ?? (() => {}), enabled: !!onMove });
+  return (
+    <div ref={box} className="pk-list" {...props}>
+      {packs.map((p) => (
+        <div key={p.key} data-id={p.key} className={"ti-card" + (lifted === p.key ? " lift" : "")}>
+          <button className="ti-row pk-row" onClick={() => onOpen(p.ref)}>
+            <span className="device-box">{p.pic ?? p.strip[0] ? <EmoteImg url={(p.pic ?? p.strip[0])!} alt="" className="" sticker={p.sticker} /> : <Icon name="smile" />}</span>
+            <span><b dir="auto">{p.name}</b><small>{p.kind} · {t("packs.images", { count: p.count })}{p.sub ? ` · ${p.sub}` : ""}</small></span>
+            {onMove && <i className="pk-grip" aria-hidden="true"><Icon name="settings" /></i>}
+            <span className="pk-strip">{p.strip.slice(0, 5).map((u) => <EmoteImg key={u} url={u} alt="" className="" sticker={p.sticker} />)}</span>
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Settings › Emoji & stickers: mine on top, then the chat packs I turned on everywhere, in the order I chose (it's the emoji panel's order too). */
+export function EmojiManager({ open }: { open: (r: PackRef) => void }) {
+  useTick(client, TICK);
+  const [order, setOrder] = useState<string[] | null>(null); // my drop, shown until it's saved
+  const mine = personalPack();
+  const rooms = orderPacks(packsFor().slice(1), order ?? packOrder());
+  const mineRow = (use: Usage): PackRowData => {
+    const list = packImages(mine, use);
+    return { key: "me-" + use, ref: { mine: use }, name: t(use === "sticker" ? "packs.myStickers" : "packs.myEmoji"), kind: KIND[use], count: list.length, strip: list.slice(0, 5).map(([, i]) => i.url), sticker: use === "sticker" };
+  };
+  const rows: PackRowData[] = rooms.map((p) => {
+    const imgs = Object.values(p.content.images ?? {}).filter((i) => i?.url?.startsWith("mxc://"));
+    const one = p.content.pack?.usage?.length === 1 ? p.content.pack.usage[0] : null;
+    return { key: p.key, ref: { roomId: p.roomId!, stateKey: p.stateKey! }, name: p.name, kind: one ? KIND[one] : t("packs.both"), count: imgs.length, pic: p.avatar, strip: imgs.slice(0, 5).map((i) => i.url), sub: client.getRoom(p.roomId!)?.name, sticker: one === "sticker" };
+  });
+  const move = (from: number, to: number) => {
+    const keys = moveItem(rows.map((r) => r.key), from, to);
+    setOrder(keys);
+    setPackOrder(keys).catch((e) => alertDialog(errText(e))).finally(() => setOrder(null));
+  };
+  return (
+    <>
+      <PackRows packs={[mineRow("emoticon"), mineRow("sticker")]} onOpen={open} />
+      {rows.length > 0 && <h3 className="st-h">{t("packs.roomPacks")}</h3>}
+      {rows.length > 0 && <PackRows packs={rows} onOpen={open} onMove={move} />}
+      <p className="ti-note">{t("packs.emojiHelpA")}<code>{t("packs.codeName")}</code>{t("packs.emojiHelpB")} {t("packs.stickerHelp")}</p>
+    </>
+  );
 }
 
 function GlobalSwitch({ pack, sub, st }: { pack: Pack; sub?: string; st?: boolean }) {
