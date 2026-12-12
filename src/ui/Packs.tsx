@@ -10,7 +10,7 @@ import { errText, Sheet, toast } from "./common.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 import { EmoteImg } from "./Emoji.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
-import { Bar, FramePage, FrameStack, Item, Row, Scroll, useMenu, type FrameNav } from "./InfoFrame.tsx";
+import { Bar, Item, Row, Scroll, useMenu, type FrameNav } from "./InfoFrame.tsx";
 import { useSortableGrid } from "./useSortableGrid.ts";
 import { useDismiss } from "./useDismiss.ts";
 
@@ -309,6 +309,13 @@ export function PackRows({ packs, onOpen, onMove }: { packs: PackRowData[]; onOp
   );
 }
 
+/** A chat pack as a row; `chat` adds its chat's name. */
+function roomRow(p: Pack, chat = false): PackRowData {
+  const imgs = Object.values(p.content.images ?? {}).filter((i) => i?.url?.startsWith("mxc://"));
+  const one = p.content.pack?.usage?.length === 1 ? p.content.pack.usage[0] : null;
+  return { key: p.key, ref: { roomId: p.roomId!, stateKey: p.stateKey! }, name: p.name, kind: one ? KIND[one] : t("packs.both"), count: imgs.length, pic: p.avatar, strip: imgs.slice(0, 5).map((i) => i.url), sub: chat ? client.getRoom(p.roomId!)?.name : undefined, sticker: one === "sticker" };
+}
+
 /** Settings › Emoji & stickers: mine on top, then the chat packs I turned on everywhere, in the order I chose (it's the emoji panel's order too). */
 export function EmojiManager({ open }: { open: (r: PackRef) => void }) {
   useTick(client, TICK);
@@ -319,11 +326,7 @@ export function EmojiManager({ open }: { open: (r: PackRef) => void }) {
     const list = packImages(mine, use);
     return { key: "me-" + use, ref: { mine: use }, name: t(use === "sticker" ? "packs.myStickers" : "packs.myEmoji"), kind: KIND[use], count: list.length, strip: list.slice(0, 5).map(([, i]) => i.url), sticker: use === "sticker" };
   };
-  const rows: PackRowData[] = rooms.map((p) => {
-    const imgs = Object.values(p.content.images ?? {}).filter((i) => i?.url?.startsWith("mxc://"));
-    const one = p.content.pack?.usage?.length === 1 ? p.content.pack.usage[0] : null;
-    return { key: p.key, ref: { roomId: p.roomId!, stateKey: p.stateKey! }, name: p.name, kind: one ? KIND[one] : t("packs.both"), count: imgs.length, pic: p.avatar, strip: imgs.slice(0, 5).map((i) => i.url), sub: client.getRoom(p.roomId!)?.name, sticker: one === "sticker" };
-  });
+  const rows = rooms.map((p) => roomRow(p, true));
   const move = (from: number, to: number) => {
     const keys = moveItem(rows.map((r) => r.key), from, to);
     setOrder(keys);
@@ -351,39 +354,23 @@ function GlobalSwitch({ pack, sub, st }: { pack: Pack; sub?: string; st?: boolea
 }
 
 /** Room info: the chat's packs. Anyone can browse them, take images and turn them on everywhere; those allowed edit them. */
-export function RoomPacks({ room }: { room: Room }) {
+export function RoomPacks({ room, open }: { room: Room; open: (stateKey: string) => void }) {
   useTick(client, TICK);
-  const [open, setOpen] = useState<string | null>(null); // state key
   const packs = roomPacks(room), edit = canEditPacks(room);
   const create = async (use: Usage) => {
     const name = await promptDialog(use === "sticker" ? t("packs.stickerPackName") : t("packs.emojiPackName"), { ok: t("packs.create"), value: room.name });
     if (name === null) return;
     const key = freeCode(use === "sticker" ? "stickers" : "emoji", Object.fromEntries(packs.map((p) => [p.stateKey, 1])));
-    putRoomPack(room, key, { pack: { display_name: name || room.name, usage: [use] }, images: {} }).then(() => setOpen(key), (e) => alertDialog(errText(e)));
+    putRoomPack(room, key, { pack: { display_name: name || room.name, usage: [use] }, images: {} }).then(() => open(key), (e) => alertDialog(errText(e)));
   };
-  const cur = open === null ? null : roomPacks(room).find((p) => p.stateKey === open);
+  const add = (use: Usage, label: string) => (
+    <button className="ti-row st-acc accent" onClick={() => void create(use)}><i className="st-sq" style={{ "--c": "var(--accent)" } as React.CSSProperties}><Icon name="plus" size={20} /></i><span><b>{label}</b></span></button>
+  );
   return (
     <>
       {packs.length === 0 && <p className="muted">{t("packs.none")}</p>}
-      {packs.map((p) => {
-        const first = Object.values(p.content.images ?? {})[0]?.url;
-        const kinds = p.content.pack?.usage?.length === 1 ? KIND[p.content.pack.usage[0]] : t("packs.both");
-        return (
-          <button key={p.key} className="user-row" onClick={() => setOpen(p.stateKey!)}>
-            <span className="device-box">{p.avatar ?? first ? <EmoteImg url={(p.avatar ?? first)!} alt="" className="" sticker={kinds === KIND.sticker} /> : <Icon name="smile" />}</span>
-            <span><b>{p.name}</b><small>{kinds} · {t("packs.images", { count: Object.keys(p.content.images ?? {}).length })}</small></span>
-          </button>
-        );
-      })}
-      {edit && <>
-        <button className="user-row" onClick={() => void create("emoticon")}><span className="device-box"><Icon name="plus" /></span><span><b>{t("packs.newEmoji")}</b></span></button>
-        <button className="user-row" onClick={() => void create("sticker")}><span className="device-box"><Icon name="plus" /></span><span><b>{t("packs.newSticker")}</b></span></button>
-      </>}
-      {cur && open && ( // temporary: Task 7 pushes the page onto the info stack
-        <FrameStack closing={false}>
-          <FramePage top first onBack={() => setOpen(null)}>{(back) => <PackPage pack={{ roomId: room.roomId, stateKey: open }} nav={{ back }} />}</FramePage>
-        </FrameStack>
-      )}
+      {packs.length > 0 && <PackRows packs={packs.map((p) => roomRow(p))} onOpen={(r) => "stateKey" in r && open(r.stateKey)} />}
+      {edit && <div className="ti-card">{add("emoticon", t("packs.newEmoji"))}{add("sticker", t("packs.newSticker"))}</div>}
     </>
   );
 }

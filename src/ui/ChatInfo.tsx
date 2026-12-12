@@ -17,7 +17,7 @@ import { MediaPanel, PhotoViewer } from "./Media.tsx";
 import { Address, Admins, adminsOf, BannedList, canManage, joinRules, KnockRequests, MemberRow, memberOps, Permissions, RoomDetails } from "./Admin.tsx";
 import { alertDialog, confirmDialog, editAvatar } from "./dialog.tsx";
 import { LinkSheet } from "./LinkSheet.tsx";
-import { RoomPacks } from "./Packs.tsx";
+import { PackPage, RoomPacks } from "./Packs.tsx";
 import { identityChanged, showVerification, useUserTrust } from "./Verify.tsx";
 import { start as startCall } from "./Call.tsx";
 import { ourTransport } from "../call.ts";
@@ -35,7 +35,7 @@ const JOIN_DESC: Record<string, string> = { public: t("joinHint.public"), invite
 const MUTE_FOR: [string, string][] = [["on", t("mute.on")], ["1", t("mute.for", { span: t("span.hours", { count: 1 }) })], ["8", t("mute.for", { span: t("span.hours", { count: 8 }) })], ["24", t("mute.for", { span: t("span.days", { count: 1 }) })], ["168", t("mute.for", { span: t("span.weeks", { count: 1 }) })], ["ever", t("mute.ever")]];
 const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["file", t("media.tabFiles")], ["link", t("media.tabLinks")], ["audio", t("media.tabAudio")]];
 
-type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
+type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common" | "pack"; id: string };
 type Nav = { push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
@@ -537,7 +537,8 @@ function SubPage({ pg, room, nav }: { pg: Pg; room: Room; nav: Nav }) {
     case "perms": return plain(t("admin.perms"), <Permissions room={room} />);
     case "banned": return plain(t("info.bannedTitle"), room.getMembersWithMembership("ban").length ? <BannedList room={room} onUser={user} /> : <p className="ti-empty">{t("info.noBanned")}</p>);
     case "tech": return plain(t("info.tech"), <RoomDetails room={room} onLeave={nav.leave} />);
-    case "packs": return plain(t("info.packs"), <RoomPacks room={room} />);
+    case "packs": return plain(t("info.packs"), <RoomPacks room={room} open={(id) => nav.push({ kind: "pack", id })} />);
+    case "pack": return <PackPage pack={{ roomId: room.roomId, stateKey: pg.id }} nav={nav} />;
     case "invite": return plain(t("info.inviteTitle"), <InviteMembers room={room} onDone={nav.back} />);
     case "new-group": return plain(t("new.group"), <ChatForm kind="group" space={room.roomId} onDone={(id) => { nav.leave(); location.hash = id; }} />);
     case "add": return plain(t("info.addToSpace"), <AddToSpace room={room} />);
