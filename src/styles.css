@@ -938,6 +938,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .attach.away { width: 0; opacity: 0; transform: scale(0.6); visibility: hidden; pointer-events: none;
   transition: width var(--dur) var(--ease-out), opacity var(--dur), transform var(--dur) var(--ease-out), visibility 0s linear var(--dur); } /* typing: the text takes its room */
 .attach.two:not(.away) { width: 80px; } /* + the scheduled messages button */
+.attach .icon-btn:has(.sched-dot) { position: relative; }
+.sched-dot { position: absolute; top: 8px; inset-inline-end: 8px; width: 8px; height: 8px; border-radius: 50%; background: #e53935; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 20; }
 .mention-list {
   position: absolute; z-index: 21; padding: 6px; background: var(--panel); border-radius: 14px;
