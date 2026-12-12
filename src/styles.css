@@ -869,7 +869,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .row-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; color: var(--accent); font-weight: 500; }
 .row-actions button:hover { background: var(--hover); }
 .space-row {
-  display: flex; align-items: center; gap: 8px; margin: 6px 12px 2px; padding: 8px 12px; border-radius: 10px;
+  /* a list row, as wide as the chats under it */
+  display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 2px 4px; padding: 10px 12px; border-radius: 12px;
   color: var(--accent); font-size: calc(14px * var(--text-scale)); font-weight: 500;
 }
 .space-row:hover { background: var(--hover); }
