@@ -273,6 +273,8 @@ export default {
   "emoji.emoji": "Emoji",
   "emoji.sticker": "Stickers",
   "emoji.gif": "GIFs",
+  "emoji.expand": "Full height",
+  "emoji.collapse": "Make smaller",
   "common.backspace": "Delete",
   "emoji.recent": "Recent",
   "emoji.tone": "Skin tone",

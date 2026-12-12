@@ -262,6 +262,8 @@ export default {
   "emoji.emoji": "اموجی",
   "emoji.sticker": "استیکر",
   "emoji.gif": "گیف",
+  "emoji.expand": "تمام‌صفحه",
+  "emoji.collapse": "کوچک کردن",
   "common.backspace": "پاک کردن",
   "emoji.recent": "اخیر",
   "emoji.tone": "رنگ پوست",

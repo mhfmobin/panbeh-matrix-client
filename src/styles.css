@@ -2481,3 +2481,12 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
   * { scrollbar-width: none !important; }
   ::-webkit-scrollbar { display: none !important; }
 }
+/* ^ in the mic's place on the GIF/sticker tabs: the row goes up under the header, the panel fills the rest; ˅ goes back */
+.expand-btn .chev { display: grid; transition: transform 0.2s var(--ease-out); transform: rotate(-90deg); }
+:root[dir="rtl"] .expand-btn .chev { transform: rotate(90deg); }
+.composer.full .expand-btn .chev { transform: rotate(90deg); }
+:root[dir="rtl"] .composer.full .expand-btn .chev { transform: rotate(-90deg); }
+.composer.full { top: var(--top-h, 0px); display: flex; flex-direction: column; background: var(--bg); } /* covers the chat behind it */
+.composer.full > .emoji-dock { flex: 1; min-height: 0; height: auto; }
+.composer.full .emoji-dock .emoji-panel { height: auto; bottom: 0; }
+.room-main:has(.composer.full) .pinned-bar { display: none; } /* the header pills stay */

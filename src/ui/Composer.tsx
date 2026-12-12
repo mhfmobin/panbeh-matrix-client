@@ -58,6 +58,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const [recordMode, setRecordMode] = useState(() => loadPrefs().recordMode);
   const [livePick, setLivePick] = useState(false);
   const [emoji, setEmoji] = useState(false);
+  const [tab, setTab] = useState<"emoji" | "sticker" | "gif">("emoji"); // the panel's tab, for the ^ in the mic's place
+  const [tall, setTall] = useState(false); // ^ tapped: the row moves up under the header, the panel fills the rest (GIF/sticker tabs)
+  useEffect(() => { if (!emoji) { setTab("emoji"); setTall(false); } }, [emoji]);
+  const full = DOCK && emoji && tall && tab !== "emoji"; // switching to the Emoji tab leaves it too
   const [emojiShown, emojiClosing] = useExit(emoji && !recording, 220); // outlasts the docked panel's slide
   const [caret, setCaret] = useState(0);
   const [sel, setSel] = useState(0);
@@ -501,6 +505,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     addEventListener("pointercancel", up);
   }
 
+  const canExpand = DOCK && emoji && tab !== "emoji" && !text.trim() && !mediaEdit && !recording;
   const canRecord = !text.trim() && mode?.kind !== "edit" && "MediaRecorder" in window;
   const attachAway = !!text.trim() || mode?.kind === "edit";
   const hasSched = canSched && sched.list.length > 0; // its button sits by attach and slides away with it
@@ -548,11 +553,11 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   );
 
   const kbBtn = DOCK && emoji; // ⌨ in place of 😊 while the panel stands in for the keyboard
-  const emojiPanel = emojiShown && <EmojiPanel closing={emojiClosing} docked={DOCK} room={room} onEmoji={(k, custom) => insert(custom ? k + " " : k)} onBackspace={backspace} onClose={() => setEmoji(false)}
+  const emojiPanel = emojiShown && <EmojiPanel closing={emojiClosing} docked={DOCK} room={room} onEmoji={(k, custom) => insert(custom ? k + " " : k)} onBackspace={backspace} onClose={() => setEmoji(false)} onTab={(t) => { setTab(t); if (t === "emoji") setTall(false); }}
     gifs={mode?.kind === "edit" ? undefined : { onPick: sendGif }} stickers={mode?.kind === "edit" ? undefined : { onPick: sendSticker }} />;
 
   return (
-    <div className="composer" ref={root}>
+    <div className={"composer" + (full ? " full" : "")} ref={root}>
       {/* Telegram's attach tabs: a frosted bar over the composer (inside the media sheet once that is open). Outside .composer-field: glass inside its glass blurs nothing */}
       {menuShown && !sheetOpen && (
         <>
@@ -580,7 +585,12 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
           held mic button would jump with the layout */}
       <div className={"composer-row" + (rec ? " behind-rec" : "")} aria-hidden={recording || undefined}>
         {/* RTL: first child sits on the right — send/mic there, the pill on the left */}
-        {canRecord ? (
+        {canExpand ? (
+          <button className="send-btn expand-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => setTall(!full)}
+            title={full ? t("emoji.collapse") : t("emoji.expand")} aria-label={full ? t("emoji.collapse") : t("emoji.expand")}>
+            <span className="chev"><Icon name="chevron" /></span>
+          </button>
+        ) : canRecord ? (
           <button className="send-btn rec-btn" onPointerDown={holdRecord} onContextMenu={(e) => e.preventDefault()}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setRec({ kind: recordMode, locked: true, dx: 0 }); } }}
             title={recordMode === "video" ? t("composer.videoHold") : t("composer.voiceHold")} aria-label={recordMode === "video" ? t("composer.recVideo") : t("composer.recVoice")}>
@@ -608,7 +618,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
             onChange={(t, c) => { if (recording) return; setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}
             onCaret={(c, end) => { setCaret(c); setSelEnd(end); }}
             // a keyboard that doesn't resize the page (a browser tab, a hardware one) never closes the panel by itself
-            onFocus={() => { if (DOCK && emoji) backToKb.current = window.setTimeout(() => setEmoji(false), 700); }}
+            onFocus={() => { setTall(false); if (DOCK && emoji) backToKb.current = window.setTimeout(() => setEmoji(false), 700); }}
             onKeyDown={onKey} onPaste={(e) => pasteFiles(e, setFiles)} onBlur={() => { setSelEnd(0); if (typingAt.current) typing(false); }} />
           <button className="icon-btn emoji-toggle" title={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-label={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-expanded={kbBtn ? undefined : emoji}
             onMouseDown={(e) => e.preventDefault()} /* the keyboard stays up until the panel is in its place */ onClick={toggleEmoji}><Icon name={kbBtn ? "keyboard" : "smile"} /></button>
