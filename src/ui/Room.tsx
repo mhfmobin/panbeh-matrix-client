@@ -317,7 +317,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
         ) : scheduled ? (
         <header className="room-head">
           <button className="icon-btn back" onClick={() => setScheduled(false)} aria-label={t("common.back")}><Icon name="back" /></button>
-          <div className="room-head-info">
+          <div className="room-head-info sched-pill">
             <RoomAvatar room={room} size={40} />
             <div className="room-head-text">
               <HeadName name={t("schedule.screen")} />

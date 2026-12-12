@@ -394,7 +394,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
 
 /** Esc belongs to whatever is open on top (sheets, menus, mention list, reply/edit bar) or to a field being typed in. */
 function busyEsc(e: KeyboardEvent) {
-  if (overlayOpen() || document.querySelector(".search-pill")) return true; // .search-pill: in-chat search closes itself
+  if (overlayOpen() || document.querySelector(".search-pill, .sched-pill")) return true; // .search-pill, .sched-pill: in-chat search and scheduled mode close themselves
   const t = e.target as HTMLInputElement | null;
   return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && t.value !== "";
 }
