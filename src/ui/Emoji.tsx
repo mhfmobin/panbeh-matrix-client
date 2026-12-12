@@ -8,7 +8,7 @@ import enUrl from "emojibase-data/en/compact.json?url";
 import faUrl from "cldr-annotations-modern/annotations/fa/annotations.json?url";
 import { client, emotesFor, mediaUrl, savedGifs, stickerRef, tintFor, toggleGif, type Emote } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
-import { emoteRe, isDarkMono, normalize, stripTone, type Gif, type StickerRef } from "../logic.ts";
+import { emoteRe, isDarkMono, justifyRows, normalize, stripTone, type Gif, type StickerRef } from "../logic.ts";
 import { confirmDialog } from "./dialog.tsx";
 import { formattedPlain, previewText } from "./common.tsx";
 import { Icon } from "../icons.tsx";
@@ -363,16 +363,33 @@ function StickerGrid({ room, onPick }: { room?: Room; onPick: (s: StickerRef) =>
 
 // ---------- saved gifs (account data, see matrix.ts) ----------
 
+const aspect = (g: Gif) => { const w = g.info?.w as number, h = g.info?.h as number; return w > 0 && h > 0 ? w / h : 1; };
+
 function GifGrid({ onPick }: { onPick: (g: Gif) => void }) {
   useTick(client, [ClientEvent.AccountData]);
   const gifs = savedGifs();
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el); setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, [gifs.length > 0]);
   if (!gifs.length) return <p className="muted">{t("emoji.noGifs")}</p>;
   const remove = (g: Gif) => confirmDialog(t("emoji.removeGif"), { danger: true }).then((y) => { if (y) void toggleGif(g); });
+  // rows of exact-size tiles, edge to edge; nothing until the width is measured (justifyRows needs width > 0)
+  const rows = width > 0 ? justifyRows(gifs.map((g) => ({ w: g.info?.w as number | undefined, h: g.info?.h as number | undefined })), width, 120, 3) : [];
   return (
-    <div className="gif-grid">
-      {gifs.map((g) => (
-        <button key={g.url ?? g.file?.url} aria-label={t("emoji.gif")} onClick={() => onPick(g)}
-          onContextMenu={(e) => { e.preventDefault(); void remove(g); }}><GifView c={g} /></button>
+    <div className="gif-grid gif-rows" ref={ref}>
+      {rows.map((r) => (
+        <div key={r.start} className="gif-row" style={{ height: r.height }}>
+          {gifs.slice(r.start, r.end).map((g) => (
+            <button key={g.url ?? g.file?.url} style={{ width: r.height * (aspect(g)) }} aria-label={t("emoji.gif")} onClick={() => onPick(g)}
+              onContextMenu={(e) => { e.preventDefault(); void remove(g); }}><GifView c={g} /></button>
+          ))}
+        </div>
       ))}
     </div>
   );

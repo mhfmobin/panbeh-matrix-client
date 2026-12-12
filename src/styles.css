@@ -1451,6 +1451,10 @@ button.select-row { width: 100%; }
 .gif-grid button { position: relative; aspect-ratio: 1; padding: 4px; display: grid; place-items: center; border-radius: 10px; overflow: hidden; }
 .gif-grid img, .gif-grid video { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
 .gif-grid .shimmer { width: 100%; height: 100%; }
+.gif-rows { display: block; margin: -8px; border-radius: 14px; } /* edge to edge: cancels the panel padding, keeps its rounded corners */
+.gif-row { display: flex; gap: 3px; margin-bottom: 3px; }
+.gif-rows button { flex: none; aspect-ratio: auto; padding: 0; border-radius: 0; height: 100%; } /* width is set inline: height x aspect */
+.gif-rows img, .gif-rows video { border-radius: 0; }
 .quick-react button.more { display: grid; place-items: center; color: var(--muted); }
 /* Apple's emoji (src/jsx/jsx-runtime.ts), a native emoji's size */
 img.emoji { width: 1.2em; height: 1.2em; vertical-align: -0.25em; }
