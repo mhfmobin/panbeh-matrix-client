@@ -2,10 +2,10 @@ import { t } from "../i18n.ts";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { EventType, type IPublicRoomsChunkRoom, type Room } from "matrix-js-sdk";
 import { addToSpace, client, createChat, findDM, openDM } from "../matrix.ts";
-import { aliasLocalpart, num, profileGap, supportsRestricted, viewChain } from "../logic.ts";
+import { aliasLocalpart, profileGap, supportsRestricted, viewChain } from "../logic.ts";
 import { usePromise } from "../hooks.ts";
 import { Icon, type IconName } from "../icons.tsx";
-import { Avatar, errText, me, Select, toast } from "./common.tsx";
+import { Avatar, errText, me, toast } from "./common.tsx";
 import { Bar, FramePage, FrameStack, Scroll, type FrameNav } from "./InfoFrame.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import { alertDialog, confirmDialog, editAvatar } from "./dialog.tsx";
@@ -210,95 +210,6 @@ export function DetailsPage({ draft, setDraft, nav, onEditMembers, onDone }: { d
         {busy ? <span className="spinner" /> : <Icon name="check" size={26} />}
       </button>
     </>
-  );
-}
-
-/** The old one-sheet form, only for chat info's "new group in a space" until that uses the pages above. */
-export function ChatForm({ kind, space, onDone }: { kind: "group" | "space"; space?: string; onDone: (roomId: string) => void }) {
-  const [name, setName] = useState("");
-  const [topic, setTopic] = useState("");
-  const [avatar, setAvatar] = useState<File | null>(null);
-  const [invite, setInvite] = useState<Person[]>([]);
-  const [isPublic, setPublic] = useState(false);
-  const [alias, setAlias] = useState("");
-  const [encrypted, setEncrypted] = useState(true);
-  const spaces = client.getRooms().filter((r) => r.isSpaceRoom() && r.getMyMembership() === "join" &&
-    r.currentState.maySendStateEvent(EventType.SpaceChild, me()));
-  // the open folder only if I may add rooms to it: otherwise the picker hides it, yet it would still be used
-  const [parent, setParent] = useState(() => (spaces.some((s) => s.roomId === space) ? space! : ""));
-  const [spaceJoin, setSpaceJoin] = useState(true);
-  // the room gets the server's default version, which must know the "restricted" join rule
-  const caps = usePromise(useMemo(() => client.getCapabilities().catch(() => undefined), []));
-  const canRestrict = !!parent && !isPublic && supportsRestricted(caps?.["m.room_versions"]?.default);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const preview = useObjectUrl(avatar);
-
-  function togglePublic(on: boolean) {
-    setPublic(on);
-    setEncrypted(!on); // public rooms are readable by anyone who joins; encryption only slows them down
-    if (on && !alias) setAlias(aliasLocalpart(name));
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const id = await createChat({
-        kind, name: name.trim(), topic: topic.trim(), avatar, invite: invite.map((p) => p.userId),
-        encrypted, alias: isPublic ? alias.trim() : undefined, restrictTo: canRestrict && spaceJoin ? parent : undefined,
-      });
-      // the room exists now: a failure here mustn't look like the whole thing failed, or a retry makes a duplicate
-      if (parent) await addToSpace(parent, id).catch(() => toast(t("new.notAddedToSpace")));
-      onDone(id);
-    } catch (err) {
-      setError(errText(err));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className="form" onSubmit={submit}>
-      <div className="form-head">
-        <label className="avatar-pick" title={t("new.pickPhoto")}>
-          <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void editAvatar(f).then((a) => a && setAvatar(a)); }} />
-          {preview ? <img src={preview} alt="" /> : <Icon name={kind === "space" ? "space" : "group"} size={28} />}
-        </label>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "space" ? t("new.spaceName") : t("new.groupName")} required autoFocus />
-      </div>
-      <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={t("new.topic")} />
-
-      <label className="switch-row"><span>{t("new.public")}<small>{t("new.publicHint")}</small></span>
-        <input type="checkbox" role="switch" checked={isPublic} onChange={(e) => togglePublic(e.target.checked)} /></label>
-      {isPublic && (
-        <div className="alias-input" dir="ltr">
-          <span>#</span>
-          <input value={alias} onChange={(e) => setAlias(e.target.value.replace(/[\s:#]/g, ""))} placeholder="address" required />
-          <span>:{client.getDomain()}</span>
-        </div>
-      )}
-      {kind === "group" && (
-        <label className="switch-row"><span>{t("new.e2ee")}<small>{t("new.e2eeHint")}</small></span>
-          <input type="checkbox" role="switch" checked={encrypted} onChange={(e) => setEncrypted(e.target.checked)} /></label>
-      )}
-      {spaces.length > 0 && (
-        <label className="select-row">{t("new.inSpace")}
-          <Select value={parent} options={[["", t("common.none")], ...spaces.map((s): [string, string] => [s.roomId, s.name])]} onChange={setParent} />
-        </label>
-      )}
-      {canRestrict && (
-        <label className="switch-row"><span>{t("new.spaceMembersJoin")}<small>{t("new.spaceMembersJoinHint")}</small></span>
-          <input type="checkbox" role="switch" checked={spaceJoin} onChange={(e) => setSpaceJoin(e.target.checked)} /></label>
-      )}
-
-      <h3>{t("new.members")} {invite.length > 0 && `(${num(invite.length)})`}</h3>
-      <MemberStep picked={invite} setPicked={setInvite} placeholder={t("new.userPlaceholder")} />
-
-      {error && <p className="error">{error}</p>}
-      <button className="primary" disabled={busy}>{busy ? t("new.creating") : kind === "space" ? t("new.createSpace") : t("new.createGroup")}</button>
-    </form>
   );
 }
 

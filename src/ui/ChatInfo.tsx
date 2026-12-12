@@ -11,7 +11,7 @@ import { useSlider } from "./useSlider.ts";
 import { useDismiss } from "./useDismiss.ts";
 import { Bar, FramePage, FrameStack, Item, Row, Scroll, useMenu } from "./InfoFrame.tsx";
 import { useLongPress } from "./useLongPress.ts";
-import { ChatForm, joinOrKnock, startDM } from "./NewChat.tsx";
+import { DetailsPage, MembersPage, joinOrKnock, newDraft, startDM, type Draft } from "./NewChat.tsx";
 import { MemberStep, type Person } from "./People.tsx";
 import { isMuted, muteEnds, setMuted } from "../notify.ts";
 import { MediaPanel, PhotoViewer } from "./Media.tsx";
@@ -36,8 +36,8 @@ const JOIN_DESC: Record<string, string> = { public: t("joinHint.public"), invite
 const MUTE_FOR: [string, string][] = [["on", t("mute.on")], ["1", t("mute.for", { span: t("span.hours", { count: 1 }) })], ["8", t("mute.for", { span: t("span.hours", { count: 8 }) })], ["24", t("mute.for", { span: t("span.days", { count: 1 }) })], ["168", t("mute.for", { span: t("span.weeks", { count: 1 }) })], ["ever", t("mute.ever")]];
 const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["file", t("media.tabFiles")], ["link", t("media.tabLinks")], ["audio", t("media.tabAudio")]];
 
-type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" } | { kind: "user" | "common"; id: string };
-type Nav = { push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
+type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" | "new-group-2" } | { kind: "user" | "common"; id: string };
+type Nav = { draft?: Draft; setDraft: (d: Draft) => void; push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
 /** `tab`: open on that shared-media tab. `forward`: the viewer opened from the media tab gets a Forward button. */
@@ -55,8 +55,10 @@ function InfoStack({ room, first, onClose, onSearch, onLeave }: { room?: Room; f
   useEffect(() => { room?.loadMembersIfNeeded().catch(() => {}); }, [room]); // spaces open here without Room.tsx loading them
   const [pages, setPages] = useState<Pg[]>([first]);
   const [closing, close] = useDismiss(onClose, 300);
+  const [draft, setDraft] = useState<Draft>();
   const nav: Nav = {
-    push: (p) => setPages((s) => [...s, p]),
+    draft, setDraft,
+    push: (p) => { if (p.kind === "new-group" && room) setDraft(newDraft("group", room.roomId)); setPages((s) => [...s, p]); },
     back: () => (pages.length > 1 ? setPages((s) => s.slice(0, -1)) : close()),
     leave: () => { close(); onLeave?.(); },
     onSearch: onSearch && (() => { close(); onSearch(); }),
@@ -531,7 +533,8 @@ function SubPage({ pg, room, nav }: { pg: Pg; room: Room; nav: Nav }) {
     case "tech": return plain(t("info.tech"), <RoomDetails room={room} onLeave={nav.leave} />);
     case "packs": return plain(t("info.packs"), <RoomPacks room={room} />);
     case "invite": return plain(t("info.inviteTitle"), <InviteMembers room={room} onDone={nav.back} />);
-    case "new-group": return plain(t("new.group"), <ChatForm kind="group" space={room.roomId} onDone={(id) => { nav.leave(); location.hash = id; }} />);
+    case "new-group": return nav.draft && <MembersPage draft={nav.draft} setDraft={nav.setDraft} nav={nav} onNext={() => nav.push({ kind: "new-group-2" })} />;
+    case "new-group-2": return nav.draft && <DetailsPage draft={nav.draft} setDraft={nav.setDraft} nav={nav} onEditMembers={nav.back} onDone={(id) => { nav.leave(); location.hash = id; }} />;
     case "add": return plain(t("info.addToSpace"), <AddToSpace room={room} />);
     case "common": return plain(t("info.common"), <CommonList userId={pg.id} nav={nav} />);
     default: return null;

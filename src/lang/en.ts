@@ -474,8 +474,6 @@ export default {
   "common.none": "None",
   "new.spaceMembersJoin": "Space members can join without an invite",
   "new.spaceMembersJoinHint": "Otherwise only invited people",
-  "new.members": "Members",
-  "new.creating": "Creating…",
   "new.createSpace": "Create space",
   "new.createGroup": "Create group",
   "new.knockQ": "Joining this chat needs an admin's approval. Send a request to join?",

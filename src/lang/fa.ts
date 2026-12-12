@@ -452,8 +452,6 @@ export default {
   "common.none": "هیچ‌کدام",
   "new.spaceMembersJoin": "اعضای فضا بدون دعوت بپیوندند",
   "new.spaceMembersJoinHint": "وگرنه فقط دعوت‌شده‌ها",
-  "new.members": "اعضا",
-  "new.creating": "در حال ساخت…",
   "new.createSpace": "ساخت فضا",
   "new.createGroup": "ساخت گروه",
   "new.knockQ": "پیوستن به این گفتگو نیاز به تأیید مدیران دارد. درخواست عضویت فرستاده شود؟",
