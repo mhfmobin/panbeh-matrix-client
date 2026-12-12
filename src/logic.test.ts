@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -789,4 +789,10 @@ test("appDark: the theme attribute wins, else the system", () => {
   assert.ok(!appDark("light", true));
   assert.ok(appDark(undefined, true));
   assert.ok(!appDark(undefined, false));
+});
+
+test("scheduled types", () => {
+  assert.equal(isScheduledType("m.sticker"), true);
+  assert.equal(isScheduledType("org.matrix.msc3381.poll.start"), true);
+  assert.equal(isScheduledType("m.call.member"), false);
 });

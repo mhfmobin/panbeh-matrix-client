@@ -838,13 +838,10 @@ button.user-row:hover { background: var(--hover); }
 .wheel::-webkit-scrollbar { display: none; }
 .wheel > div { height: 44px; scroll-snap-align: center; display: grid; place-items: center; font-size: calc(18px * var(--text-scale)); color: var(--muted); cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wheel > div.on { color: var(--text); font-weight: 600; }
-/* scheduled messages: a card each — when, the text (3 lines at most), then send now / edit / delete */
-.scheduled-list { display: grid; gap: 8px; }
-.scheduled-item { display: grid; gap: 4px; padding: 10px 12px 4px; border-radius: 14px; background: var(--hover); }
-.scheduled-when { display: flex; align-items: center; gap: 6px; color: var(--accent); font-size: calc(13px * var(--text-scale)); font-weight: 600; }
-.scheduled-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.scheduled-actions { display: flex; align-items: center; gap: 2px; }
-.scheduled-actions .row-btn { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: auto; }
+/* scheduled messages: our own bubbles under day chips, over the chat wallpaper */
+.sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: flex-end; padding-block: var(--top-h, 0px) 8px; }
+.sched-view .row { width: 100%; flex: none; }
+.sched-view .pill.sched-empty { margin: auto; }
 .switch-row, .select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
 .switch-row span { display: grid; }
 .switch-row small, .select-row { color: var(--muted); font-size: calc(13px * var(--text-scale)); }

@@ -15,7 +15,7 @@ import { alertDialog, editable, editImage, promptDialog } from "./dialog.tsx";
 import { isSendKey, loadPrefs } from "./Settings.tsx";
 import { useExit } from "./useDismiss.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { SchedulePicker, ScheduledList, useScheduled } from "./Scheduled.tsx";
+import { SchedulePicker, useScheduled } from "./Scheduled.tsx";
 import { DURATIONS, sharingIn, startSharing, stopSharing } from "../liveLocation.ts";
 import { isDesktop } from "../desktop.ts";
 import { hasGallery } from "../gallery.ts";
@@ -67,7 +67,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const canSched = sched.ok && !threadId; // a thread reply needs the thread's latest event, unknown until it goes out
   const [sendMenu, setSendMenu] = useState<{ x: number; y: number } | null>(null);
   const [picking, setPicking] = useState(false);
-  const [schedList, setSchedList] = useState(false);
   const sendPress = useLongPress(canSched ? (x, y) => { if (text.trim() && mode?.kind !== "edit") setSendMenu({ x, y }); } : undefined);
   const ta = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -602,7 +601,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
             <input ref={camInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = [...e.target.files!]; shot(f); e.target.value = ""; }} />
             <button className="icon-btn" title={t("composer.attach")} aria-label={t("composer.attach")} aria-expanded={menu || sheetOpen} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined} onClick={() => (hasGallery ? setSheet("gallery") : setMenu((m) => !m))}><Icon name="attach" /></button>
             {hasSched && <button className="icon-btn" title={t("composer.scheduled")} aria-label={t("composer.scheduled")} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined}
-              onClick={() => setSchedList(true)}><Icon name="clock" /></button>}
+              onClick={() => {} /* Task 4 rewires this */}><Icon name="calendar" /></button>}
           </div>
           <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} placeholder={mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
             onChange={(t, c) => { if (recording) return; setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}
@@ -625,7 +624,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
         </ContextMenu>
       )}
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); schedule(ts); }} onClose={() => setPicking(false)} />}
-      {schedList && <ScheduledList room={room} list={sched.list} onClose={() => setSchedList(false)} />}
       {livePick && <LiveLocationPicker room={room} onClose={() => setLivePick(false)} />}
     </div>
   );

@@ -924,6 +924,8 @@ const dayWord = (ts: number, now: number) => {
 };
 /** "زمان‌بندی برای فردا": the chip over a day's scheduled messages. */
 export const scheduleDayChip = (ts: number, now = Date.now()) => t("schedule.dayChip", { day: dayWord(ts, now) });
+/** The delayed-event types listed as scheduled messages. */
+export const isScheduledType = (type: string) => ["m.room.message", "m.room.encrypted", "m.sticker", "org.matrix.msc3381.poll.start"].includes(type);
 /** Scheduled messages (sorted by sendAt) grouped by local day, each with its chip label. */
 export function groupScheduled<T extends { sendAt: number }>(list: T[], now = Date.now()) {
   const out: { day: number; label: string; items: T[] }[] = [];

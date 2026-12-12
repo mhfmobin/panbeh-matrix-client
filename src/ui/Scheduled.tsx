@@ -1,10 +1,12 @@
-import { t } from "../i18n.ts";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventType, MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, canSchedule, onScheduledChange, scheduledIn, scheduleMessage, sendScheduledNow, type Scheduled } from "../matrix.ts";
 import { usePromise } from "../hooks.ts";
-import { clampPick, earliestPick, formatMessage, num, scheduleDays, scheduleLabel, wheelHours, wheelMinutes } from "../logic.ts";
-import { Icon } from "../icons.tsx";
+import { clampPick, clock, earliestPick, groupScheduled, num, scheduleDays, scheduleLabel, wheelHours, wheelMinutes } from "../logic.ts";
+import { rtl, t } from "../i18n.ts";
+import { Body, copyMessages } from "./Message.tsx";
+import { MessageMenu } from "./MessageMenu.tsx";
+import { useLongPress } from "./useLongPress.ts";
 import { errText, me, previewText, Sheet } from "./common.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 
@@ -95,65 +97,57 @@ export function useScheduled(room: Room) {
   return { ok: !!ok, list };
 }
 
-const preview = (s: Scheduled) =>
-  s.content ? previewText(new MatrixEvent({ type: s.type, content: s.content, sender: me(), room_id: s.roomId })) : t("schedule.otherDevice");
+/** The synthetic event a scheduled message is shown (and edited) as. */
+export const scheduledEvent = (s: Scheduled) =>
+  new MatrixEvent({ type: s.type, content: s.content ?? {}, sender: me(), room_id: s.roomId, event_id: "~scheduled:" + s.id, origin_server_ts: s.sendAt });
 
-/** Scheduled messages of a chat: send now, change (text and time), delete. */
-export function ScheduledList({ room, list, onClose }: { room: Room; list: Scheduled[]; onClose: () => void }) {
-  const [editing, setEditing] = useState<Scheduled | null>(null);
-  const [busy, setBusy] = useState(false);
-  const act = (fn: () => Promise<unknown>) => { setBusy(true); fn().catch((e) => alertDialog(errText(e))).finally(() => setBusy(false)); };
-  useEffect(() => { if (!list.length && !editing) onClose(); }, [list.length]);
-  if (editing) return <EditScheduled room={room} s={editing} onDone={() => setEditing(null)} />;
+const SHOWN = ["m.text", "m.emote", "m.notice", "m.image", "m.file", "m.location"]; // what Body renders here; the rest gets the muted line
+const TEXT = ["m.text", "m.emote", "m.notice"];
+const noop = () => {};
+
+function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Scheduled; first: boolean; last: boolean; onEdit: (s: Scheduled, ev: MatrixEvent) => void }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const press = useLongPress((x, y) => setMenu({ x, y }));
+  const c = s.content, ev = scheduledEvent(s);
+  const shown = !!c && (s.type === EventType.Sticker || SHOWN.includes(String(c.msgtype)));
+  const media = !!c && (c.msgtype === "m.image" || s.type === EventType.Sticker);
+  const body = typeof c?.body === "string" && c.body && s.type !== EventType.Sticker ? c.body : "";
+  const act = (fn: () => Promise<unknown>) => void fn().catch((e) => alertDialog(errText(e)));
+  const reschedule = (ts: number) => act(async () => { await scheduleMessage(room, c!, ts, s.type); await cancelScheduled(s.id); });
   return (
-    <Sheet title={t("schedule.list", { count: list.length })} onClose={onClose}>
-      <div className="scheduled-list">
-        {list.map((s) => (
-          <div key={s.id} className="scheduled-item">
-            <small className="scheduled-when"><Icon name="clock" size={16} /> {scheduleLabel(s.sendAt)}</small>
-            <p dir="auto" className={s.content ? undefined : "muted"}>{preview(s)}</p>
-            <div className="scheduled-actions">
-              <button className="row-btn" disabled={busy} onClick={() => act(() => sendScheduledNow(s.id))}><Icon name="send" size={16} /> {t("schedule.sendNow")}</button>
-              {s.content && <button className="icon-btn" disabled={busy} title={t("common.edit")} aria-label={t("common.edit")} onClick={() => setEditing(s)}><Icon name="edit" size={18} /></button>}
-              <button className="icon-btn" disabled={busy} title={t("common.delete")} aria-label={t("common.delete")}
-                onClick={() => confirmDialog(t("schedule.deleteQ"), { danger: true }).then((y) => y && act(() => cancelScheduled(s.id)))}><Icon name="trash" size={18} /></button>
-            </div>
-          </div>
-        ))}
+    <div className={`msg mine${first ? " first" : ""}${last ? " last" : ""}`} {...press.handlers}
+      onClick={(e) => press.click(() => setMenu({ x: e.clientX, y: e.clientY }))()}>
+      <div className="msg-col">
+        <div className={"bubble" + (media ? " media" : "")} dir="auto">
+          {shown ? <Body ev={ev} room={room} onView={noop} onUser={noop} />
+            : <p className="msg-text muted">{c ? previewText(ev) : t("schedule.otherDevice")}</p>}
+          <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}><span>{clock(s.sendAt)}</span></span>
+        </div>
       </div>
-    </Sheet>
+      {menu && <MessageMenu {...menu} noReactions mine={[]} onReact={noop} onMore={noop} onClose={() => setMenu(null)} items={[
+        { icon: "send", label: t("schedule.sendNow"), run: () => act(() => sendScheduledNow(s.id)) },
+        !!c && { icon: "calendar", label: t("schedule.changeTime"), run: () => setPicking(true) },
+        !!c && TEXT.includes(String(c.msgtype)) && { icon: "edit", label: t("msg.edit"), run: () => onEdit(s, ev) },
+        body && { icon: "copy", label: t("common.copy"), run: () => void copyMessages(body) },
+        { icon: "trash", label: t("common.delete"), danger: true, run: () => void confirmDialog(t("schedule.deleteQ"), { danger: true }).then((y) => y && act(() => cancelScheduled(s.id))) },
+      ]} />}
+      {picking && <SchedulePicker initial={s.sendAt} onPick={(ts) => { setPicking(false); reschedule(ts); }} onClose={() => setPicking(false)} />}
+    </div>
   );
 }
 
-/** Change a scheduled message: the text (text messages) and the time. The new one is scheduled before the old one goes. */
-function EditScheduled({ room, s, onDone }: { room: Room; s: Scheduled; onDone: () => void }) {
-  const c = s.content!;
-  const text = c.msgtype === "m.text" || c.msgtype === "m.emote" || c.msgtype === "m.notice";
-  const [body, setBody] = useState(String(c.body ?? ""));
-  const [picking, setPicking] = useState(!text);
-  const [busy, setBusy] = useState(false);
-  const save = async (sendAt: number) => {
-    setBusy(true);
-    try {
-      let next = c;
-      if (text && body.trim() !== c.body) {
-        const html = formatMessage(body.trim(), []);
-        next = { ...c, body: body.trim(), format: undefined, formatted_body: undefined, ...(html && { format: "org.matrix.custom.html", formatted_body: html.html }) };
-        next = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined));
-      }
-      await scheduleMessage(room, next, sendAt, s.type);
-      await cancelScheduled(s.id);
-      onDone();
-    } catch (e) { alertDialog(errText(e)); }
-    setBusy(false);
-  };
-  if (picking) return <SchedulePicker initial={s.sendAt} onPick={(ts) => void save(ts)} onClose={text ? () => setPicking(false) : onDone} />;
+/** A room's scheduled messages as a chat of our own bubbles under day chips; tap or hold one for its menu. */
+export function ScheduledView({ room, list, onEdit }: { room: Room; list: Scheduled[]; onEdit: (s: Scheduled, ev: MatrixEvent) => void }) {
   return (
-    <Sheet title={t("schedule.editTitle")} onClose={onDone}>
-      <textarea className="send-caption" rows={4} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} aria-label={t("composer.text")} />
-      <p className="muted">{scheduleLabel(s.sendAt)}</p>
-      <button disabled={busy} onClick={() => setPicking(true)}><Icon name="clock" size={18} /> {t("schedule.changeTime")}</button>
-      <button className="primary" disabled={busy || !body.trim()} onClick={() => void save(s.sendAt)}>{t("common.save")}</button>
-    </Sheet>
+    <div className="sched-view">
+      {list.length === 0 && <div className="pill sched-empty">{t("schedule.empty")}</div>}
+      {groupScheduled(list).map((g) => (
+        <div key={g.day} className="row">
+          <div className="pill day">{g.label}</div>
+          {g.items.map((s, i) => <SchedBubble key={s.id} room={room} s={s} first={i === 0} last={i === g.items.length - 1} onEdit={onEdit} />)}
+        </div>
+      ))}
+    </div>
   );
 }
