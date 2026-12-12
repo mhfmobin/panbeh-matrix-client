@@ -268,9 +268,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 .pager::-webkit-scrollbar { display: none; }
 .page { flex: none; width: 100%; min-width: 0; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
 .sidebar .page:not(.cur) :is([data-virtuoso-scroller], .room-list.scroll) { scroll-timeline: none; } /* the bar's fold follows the shown folder only */
-.page.slide-l { animation: ti-from-l var(--dur) var(--ease-out); } /* a tab further than the next one: its list slides in from its side */
-.page.slide-r { animation: ti-from-r var(--dur) var(--ease-out); }
-@media (prefers-reduced-motion: reduce) { .page.slide-l, .page.slide-r { animation: none; } }
 /* Telegram: the bar, search, banner and tabs float over the list, which scrolls under them frosted; --top-h (Sidebar.tsx
    useTopHeight) is their height, the space every list keeps above its first row */
 .sidebar-top {
@@ -288,10 +285,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {
   position: relative; z-index: 1; padding: 6px 9px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
-  border-radius: 20px; transition: color 0.15s, background 0.15s;
+  border-radius: 20px; transition: background 0.15s; /* no color transition: it follows the pages frame by frame */
 }
 @media (hover: hover) { .folders button:not(.on):hover { background: color-mix(in srgb, var(--text) 6%, transparent); } } /* touch: :hover sticks to the last tapped tab */
-.folders button.on { color: var(--accent); }
+.folders button { --on: 0; color: color-mix(in srgb, var(--accent) calc(var(--on) * 100%), var(--muted)); }
+.folders button.on { --on: 1; } /* with the pages shown, --on is set inline from their position (Sidebar syncTabs): the color crosses over with the pill */
 /* reordering: the bar stops scrolling under the finger, the held tab floats above its neighbours */
 .folders.sorting { touch-action: none; user-select: none; -webkit-user-select: none; }
 .folders button { -webkit-touch-callout: none; }
@@ -308,7 +306,8 @@ button:disabled { opacity: 0.6; cursor: default; }
   background: var(--muted); color: var(--panel); font-size: calc(12px * var(--text-scale)); font-weight: 600;
 }
 .folder-badge { margin-inline-start: 6px; line-height: 1; position: relative; top: -1px; } /* on the pill's middle: Vazirmatn's line box sits a little low */
-.folders button.on .folder-badge, .badge { background: var(--accent); color: #fff; }
+.badge { background: var(--accent); color: #fff; }
+.folders .folder-badge { background: color-mix(in srgb, var(--accent) calc(var(--on) * 100%), var(--muted)); color: color-mix(in srgb, #fff calc(var(--on) * 100%), var(--panel)); } /* crosses over with the label */
 
 .room-list { flex: 1; overflow-x: hidden; }
 /* Telegram: the scrollbar shows only while scrolling or under the mouse, and runs below the frosted top, not behind it.

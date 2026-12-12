@@ -120,7 +120,6 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
 
   const nav = useRef<HTMLElement>(null);
   const indicator = useRef<HTMLSpanElement>(null);
-  useTabLine(nav, indicator, [active, folders.map((f) => f.id).join("\n"), !q && !inArchiveView && !inCalls]);
   const { dragging, barProps } = useSortableTabs(nav, folders.map((f) => f.id), (from, to) => setOrder(moveFolder(folders.map((f) => f.id), from, to)));
   // keep the active tab visible (e.g. a remembered space folder past the edge)
   useEffect(() => { nav.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [active, q]);
@@ -149,60 +148,67 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
 
   const activeSpace = spaces.find((s) => s.roomId === active);
   // Folders are pages of one sideways scroller (.pager): the browser moves them with the finger and snaps them, off the
-  // main thread, so a swipe stays smooth while the app is busy (starting, syncing). The tab pill follows the same
-  // scroll (pillFollow). A tapped tab next to this one scrolls there; one further away comes in with a slide.
+  // main thread. Telegram: everything else follows the pages' position. The pill's place and width and the tabs' colors
+  // come from it on every scroll (syncTabs), and a tapped tab glides the pages there on one curve (glideTo), however far.
   const pager = useRef<HTMLDivElement>(null);
   const paging = useRef(false); // a scroll of the pages is under way: don't steer it
-  const [slide, setSlide] = useState<{ id: string; cls: string } | null>(null);
-  const pick = (id: string, animate = true) => {
-    const i = folders.findIndex((f) => f.id === active), j = folders.findIndex((f) => f.id === id);
-    setSlide(animate && i >= 0 && j >= 0 && Math.abs(j - i) > 1 ? { id, cls: (j > i) !== rtl ? "slide-r" : "slide-l" } : null);
-    setFolder(id); localStorage.setItem(FOLDER_KEY(), id); setArchive(false);
+  const glide = useRef(0); // the running glide's frame request, 0 when none
+  const pick = (id: string) => { setFolder(id); localStorage.setItem(FOLDER_KEY(), id); setArchive(false); };
+  const stopGlide = () => {
+    if (!glide.current) return;
+    cancelAnimationFrame(glide.current);
+    glide.current = 0;
+    pager.current?.style.removeProperty("scroll-snap-type");
   };
-  // a tap overrides a scroll of the pages still under way (a swipe's glide, the last tap's scroll)
+  // a tap overrides a scroll of the pages still under way (a swipe's glide, the last tap's glide)
   const tapTab = (id: string) => {
     clearTimeout(settleTimer.current);
     paging.current = false;
-    pillAnim.current?.cancel();
-    pillAnim.current = null;
+    setAllPages(true); // a far tab glides past the folders between: drawn, not blank
     pick(id);
   };
   const tabOf = (id: string) => nav.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) ?? null;
-  const pillAnim = useRef<Animation | null>(null);
   const pillAt = (a: HTMLElement, b: HTMLElement, k: number) => {
     const ind = indicator.current;
     if (!ind) return;
-    ind.style.width = a.offsetWidth + (b.offsetWidth - a.offsetWidth) * k + "px";
+    ind.style.width = a.offsetWidth + (b.offsetWidth - a.offsetWidth) * k + "px"; // its own width, not scaled: the round ends stay round
     ind.style.transform = `translateX(${a.offsetLeft + (b.offsetLeft - a.offsetLeft) * k}px)`;
   };
-  // a swipe starts: the pill is driven by the pages' scroll (a scroll timeline, on the compositor too), scaled from the
-  // current tab's width; at rest it is placed exactly again (scaled, its round ends would stretch)
-  const pillFollow = () => {
-    const el = pager.current, ind = indicator.current, cur = tabOf(active);
-    const tabs = folders.map((f) => tabOf(f.id));
-    if (!el || !ind || !cur || tabs.length < 2 || tabs.some((x) => !x) || typeof ScrollTimeline === "undefined") return;
-    const base = cur.offsetWidth;
-    ind.classList.remove("ready");
-    ind.style.width = base + "px";
-    ind.style.transformOrigin = "0 50%";
-    pillAnim.current?.cancel();
-    pillAnim.current = ind.animate(tabs.map((x, i) => ({ offset: i / (tabs.length - 1), transform: `translateX(${x!.offsetLeft}px) scaleX(${x!.offsetWidth / base})` })),
-      { timeline: new ScrollTimeline({ source: el, axis: "x" }), fill: "both" });
+  const syncTabs = () => {
+    const el = pager.current;
+    if (!el || !folders.length) return;
+    const p = Math.min(Math.abs(el.scrollLeft) / (el.clientWidth || 1), folders.length - 1), i = Math.floor(p);
+    const a = tabOf(folders[i].id), b = folders[i + 1] ? tabOf(folders[i + 1].id) : a;
+    if (a && b) pillAt(a, b, p - i);
+    folders.forEach((f, j) => tabOf(f.id)?.style.setProperty("--on", String(Math.max(0, 1 - Math.abs(p - j))))); // the label's color crosses over with the pill
   };
+  const glideTo = (i: number) => {
+    const el = pager.current;
+    if (!el) return;
+    stopGlide();
+    const from = el.scrollLeft, to = (rtl ? -1 : 1) * i * el.clientWidth;
+    if (reducedMotion() || Math.abs(to - from) < 1) { el.scrollLeft = to; return; }
+    el.style.scrollSnapType = "none"; // snapping would pull each step back to a page
+    let t0 = 0;
+    const step = (now: number) => {
+      t0 ||= now;
+      const k = Math.min((now - t0) / GLIDE_MS, 1);
+      el.scrollLeft = from + (to - from) * (1 - (1 - k) ** 4);
+      if (k < 1) glide.current = requestAnimationFrame(step);
+      else { stopGlide(); settle(); }
+    };
+    glide.current = requestAnimationFrame(step);
+  };
+  useEffect(() => stopGlide, []);
   const pageAt = (el: HTMLElement) => folders[Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1))];
   const settle = () => {
-    const el = pager.current;
-    if (gliding.current && el && pageAt(el)?.id !== active) return; // an interrupted glide's end: the new one is still on its way
-    gliding.current = false;
-    if (!paging.current) return;
+    if (glide.current || !paging.current) return; // a glide settles itself at its end
     paging.current = false;
-    pillAnim.current?.cancel();
-    pillAnim.current = null;
+    const el = pager.current;
     if (!el) return; // gone meanwhile (a search started)
-    const f = pageAt(el), tab = f && tabOf(f.id);
-    if (tab) pillAt(tab, tab, 0); // where the animation ends (already dropped: the inline place holds it)
-    requestAnimationFrame(() => indicator.current?.classList.add("ready")); // a tap's move slides again
-    if (f && f.id !== active) pick(f.id, false);
+    syncTabs();
+    const f = pageAt(el);
+    if (f && f.id !== active) pick(f.id);
   };
   const settleTimer = useRef(0);
   const onPager = () => {
@@ -215,13 +221,8 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         const sc = p.querySelector<HTMLElement>("[data-virtuoso-scroller], .room-list.scroll"), want = startTop(p.dataset.id!);
         if (sc && Math.abs(sc.scrollTop - want) > 1) sc.scrollTop = want;
       }
-      pillFollow();
     }
-    if (!pillAnim.current) { // no scroll timelines here: the pill follows each scroll event
-      const p = Math.abs(el.scrollLeft) / (el.clientWidth || 1), i = Math.floor(p);
-      const a = folders[i] && tabOf(folders[i].id), b = folders[i + 1] ? tabOf(folders[i + 1].id) : a;
-      if (a && b) { indicator.current?.classList.remove("ready"); pillAt(a, b, p - i); }
-    }
+    syncTabs();
     clearTimeout(settleTimer.current);
     settleTimer.current = window.setTimeout(settle, 200); // no scrollend (older engines), or a scroll that never ends one
   };
@@ -231,21 +232,19 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     el.addEventListener("scrollend", settle);
     return () => el.removeEventListener("scrollend", settle);
   });
-  // the chosen folder's page in view: next to it, scrolled there; further, or the first time, at once
+  // the chosen folder's page in view: glided there, or put there at once the first time
   const pagerShown = !inArchiveView && !(loading && !snap) && !q && !typing;
-  const placed = useRef(-1), gliding = useRef(false);
+  const placed = useRef(-1);
   useLayoutEffect(() => {
     const el = pager.current, i = folders.findIndex((f) => f.id === active);
     if (!el || i < 0 || paging.current) { if (!el) placed.current = -1; return; }
-    const w = el.clientWidth, at = Math.round(Math.abs(el.scrollLeft) / (w || 1));
-    if (at !== i) {
-      // still gliding to the last tapped tab: glide on to this one (a jump in the middle of a glide stopped between pages)
-      const near = placed.current >= 0 && (Math.abs(at - i) === 1 || gliding.current) && !reducedMotion();
-      gliding.current = near;
-      el.scrollTo({ left: (rtl ? -1 : 1) * i * w, behavior: near ? "smooth" : "instant" });
+    if (Math.abs(Math.abs(el.scrollLeft) / (el.clientWidth || 1) - i) > 0.01) {
+      if (placed.current >= 0) glideTo(i);
+      else el.scrollLeft = (rtl ? -1 : 1) * i * el.clientWidth;
     }
     placed.current = i;
   }, [active, folders.map((f) => f.id).join("\n"), pagerShown]);
+  useTabLine(nav, indicator, [active, folders.map((f) => f.id).join("\n"), !q && !inArchiveView && !inCalls, pagerShown], pagerShown ? syncTabs : null);
   // the folders beyond the neighbors are drawn once the phone is idle: none of them costs the start anything
   const [allPages, setAllPages] = useState(false);
   useEffect(() => {
@@ -340,12 +339,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
           {loading && !snap // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : !pagerShown ? listOf(listKey)
-            : <div className="pager" ref={pager} onScroll={onPager}>
+            : <div className="pager" ref={pager} onScroll={onPager} onTouchStart={stopGlide}>
               {folders.map((f, i) => {
                 const near = Math.abs(i - folders.findIndex((x) => x.id === active)) <= 1;
                 return (
-                  <div key={f.id} data-id={f.id} className={"page" + (f.id === active ? " cur" : "") + (slide?.id === f.id ? " " + slide.cls : "")}
-                    aria-hidden={f.id !== active || undefined} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setSlide(null); }}>
+                  <div key={f.id} data-id={f.id} className={"page" + (f.id === active ? " cur" : "")} aria-hidden={f.id !== active || undefined}>
                     {(near || allPages) && listOf(f.id)}
                   </div>
                 );
@@ -536,12 +534,21 @@ function ChatMenu({ row, x, y, onClose }: Menu & { onClose: () => void }) {
 const snapFolders = (f: Folder[]) => f.map((x) => BASE_FOLDERS.find((b) => b.id === x.id) ?? x);
 
 /** The tabs' underline slides to the active tab; the first placement and resizes don't animate. */
-function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTMLSpanElement | null>, deps: unknown[]) {
+function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTMLSpanElement | null>, deps: unknown[], follow: (() => void) | null) {
   const last = useRef<string>(undefined);
   useLayoutEffect(() => {
     const bar = nav.current, ind = indicator.current, tab = bar?.querySelector<HTMLElement>("button.on");
     if (!bar || !ind) return;
     if (!tab) { ind.style.opacity = "0"; return; }
+    if (follow) { // the pages drive it (Sidebar's syncTabs): no transition of its own to lag behind them
+      ind.classList.remove("ready");
+      ind.style.opacity = "1";
+      follow();
+      const ro = new ResizeObserver(follow);
+      bar.querySelectorAll("button").forEach((b) => ro.observe(b));
+      ro.observe(bar);
+      return () => ro.disconnect();
+    }
     // the pill slides only to a newly chosen tab: same tab (dropped after a reorder, tabs shown again) and it is put there
     if (tab.dataset.id === last.current) ind.classList.remove("ready");
     last.current = tab.dataset.id;
@@ -580,6 +587,8 @@ const TOP_SPACE = { Header: ({ context }: { context?: ReactNode }) => <><div cla
 /** Telegram: the search folds away on phones; with a mouse (desktop, Telegram Desktop) it stays */
 /** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
  *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */
+/** A tapped folder's glide (Telegram's tab switch: quick, easing out) */
+const GLIDE_MS = 300;
 const FOLD_AT = 44; // the search pill (38px) and the 6px under it
 const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
 const FOLDS = TOUCH;
