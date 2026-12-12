@@ -1162,7 +1162,6 @@ export async function upPrepped({ data, w, h, name }: Awaited<ReturnType<typeof 
   const { content_uri } = await client.uploadContent(data, { type: data.type, name });
   return { url: content_uri, body: name, info: { mimetype: data.type, size: data.size, w, h } };
 }
-export const uploadEmote = async (file: File, use: Usage) => upPrepped(await prepEmote(file, use));
 
 export const inMyPack = (url: string, use: Usage) => packImages(personalPack(), use).some(([, i]) => i.url === url);
 /** Someone else's emoji or sticker into my pack; nothing if it's already there for that use. */

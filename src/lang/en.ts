@@ -525,7 +525,6 @@ export default {
   "packs.full": "The pack is full ({count}). Delete some to add more.",
   "packs.addToMine": "Add to mine",
   "packs.tintLikePack": "Like the pack",
-  "packs.tintIs": "Match text color: {v}",
   "common.rename": "Rename",
   "packs.myEmoji": "My emoji",
   "packs.myStickers": "My stickers",

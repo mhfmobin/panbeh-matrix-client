@@ -498,7 +498,6 @@ export default {
   "packs.full": "بسته پر است ({count} تا). برای افزودن، چندتایی را حذف کنید.",
   "packs.addToMine": "افزودن به مال من",
   "packs.tintLikePack": "مثل بسته",
-  "packs.tintIs": "هم‌رنگ متن: {v}",
   "common.rename": "تغییر نام",
   "packs.myEmoji": "اموجی‌های من",
   "packs.myStickers": "استیکرهای من",
