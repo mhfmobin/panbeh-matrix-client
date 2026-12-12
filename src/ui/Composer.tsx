@@ -61,7 +61,9 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const [tab, setTab] = useState<"emoji" | "sticker" | "gif">("emoji"); // the panel's tab, for the ^ in the mic's place
   const [tall, setTall] = useState(false); // ^ tapped: the row moves up under the header, the panel fills the rest (GIF/sticker tabs)
   useEffect(() => { if (!emoji) { setTab("emoji"); setTall(false); } }, [emoji]);
-  const full = DOCK && emoji && tall && tab !== "emoji"; // switching to the Emoji tab leaves it too
+  const canExpand = DOCK && emoji && tab !== "emoji" && !text.trim() && !mediaEdit && !recording; // the Emoji tab, text or a media edit leave full too
+  const full = canExpand && tall;
+  const [fullShown, fullLeaving] = useExit(full, 220); // the layout stays full while it slides back
   const [emojiShown, emojiClosing] = useExit(emoji && !recording, 220); // outlasts the docked panel's slide
   const [caret, setCaret] = useState(0);
   const [sel, setSel] = useState(0);
@@ -505,7 +507,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     addEventListener("pointercancel", up);
   }
 
-  const canExpand = DOCK && emoji && tab !== "emoji" && !text.trim() && !mediaEdit && !recording;
   const canRecord = !text.trim() && mode?.kind !== "edit" && "MediaRecorder" in window;
   const attachAway = !!text.trim() || mode?.kind === "edit";
   const hasSched = canSched && sched.list.length > 0; // its button sits by attach and slides away with it
@@ -557,7 +558,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     gifs={mode?.kind === "edit" ? undefined : { onPick: sendGif }} stickers={mode?.kind === "edit" ? undefined : { onPick: sendSticker }} />;
 
   return (
-    <div className={"composer" + (full ? " full" : "")} ref={root}>
+    <div className={"composer" + (fullShown ? " full" : "") + (fullLeaving ? " leaving" : "")} ref={root}>
       {/* Telegram's attach tabs: a frosted bar over the composer (inside the media sheet once that is open). Outside .composer-field: glass inside its glass blurs nothing */}
       {menuShown && !sheetOpen && (
         <>
@@ -586,7 +587,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
       <div className={"composer-row" + (rec ? " behind-rec" : "")} aria-hidden={recording || undefined}>
         {/* RTL: first child sits on the right — send/mic there, the pill on the left */}
         {canExpand ? (
-          <button className="send-btn expand-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => setTall(!full)}
+          <button className="icon-btn expand-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => setTall(!full)}
             title={full ? t("emoji.collapse") : t("emoji.expand")} aria-label={full ? t("emoji.collapse") : t("emoji.expand")}>
             <span className="chev"><Icon name="chevron" /></span>
           </button>

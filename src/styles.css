@@ -1852,7 +1852,7 @@ img.tint {
 /* touch: docked under the row in the keyboard's place. Composer sets --emoji-h (the keyboard's height) and --emoji-gap
    (what the keyboard doesn't cover); with the keyboard still up the panel waits below it, off screen */
 .emoji-dock { position: relative; height: var(--emoji-gap, 0px); }
-.emoji-slide .emoji-dock, .emoji-slide .timeline-wrap { transition: height 0.2s var(--ease-out), margin 0.2s var(--ease-out); }
+.emoji-slide .emoji-dock, .emoji-slide .timeline-wrap { transition: height 0.2s var(--ease-out), margin 0.2s var(--ease-out), opacity var(--dur) var(--ease-out); }
 .timeline-wrap { margin-bottom: var(--emoji-gap, 0px); } /* the docked emoji panel's space: the chat ends above it, as above a keyboard */
 .emoji-dock .emoji-panel, .emoji-dock .emoji-panel.closing { top: 8px; bottom: auto; inset-inline: 0; width: auto; height: calc(var(--emoji-h) - 8px); animation: none; }
 @media (max-width: 700px) {
@@ -2482,11 +2482,18 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
   ::-webkit-scrollbar { display: none !important; }
 }
 /* ^ in the mic's place on the GIF/sticker tabs: the row goes up under the header, the panel fills the rest; ˅ goes back */
-.expand-btn .chev { display: grid; transition: transform 0.2s var(--ease-out); transform: rotate(-90deg); }
+.expand-btn { width: 54px; height: 54px; flex: none; border-radius: 50%; color: var(--muted); }
+.expand-btn .chev { display: grid; transition: transform var(--dur) var(--ease-out); transform: rotate(-90deg); }
 :root[dir="rtl"] .expand-btn .chev { transform: rotate(90deg); }
 .composer.full .expand-btn .chev { transform: rotate(90deg); }
 :root[dir="rtl"] .composer.full .expand-btn .chev { transform: rotate(-90deg); }
-.composer.full { top: var(--top-h, 0px); display: flex; flex-direction: column; background: var(--bg); } /* covers the chat behind it */
+/* full: the composer spans header to bottom; it slides up from where the normal one stands (100% = its own height) and back */
+.composer.full { top: var(--top-h, 0px); display: flex; flex-direction: column; animation: full-in var(--dur) var(--ease-out); }
+.composer.full.leaving { animation: full-out var(--dur) var(--ease-out) forwards; }
+@keyframes full-in { from { transform: translateY(calc(100% - var(--composer-h, 0px) - var(--emoji-gap, 0px))); } }
+@keyframes full-out { to { transform: translateY(calc(100% - var(--composer-h, 0px) - var(--emoji-gap, 0px))); } }
 .composer.full > .emoji-dock { flex: 1; min-height: 0; height: auto; }
 .composer.full .emoji-dock .emoji-panel { height: auto; bottom: 0; }
+.timeline-wrap { transition: opacity var(--dur) var(--ease-out); }
+.room-main:has(.composer.full:not(.leaving)) .timeline-wrap { opacity: 0; pointer-events: none; } /* only the wallpaper shows behind */
 .room-main:has(.composer.full) .pinned-bar { display: none; } /* the header pills stay */
