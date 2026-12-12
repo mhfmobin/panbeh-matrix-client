@@ -116,6 +116,7 @@ function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Schedule
   const act = (fn: () => Promise<unknown>) => void fn().catch((e) => alertDialog(errText(e)));
   const reschedule = (ts: number) => act(async () => { await scheduleMessage(room, c!, ts, s.type); await cancelScheduled(s.id); });
   return (
+    <>
     <div className={`msg mine${first ? " first" : ""}${last ? " last" : ""}`} {...press.handlers}
       onClick={(e) => press.click(() => setMenu((m) => m ?? { x: e.clientX, y: e.clientY }))()}>
       <div className="msg-col">
@@ -125,7 +126,7 @@ function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Schedule
           <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}><span>{clock(s.sendAt)}</span></span>
         </div>
       </div>
-      <div style={{ display: "contents" }} onClick={(e) => e.stopPropagation()}>
+    </div>
       {menu && <MessageMenu {...menu} noReactions mine={[]} onReact={noop} onMore={noop} onClose={() => setMenu(null)} items={[
         { icon: "send", label: t("schedule.sendNow"), run: () => act(() => sendScheduledNow(s.id)) },
         !!c && { icon: "calendar", label: t("schedule.changeTime"), run: () => setPicking(true) },
@@ -134,8 +135,7 @@ function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Schedule
         { icon: "trash", label: t("common.delete"), danger: true, run: () => void confirmDialog(t("schedule.deleteQ"), { danger: true }).then((y) => y && act(() => cancelScheduled(s.id))) },
       ]} />}
       {picking && <SchedulePicker initial={s.sendAt} onPick={(ts) => { setPicking(false); reschedule(ts); }} onClose={() => setPicking(false)} />}
-      </div>
-    </div>
+    </>
   );
 }
 
