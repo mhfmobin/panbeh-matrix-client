@@ -1055,7 +1055,10 @@ export const stickerRef = (e: Emote): StickerRef => ({ url: e.img.url, body: e.i
 
 // ---------- favorite stickers ----------
 const FAV_STICKERS = "app.panbeh.sticker_favorites";
-export const favStickers = (): StickerRef[] => client.getAccountData(FAV_STICKERS as never)?.getContent()?.stickers ?? [];
+export const favStickers = (): StickerRef[] => {
+  const x = client.getAccountData(FAV_STICKERS as never)?.getContent()?.stickers;
+  return Array.isArray(x) ? x : [];
+};
 export const isFavSticker = (url: string) => favStickers().some((x) => x.url === url);
 export const toggleFavSticker = (s: StickerRef) =>
   client.setAccountData(FAV_STICKERS as never, { stickers: isFavSticker(s.url) ? withoutSticker(favStickers(), s.url) : withSticker(favStickers(), s, 50) } as never);

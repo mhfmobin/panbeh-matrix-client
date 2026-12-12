@@ -1,7 +1,7 @@
 import { lang, t } from "../i18n.ts";
 import { useSlider } from "./useSlider.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type UIEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type UIEvent } from "react";
 import { ClientEvent, RoomStateEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
 // fetched as files, not bundled as JS: separate chunks, loaded the first time the panel opens
 import enUrl from "emojibase-data/en/compact.json?url";
@@ -9,8 +9,8 @@ import faUrl from "cldr-annotations-modern/annotations/fa/annotations.json?url";
 import { client, emotesFor, favStickers, isFavSticker, mediaUrl, savedGifs, stickerRef, tintFor, toggleFavSticker, toggleGif, type Emote } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
 import { emoteRe, isDarkMono, justifyRows, normalize, stripTone, withSticker, type Gif, type StickerRef } from "../logic.ts";
-import { confirmDialog } from "./dialog.tsx";
-import { ContextMenu, formattedPlain, previewText } from "./common.tsx";
+import { alertDialog, confirmDialog } from "./dialog.tsx";
+import { ContextMenu, errText, formattedPlain, previewText } from "./common.tsx";
 import { openSettings } from "./Settings.tsx";
 import { Icon } from "../icons.tsx";
 import { emojiUrl, keep } from "../jsx/jsx-runtime.ts";
@@ -63,7 +63,7 @@ function loadEmoji() {
 
 const RECENT = "panbeh.recentEmoji";
 function recent(): string[] {
-  try { return JSON.parse(localStorage.getItem(RECENT) ?? "[]"); } catch { return []; }
+  try { const x = JSON.parse(localStorage.getItem(RECENT) ?? "[]"); return Array.isArray(x) ? x : []; } catch { return []; }
 }
 function remember(u: string) {
   try { localStorage.setItem(RECENT, JSON.stringify([u, ...recent().filter((x) => x !== u)].slice(0, 24))); } catch { /* storage blocked */ }
@@ -95,7 +95,7 @@ export function EmojiPanel({ onEmoji, onClose, room, gifs, stickers, onBackspace
     if (top < 20 || dy < -4) setAway(false);
     else if (dy > 4) setAway(true);
   };
-  const tabs = !!(gifs || stickers), bksp = !!onBackspace && tab === "emoji", gear = tab === "sticker" && !!stickers;
+  const tabs = !!(gifs || stickers), bksp = !!onBackspace && tab === "emoji", gear = tab === "sticker" && !!stickers && !!onBackspace; // ⚙ is the composer's: the image editor has no room for Settings behind it
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     addEventListener("keydown", k);
@@ -132,7 +132,7 @@ function useNear(root: RefObject<HTMLElement | null>, deps: unknown[]) {
   useEffect(() => {
     const near = new IntersectionObserver((es) => {
       const add = es.filter((e) => e.isIntersecting).map((e) => { near.unobserve(e.target); return (e.target as HTMLElement).dataset.cat!; });
-      if (add.length) setSeen((s) => new Set([...s, ...add]));
+      if (add.length) setSeen((s) => (add.every((k) => s.has(k)) ? s : new Set([...s, ...add])));
     }, { root: root.current, rootMargin: "100% 0px" });
     root.current?.querySelectorAll("section[data-lazy]").forEach((el) => near.observe(el));
     return () => near.disconnect();
@@ -161,7 +161,7 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
   const customByU = new Map([...custom.values()].flat().map((e) => [e.u, e]));
   const term = normalize(q.trim());
   const found = !groups || !term ? [] : [...[...custom.values()].flat(), ...all].filter((e) => e.search.includes(term)).slice(0, 240);
-  // Recent, my custom packs, then the 9 groups: one scroll. lazy: custom pictures, drawn only near the view
+  // Recent, my custom packs, then the 9 groups: one scroll. lazy: drawn only near the view
   const recList = rec.flatMap((u) => { // the stored glyph, toned or not; a custom one's u is "pack:code" (unicode never has a ":"), one whose pack is gone drops out
     const b = byU.get(u) ?? byU.get(stripTone(u));
     return customByU.get(u) ?? (b ? { ...b, u, tones: undefined } : u.includes(":") ? [] : { u, name: u, search: "" });
@@ -169,7 +169,7 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
   const sections: { key: number | string; title: string; list: Emoji[]; lazy: boolean }[] = !groups ? [] : [
     ...(recList.length ? [{ key: -1, title: t("emoji.recent"), list: recList, lazy: true }] : []),
     ...[...custom.entries()].map(([key, list]) => ({ key, title: list[0].custom!.pack.name, list, lazy: true })),
-    ...GROUPS.map(([key, , title]) => ({ key, title, list: groups.get(key) ?? [], lazy: false })),
+    ...GROUPS.map(([key, , title]) => ({ key, title, list: groups.get(key) ?? [], lazy: key !== GROUPS[0][0] })), // the first group is drawn at once; the others when near
   ];
   const first = sections[0]?.key, cur = group ?? first;
   const packCats = [...custom.values()].map(([e]) => {
@@ -234,14 +234,16 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
     return <button key={g} role="tab" aria-selected={on} className={on ? "on" : ""} title={label} aria-label={label}
       onClick={() => { setGroup(g); if (term) { goTo.current = g; setQ(""); } else scrollTo(g); }}>{icon}</button>;
   };
-  const glyph = (e: Emoji) => (tone && e.tones ? e.tones[tone - 1] : e.u);
   const pick = (e: Emoji, u: string) => { if (!e.custom) keep(emojiUrl(u)); onPick({ ...e, u }); };
-  const btn = (e: Emoji) => <EmojiBtn key={e.u} e={e} glyph={glyph(e)} onPick={pick}
-    onMenu={e.tones ? (r) => {
-      const p = grid.current!.parentElement!.getBoundingClientRect(), w = 6 * 40 + 12; // the picker's width
-      e.tones!.forEach((u) => keep(emojiUrl(u)));
-      setMenu({ e, left: Math.max(4, Math.min(p.width - w - 4, r.left + r.width / 2 - p.left - w / 2)), top: r.top - p.top });
-    } : undefined} />;
+  const menuAt = (e: Emoji, r: DOMRect) => {
+    const p = grid.current!.parentElement!.getBoundingClientRect(), w = 6 * 40 + 12; // the picker's width
+    e.tones!.forEach((u) => keep(emojiUrl(u)));
+    setMenu({ e, left: Math.max(4, Math.min(p.width - w - 4, r.left + r.width / 2 - p.left - w / 2)), top: r.top - p.top });
+  };
+  // the cells' handlers never change, so a re-render of the grid (a tick, a category change) leaves the cells alone
+  const latest = useRef({ pick, menuAt });
+  latest.current = { pick, menuAt };
+  const on = useMemo(() => ({ pick: (e: Emoji, u: string) => latest.current.pick(e, u), menu: (e: Emoji, r: DOMRect) => latest.current.menuAt(e, r) }), []);
   const rows = (n: number) => Math.ceil(n / cols) * CELL;
   return (
     <>
@@ -261,13 +263,13 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
       }} />}
       <div className="emoji-grid" ref={grid}>
         {!groups ? <span className="spinner" />
-          : term ? (found.length ? <div className="emoji-sec">{found.map(btn)}</div> : <p className="muted">{t("emoji.none")}</p>)
+          : term ? (found.length ? <div className="emoji-sec"><Cells list={found} tone={tone} on={on} /></div> : <p className="muted">{t("emoji.none")}</p>)
           : sections.map((s) => (
             <section key={s.key} data-cat={s.key} data-lazy={s.lazy ? "" : undefined}
               style={s.lazy ? undefined : { containIntrinsicSize: `auto ${TITLE + rows(s.list.length)}px` }}>
               <h4>{s.title}</h4>
               <div className="emoji-sec" style={s.lazy && !seen.has(String(s.key)) ? { height: rows(s.list.length) } : undefined}>
-                {(!s.lazy || seen.has(String(s.key))) && s.list.map(btn)}
+                {(!s.lazy || seen.has(String(s.key))) && <Cells list={s.list} tone={tone} on={on} />}
               </div>
             </section>
           ))}
@@ -275,6 +277,13 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
     </>
   );
 }
+
+const sameCells = (a: { list: Emoji[]; tone: number }, b: typeof a) =>
+  a.tone === b.tone && a.list.length === b.list.length && a.list.every((e, i) => e.u === b.list[i].u && e.custom?.img.url === b.list[i].custom?.img.url);
+/** A section's cells. Memoized by content: the lists are rebuilt on every render of the grid. */
+const Cells = memo(function Cells({ list, tone, on }: { list: Emoji[]; tone: number; on: { pick: (e: Emoji, u: string) => void; menu: (e: Emoji, r: DOMRect) => void } }) {
+  return <>{list.map((e) => <EmojiBtn key={e.u} e={e} glyph={tone && e.tones ? e.tones[tone - 1] : e.u} onPick={on.pick} onMenu={e.tones ? (r) => on.menu(e, r) : undefined} />)}</>;
+}, (a, b) => sameCells(a, b) && a.on === b.on);
 
 /** One emoji cell. mousedown's default would move focus off the composer: keep its caret where the emoji goes. */
 function EmojiBtn({ e, glyph, onPick, onMenu }: { e: Emoji; glyph: string; onPick: (e: Emoji, u: string) => void; onMenu?: (r: DOMRect) => void }) {
@@ -358,7 +367,7 @@ export function ReactionKey({ k, ev }: { k: string; ev?: MatrixEvent }) {
 
 const RECENT_STICKERS = "panbeh.recentStickers";
 function recentStickers(): StickerRef[] {
-  try { return JSON.parse(localStorage.getItem(RECENT_STICKERS) ?? "[]"); } catch { return []; }
+  try { const x = JSON.parse(localStorage.getItem(RECENT_STICKERS) ?? "[]"); return Array.isArray(x) ? x : []; } catch { return []; }
 }
 
 function StickerGrid({ room, onPick }: { room?: Room; onPick: (s: StickerRef) => void }) {
@@ -385,14 +394,14 @@ function StickerGrid({ room, onPick }: { room?: Room; onPick: (s: StickerRef) =>
     try { localStorage.setItem(RECENT_STICKERS, JSON.stringify(withSticker(recentStickers(), s, 20))); } catch { /* storage blocked */ }
     onPick(s);
   };
-  const btn = (s: StickerRef) => <StickerBtn key={s.url} s={s} onPick={pick} onMenu={(x, y) => setMenu({ s, x, y })} />;
+  const btn = (s: StickerRef, i: number) => <StickerBtn key={s.url + i} s={s} onPick={pick} onMenu={(x, y) => setMenu({ s, x, y })} />;
   return (
     <>
       <input className="emoji-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("emoji.searchStickers")} aria-label={t("emoji.searchStickers")} />
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} target=".sticker-btn" onClose={() => setMenu(null)}>
           <button role="menuitem" onClick={() => { pick(menu.s); setMenu(null); }}><Icon name="send" /> {t("composer.send")}</button>
-          <button role="menuitem" onClick={() => { void toggleFavSticker(menu.s); setMenu(null); }}>
+          <button role="menuitem" onClick={() => { toggleFavSticker(menu.s).catch((e) => alertDialog(errText(e))); setMenu(null); }}>
             <Icon name="star" /> {isFavSticker(menu.s.url) ? t("emoji.unfav") : t("emoji.fav")}</button>
         </ContextMenu>
       )}

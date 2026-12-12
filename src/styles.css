@@ -2495,5 +2495,5 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .composer.full > .emoji-dock { flex: 1; min-height: 0; height: auto; }
 .composer.full .emoji-dock .emoji-panel { height: auto; bottom: 0; }
 .timeline-wrap { transition: opacity var(--dur) var(--ease-out); }
-.room-main:has(.composer.full:not(.leaving)) .timeline-wrap { opacity: 0; pointer-events: none; } /* only the wallpaper shows behind */
-.room-main:has(.composer.full) .pinned-bar { display: none; } /* the header pills stay */
+.room-main:has(.composer.full:not(.leaving)) .timeline-wrap, .thread-panel:has(.composer.full:not(.leaving)) .timeline-wrap { opacity: 0; pointer-events: none; } /* only the wallpaper shows behind */
+.room-main:has(.composer.full) .pinned-bar, .thread-panel:has(.composer.full) .pinned-bar { display: none; } /* the header pills stay */

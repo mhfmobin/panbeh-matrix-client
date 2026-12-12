@@ -63,6 +63,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   useEffect(() => { if (!emoji) { setTab("emoji"); setTall(false); } }, [emoji]);
   const canExpand = DOCK && emoji && tab !== "emoji" && !text.trim() && !mediaEdit && !recording; // the Emoji tab, text or a media edit leave full too
   const full = canExpand && tall;
+  useEffect(() => { if (!canExpand) setTall(false); }, [canExpand]); // reopened later, it starts small
   const [fullShown, fullLeaving] = useExit(full, 220); // the layout stays full while it slides back
   const [emojiShown, emojiClosing] = useExit(emoji && !recording, 220); // outlasts the docked panel's slide
   const [caret, setCaret] = useState(0);
