@@ -193,8 +193,9 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
     lock.current = performance.now() + 500;
     grid.current!.scrollTop = el.offsetTop;
   };
-  useLayoutEffect(() => { // a category tapped during a search: the sections are back now
+  useLayoutEffect(() => { // entering or leaving a search starts at the top, unless a category tapped during it is waiting
     if (!term && goTo.current != null) { scrollTo(goTo.current); goTo.current = null; }
+    else if (grid.current) grid.current.scrollTop = 0;
   }, [term, groups]); // eslint-disable-line react-hooks/exhaustive-deps
   const cat = ([g, icon, label]: readonly [number | string, ReactNode, string]) => {
     const on = !term && g === cur;
