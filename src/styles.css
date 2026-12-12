@@ -457,6 +457,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .hit { color: var(--accent); font-weight: inherit; }
 .search-tl { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .search-tl[inert] { visibility: hidden; }
+.search-tl.away { position: absolute; inset: 0; } /* scheduled mode: out of the flow, keeps its scroll place */
 .search-list { position: absolute; z-index: 3; inset: 0; overflow-y: auto; background: var(--panel); padding-top: var(--top-h, 0px); padding-bottom: var(--composer-h, 0px); } /* over the timeline, under the header (.room-top) and the counter bar */
 .search-list-in { max-width: 760px; margin: 0 auto; padding: 8px 12px; display: grid; gap: 4px; }
 .search-list .muted { text-align: center; margin: 16px 0; }
@@ -839,7 +840,7 @@ button.user-row:hover { background: var(--hover); }
 .wheel > div { height: 44px; scroll-snap-align: center; display: grid; place-items: center; font-size: calc(18px * var(--text-scale)); color: var(--muted); cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wheel > div.on { color: var(--text); font-weight: 600; }
 /* scheduled messages: our own bubbles under day chips, over the chat wallpaper */
-.sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: flex-end; padding-block: var(--top-h, 0px) 8px; }
+.sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
 .sched-view .row { width: 100%; flex: none; }
 .sched-view .pill.sched-empty { margin: auto; }
 .switch-row, .select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }

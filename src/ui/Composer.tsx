@@ -37,7 +37,9 @@ const LOCK_AT = 60, CANCEL_AT = 100; // px the held finger slides up to lock, si
 
 type Props = { room: Room; threadId: string | null; mode: Mode; setMode: (m: Mode) => void; files: File[]; setFiles: (f: (x: File[]) => File[]) => void;
   /** present: this instance schedules (every send asks for a time first, no drafts, no replies); `edit` is the scheduled message being changed */
-  scheduled?: { edit: Scheduled | null; doneEditing: () => void }; onOpenScheduled?: () => void };
+  scheduled?: { edit: Scheduled | null; doneEditing: () => void }; onOpenScheduled?: () => void;
+  /** hidden behind the other composer (main vs scheduled): ignores the keyboard-image input */
+  idle?: boolean };
 type Mention = { name: string; id: string };
 type Suggestion = Mention & { mxc?: string | null; emote?: Emote; tag?: boolean };
 
@@ -45,7 +47,7 @@ type Suggestion = Mention & { mxc?: string | null; emote?: Emote; tag?: boolean 
 let focusNext: string | null = null;
 export const focusComposerNext = (roomId: string | null) => { focusNext = roomId; };
 
-export function Composer({ room, threadId, mode, setMode, files, setFiles, scheduled, onOpenScheduled }: Props) {
+export function Composer({ room, threadId, mode, setMode, files, setFiles, scheduled, onOpenScheduled, idle }: Props) {
   const draftKey = room.roomId + (threadId ?? "");
   const [text, setText] = useState(scheduled ? "" : getDraft(draftKey)?.body ?? "");
   const mediaEdit = mode?.kind === "edit" && MEDIA.includes(mode.ev.getContent().msgtype ?? "");
@@ -83,7 +85,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   }, []);
   const sending = useRef(false); // the send dialog is open: a keyboard image typed into its caption joins it
   sending.current = files.length > 0;
-  useEffect(() => onImeImage((f) => { if (sending.current || document.activeElement === ta.current) setFiles((x) => [...x, ...f]); }), [setFiles]);
+  useEffect(() => idle ? undefined : onImeImage((f) => { if (sending.current || document.activeElement === ta.current) setFiles((x) => [...x, ...f]); }), [setFiles, idle]);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { // the composer floats over the timeline; tell it how much room to leave at the bottom
     const el = root.current!, host = el.parentElement!;

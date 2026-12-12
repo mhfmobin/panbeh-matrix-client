@@ -1,7 +1,7 @@
 import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
-import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent } from "../matrix.ts";
+import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, type Scheduled } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
@@ -32,6 +32,7 @@ import { isMuted, setMuted } from "../notify.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { IdentityBanner } from "./Verify.tsx";
 import { bumpOpen } from "../searchRecent.ts";
+import { ScheduledView, useScheduled } from "./Scheduled.tsx";
 
 export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; onBack: () => void }) {
   useTick(room, ["Room.myMembership", "Room.name"]);
@@ -44,6 +45,19 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
   useEffect(() => { bumpOpen(room.roomId); }, [room.roomId]); // feeds the search's frequent chats
   const [mode, setMode] = useState<Mode>(null);
   const [files, setFiles] = useState<File[]>(() => takeShared(room.roomId));
+  // scheduled mode: its own composer (mounted on first open, hidden after: typed text survives), mode and files
+  const [scheduled, setScheduled] = useState(false), [schedMounted, setSchedMounted] = useState(false);
+  const [schedMode, setSchedMode] = useState<Mode>(null);
+  const [schedFiles, setSchedFiles] = useState<File[]>([]);
+  const [editing, setEditing] = useState<Scheduled | null>(null);
+  const sched = useScheduled(room);
+  useEffect(() => { // Android Back and Esc leave it (registered when it opens: a thread opened later closes first)
+    if (!scheduled) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen() && !(e.target as Element | null)?.closest?.(".thread-panel")) { e.preventDefault(); setScheduled(false); } };
+    addEventListener("keydown", onKey);
+    const off = pushBack(() => (overlayOpen() ? false : setScheduled(false)));
+    return () => { removeEventListener("keydown", onKey); off(); };
+  }, [scheduled]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadList, setThreadList] = useState(false); // the panel shows the threads list instead of a thread
   const [listMine, setListMine] = useState(false); // the list's tab survives it remounting under a thread
@@ -144,9 +158,9 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
   }, [cs.matches, cs.paging]);
 
   // search mode swaps the composer for the counter bar, and with it what --composer-h holds
-  const composerBox = useRef<HTMLDivElement>(null), barRef = useRef<HTMLDivElement>(null);
+  const composerBox = useRef<HTMLDivElement>(null), schedBox = useRef<HTMLDivElement>(null), barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const box = composerBox.current, host = box?.parentElement;
+    const box = (scheduled ? schedBox : composerBox).current, host = box?.parentElement;
     if (!box || !host) return;
     if (search) { // the hidden composer reports 0: the bar's height takes its place
       const bar = barRef.current!;
@@ -160,7 +174,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
     mo.observe(box, { attributes: true, attributeFilter: ["style"] });
     copy();
     return () => mo.disconnect();
-  }, [!!search]);
+  }, [!!search, scheduled]);
   const lp = useLongPress(room.getMyMembership() === KnownMembership.Invite ? undefined : () => openSearch());
 
   useEffect(() => { // Escape leaves selection mode (not while the forward sheet is open: that closes first)
@@ -300,6 +314,17 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
             <button className="icon-btn" onClick={() => (search.term ? setTerm("") : setSearch(null))} title={t("common.close")} aria-label={t("common.close")}><Icon name="close" size={18} /></button>
           </label>
         </header>
+        ) : scheduled ? (
+        <header className="room-head">
+          <button className="icon-btn back" onClick={() => setScheduled(false)} aria-label={t("common.back")}><Icon name="back" /></button>
+          <div className="room-head-info">
+            <RoomAvatar room={room} size={40} />
+            <div className="room-head-text">
+              <HeadName name={t("schedule.screen")} />
+              <span>{t("schedule.count", { count: sched.list.length })}</span>
+            </div>
+          </div>
+        </header>
         ) : (
         <header className="room-head">
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
@@ -342,13 +367,19 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
         ) : (
           <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
             <SearchCtx.Provider value={mark}>
-              <div className="search-tl" inert={!!search?.list}>{/* stays mounted under the list: it keeps its scroll place */}
+              <div className={"search-tl" + (scheduled ? " away" : "")} inert={!!search?.list || scheduled}>{/* stays mounted under the list: it keeps its scroll place */}
                 <Timeline room={room} actions={actions} jumpRef={jumper} peek={peek} />
               </div>
               {search?.list && <SearchList s={cs} onPick={pickRow} />}
             </SearchCtx.Provider>
-            <div hidden={!!search} ref={composerBox}>{/* stays mounted: the draft and files survive */}
-              <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} /></Upgraded>
+            {scheduled && <ScheduledView room={room} list={sched.list} onEdit={(s, ev) => { setEditing(s); setSchedMode({ kind: "edit", ev }); }} />}
+            {schedMounted && <div hidden={!scheduled} ref={schedBox}>
+              <Upgraded room={room}><Composer room={room} threadId={null} mode={schedMode} setMode={setSchedMode} files={schedFiles} setFiles={setSchedFiles} idle={!scheduled}
+                scheduled={{ edit: editing, doneEditing: () => { setEditing(null); setSchedMode(null); } }} /></Upgraded>
+            </div>}
+            <div hidden={!!search || scheduled} ref={composerBox}>{/* stays mounted: the draft and files survive */}
+              <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} idle={scheduled}
+                onOpenScheduled={() => { setScheduled(true); setSchedMounted(true); }} /></Upgraded>
             </div>
             {search && <>
               {!search.list && <div className="search-steps">
