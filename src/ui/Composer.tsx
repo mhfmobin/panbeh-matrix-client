@@ -248,6 +248,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   }
 
   function typing(on: boolean) {
+    if (scheduled) return; // text being scheduled is not "typing" in the room
     const now = Date.now();
     if (on && now - typingAt.current < 3000) return;
     typingAt.current = on ? now : 0;
