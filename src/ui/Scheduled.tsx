@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EventType, MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, canSchedule, onScheduledChange, scheduledIn, scheduleMessage, sendScheduledNow, type Scheduled } from "../matrix.ts";
 import { usePromise } from "../hooks.ts";
@@ -16,7 +16,6 @@ const pad2 = (n: number) => num(n).padStart(2, num(0));
 /** One snapping column: the row nearest the centre when scrolling settles is the value. */
 function Wheel({ label, items, value, onChange }: { label: string; items: [number, string][]; value: number; onChange: (v: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const uid = useId();
   const idx = Math.max(0, items.findIndex(([v]) => v === value));
   const key = items.map(([v]) => v).join();
   const latest = useRef({ items, onChange, idx });
@@ -42,9 +41,9 @@ function Wheel({ label, items, value, onChange }: { label: string; items: [numbe
     go(Math.round(ref.current!.scrollTop / ROW) + (e.key === "ArrowDown" ? 1 : -1));
   };
   return (
-    <div className="wheel" ref={ref} role="listbox" tabIndex={0} aria-label={label} aria-activedescendant={`${uid}-${idx}`} onKeyDown={onKey}>
+    <div className="wheel" ref={ref} role="spinbutton" tabIndex={0} aria-label={label} aria-valuenow={idx} aria-valuemin={0} aria-valuemax={items.length - 1} aria-valuetext={items[idx]?.[1]} onKeyDown={onKey}>
       {items.map(([v, text], i) => (
-        <div key={v} id={`${uid}-${i}`} role="option" aria-selected={i === idx} className={i === idx ? "on" : undefined} onClick={() => go(i)}>{text}</div>
+        <div key={v} aria-hidden className={i === idx ? "on" : undefined} onClick={() => go(i)}>{text}</div>
       ))}
     </div>
   );
@@ -52,12 +51,13 @@ function Wheel({ label, items, value, onChange }: { label: string; items: [numbe
 
 /** A Jalali day, hour and minute wheel for a message to go out; starts at the earliest allowed time unless `initial` is given. */
 export function SchedulePicker({ initial, onPick, onClose }: { initial?: number; onPick: (ts: number) => void; onClose: () => void }) {
-  const [at, setAt] = useState(() => clampPick(Math.floor((initial ?? earliestPick()) / 60_000) * 60_000));
+  const [state, setAt] = useState(() => clampPick(Math.floor((initial ?? earliestPick()) / 60_000) * 60_000));
   useEffect(() => { // the clock moves on: re-clamp, so a time that has come up (or midnight) pushes the selection forward
     const id = setInterval(() => setAt((a) => clampPick(a)), 30_000);
     return () => clearInterval(id);
   }, []);
   const days = scheduleDays().filter((d) => wheelHours(d.ts).length); // today drops out once the earliest pick is tomorrow
+  const at = clampPick(state); // the lists below use the live clock, so the shown value is clamped on every render too
   const day = days.findLast((d) => d.ts <= at)?.ts ?? days[0].ts;
   const d = new Date(at), hour = d.getHours(), minute = d.getMinutes();
   const set = (ts: number) => setAt(clampPick(ts));
@@ -66,12 +66,12 @@ export function SchedulePicker({ initial, onPick, onClose }: { initial?: number;
       <div className="wheels">
         <Wheel label={t("schedule.day")} items={days.map((x) => [x.ts, x.label])} value={day} onChange={(v) => set(new Date(v).setHours(hour, minute))} />
         <div className="tpick" dir="ltr">
-          <Wheel label={t("schedule.time")} items={wheelHours(day).map((h) => [h, pad2(h)])} value={hour} onChange={(h) => set(new Date(day).setHours(h, minute))} />
+          <Wheel label={t("schedule.hour")} items={wheelHours(day).map((h) => [h, pad2(h)])} value={hour} onChange={(h) => set(new Date(day).setHours(h, minute))} />
           <span className="colon">:</span>
           <Wheel label={t("schedule.minute")} items={wheelMinutes(day, hour).map((m) => [m, pad2(m)])} value={minute} onChange={(m) => set(new Date(day).setHours(hour, m))} />
         </div>
       </div>
-      <button className="primary" onClick={() => onPick(at)}>{t("schedule.sendAt", { when: scheduleLabel(at) })}</button>
+      <button className="primary" onClick={() => onPick(clampPick(at))}>{t("schedule.sendAt", { when: scheduleLabel(at) })}</button>
     </Sheet>
   );
 }

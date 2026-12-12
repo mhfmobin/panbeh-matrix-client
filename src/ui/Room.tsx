@@ -87,7 +87,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
     const open = (e: Event) => { // detail: a tapped #hashtag
       if (room.getMyMembership() === KnownMembership.Invite) return;
       const d = (e as CustomEvent<string | undefined>).detail;
-      if (!isOpen.current) openSearch(d);
+      if (!isOpen.current) { setScheduled(false); openSearch(d); }
       else if (d) setTermRef.current(d); // already open: a tag replaces the term, Ctrl+F only refocuses
       else inputRef.current?.focus();
     };
@@ -379,7 +379,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
                 scheduled={{ edit: editing, doneEditing: () => { setEditing(null); setSchedMode(null); } }} /></Upgraded>
             </div>}
             <div hidden={!!search || scheduled} ref={composerBox}>{/* stays mounted: the draft and files survive */}
-              <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} idle={scheduled}
+              <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} idle={scheduled} sched={sched}
                 onOpenScheduled={() => { setScheduled(true); setSchedMounted(true); }} /></Upgraded>
             </div>
             {search && <>

@@ -840,7 +840,7 @@ button.user-row:hover { background: var(--hover); }
 .wheel > div { height: 44px; scroll-snap-align: center; display: grid; place-items: center; font-size: calc(18px * var(--text-scale)); color: var(--muted); cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wheel > div.on { color: var(--text); font-weight: 600; }
 /* scheduled messages: our own bubbles under day chips, over the chat wallpaper */
-.sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
+.sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
 .sched-view .row { width: 100%; flex: none; }
 .sched-view .pill.sched-empty { margin: auto; }
 .switch-row, .select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
@@ -964,6 +964,7 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .attach-menu svg, .ms-tabs svg { width: 24px; height: 24px; color: var(--text); }
 /* media sheet: a compact panel on desktop (the attach bar's glass), a bottom sheet on phones; tiles in 3 columns */
 .ms-back { position: fixed; inset: 0; z-index: 40; }
+.ms ~ .sheet-backdrop { z-index: 42; } /* a picker opened over the media sheet paints above it */
 .ms-back.dim { background: rgba(0, 0, 0, 0.35); animation: fade 0.18s; }
 .ms { z-index: 41; display: flex; flex-direction: column; color: var(--text); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); }
 .ms-compact { position: fixed; left: 0; top: 0; translate: calc(var(--cx, 50vw) - 50%) calc(var(--cy, 50vh) - 50%); width: min(420px, calc(100vw - 24px)); max-height: min(520px, 70vh); border-radius: 20px; padding: 6px; animation: pop 0.16s var(--ease-out); } /* centred on the pane (--cx/--cy): translate, so the pop keeps transform */

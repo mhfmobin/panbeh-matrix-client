@@ -15,7 +15,7 @@ import { alertDialog, editable, editImage, promptDialog } from "./dialog.tsx";
 import { isSendKey, loadPrefs } from "./Settings.tsx";
 import { useExit } from "./useDismiss.ts";
 import { useLongPress } from "./useLongPress.ts";
-import { SchedulePicker, useScheduled } from "./Scheduled.tsx";
+import { SchedulePicker } from "./Scheduled.tsx";
 import { DURATIONS, sharingIn, startSharing, stopSharing } from "../liveLocation.ts";
 import { isDesktop } from "../desktop.ts";
 import { hasGallery } from "../gallery.ts";
@@ -38,6 +38,8 @@ const LOCK_AT = 60, CANCEL_AT = 100; // px the held finger slides up to lock, si
 type Props = { room: Room; threadId: string | null; mode: Mode; setMode: (m: Mode) => void; files: File[]; setFiles: (f: (x: File[]) => File[]) => void;
   /** present: this instance schedules (every send asks for a time first, no drafts, no replies); `edit` is the scheduled message being changed */
   scheduled?: { edit: Scheduled | null; doneEditing: () => void }; onOpenScheduled?: () => void;
+  /** the room's scheduled messages (Room's one useScheduled); only the main composer needs it */
+  sched?: { ok: boolean; list: unknown[] };
   /** hidden behind the other composer (main vs scheduled): ignores the keyboard-image input */
   idle?: boolean };
 type Mention = { name: string; id: string };
@@ -47,7 +49,7 @@ type Suggestion = Mention & { mxc?: string | null; emote?: Emote; tag?: boolean 
 let focusNext: string | null = null;
 export const focusComposerNext = (roomId: string | null) => { focusNext = roomId; };
 
-export function Composer({ room, threadId, mode, setMode, files, setFiles, scheduled, onOpenScheduled, idle }: Props) {
+export function Composer({ room, threadId, mode, setMode, files, setFiles, scheduled, onOpenScheduled, idle, sched = { ok: false, list: [] } }: Props) {
   const draftKey = room.roomId + (threadId ?? "");
   const [text, setText] = useState(scheduled ? "" : getDraft(draftKey)?.body ?? "");
   const mediaEdit = mode?.kind === "edit" && MEDIA.includes(mode.ev.getContent().msgtype ?? "");
@@ -67,7 +69,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const [sel, setSel] = useState(0);
   const [selEnd, setSelEnd] = useState(0); // past `caret` when text is selected: the format bar shows
   const [closedAt, setClosedAt] = useState(-1); // Esc hides the mention list for this "@"
-  const sched = useScheduled(room);
   const canSched = sched.ok && !threadId && !scheduled; // a thread reply needs the thread's latest event, unknown until it goes out
   const [sendMenu, setSendMenu] = useState<{ x: number; y: number } | null>(null);
   const [picking, setPicking] = useState(false);
@@ -83,6 +84,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     getSelection()?.selectAllChildren(el);
     getSelection()?.collapseToEnd(); // after what was typed
   }, []);
+  useEffect(() => { if (idle) setEmoji(false); }, [idle]); // hidden behind the other composer: a docked panel would swallow the next tap
   const sending = useRef(false); // the send dialog is open: a keyboard image typed into its caption joins it
   sending.current = files.length > 0;
   useEffect(() => idle ? undefined : onImeImage((f) => { if (sending.current || document.activeElement === ta.current) setFiles((x) => [...x, ...f]); }), [setFiles, idle]);
@@ -275,6 +277,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     };
   }
 
+  const schedBusy = useRef(false); // a scheduled edit is in flight: a second tap would schedule it twice
   function send() {
     const body = text.trim();
     if (!body && !mediaEdit) return;
@@ -283,13 +286,16 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       const edit = scheduled.edit, id = mode.ev.getId();
       if (!edit || !id?.startsWith("~scheduled:")) return;
       // reschedule the new text at the same time, then drop the old one; the text stays in the box if it fails
-      const next = { msgtype: mode.ev.getContent().msgtype, ...compose(body) };
+      if (schedBusy.current) return;
+      schedBusy.current = true;
+      const old = mode.ev.getContent(), rel = old["m.relates_to"];
+      const next = { msgtype: old.msgtype, ...compose(body), ...(rel ? { "m.relates_to": rel } : {}) };
       scheduleMessage(room, next, edit.sendAt, edit.type).then(() => cancelScheduled(edit.id)).then(() => {
         setText("");
         mentions.current = [];
         setMode(null);
         scheduled.doneEditing();
-      }, (e) => alertDialog(errText(e)));
+      }, (e) => alertDialog(errText(e))).finally(() => { schedBusy.current = false; });
       return;
     }
     setText("");
@@ -345,7 +351,6 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const scheduledToast = (p: Promise<unknown>, ts: number) => p.then(() => toast(t("composer.scheduledFor", { when: scheduleLabel(ts) })), (e) => alertDialog(errText(e)));
 
   function sendFiles(list: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) {
-    if (scheduled && sendAt === undefined) return ask((ts) => sendFiles(list, caption, asFile, asGif, ts));
     const replyTo = mode?.kind === "reply" ? mode.ev : undefined;
     setMode(null);
     setFiles(() => []);
@@ -446,7 +451,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     }
     if (isSendKey(e)) { e.preventDefault(); send(); }
     else if (e.key === "Escape" && mode) { e.preventDefault(); setMode(null); }
-    else if (e.key === "ArrowUp" && !text && !mode) { // ↑ edits your last message
+    else if (e.key === "ArrowUp" && !text && !mode && !scheduled) { // ↑ edits your last message
       const tl = threadId ? room.getThread(threadId)?.liveTimeline : room.getLiveTimeline();
       const mine = tl?.getEvents().findLast((ev) => ev.getSender() === me() && !ev.status && isMessage(ev) && EDITABLE.includes(ev.getContent().msgtype ?? ""));
       if (mine) { e.preventDefault(); setMode({ kind: "edit", ev: mine }); }
@@ -643,7 +648,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
         </div>
       </div>
       {DOCK ? <div className="emoji-dock">{emojiPanel}</div> : emojiPanel}
-      <MediaSheet room={room} open={sheetOpen} onClose={closeSheet} files={files} setFiles={setFiles} canSchedule={canSched} onSend={sendFiles} tabs={tabs} tab={sheet ?? "gallery"} threadId={threadId}
+      <MediaSheet room={room} open={sheetOpen} onClose={closeSheet} files={files} setFiles={setFiles} canSchedule={canSched} alwaysSchedule={!!scheduled} onSend={sendFiles} tabs={tabs} tab={sheet ?? "gallery"} threadId={threadId}
         map={{ canLocate: !noGeo, onPick: (lat, lon) => sendLocation(lat, lon, LocationAssetType.Pin), onPickSelf: (lat, lon, acc) => sendLocation(lat, lon, LocationAssetType.Self, acc),
           onLive: !scheduled && !noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => setLivePick(true) : undefined }}
         onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} onPickPhotos={pickPhotos} editNext={editNext} onEditing={() => setEditNext(null)} />
