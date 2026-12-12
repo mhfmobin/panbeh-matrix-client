@@ -2482,8 +2482,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sub > form > .ti-card, .st-sub > .people-step > .ti-card { margin-top: 12px; }
 
 /* ---------- forward page (Forward.tsx) ---------- */
-.fw-tabs { margin-top: 4px; }
-.fw-tabs button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.folders.fw-tabs { position: sticky; top: 64px; z-index: 2; margin: 4px 12px 0; padding: 3px; }
 .fw-list { margin-top: 8px; padding-block: 4px; background: var(--panel); min-height: 100%; }
 .fw-list .pick-badge { box-shadow: 0 0 0 2px var(--panel); }
 .ti-page > .fw-bar {

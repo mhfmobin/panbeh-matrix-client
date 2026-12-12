@@ -1,13 +1,14 @@
 import { t } from "../i18n.ts";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { M_POLL_START, type MatrixEvent } from "matrix-js-sdk";
 import { forwardTo } from "../matrix.ts";
 import { useFolders, useRooms } from "../hooks.ts";
-import { inFolder, normalize } from "../logic.ts";
+import { inFolder, isUnread, normalize, num } from "../logic.ts";
 import { errText, Sheet } from "./common.tsx";
 import { PickRow } from "./ChatRow.tsx";
 import { SearchPill } from "./People.tsx";
 import { Bar, FramePage, FrameStack, Scroll } from "./InfoFrame.tsx";
+import { useTabLine } from "./Sidebar.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { alertDialog } from "./dialog.tsx";
 
@@ -23,7 +24,10 @@ export function ForwardSheet({ evs, onClose, onSent }: { evs: MatrixEvent[]; onC
   const joined = rows.filter((r) => !r.invite);
   const term = normalize(q.trim());
   // searching reaches every joined chat (the archive too); otherwise the tab decides, as in the chat list
-  const shown = term ? joined.filter((r) => normalize(r.room.name).includes(term)) : joined.filter((r) => inFolder(r, folders.some((f) => f.id === tab) ? tab : "all"));
+  const active = folders.some((f) => f.id === tab) ? tab : "all";
+  const nav = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
+  useTabLine(nav, indicator, [active, folders.map((f) => f.id).join("\n"), !term], null);
+  const shown = term ? joined.filter((r) => normalize(r.room.name).includes(term)) : joined.filter((r) => inFolder(r, active));
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const send = async () => {
     setBusy(true);
@@ -49,8 +53,14 @@ export function ForwardSheet({ evs, onClose, onSent }: { evs: MatrixEvent[]; onC
               <div className="st-sub">
               <SearchPill value={q} onChange={setQ} placeholder={t("common.search")} autoFocus />
               {!term && (
-                <nav className="ti-tabs fw-tabs" role="tablist">
-                  {folders.map((f) => <button key={f.id} role="tab" aria-selected={f.id === tab} className={f.id === tab ? "on" : ""} onClick={() => setTab(f.id)}>{f.label}</button>)}
+                <nav className="folders fw-tabs" role="tablist" ref={nav}>
+                  {folders.map((f) => {
+                    const n = rows.filter((r) => isUnread(r) && inFolder(r, f.id)).length; // the chat list's unreadIn rule
+                    return <button key={f.id} data-id={f.id} role="tab" aria-selected={f.id === active} className={f.id === active ? "on" : ""} onClick={() => setTab(f.id)}>
+                      {f.label}{n > 0 && <span className="folder-badge">{num(n)}</span>}
+                    </button>;
+                  })}
+                  <span className="folder-indicator" ref={indicator} aria-hidden />
                 </nav>
               )}
               <div className="fw-list">
