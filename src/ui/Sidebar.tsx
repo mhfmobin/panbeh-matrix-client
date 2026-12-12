@@ -271,9 +271,10 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   /** A folder's list. The shown one scrolls the bar's fold and keeps its place; the others wait beside it. */
   const listOf = (id: string) => {
     const main = id === listKey, list = main ? shown : listed.filter((r) => inFolder(r, id));
-    return list.length === 0 ? <EmptyList onScroll={main ? onList : undefined} />
+    const head = id === "all" ? archiveRow : spaceRow(id);
+    return list.length === 0 ? <EmptyList onScroll={main ? onList : undefined} head={head} />
       : <Virtuoso className={"room-list" + (main ? scroll.cls : "")} isScrolling={main ? scroll.on : undefined} initialScrollTop={startTop(id)} data={list} onScroll={main ? onList : undefined} onScrollEnd={main ? onEnd : undefined}
-        components={TOP_SPACE} context={id === "all" ? archiveRow : undefined} initialItemCount={firstRows(list)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />;
+        components={TOP_SPACE} context={head} initialItemCount={firstRows(list)} computeItemKey={(_, r) => r.id} itemContent={(_, r) => item(r)} />;
   };
   // Telegram: the archive is the list's first row (it scrolls away with the chats), not part of the bar
   const archiveRow = !q && !inArchiveView && archived.length > 0 && (
@@ -281,6 +282,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       <Icon name="archive" size={18} /> {t("archive")} <small>{num(archived.length)}</small>
       {unreadIn("archive") > 0 && <span className="badge muted">{num(unreadIn("archive"))}</span>}
     </button>
+  );
+
+  // a space's settings row heads its own page, so it swipes with it and the bar's height never changes
+  const spaceRow = (id: string) => !q && !inArchiveView && spaces.some((s) => s.roomId === id) && (
+    <button className="space-row" onClick={() => setSpaceInfo(true)}><Icon name="space" size={18} /> {t("sidebar.manageSpace")}</button>
   );
 
   return (
@@ -320,9 +326,6 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
               })}
               <span className="folder-indicator" ref={indicator} aria-hidden />
             </nav>
-          )}
-          {!q && !inArchiveView && activeSpace && (
-            <button className="space-row" onClick={() => setSpaceInfo(true)}><Icon name="space" size={18} /> {t("sidebar.manageSpace")}</button>
           )}
         </>}
       </div>
@@ -611,6 +614,6 @@ const SavedTicks = ({ seen }: { seen: boolean }) =>
   <span className={"tick" + (seen ? " read" : "")}><Icon name={seen ? "checks" : "check"} size={15} /></span>;
 
 /** An empty folder still scrolls (the search folds in it too), so it sits in a scroller like the lists do. */
-const EmptyList = ({ onScroll }: { onScroll?: (e: React.UIEvent<HTMLElement>) => void }) =>
-  <div className="room-list scroll empty-scroll" onScroll={onScroll}><div><p className="empty-list">{t("sidebar.empty")}</p></div></div>;
+const EmptyList = ({ onScroll, head }: { onScroll?: (e: React.UIEvent<HTMLElement>) => void; head?: ReactNode }) =>
+  <div className="room-list scroll empty-scroll" onScroll={onScroll}><div>{head}<p className="empty-list">{t("sidebar.empty")}</p></div></div>;
 
