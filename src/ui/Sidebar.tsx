@@ -570,7 +570,8 @@ function useTopHeight() {
     const left = () => side.style.setProperty("--typ-h", el.offsetHeight - (head?.offsetHeight ?? 0) + "px");
     set(); left();
     const ro = new ResizeObserver(() => { set(); left(); });
-    ro.observe(el);
+    // border-box: the status bar's inset is padding, and Android applies it after the first paint (the list is up by then)
+    ro.observe(el, { box: "border-box" });
     return () => ro.disconnect();
   }, []);
   return top;
