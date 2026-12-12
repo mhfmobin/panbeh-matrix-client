@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EventType, MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, canSchedule, onScheduledChange, scheduledIn, scheduleMessage, sendScheduledNow, type Scheduled } from "../matrix.ts";
 import { usePromise } from "../hooks.ts";
@@ -108,8 +108,8 @@ const noop = () => {};
 function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Scheduled; first: boolean; last: boolean; onEdit: (s: Scheduled, ev: MatrixEvent) => void }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [picking, setPicking] = useState(false);
-  const press = useLongPress((x, y) => setMenu({ x, y }));
-  const c = s.content, ev = scheduledEvent(s);
+  const press = useLongPress((x, y) => setMenu((m) => m ?? { x, y }));
+  const c = s.content, ev = useMemo(() => scheduledEvent(s), [s]);
   const shown = !!c && (s.type === EventType.Sticker || SHOWN.includes(String(c.msgtype)));
   const media = !!c && (c.msgtype === "m.image" || s.type === EventType.Sticker);
   const body = typeof c?.body === "string" && c.body && s.type !== EventType.Sticker ? c.body : "";
@@ -117,7 +117,7 @@ function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Schedule
   const reschedule = (ts: number) => act(async () => { await scheduleMessage(room, c!, ts, s.type); await cancelScheduled(s.id); });
   return (
     <div className={`msg mine${first ? " first" : ""}${last ? " last" : ""}`} {...press.handlers}
-      onClick={(e) => press.click(() => setMenu({ x: e.clientX, y: e.clientY }))()}>
+      onClick={(e) => press.click(() => setMenu((m) => m ?? { x: e.clientX, y: e.clientY }))()}>
       <div className="msg-col">
         <div className={"bubble" + (media ? " media" : "")} dir="auto">
           {shown ? <Body ev={ev} room={room} onView={noop} onUser={noop} />
@@ -125,6 +125,7 @@ function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Schedule
           <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}><span>{clock(s.sendAt)}</span></span>
         </div>
       </div>
+      <div style={{ display: "contents" }} onClick={(e) => e.stopPropagation()}>
       {menu && <MessageMenu {...menu} noReactions mine={[]} onReact={noop} onMore={noop} onClose={() => setMenu(null)} items={[
         { icon: "send", label: t("schedule.sendNow"), run: () => act(() => sendScheduledNow(s.id)) },
         !!c && { icon: "calendar", label: t("schedule.changeTime"), run: () => setPicking(true) },
@@ -133,6 +134,7 @@ function SchedBubble({ room, s, first, last, onEdit }: { room: Room; s: Schedule
         { icon: "trash", label: t("common.delete"), danger: true, run: () => void confirmDialog(t("schedule.deleteQ"), { danger: true }).then((y) => y && act(() => cancelScheduled(s.id))) },
       ]} />}
       {picking && <SchedulePicker initial={s.sendAt} onPick={(ts) => { setPicking(false); reschedule(ts); }} onClose={() => setPicking(false)} />}
+      </div>
     </div>
   );
 }
