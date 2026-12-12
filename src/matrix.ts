@@ -4,7 +4,7 @@ import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, handOver, hasGif, isGif, normalizeServer, num, PACK_CAP, packImages, padToRatio, peekJson, roomName, settledAlbums, syncStatusOf, tintOf, withGif, withoutGif, withSticker, withoutSticker, type Gif, type StickerRef, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, handOver, hasGif, isGif, normalizeServer, num, orderPacks, PACK_CAP, packImages, padToRatio, peekJson, roomName, settledAlbums, syncStatusOf, tintOf, withGif, withoutGif, withSticker, withoutSticker, type Gif, type StickerRef, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -1063,6 +1063,14 @@ export const isFavSticker = (url: string) => favStickers().some((x) => x.url ===
 export const toggleFavSticker = (s: StickerRef) =>
   client.setAccountData(FAV_STICKERS as never, { stickers: isFavSticker(s.url) ? withoutSticker(favStickers(), s.url) : withSticker(favStickers(), s, 50) } as never);
 
+const PACK_ORDER = "app.panbeh.pack_order";
+/** Saved order of the turned-on packs (Pack.key); missing or garbage = none. */
+export const packOrder = (): string[] => {
+  const x = client.getAccountData(PACK_ORDER as never)?.getContent()?.keys;
+  return Array.isArray(x) ? x.filter((k) => typeof k === "string") : [];
+};
+export const setPackOrder = (keys: string[]) => client.setAccountData(PACK_ORDER as never, { keys } as never);
+
 export const personalPack = (): PackContent => client.getAccountData(USER_EMOTES as never)?.getContent() ?? {};
 export const putPersonalPack = (c: PackContent) => client.setAccountData(USER_EMOTES as never, c as never);
 export const canEditPacks = (room: Room) => room.currentState.maySendStateEvent(ROOM_EMOTES, client.getSafeUserId());
@@ -1088,15 +1096,16 @@ export function packsFor(room?: Room): Pack[] {
   const mine = personalPack();
   const list: Pack[] = [{ key: "me", name: mine.pack?.display_name || t("packs.mine"), avatar: mine.pack?.avatar_url, content: mine }];
   if (room) list.push(...roomPacks(room));
+  const on: Pack[] = [];
   for (const [id, keys] of Object.entries(globalRooms())) {
     const r = client.getRoom(id);
     if (r?.getMyMembership() !== "join") continue;
     for (const k of Object.keys(keys)) {
       const c = r.currentState.getStateEvents(ROOM_EMOTES, k)?.getContent<PackContent>();
-      if (c && !list.some((p) => p.key === id + "|" + k)) list.push(roomPack(r, k, c));
+      if (c && !list.some((p) => p.key === id + "|" + k)) on.push(roomPack(r, k, c));
     }
   }
-  return list;
+  return [...list, ...orderPacks(on, packOrder())];
 }
 /** Emoji (or stickers) usable here, grouped by pack; a shortcode used by several packs resolves to the first. */
 export const emotesFor = (room: Room | undefined, use: Usage): Emote[] =>
@@ -1125,7 +1134,7 @@ async function isAnimated(file: File) {
 /** Packs are shared, so their images go up unencrypted even for an encrypted room (every client expects a plain mxc).
  *  Still images are padded with transparency to at most 2:1 and shrunk to LONGEST; animated ones go up as they are,
  *  so they must already be within 2:1 and ANIM_CAP. Throws a message for the user when a file can't be used. */
-export async function uploadEmote(file: File, use: Usage): Promise<PackImage> {
+export async function prepEmote(file: File, use: Usage): Promise<{ data: Blob; w: number; h: number; name: string }> {
   const bmp = await createImageBitmap(file).catch(() => { throw new Error(t("packs.badImage")); });
   let w = bmp.width, h = bmp.height, data: Blob = file;
   const box = padToRatio(w, h);
@@ -1147,9 +1156,13 @@ export async function uploadEmote(file: File, use: Usage): Promise<PackImage> {
     }
     bmp.close();
   }
-  const { content_uri } = await client.uploadContent(data, { type: data.type, name: file.name });
-  return { url: content_uri, body: file.name, info: { mimetype: data.type, size: data.size, w, h } };
+  return { data, w, h, name: file.name };
 }
+export async function upPrepped({ data, w, h, name }: Awaited<ReturnType<typeof prepEmote>>): Promise<PackImage> {
+  const { content_uri } = await client.uploadContent(data, { type: data.type, name });
+  return { url: content_uri, body: name, info: { mimetype: data.type, size: data.size, w, h } };
+}
+export const uploadEmote = async (file: File, use: Usage) => upPrepped(await prepEmote(file, use));
 
 export const inMyPack = (url: string, use: Usage) => packImages(personalPack(), use).some(([, i]) => i.url === url);
 /** Someone else's emoji or sticker into my pack; nothing if it's already there for that use. */
