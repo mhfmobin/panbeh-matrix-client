@@ -769,3 +769,23 @@ test("appDark: the theme attribute wins, else the system", () => {
   assert.ok(appDark(undefined, true));
   assert.ok(!appDark(undefined, false));
 });
+
+import { withSticker, withoutSticker, stripTone, justifyRows, type StickerRef } from "./logic.ts";
+const st = (url: string): StickerRef => ({ url, body: url });
+test("withSticker puts newest first, dedupes by url, caps", () => {
+  assert.deepEqual(withSticker([st("a"), st("b")], st("b"), 50).map((s) => s.url), ["b", "a"]);
+  assert.equal(withSticker(Array.from({ length: 50 }, (_, i) => st("x" + i)), st("n"), 50).length, 50);
+  assert.deepEqual(withoutSticker([st("a"), st("b")], "a").map((s) => s.url), ["b"]);
+});
+test("stripTone removes skin modifiers only", () => {
+  assert.equal(stripTone("👋🏽"), "👋");
+  assert.equal(stripTone("🧑🏿‍🤝‍🧑🏻"), "🧑‍🤝‍🧑");
+  assert.equal(stripTone("❤️"), "❤️");
+});
+test("justifyRows fills the width and keeps the last row at target", () => {
+  const rows = justifyRows([{ w: 200, h: 100 }, { w: 200, h: 100 }, { w: 100, h: 100 }, { w: 100, h: 100 }], 300, 100, 0);
+  assert.deepEqual(rows[0], { start: 0, end: 2, height: 75 });       // 2 items of 200@100 → 400 wide, scaled to 300
+  assert.deepEqual(rows.at(-1), { start: 2, end: 4, height: 100 });  // last row not stretched
+  const sq = justifyRows([{}, { w: 0, h: 0 }, { w: NaN, h: 5 }], 300, 100, 0);
+  assert.ok(sq.every((r) => r.height > 0));
+});

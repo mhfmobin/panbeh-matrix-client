@@ -1024,3 +1024,26 @@ export function handOver<U extends { id: number; album?: { id: string }; done?: 
 
 /** Whether the app shows dark: an explicit theme attribute wins, otherwise the system's preference. */
 export const appDark = (attr: string | undefined, prefersDark: boolean) => attr === "dark" || (attr !== "light" && prefersDark);
+
+export type StickerRef = { url: string; body: string; info?: Record<string, unknown> };
+/** Saved/recent stickers with `s` first, deduped by url, cut to `cap`. */
+export const withSticker = (list: StickerRef[], s: StickerRef, cap: number) => [s, ...list.filter((x) => x.url !== s.url)].slice(0, cap);
+export const withoutSticker = (list: StickerRef[], url: string) => list.filter((x) => x.url !== url);
+/** Drops skin-tone modifiers (U+1F3FB–1F3FF). */
+export const stripTone = (u: string) => u.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "");
+/** Greedy justified rows: fill `width` at `target` height, then scale the row to fit; the last row stays at `target`. Missing/0/NaN size = square. */
+export function justifyRows(sizes: { w?: number; h?: number }[], width: number, target: number, gap: number) {
+  const ar = sizes.map((s) => (s.w! > 0 && s.h! > 0 ? s.w! / s.h! : 1));
+  const rows: { start: number; end: number; height: number }[] = [];
+  let start = 0, sum = 0;
+  ar.forEach((a, i) => {
+    sum += a;
+    const n = i + 1 - start;
+    if (sum * target + gap * (n - 1) >= width) {
+      rows.push({ start, end: i + 1, height: (width - gap * (n - 1)) / sum });
+      start = i + 1; sum = 0;
+    }
+  });
+  if (start < ar.length) rows.push({ start, end: ar.length, height: target });
+  return rows;
+}
