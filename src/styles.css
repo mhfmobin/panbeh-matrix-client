@@ -784,19 +784,7 @@ input[type="password"]:not(:placeholder-shown) { direction: ltr; }
   transition: transform 0.2s, filter 0.15s;
 }
 .fab:hover { filter: brightness(1.08); }
-.fab.open { transform: rotate(90deg); }
-.fab-backdrop { position: absolute; inset: 0; z-index: 30; }
-.fab-menu {
-  position: absolute; inset-inline-end: 20px; bottom: 86px; min-width: 210px; padding: 6px; border-radius: 14px;
-  background: var(--panel); box-shadow: 0 6px 30px rgba(0, 0, 0, 0.22); animation: pop 0.16s ease-out; transform-origin: bottom var(--end);
-}
-.fab-menu button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 12px; border-radius: 10px; font-weight: 500; }
-.fab-menu button:hover { background: var(--hover); }
-.fab-menu svg { color: var(--muted); }
-
-.picker { display: grid; gap: 4px; }
-.picker .search { margin-bottom: 6px; }
-.picker .muted, .sheet > .muted { text-align: center; margin: 16px 0; }
+.sheet > .muted { text-align: center; margin: 16px 0; }
 .user-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 8px; border-radius: 12px; text-align: start; }
 button.user-row { transition: background 0.12s; }
 button.user-row:hover { background: var(--hover); }
@@ -1822,8 +1810,8 @@ img.tint {
 @keyframes skeleton-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* menus and popups leave the way they came */
-.chat-menu-backdrop.closing, .fab-backdrop.closing { animation: fade-out 0.15s ease-in forwards; pointer-events: none; }
-.chat-menu-backdrop.closing > .chat-menu, .fab-backdrop.closing > .fab-menu { animation: pop-out 0.15s ease-in forwards; }
+.chat-menu-backdrop.closing { animation: fade-out 0.15s ease-in forwards; pointer-events: none; }
+.chat-menu-backdrop.closing > .chat-menu { animation: pop-out 0.15s ease-in forwards; }
 .attach-menu.closing, .emoji-panel.closing { animation: pop-out 0.15s ease-in forwards; pointer-events: none; }
 .attach-menu { animation: pop 0.16s var(--ease-out); transform-origin: bottom right; } /* grows from the clip: the right end in RTL */
 :root[dir="ltr"] .attach-menu { transform-origin: bottom left; }
@@ -2472,3 +2460,23 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .person-row > span > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
 .person-row .pick-badge { box-shadow: 0 0 0 2px var(--panel); }
 .person-row > .avatar-wrap { flex: none; display: inline-flex; }
+
+/* ---------- new chat pages (NewChat.tsx): Settings' look, a round fab per page ---------- */
+.ti-page > .fab { inset-inline-end: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 5; }
+.fab:disabled { opacity: 0.7; }
+.fab .spinner { position: static; margin: 0; width: 22px; height: 22px; border-color: rgb(255 255 255 / 0.35); border-top-color: #fff; }
+.nc-fab-gap { height: 96px; }
+.nc-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--c); color: #fff; }
+.nc-name { gap: 14px; padding-block: 14px; }
+.nc-name .avatar-pick { width: 58px; height: 58px; }
+.nc-in { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; padding: 8px 0; font: inherit; color: var(--text); outline: none; unicode-bidi: plaintext; }
+.nc-in::placeholder { color: var(--muted); }
+.nc-in:focus { border-bottom-color: var(--accent); }
+.nc-alias { padding-block: 6px; }
+.nc-alias .alias-input { flex: 1; min-width: 0; }
+.nc-alias .alias-input input { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; padding: 6px 0; color: var(--text); outline: none; font: inherit; }
+.st-sub .chips { padding: 8px 16px 4px; }
+.st-sub .search { margin-inline: 12px; }
+.st-sub .ti-card > h3 { margin-top: 8px; }
+.st-sub .ti-row mark { background: none; color: var(--accent); font-weight: 600; }
+.st-sub > form > .ti-card, .st-sub > .people-step > .ti-card { margin-top: 12px; }
