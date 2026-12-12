@@ -1415,6 +1415,9 @@ button.select-row { width: 100%; }
 .emoji-bksp { position: absolute; right: 0; bottom: 0; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .emoji-bksp:active { transform: scale(0.9); }
 .floating .emoji-grid, .floating .gif-grid { padding-bottom: 56px; } /* the last row clear of the floating bar */
+.sticker-grid .emoji-sec { grid-template-columns: repeat(5, 1fr); } /* 5 square cells per row */
+.emoji-grid.sticker-grid button { height: auto; aspect-ratio: 1; padding: 6px; display: grid; place-items: center; border-radius: 12px; }
+.sticker-grid img, .sticker-grid .shimmer { width: 100%; height: 100%; object-fit: contain; }
 /* categories: recents, the built-in groups in one gray pill, then custom packs; no scrollbar, the edges fade where
    there's more to scroll to (Emoji.tsx sets data-start / data-end) */
 .emoji-cats {
@@ -1479,8 +1482,8 @@ img.tint {
   mask-image: var(--src), var(--src); mask-mode: alpha, luminance; mask-composite: subtract;
   mask-size: contain; mask-position: center; mask-repeat: no-repeat;
 }
-.sticker-grid h4, .pack-grid h4 { grid-column: 1 / -1; margin: 8px 4px 0; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
-.sticker-grid img, .pack-grid img { object-fit: contain; }
+.pack-grid h4 { grid-column: 1 / -1; margin: 8px 4px 0; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
+.pack-grid img { object-fit: contain; }
 .pack-grid { margin: 8px 0; }
 .pack-grid button { grid-template-rows: minmax(0, 1fr) auto; gap: 2px; }
 .pack-grid small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11px * var(--text-scale)); color: var(--muted); }
