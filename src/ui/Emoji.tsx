@@ -96,8 +96,8 @@ export function EmojiPanel({ onEmoji, onClose, room, gifs, stickers, onBackspace
             {tabs && (
               <div className="segmented" data-pill ref={pill} role="tablist">
                 <button role="tab" aria-selected={tab === "emoji"} className={tab === "emoji" ? "on" : ""} onClick={() => setTab("emoji")}>{t("emoji.emoji")}</button>
-                {stickers && <button role="tab" aria-selected={tab === "sticker"} className={tab === "sticker" ? "on" : ""} onClick={() => setTab("sticker")}>{t("emoji.sticker")}</button>}
                 {gifs && <button role="tab" aria-selected={tab === "gif"} className={tab === "gif" ? "on" : ""} onClick={() => setTab("gif")}>{t("emoji.gif")}</button>}
+                {stickers && <button role="tab" aria-selected={tab === "sticker"} className={tab === "sticker" ? "on" : ""} onClick={() => setTab("sticker")}>{t("emoji.sticker")}</button>}
               </div>
             )}
             {bksp && <button className="emoji-bksp" aria-label={t("common.backspace")} title={t("common.backspace")} onMouseDown={(e) => e.preventDefault()} onClick={onBackspace}><Icon name="backspace" size={22} /></button>}
@@ -108,12 +108,16 @@ export function EmojiPanel({ onEmoji, onClose, room, gifs, stickers, onBackspace
   );
 }
 
+const CELL = 44, TITLE = 30; // the grid's cell (px) and a section title's height, for the heights of sections not drawn yet
+
 function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }) {
   useTick(client, [ClientEvent.AccountData, RoomStateEvent.Events]);
   const groups = usePromise(useMemo(loadEmoji, []));
   const [rec] = useState(recent);
-  const [group, setGroup] = useState<number | string>(rec.length ? -1 : 0);
+  const [group, setGroup] = useState<number | string | null>(null); // null: the first section
   const [q, setQ] = useState("");
+  const [cols, setCols] = useState(8);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set()); // lazy sections that have come near the view
   const all = useMemo(() => [...(groups?.values() ?? [])].flat(), [groups]);
   const byU = useMemo(() => new Map(all.map((e) => [e.u, e])), [all]);
   const custom = new Map<string, Emoji[]>(); // pack key → its emoji
@@ -123,15 +127,23 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
   }
   const customByU = new Map([...custom.values()].flat().map((e) => [e.u, e]));
   const term = normalize(q.trim());
-  const list = !groups ? [] : term ? [...[...custom.values()].flat(), ...all].filter((e) => e.search.includes(term)).slice(0, 240)
-    // a custom one's u is "pack:code" (unicode never has a ":"); one whose pack is gone drops out
-    : group === -1 ? rec.flatMap((u) => byU.get(u) ?? customByU.get(u) ?? (u.includes(":") ? [] : { u, name: u, search: "" }))
-    : typeof group === "string" ? custom.get(group) ?? [] : groups.get(group) ?? [];
+  const found = !groups || !term ? [] : [...[...custom.values()].flat(), ...all].filter((e) => e.search.includes(term)).slice(0, 240);
+  // Recent, my custom packs, then the 9 groups: one scroll. lazy: custom pictures, drawn only near the view
+  const recList = rec.flatMap((u) => byU.get(u) ?? customByU.get(u) ?? (u.includes(":") ? [] : { u, name: u, search: "" })); // a custom one's u is "pack:code" (unicode never has a ":"); one whose pack is gone drops out
+  const sections: { key: number | string; title: string; list: Emoji[]; lazy: boolean }[] = !groups ? [] : [
+    ...(recList.length ? [{ key: -1, title: t("emoji.recent"), list: recList, lazy: true }] : []),
+    ...[...custom.entries()].map(([key, list]) => ({ key, title: list[0].custom!.pack.name, list, lazy: true })),
+    ...GROUPS.map(([key, , title]) => ({ key, title, list: groups.get(key) ?? [], lazy: false })),
+  ];
+  const first = sections[0]?.key, cur = group ?? first;
   const packCats = [...custom.values()].map(([e]) => {
     const p = e.custom!.pack;
     return [p.key, <EmoteImg key={p.key} url={p.avatar ?? e.custom!.img.url} alt="" />, p.name] as const;
   });
   const nav = useRef<HTMLElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const lock = useRef(0); // a tapped category's scroll is on its way: the observer keeps quiet till then
+  const goTo = useRef<number | string | null>(null);
   /** Fades the bar's edges where there's more to scroll to; RTL's scrollLeft runs negative. */
   const edges = () => {
     const n = nav.current;
@@ -141,6 +153,12 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
     n.toggleAttribute("data-end", x + n.clientWidth < n.scrollWidth - 1);
   };
   useLayoutEffect(edges, [packCats.length, rec.length]);
+  useLayoutEffect(() => {
+    const g = grid.current!;
+    const ro = new ResizeObserver(() => setCols(Math.max(1, Math.floor(g.clientWidth / CELL))));
+    ro.observe(g);
+    return () => ro.disconnect();
+  }, []);
   // the bar alone: scrollIntoView would scroll the chat too, pulling the composer up while the docked panel still
   // waits off screen under the keyboard
   useEffect(() => {
@@ -148,27 +166,67 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
     if (!n || !b) return;
     const r = b.getBoundingClientRect(), s = n.getBoundingClientRect();
     n.scrollLeft += Math.min(0, r.left - s.left) + Math.max(0, r.right - s.right);
-  }, [group]);
-  const cat = ([g, icon, label]: readonly [number | string, ReactNode, string]) => {
-    const on = !term && g === group;
-    return <button key={g} role="tab" aria-selected={on} className={on ? "on" : ""} title={label} aria-label={label} onClick={() => { setQ(""); setGroup(g); }}>{icon}</button>;
+  }, [cur]);
+  const keys = sections.map((s) => s.key).join("|");
+  useEffect(() => {
+    const root = grid.current!, els = [...root.querySelectorAll<HTMLElement>("section[data-cat]")];
+    if (!els.length) return;
+    // the category row follows the topmost section in view
+    const vis = new Set<Element>();
+    const top = new IntersectionObserver((es) => {
+      for (const e of es) e.isIntersecting ? vis.add(e.target) : vis.delete(e.target);
+      const el = els.find((x) => vis.has(x));
+      if (el && performance.now() > lock.current) setGroup(sections.find((s) => String(s.key) === el.dataset.cat)!.key);
+    }, { root, rootMargin: "-2px 0px 0px 0px" });
+    // custom pictures load once their section is within a screen of the view
+    const near = new IntersectionObserver((es) => {
+      const add = es.filter((e) => e.isIntersecting).map((e) => { near.unobserve(e.target); return (e.target as HTMLElement).dataset.cat!; });
+      if (add.length) setSeen((s) => new Set([...s, ...add]));
+    }, { root, rootMargin: "100% 0px" });
+    for (const el of els) { top.observe(el); if (el.hasAttribute("data-lazy")) near.observe(el); }
+    return () => { top.disconnect(); near.disconnect(); };
+  }, [keys, term]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Scrolls the grid (never the page) so the section's title sits at its top. */
+  const scrollTo = (g: number | string) => {
+    const el = grid.current?.querySelector<HTMLElement>(`section[data-cat="${CSS.escape(String(g))}"]`);
+    if (!el) return;
+    lock.current = performance.now() + 500;
+    grid.current!.scrollTop = el.offsetTop;
   };
+  useLayoutEffect(() => { // a category tapped during a search: the sections are back now
+    if (!term && goTo.current != null) { scrollTo(goTo.current); goTo.current = null; }
+  }, [term, groups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cat = ([g, icon, label]: readonly [number | string, ReactNode, string]) => {
+    const on = !term && g === cur;
+    return <button key={g} role="tab" aria-selected={on} className={on ? "on" : ""} title={label} aria-label={label}
+      onClick={() => { setGroup(g); if (term) { goTo.current = g; setQ(""); } else scrollTo(g); }}>{icon}</button>;
+  };
+  // mousedown default would move focus off the composer: keep its caret where the emoji goes
+  const btn = (e: Emoji) => <button key={e.u} title={e.name} aria-label={e.name} onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(e)}>
+    {e.custom ? <EmoteImg url={e.custom.img.url} alt={e.name} /> : e.u}</button>;
+  const rows = (n: number) => Math.ceil(n / cols) * CELL;
   return (
     <>
       {/* a mouse wheel's vertical turn scrolls the bar sideways, toward its end */}
       <nav className="emoji-cats" role="tablist" ref={nav} onScroll={edges}
         onWheel={(e) => { if (!e.deltaX) nav.current?.scrollBy({ left: getComputedStyle(nav.current).direction === "rtl" ? -e.deltaY : e.deltaY }); }}>
-        {rec.length > 0 && cat([-1, "🕘", t("emoji.recent")])}
+        {recList.length > 0 && cat([-1, "🕘", t("emoji.recent")])}
         {packCats.map(cat)}
         <div className="emoji-groups">{GROUPS.map(cat)}</div>
       </nav>
       <input className="emoji-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("emoji.search")} aria-label={t("emoji.search")} />
-      <div className="emoji-grid" key={term ? "q" : group}>
+      <div className="emoji-grid" ref={grid}>
         {!groups ? <span className="spinner" />
-          : !list.length ? <p className="muted">{t("emoji.none")}</p>
-          // mousedown default would move focus off the composer: keep its caret where the emoji goes
-          : list.map((e) => <button key={e.u} title={e.name} aria-label={e.name} onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(e)}>
-            {e.custom ? <EmoteImg url={e.custom.img.url} alt={e.name} /> : e.u}</button>)}
+          : term ? (found.length ? <div className="emoji-sec">{found.map(btn)}</div> : <p className="muted">{t("emoji.none")}</p>)
+          : sections.map((s) => (
+            <section key={s.key} data-cat={s.key} data-lazy={s.lazy ? "" : undefined}
+              style={s.lazy ? undefined : { containIntrinsicSize: `auto ${TITLE + rows(s.list.length)}px` }}>
+              <h4>{s.title}</h4>
+              <div className="emoji-sec" style={s.lazy && !seen.has(String(s.key)) ? { height: rows(s.list.length) } : undefined}>
+                {(!s.lazy || seen.has(String(s.key))) && s.list.map(btn)}
+              </div>
+            </section>
+          ))}
       </div>
     </>
   );

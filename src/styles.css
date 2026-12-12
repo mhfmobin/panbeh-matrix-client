@@ -1431,8 +1431,12 @@ button.select-row { width: 100%; }
 .emoji-groups button.on, .emoji-groups button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
 .emoji-cats img { width: 26px; height: 26px; object-fit: contain; }
 .emoji-grid, .gif-grid { position: relative; flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; }
-.emoji-grid { grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); }
-.emoji-grid button { height: 38px; font-size: 26px; line-height: 1; border-radius: 8px; }
+.emoji-grid { display: block; } /* one long scroll of sections; 44px cells make 8 per row on a 384px phone */
+.emoji-sec { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.emoji-grid section { content-visibility: auto; }
+.emoji-grid section[data-lazy] { content-visibility: visible; }
+.emoji-grid h4 { margin: 0; padding: 8px 6px 4px; min-height: 30px; box-sizing: border-box; color: var(--muted); font-size: calc(13px * var(--text-scale)); font-weight: 600; }
+.emoji-grid button { height: 44px; font-size: 32px; line-height: 1; border-radius: 8px; }
 .emoji-grid button:hover, .gif-grid button:hover { background: var(--hover); }
 .gif-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: max-content; gap: 4px; } /* auto rows would shrink to fit, overlapping the square buttons */
 .gif-grid button { position: relative; aspect-ratio: 1; padding: 4px; display: grid; place-items: center; border-radius: 10px; overflow: hidden; }
@@ -1448,7 +1452,8 @@ img.emote, span.emote img { height: 1.5em; width: auto; max-width: 4em; object-f
 .room-preview img.emote, .reply-quote img.emote, .composer-mode img.emote, .pinned-text img.emote, .pinned-row img.emote { height: 1.25em; }
 .room-preview .emote.shimmer, .reply-quote .emote.shimmer, .composer-mode .emote.shimmer, .pinned-text .emote.shimmer, .pinned-row .emote.shimmer { width: 1.25em; height: 1.25em; }
 span.emote[data-mxc] { cursor: pointer; }
-.emoji-grid .emote, .mention-room .emote { height: 28px; max-width: 34px; }
+.emoji-grid .emote { height: 32px; max-width: 40px; }
+.mention-room .emote { height: 28px; max-width: 34px; }
 .user-row > .mention-room.emote-sug { background: none; border-radius: 6px; }
 .emoji-cats .emote.shimmer { width: 26px; height: 26px; }
 /* a text box showing custom emoji as images (EmoteInput) */
