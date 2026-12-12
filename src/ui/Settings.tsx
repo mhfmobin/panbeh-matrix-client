@@ -184,7 +184,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
         <input type="radio" name="lang" checked={l === lang} onChange={() => l !== lang && setLang(l)} />
         <span><b>{own}</b><small>{t(`lang.${l}`)}</small></span>
       </label>))}</Card>);
-    if (v === "emoji") return page(t("packs.both"), <MyPacks />);
+    if (v === "emoji") return <MyPacks nav={nav} />;
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
     if (v === "password") return page(t("set.changePassword"), isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />);
     if (v === "link" || v === "link-main") return <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={back} frame={(title, body) => page(title, body)} />;
