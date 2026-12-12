@@ -819,6 +819,14 @@ test("reorderPack in a shared pack keeps the other usage's slot in the list", ()
   assert.deepEqual(out.pack?.["app.panbeh.order"], ["b", "x", "c", "a"]);
   assert.deepEqual(packImages(out, "sticker").map(([k]) => k), ["b", "c", "a"]);
 });
+test("reorderPack: number-like codes keep their place in the list", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const c = { pack: { "app.panbeh.order": ["a", "1", "b"] }, images: { a: img("a"), "1": img("1"), b: img("b") } } as never;
+  const vis = ["a", "1", "b"];
+  assert.deepEqual(reorderPack(c, vis, 2, 0).pack?.["app.panbeh.order"], ["b", "a", "1"]);
+  assert.deepEqual(reorderPack(c, vis, 1, 2).pack?.["app.panbeh.order"], ["a", "b", "1"]);
+  assert.deepEqual(packImages(reorderPack(c, vis, 1, 2), "emoticon").map(([k]) => k), ["a", "b", "1"]);
+});
 test("orderPacks: saved keys first, the rest after in their order, unknown keys ignored", () => {
   const p = (key: string) => ({ key });
   assert.deepEqual(orderPacks([p("r1"), p("r2"), p("r3")], ["r3", "gone", "r1"]).map((x) => x.key), ["r3", "r1", "r2"]);

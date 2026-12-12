@@ -479,8 +479,9 @@ export function withOrder(c: PackContent, codes: string[]): PackContent {
 }
 /** reorderImages on the pack's real order; writes the full order (all usages) so the other usage's slots stay put. */
 export function reorderPack(c: PackContent, visible: string[], from: number, to: number): PackContent {
-  const images = reorderImages(Object.fromEntries(orderedImages(c)), visible, from, to);
-  return withOrder({ ...c, images }, Object.keys(images));
+  const moved = moveItem(visible, from, to), vis = new Set(visible);
+  let k = 0;
+  return withOrder(c, orderedImages(c).map(([key]) => (vis.has(key) ? moved[k++] : key)));
 }
 /** A pack's images usable as `use`: by the image's usage, else the pack's, else both (absent or empty = both, per MSC2545). */
 export const packImages = (p: PackContent, use: Usage): [string, PackImage][] =>

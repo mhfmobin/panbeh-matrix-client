@@ -128,7 +128,7 @@ export function useSortableGrid(box: RefObject<HTMLElement | null>, ids: string[
       },
       onPointerUp: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(true); },
       onPointerCancel: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(false); },
-      onLostPointerCapture: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(true); }, // the tile left the DOM mid-hold
+      onLostPointerCapture: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(false); }, // the tile left the DOM mid-hold
       onContextMenu: (e: { preventDefault(): void }) => { if (d.current) e.preventDefault(); }, // Android long-press menu
       onClickCapture: (e: { stopPropagation(): void; preventDefault(): void }) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); } },
     },

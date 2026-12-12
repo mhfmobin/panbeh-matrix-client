@@ -140,14 +140,20 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   const use = "mine" in pack ? pack.mine : undefined;
   const room = "roomId" in pack ? client.getRoom(pack.roomId) : null;
   const stateKey = "stateKey" in pack ? pack.stateKey : "";
-  const load = (): PackContent => use ? personalPack() : room?.currentState.getStateEvents("im.ponies.room_emotes", stateKey)?.getContent<PackContent>() ?? {};
+  const ev = () => room?.currentState.getStateEvents("im.ponies.room_emotes", stateKey);
+  const load = (): PackContent => use ? personalPack() : ev()?.getContent<PackContent>() ?? {};
   const save = (c: PackContent) => use ? putPersonalPack(c) : putRoomPack(room!, stateKey, c);
   const listOf = (c: PackContent) => use ? packImages(c, use) : orderedImages(c).filter(([, i]) => i?.url?.startsWith("mxc://"));
-  const c = load(), list = listOf(c);
+  const c = load(), base = listOf(c);
+  const [opt, setOpt] = useState<string[] | null>(null); // my drop (the codes in order), shown until the pack reflects it or the save fails
+  const baseIds = base.map(([k]) => k);
+  const optOk = !!opt && opt.length === baseIds.length && opt.every((k) => baseIds.includes(k));
+  const list = optOk ? opt!.map((k) => base.find(([b]) => b === k)!) : base;
+  useEffect(() => { if (opt && (!optOk || opt.join("\n") === baseIds.join("\n"))) setOpt(null); }, [opt, c]);
   const kind = use ?? (c.pack?.usage?.length === 1 ? c.pack.usage[0] : "emoticon"); // a room pack's own kind; mixed counts as emoji
   const full = list.length >= PACK_CAP[kind];
-  // a room pack that was deleted (content {}) or whose room I left: nothing to show
-  const gone = !use && (!room || room.getMyMembership() !== "join" || !(Object.keys(c.images ?? {}).length || c.pack));
+  // a room pack that was deleted (its event has empty content) or whose room I left: nothing to show. No event yet (a new pack still syncing) is an empty pack.
+  const gone = !use && (!room || room.getMyMembership() !== "join" || (!!ev() && !(Object.keys(c.images ?? {}).length || c.pack)));
   const editable = !!use || (!!room && canEditPacks(room));
   const rp = room && !use ? roomPack(room, stateKey, c) : null;
   const name = use ? t(use === "sticker" ? "packs.myStickers" : "packs.myEmoji") : rp?.name ?? "";
@@ -162,11 +168,17 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   const { lifted, props } = useSortableGrid(box, ids, {
     item: "button[data-id]", enabled: editable && !busy,
     onHold: (id) => setSel((s) => new Set(s).add(id)),
-    onMove: (from, to) => run(async () => {
-      const cur = load(), vis = listOf(cur).map(([k]) => k);
-      const a = vis.indexOf(ids[from]), b = vis.indexOf(ids[to]); // by code: the pack may have changed since this render
-      if (a >= 0 && b >= 0) await save(reorderPack(cur, vis, a, b));
-    }),
+    onMove: (from, to) => {
+      setOpt(moveItem(ids, from, to));
+      run(async () => {
+        try {
+          const cur = load(), vis = listOf(cur).map(([k]) => k);
+          const a = vis.indexOf(ids[from]), b = vis.indexOf(ids[to]); // by code: the pack may have changed since this render
+          if (a < 0 || b < 0) return setOpt(null);
+          await save(reorderPack(cur, vis, a, b));
+        } catch (e) { setOpt(null); throw e; }
+      });
+    },
   });
   useEffect(() => { if (gone) nav.back(); }, [gone]);
   if (gone) return null;
@@ -178,8 +190,8 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
     if (!next || next === code) return;
     const cur = load();
     if (Object.hasOwn(cur.images ?? {}, next)) return alertDialog(t("packs.exists", { code: next }));
-    const list = cur.pack?.[ORDER];
-    run(() => save({ ...cur, images: Object.fromEntries(Object.entries(cur.images ?? {}).map(([k, i]) => [k === code ? next : k, i])), ...(list && { pack: { ...cur.pack, [ORDER]: list.map((k) => k === code ? next : k) } }) }));
+    const order = cur.pack?.[ORDER];
+    run(() => save({ ...cur, images: Object.fromEntries(Object.entries(cur.images ?? {}).map(([k, i]) => [k === code ? next : k, i])), ...(order && { pack: { ...cur.pack, [ORDER]: order.filter((k) => k !== next).map((k) => k === code ? next : k) } }) }));
   };
   const without = (cur: PackContent, codes: string[]) => {
     const images = { ...cur.images }, other: Usage = use === "sticker" ? "emoticon" : "sticker";
@@ -189,7 +201,8 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
       if (use && img && packImages({ pack: cur.pack, images: { [code]: img } }, other).length) images[code] = { ...img, usage: [other] };
       else delete images[code];
     }
-    return { ...cur, images };
+    const order = cur.pack?.[ORDER]; // codes that are gone leave the list too, or a later image of that name would jump to the old place
+    return { ...cur, images, ...(order && { pack: { ...cur.pack, [ORDER]: order.filter((k) => Object.hasOwn(images, k)) } }) };
   };
   const remove = async (code: string) => {
     if (!await confirmDialog(t("packs.deleteQ", { code }), { ok: t("common.delete"), danger: true })) return;
@@ -209,15 +222,16 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
     const cur = load();
     return cur.images?.[code] ? save({ ...cur, images: { ...cur.images, [code]: withTint(cur.images[code], v) } }) : Promise.resolve();
   });
+  const kindOf = (i: PackImage): Usage => (i.usage?.length === 1 ? i.usage[0] : kind); // an image's own single usage beats the pack's default
   const take = (code: string) =>
-    addToMyPack(code, c.images![code], kind).then(() => toast(kind === "sticker" ? t("packs.addedSticker") : t("packs.addedEmoji")), (e) => alertDialog(errText(e)));
+    addToMyPack(code, c.images![code], kindOf(c.images![code])).then(() => toast(kindOf(c.images![code]) === "sticker" ? t("packs.addedSticker") : t("packs.addedEmoji")), (e) => alertDialog(errText(e)));
   const renamePack = async () => {
     const next = await promptDialog(t("packs.name"), { ok: t("common.save"), value: name });
     if (next) run(() => { const cur = load(); return save({ ...cur, pack: { ...cur.pack, display_name: next } }); });
   };
   const removePack = async () => {
     if (await confirmDialog(t("packs.deletePackQ", { name }), { ok: t("common.delete"), danger: true }))
-      putRoomPack(room!, stateKey, {}).then(() => rp && isPackGlobal(rp) ? setPackGlobal(rp, false) : undefined).then(nav.back, (e) => alertDialog(errText(e)));
+      putRoomPack(room!, stateKey, {}).then(() => rp && isPackGlobal(rp) ? setPackGlobal(rp, false) : undefined).catch((e) => alertDialog(errText(e))); // the page goes back by itself once the pack is gone
   };
   const tick = (code: string) => setSel((s) => { const n = new Set(s); if (!n.delete(code)) n.add(code); return n; });
 
@@ -251,7 +265,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
           <div className="ti-av"><span className="device-box big">{pic ? <EmoteImg url={pic} alt="" className="" sticker={kind === "sticker"} /> : <Icon name="smile" />}</span></div>
           <div className="ti-name"><h1 dir="auto">{name}</h1><div className="sub">{sub}</div></div>
         </section>
-        {rp && <Card><GlobalSwitch pack={rp} st /></Card>}
+        {rp && <Card><GlobalSwitch pack={rp} /></Card>}
         {editable && kind !== "sticker" && <Card hint={t("packs.tintHint")}>
           <SelectRow title={t("packs.tint")} value={c.pack?.[TINT] ?? "auto"} options={TINTS} disabled={busy} onChange={tintPack} />
         </Card>}
@@ -269,7 +283,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
               return (
                 <button key={code} data-id={code} title={`:${code}:`} className={(on ? "selected " : "") + (lifted === code ? "lifted" : "")}
                   onClick={() => (sel ? tick(code) : setSheet(code))}>
-                  <EmoteImg url={i.url} alt="" className="" sticker={kind === "sticker"} />
+                  <EmoteImg url={i.url} alt="" className="" sticker={kindOf(i) === "sticker"} />
                   {sel && <span className="sel-check">{on && <Icon name="check" size={14} />}</span>}
                 </button>
               );
@@ -283,7 +297,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
       {menuUi}
       {pick && <ReviewSheet {...pick} kind={kind} use={use} load={load} save={save} onClose={() => setPick(null)} />}
       {sheet && sheetImg && !sel && (
-        <ImageSheet code={sheet} img={sheetImg} kind={kind} mine={!!use} editable={editable}
+        <ImageSheet code={sheet} img={sheetImg} kind={kindOf(sheetImg)} mine={!!use} editable={editable}
           onTake={() => void take(sheet)} onRename={() => void rename(sheet)} onTint={(v) => tintImage(sheet, v)} onDelete={() => void remove(sheet)} onClose={() => setSheet(null)} />
       )}
     </>
@@ -314,7 +328,7 @@ export function PackRows({ packs, onOpen, onMove }: { packs: PackRowData[]; onOp
 
 /** A chat pack as a row; `chat` adds its chat's name. */
 function roomRow(p: Pack, chat = false): PackRowData {
-  const imgs = Object.values(p.content.images ?? {}).filter((i) => i?.url?.startsWith("mxc://"));
+  const imgs = orderedImages(p.content).map(([, i]) => i).filter((i) => i?.url?.startsWith("mxc://"));
   const one = p.content.pack?.usage?.length === 1 ? p.content.pack.usage[0] : null;
   return { key: p.key, ref: { roomId: p.roomId!, stateKey: p.stateKey! }, name: p.name, kind: one ? KIND[one] : t("packs.both"), count: imgs.length, pic: p.avatar, strip: imgs.slice(0, 5).map((i) => i.url), sub: chat ? client.getRoom(p.roomId!)?.name : undefined, sticker: one === "sticker" };
 }
@@ -345,15 +359,10 @@ export function EmojiManager({ open }: { open: (r: PackRef) => void }) {
   );
 }
 
-function GlobalSwitch({ pack, sub, st }: { pack: Pack; sub?: string; st?: boolean }) {
+function GlobalSwitch({ pack }: { pack: Pack }) {
   const [busy, setBusy] = useState(false);
   const change = (on: boolean) => { setBusy(true); setPackGlobal(pack, on).catch((er) => alertDialog(errText(er))).finally(() => setBusy(false)); };
-  if (st) return <SwitchRow title={sub ? pack.name : t("packs.global")} sub={sub ?? t("packs.globalHint")} checked={isPackGlobal(pack)} disabled={busy} onChange={change} />;
-  return (
-    <label className="switch-row"><span>{sub ? pack.name : t("packs.global")}<small>{sub ?? t("packs.globalHint")}</small></span>
-      <input type="checkbox" role="switch" disabled={busy} checked={isPackGlobal(pack)}
-        onChange={(e) => { setBusy(true); setPackGlobal(pack, e.target.checked).catch((er) => alertDialog(errText(er))).finally(() => setBusy(false)); }} /></label>
-  );
+  return <SwitchRow title={t("packs.global")} sub={t("packs.globalHint")} checked={isPackGlobal(pack)} disabled={busy} onChange={change} />;
 }
 
 /** Room info: the chat's packs. Anyone can browse them, take images and turn them on everywhere; those allowed edit them. */
