@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, type MatrixEvent } from "matrix-js-sdk";
 import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, whenSynced, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
-import { byListOrder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
+import { applyFolderOrder, BASE_FOLDERS, byListOrder, type Folder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
 import { snapRow, type SnapRow } from "./listSnapshot.ts";
 import { ARCHIVED, hasTag, isMarkedUnread, PINNED, unreadCount } from "./chats.ts";
 import { isMuted } from "./notify.ts";
@@ -139,6 +139,20 @@ const ROOM_LIST_EVENTS = [
 /** kept: the row as last saved (listSnapshot.ts), standing in for a last message that's decrypting again or not found yet. */
 export type RoomRow = RoomInfo & { room: Room; last?: MatrixEvent; ts: number; invite: boolean; pinned: boolean; draft?: Draft; kept?: SnapRow };
 
+/** top-level = not a child of another joined space */
+const topSpaces = (joined: Room[]) => {
+  const nested = new Set(joined.flatMap((s) => spaceChildren(s.roomId)));
+  return joined.filter((s) => !nested.has(s.roomId));
+};
+
+/** The folder tabs, in the saved order: the built-in ones, then each joined top-level space. */
+export function useFolders(): Folder[] {
+  useTick(client, ROOM_LIST_EVENTS); // not useRooms: that builds every row, and the list already does
+  const spaces = topSpaces(client.getVisibleRooms().filter((r) => r.isSpaceRoom() && r.getMyMembership() === "join"));
+  const [order] = useFolderOrder();
+  return applyFolderOrder([...BASE_FOLDERS, ...spaces.map((s) => ({ id: s.roomId, label: s.name }))], order);
+}
+
 export function useRooms() {
   useTick(client, ROOM_LIST_EVENTS);
   useSyncExternalStore(onFound, foundVersion);
@@ -147,12 +161,9 @@ export function useRooms() {
   const direct = client.getAccountData(EventType.Direct)?.getContent<Record<string, string[]>>() ?? {};
   const dmIds = new Set(Object.values(direct).flat());
 
-  const spaces = all.filter((r) => r.isSpaceRoom() && r.getMyMembership() === "join");
+  const topLevel = topSpaces(all.filter((r) => r.isSpaceRoom() && r.getMyMembership() === "join"));
   const membership = new Map<string, string[]>();
-  // top-level = not a child of another joined space
-  const nested = new Set(spaces.flatMap((s) => spaceChildren(s.roomId)));
-  const topSpaces = spaces.filter((s) => !nested.has(s.roomId));
-  for (const s of topSpaces) for (const id of spaceRooms(s.roomId, spaceChildren)) membership.set(id, [...(membership.get(id) ?? []), s.roomId]);
+  for (const s of topLevel) for (const id of spaceRooms(s.roomId, spaceChildren)) membership.set(id, [...(membership.get(id) ?? []), s.roomId]);
 
   const me = client.getUserId()!;
   // space invites are listed like any invite; joined spaces become folders instead
@@ -184,7 +195,7 @@ export function useRooms() {
     };
   });
   rows.sort(byListOrder);
-  return { rows, spaces: topSpaces };
+  return { rows, spaces: topLevel };
 }
 
 // ---------- a chat's last message when its loaded events hold none ----------
