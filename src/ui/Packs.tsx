@@ -2,11 +2,11 @@ import { t } from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClientEvent, RoomStateEvent, type Room } from "matrix-js-sdk";
-import { addToMyPack, canEditPacks, client, isPackGlobal, personalPack, putPersonalPack, putRoomPack, roomPack, roomPacks, setPackGlobal, uploadEmote, type Pack } from "../matrix.ts";
+import { addToMyPack, canEditPacks, client, isPackGlobal, personalPack, putPersonalPack, prepEmote, putRoomPack, roomPack, roomPacks, setPackGlobal, upPrepped, type Pack } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
-import { cleanCode, codeFrom, freeCode, PACK_CAP, packImages, reorderImages, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
+import { cleanCode, codeErrors, codeFrom, freeCode, PACK_CAP, packImages, reorderImages, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { errText, toast } from "./common.tsx";
+import { errText, Sheet, toast } from "./common.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 import { EmoteImg } from "./Emoji.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
@@ -57,6 +57,77 @@ function ImageSheet({ code, img, kind, mine, editable, onTake, onRename, onTint,
     document.body);
 }
 
+type Prepped = Awaited<ReturnType<typeof prepEmote>>;
+type Rv = { key: number; name: string; url: string; code: string; prep?: Prepped; err?: string; fail?: string }; // err: the file can't be used; fail: its upload failed (retry allowed)
+
+/** Review before upload: one row per file with its shortcode to check. Rows with an error aren't uploaded; the rest go up one by one
+ *  and are saved together (the pack is re-read right before). A file that fails to upload stays here with its error. */
+function ReviewSheet({ files, skipped, kind, use, load, save, onClose }: {
+  files: File[]; skipped: number; kind: Usage; use?: Usage;
+  load: () => PackContent; save: (c: PackContent) => Promise<unknown>; onClose: () => void;
+}) {
+  const [rows, setRows] = useState<Rv[]>(() => {
+    const taken: Record<string, unknown> = { ...load().images };
+    return files.map((f, key) => { const code = freeCode(codeFrom(f.name), taken); taken[code] = 1; return { key, name: f.name, url: URL.createObjectURL(f), code }; });
+  });
+  const [busy, setBusy] = useState(false);
+  const urls = useRef<string[]>([]);
+  urls.current = rows.map((r) => r.url);
+  useEffect(() => () => urls.current.forEach(URL.revokeObjectURL), []);
+  const set = (key: number, d: Partial<Rv>) => setRows((rs) => rs.map((r) => r.key === key ? { ...r, ...d } : r));
+  useEffect(() => {
+    files.forEach((f, key) => prepEmote(f, kind).then((prep) => set(key, { prep }), (e) => set(key, { err: errText(e) })));
+  }, []);
+  const taken = load().images ?? {};
+  const ce = codeErrors(rows.map((r) => r.code), taken);
+  const msg = (r: Rv, i: number) => r.err ?? r.fail ?? (ce[i] === "exists" ? t("packs.exists", { code: cleanCode(r.code) }) : ce[i] === "empty" ? t("packs.codeEmpty") : ce[i] === "dup" ? t("packs.codeDup") : null);
+  const ready = rows.filter((r, i) => !(r.err || ce[i]) && r.prep);
+  const upload = async () => {
+    setBusy(true);
+    const done: { key: number; code: string; img: PackImage }[] = [];
+    try {
+      for (const r of ready) {
+        try { done.push({ key: r.key, code: r.code, img: await upPrepped(r.prep!) }); }
+        catch (e) { set(r.key, { fail: errText(e) }); }
+      }
+      if (done.length) {
+        const cur = load(), images = { ...cur.images };
+        for (const d of done) images[freeCode(cleanCode(d.code), images)] = { ...d.img, ...(use && { usage: [use] }) };
+        await save({ ...cur, images });
+        const gone = new Set(done.map((d) => d.key));
+        const left = rows.filter((r) => !gone.has(r.key));
+        gone.forEach((k) => URL.revokeObjectURL(rows.find((r) => r.key === k)!.url));
+        setRows(left);
+        if (!left.length) onClose();
+      }
+    } catch (e) { alertDialog(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet title={t("packs.addImage")} onClose={onClose}>
+      <p className="muted">{t("packs.reviewHint")}</p>
+      {skipped > 0 && <p className="error">{t("packs.fullSkipped", { count: skipped, max: PACK_CAP[kind] })}</p>}
+      {rows.map((r, i) => {
+        const m = msg(r, i);
+        return (
+          <div key={r.key} className="user-row rv-row">
+            <span className="device-box"><img src={r.url} alt="" /></span>
+            <span className="form">
+              <input dir="ltr" value={r.code} disabled={busy} aria-label={t("packs.shortcode")} onChange={(e) => set(r.key, { code: e.target.value, fail: undefined })} />
+              {m && <p className="error">{m}</p>}
+            </span>
+          </div>
+        );
+      })}
+      <p className="muted rv-hint">{t("packs.shortcodeHint")}</p>
+      <div className="sheet-foot">
+        <button className="primary" disabled={busy || !ready.length} onClick={() => void upload()}>
+          {busy ? <span className="spinner" /> : t("packs.uploadN", { count: ready.length })}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 /** A pack's page: its images (add, rename, delete, reorder, take one into mine) and the pack's own settings.
  *  `mine`: my emoji or my stickers, the one personal pack seen as one use. Every save re-reads the pack first, so another
  *  device's edit made meanwhile isn't overwritten. */
@@ -80,6 +151,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState<Set<string> | null>(null); // Select mode: the ticked codes
   const [sheet, setSheet] = useState<string | null>(null);
+  const [pick, setPick] = useState<{ files: File[]; skipped: number } | null>(null); // files being reviewed before upload
   const [openMenu, menuUi] = useMenu();
   const box = useRef<HTMLDivElement>(null);
   const ids = list.map(([code]) => code);
@@ -97,21 +169,6 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
 
   const run = (fn: () => Promise<unknown>) => { setBusy(true); fn().catch((e) => alertDialog(errText(e))).finally(() => setBusy(false)); };
 
-  /** Files that don't fit the pack or can't be used are skipped and listed; the rest still go in. */
-  const add = (files: File[]) => run(async () => {
-    const fits = files.slice(0, Math.max(0, PACK_CAP[kind] - list.length)), errors: string[] = [];
-    if (fits.length < files.length) errors.push(t("packs.fullSkipped", { count: files.length - fits.length, max: PACK_CAP[kind] }));
-    const up = [];
-    for (const f of fits) {
-      try { up.push({ name: f.name, img: await uploadEmote(f, kind) }); } catch (e) { errors.push(`${f.name}: ${errText(e)}`); }
-    }
-    if (up.length) {
-      const cur = load(), images = { ...cur.images };
-      for (const { name, img } of up) images[freeCode(codeFrom(name), images)] = { ...img, ...(use && { usage: [use] }) };
-      await save({ ...cur, images });
-    }
-    if (errors.length) alertDialog(errors.join("\n"));
-  });
   const rename = async (code: string) => {
     const next = await promptDialog(t("packs.shortcode"), { value: code, ok: t("common.save"), filter: (v) => cleanCode(v), hint: t("packs.shortcodeHint") });
     if (!next || next === code) return;
@@ -198,7 +255,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
             {editable && !full && (
               <label className="pack-add" title={t("packs.addImage")} aria-label={t("packs.addImage")}>
                 <input type="file" accept="image/*" multiple hidden disabled={busy}
-                  onChange={(e) => { const f = [...e.target.files!]; e.target.value = ""; if (f.length) add(f); }} />
+                  onChange={(e) => { const f = [...e.target.files!]; e.target.value = ""; if (f.length) { const room = Math.max(0, PACK_CAP[kind] - list.length); setPick({ files: f.slice(0, room), skipped: f.length - Math.min(f.length, room) }); } }} />
                 {busy ? <span className="spinner" /> : <Icon name="plus" />}
               </label>
             )}
@@ -219,6 +276,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
         <div className="ti-gap" />
       </Scroll>
       {menuUi}
+      {pick && <ReviewSheet {...pick} kind={kind} use={use} load={load} save={save} onClose={() => setPick(null)} />}
       {sheet && sheetImg && !sel && (
         <ImageSheet code={sheet} img={sheetImg} kind={kind} mine={!!use} editable={editable}
           onTake={() => void take(sheet)} onRename={() => void rename(sheet)} onTint={(v) => tintImage(sheet, v)} onDelete={() => void remove(sheet)} onClose={() => setSheet(null)} />
