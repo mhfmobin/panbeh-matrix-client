@@ -128,7 +128,9 @@ export function useSortableGrid(box: RefObject<HTMLElement | null>, ids: string[
       },
       onPointerUp: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(true); },
       onPointerCancel: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(false); },
-      onLostPointerCapture: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer) end(false); }, // the tile left the DOM mid-hold
+      // the tile itself lost the pointer (it left the DOM mid-hold). Not its image: a finger's wobble hands the touch to the <img>
+      // (implicit capture), and our capture on the tile then takes it from the image, which was cancelling every real drag
+      onLostPointerCapture: (e: PointerEvent) => { if (e.pointerId === d.current?.pointer && e.target === d.current.el) end(false); },
       onContextMenu: (e: { preventDefault(): void }) => { if (d.current) e.preventDefault(); }, // Android long-press menu
       onClickCapture: (e: { stopPropagation(): void; preventDefault(): void }) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); } },
     },

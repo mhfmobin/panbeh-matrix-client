@@ -2414,8 +2414,10 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .ti-row > .st-rd { color: #fff; }
 .st-dev > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
 .st-dev > span > small { text-align: start; }
-.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; }
-.st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-up 0.2s ease-out; outline: none; }
+.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; animation: fade 0.2s ease-out; }
+.st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-rise 0.22s var(--ease-out); outline: none; }
+/* the shade fades in as the sheet rises, solid, from the bottom edge: the close (sheet-down + fade-out) in reverse, no dark flash first */
+@keyframes sheet-rise { from { transform: translateY(100%); } }
 .st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
 .st-sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 10px; }
 .st-sheet .ti-row { min-height: 48px; }
