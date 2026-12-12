@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { ClientEvent, RoomStateEvent, type Room } from "matrix-js-sdk";
 import { addToMyPack, canEditPacks, client, isPackGlobal, packOrder, packsFor, personalPack, setPackOrder, putPersonalPack, prepEmote, putRoomPack, roomPack, roomPacks, setPackGlobal, upPrepped, type Pack } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
-import { cleanCode, codeErrors, codeFrom, freeCode, moveItem, orderPacks, PACK_CAP, packImages, reorderImages, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
+import { cleanCode, codeErrors, codeFrom, freeCode, moveItem, ORDER, orderedImages, orderPacks, PACK_CAP, packImages, reorderPack, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { errText, Sheet, toast } from "./common.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
@@ -94,8 +94,10 @@ function ReviewSheet({ files, skipped, kind, use, load, save, onClose }: {
       }
       if (done.length) {
         const cur = load(), images = { ...cur.images };
-        for (const d of done) images[freeCode(cleanCode(d.code), images)] = { ...d.img, ...(use && { usage: [use] }) };
-        await save({ ...cur, images });
+        const added: string[] = [];
+        for (const d of done) { const code = freeCode(cleanCode(d.code), images); images[code] = { ...d.img, ...(use && { usage: [use] }) }; added.push(code); }
+        const list = cur.pack?.[ORDER];
+        await save({ ...cur, images, ...(list && { pack: { ...cur.pack, [ORDER]: [...list, ...added] } }) });
         const gone = new Set(done.map((d) => d.key));
         const left = latest.current.filter((r) => !gone.has(r.key));
         latest.current.forEach((r) => gone.has(r.key) && URL.revokeObjectURL(r.url));
@@ -140,7 +142,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   const stateKey = "stateKey" in pack ? pack.stateKey : "";
   const load = (): PackContent => use ? personalPack() : room?.currentState.getStateEvents("im.ponies.room_emotes", stateKey)?.getContent<PackContent>() ?? {};
   const save = (c: PackContent) => use ? putPersonalPack(c) : putRoomPack(room!, stateKey, c);
-  const listOf = (c: PackContent) => use ? packImages(c, use) : Object.entries(c.images ?? {}).filter(([, i]) => i?.url?.startsWith("mxc://"));
+  const listOf = (c: PackContent) => use ? packImages(c, use) : orderedImages(c).filter(([, i]) => i?.url?.startsWith("mxc://"));
   const c = load(), list = listOf(c);
   const kind = use ?? (c.pack?.usage?.length === 1 ? c.pack.usage[0] : "emoticon"); // a room pack's own kind; mixed counts as emoji
   const full = list.length >= PACK_CAP[kind];
@@ -163,7 +165,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
     onMove: (from, to) => run(async () => {
       const cur = load(), vis = listOf(cur).map(([k]) => k);
       const a = vis.indexOf(ids[from]), b = vis.indexOf(ids[to]); // by code: the pack may have changed since this render
-      if (a >= 0 && b >= 0) await save({ ...cur, images: reorderImages(cur.images ?? {}, vis, a, b) });
+      if (a >= 0 && b >= 0) await save(reorderPack(cur, vis, a, b));
     }),
   });
   useEffect(() => { if (gone) nav.back(); }, [gone]);
@@ -176,7 +178,8 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
     if (!next || next === code) return;
     const cur = load();
     if (Object.hasOwn(cur.images ?? {}, next)) return alertDialog(t("packs.exists", { code: next }));
-    run(() => save({ ...cur, images: Object.fromEntries(Object.entries(cur.images ?? {}).map(([k, i]) => [k === code ? next : k, i])) }));
+    const list = cur.pack?.[ORDER];
+    run(() => save({ ...cur, images: Object.fromEntries(Object.entries(cur.images ?? {}).map(([k, i]) => [k === code ? next : k, i])), ...(list && { pack: { ...cur.pack, [ORDER]: list.map((k) => k === code ? next : k) } }) }));
   };
   const without = (cur: PackContent, codes: string[]) => {
     const images = { ...cur.images }, other: Usage = use === "sticker" ? "emoticon" : "sticker";
@@ -214,7 +217,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   };
   const removePack = async () => {
     if (await confirmDialog(t("packs.deletePackQ", { name }), { ok: t("common.delete"), danger: true }))
-      putRoomPack(room!, stateKey, {}).then(nav.back, (e) => alertDialog(errText(e)));
+      putRoomPack(room!, stateKey, {}).then(() => rp && isPackGlobal(rp) ? setPackGlobal(rp, false) : undefined).then(nav.back, (e) => alertDialog(errText(e)));
   };
   const tick = (code: string) => setSel((s) => { const n = new Set(s); if (!n.delete(code)) n.add(code); return n; });
 
@@ -236,7 +239,7 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
       ) : (
         <Bar nav={nav} title={name} sub={sub}>
           {editable && <button className="icon-btn" aria-label={t("common.more")} onClick={(e) => openMenu(e, <>
-            <Item icon="select" label={t("packs.select")} onClick={() => setSel(new Set())} />
+            {list.length > 0 && <Item icon="select" label={t("packs.select")} onClick={() => setSel(new Set())} />}
             {rp && <Item icon="edit" label={t("packs.rename")} onClick={() => void renamePack()} />}
             {list.length > 0 && <Item icon="trash" label={t("packs.deleteAll")} danger onClick={() => void removeAll()} />}
             {rp && <Item icon="trash" label={t("packs.delete")} danger onClick={() => void removePack()} />}
@@ -337,7 +340,7 @@ export function EmojiManager({ open }: { open: (r: PackRef) => void }) {
       <PackRows packs={[mineRow("emoticon"), mineRow("sticker")]} onOpen={open} />
       {rows.length > 0 && <h3 className="st-h">{t("packs.roomPacks")}</h3>}
       {rows.length > 0 && <PackRows packs={rows} onOpen={open} onMove={move} />}
-      <p className="ti-note">{t("packs.emojiHelpA")}<code>{t("packs.codeName")}</code>{t("packs.emojiHelpB")} {t("packs.stickerHelp")}</p>
+      <p className="ti-note">{t("packs.emojiHelpA")}<code><bdi dir="ltr">{t("packs.codeName")}</bdi></code>{t("packs.emojiHelpB")} {t("packs.stickerHelp")}</p>
     </>
   );
 }
@@ -367,10 +370,10 @@ export function RoomPacks({ room, open }: { room: Room; open: (stateKey: string)
     <button className="ti-row st-acc accent" onClick={() => void create(use)}><i className="st-sq" style={{ "--c": "var(--accent)" } as React.CSSProperties}><Icon name="plus" size={20} /></i><span><b>{label}</b></span></button>
   );
   return (
-    <>
+    <div className="pk-room">
       {packs.length === 0 && <p className="muted">{t("packs.none")}</p>}
       {packs.length > 0 && <PackRows packs={packs.map((p) => roomRow(p))} onOpen={(r) => "stateKey" in r && open(r.stateKey)} />}
       {edit && <div className="ti-card">{add("emoticon", t("packs.newEmoji"))}{add("sticker", t("packs.newSticker"))}</div>}
-    </>
+    </div>
   );
 }

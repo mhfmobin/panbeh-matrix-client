@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, orderPacks, codeErrors, nearestSlot } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -797,6 +797,27 @@ test("reorderImages moves inside the visible slots only", () => {
   assert.deepEqual(Object.keys(out), ["c", "x", "a", "b"]);
   assert.equal(out.c.url, "mxc://s/c");
   assert.deepEqual(Object.keys(reorderImages(images, ["a", "b", "c"], 0, 0)), ["a", "x", "b", "c"]);
+});
+test("packImages follows the order list: unlisted after, stale ignored", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const p = { pack: { "app.panbeh.order": ["c", "gone", "a"] }, images: { a: img("a"), b: img("b"), c: img("c"), d: img("d") } } as never;
+  assert.deepEqual(packImages(p, "sticker").map(([k]) => k), ["c", "a", "b", "d"]);
+  assert.deepEqual(orderedImages(p).map(([k]) => k), ["c", "a", "b", "d"]);
+});
+test("withOrder sets the list and the key order", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const out = withOrder({ images: { a: img("a"), b: img("b") } }, ["b", "a"]);
+  assert.deepEqual(out.pack?.["app.panbeh.order"], ["b", "a"]);
+  assert.deepEqual(Object.keys(out.images!), ["b", "a"]);
+});
+test("reorderPack in a shared pack keeps the other usage's slot in the list", () => {
+  const img = (u: string, usage?: ("sticker" | "emoticon")[]) => ({ url: "mxc://s/" + u, usage });
+  // server sorted keys; the list says c, x, a, b (x is the other usage)
+  const c = { pack: { "app.panbeh.order": ["c", "x", "a", "b"] }, images: { a: img("a"), b: img("b"), c: img("c"), x: img("x", ["emoticon"]) } } as never;
+  const vis = packImages(c, "sticker").map(([k]) => k); // c a b
+  const out = reorderPack(c, vis, 2, 0); // b to the front
+  assert.deepEqual(out.pack?.["app.panbeh.order"], ["b", "x", "c", "a"]);
+  assert.deepEqual(packImages(out, "sticker").map(([k]) => k), ["b", "c", "a"]);
 });
 test("orderPacks: saved keys first, the rest after in their order, unknown keys ignored", () => {
   const p = (key: string) => ({ key });

@@ -1102,7 +1102,7 @@ export function packsFor(room?: Room): Pack[] {
     if (r?.getMyMembership() !== "join") continue;
     for (const k of Object.keys(keys)) {
       const c = r.currentState.getStateEvents(ROOM_EMOTES, k)?.getContent<PackContent>();
-      if (c && !list.some((p) => p.key === id + "|" + k)) on.push(roomPack(r, k, c));
+      if (c && (Object.keys(c.images ?? {}).length || c.pack) && !list.some((p) => p.key === id + "|" + k)) on.push(roomPack(r, k, c));
     }
   }
   return [...list, ...orderPacks(on, packOrder())];

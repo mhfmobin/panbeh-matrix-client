@@ -2530,3 +2530,11 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .ti-row > .pk-grip { flex: none; color: var(--muted); display: grid; padding: 8px; margin: -8px; touch-action: none; user-select: none; }
 .pk-row .device-box img { padding: 7px; box-sizing: border-box; }
 .ti-card.lift { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); position: relative; z-index: 3; }
+
+/* chat info > packs: each pack and the "new pack" rows are cards of their own, not rows inside the page card */
+.ti-body:has(> .pk-room) { margin: 0; padding: 0; background: none; border-radius: 0; }
+.pk-room .ti-row { position: relative; padding-inline: 20px; }
+.pk-room .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; }
+/* pack names sit on their own script's side of the row */
+.pk-row > span > :is(b, small) { text-align: var(--start); }
+.pk-row > span > b { unicode-bidi: plaintext; }

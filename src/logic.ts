@@ -447,7 +447,9 @@ export type Usage = "emoticon" | "sticker";
 export type Tint = "auto" | "always" | "never";
 export const TINT = "app.panbeh.tint";
 export type PackImage = { url: string; body?: string; info?: Record<string, unknown>; usage?: Usage[]; [TINT]?: Tint };
-export type PackContent = { pack?: { display_name?: string; avatar_url?: string; usage?: Usage[]; [TINT]?: Tint }; images?: Record<string, PackImage> };
+/** Our own explicit image order (shortcodes): some servers sort JSON keys, so key order alone can't hold it. */
+export const ORDER = "app.panbeh.order";
+export type PackContent = { pack?: { display_name?: string; avatar_url?: string; usage?: Usage[]; [TINT]?: Tint; [ORDER]?: string[] }; images?: Record<string, PackImage> };
 /** The image's own setting, else its pack's, else "auto". */
 export const tintOf = (p: PackContent, i: PackImage): Tint => i[TINT] ?? p.pack?.[TINT] ?? "auto";
 /** "auto"'s test on RGBA pixels (not premultiplied): ≥95% of what's visible is gray, and it's dark on average,
@@ -463,9 +465,26 @@ export function isDarkMono(px: ArrayLike<number>) {
   }
   return n > 0 && gray / n >= 0.95 && lum / n < 0.4;
 }
+/** All of a pack's images: the ORDER list first (stale codes ignored), the unlisted after in key order. */
+export function orderedImages(p: PackContent): [string, PackImage][] {
+  const all = Object.entries(p.images ?? {}), list = p.pack?.[ORDER];
+  if (!Array.isArray(list)) return all;
+  const rank = new Map(list.map((k, i) => [k, i] as const));
+  return [...all.filter(([k]) => rank.has(k)).sort((a, b) => rank.get(a[0])! - rank.get(b[0])!), ...all.filter(([k]) => !rank.has(k))];
+}
+/** Sets the ORDER list, and the key order of `images` to match (for servers that keep it). */
+export function withOrder(c: PackContent, codes: string[]): PackContent {
+  const images = c.images ?? {}, keys = codes.filter((k) => Object.hasOwn(images, k));
+  return { ...c, pack: { ...c.pack, [ORDER]: codes }, images: Object.fromEntries([...keys, ...Object.keys(images).filter((k) => !keys.includes(k))].map((k) => [k, images[k]])) };
+}
+/** reorderImages on the pack's real order; writes the full order (all usages) so the other usage's slots stay put. */
+export function reorderPack(c: PackContent, visible: string[], from: number, to: number): PackContent {
+  const images = reorderImages(Object.fromEntries(orderedImages(c)), visible, from, to);
+  return withOrder({ ...c, images }, Object.keys(images));
+}
 /** A pack's images usable as `use`: by the image's usage, else the pack's, else both (absent or empty = both, per MSC2545). */
 export const packImages = (p: PackContent, use: Usage): [string, PackImage][] =>
-  Object.entries(p.images ?? {}).filter(([, i]) => {
+  orderedImages(p).filter(([, i]) => {
     if (typeof i?.url !== "string" || !i.url.startsWith("mxc://")) return false;
     const u = i.usage?.length ? i.usage : p.pack?.usage?.length ? p.pack.usage : null;
     return !u || u.includes(use);
