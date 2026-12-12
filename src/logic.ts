@@ -161,6 +161,14 @@ export function normalizeServer(input: string) {
 /** Full Matrix user ID, e.g. "@alice:example.org" (worth a direct profile lookup). */
 export const isUserId = (s: string) => /^@[^\s:]+:[^\s:]+(:\d+)?$/.test(s.trim());
 
+/** The Matrix ID to look up directly for a search term: a full ID as typed, a bare username on my server, or null. */
+export function userCandidate(term: string, myServer: string): string | null {
+  const t = term.trim();
+  if (isUserId(t)) return t;
+  const local = t.replace(/^@/, "").toLowerCase();
+  return /^[a-z0-9._=\-/+]+$/.test(local) ? `@${local}:${myServer}` : null;
+}
+
 /** A failed profile lookup: the server says there's no such user ("missing"), or it can't say (down, federation, lookups limited). */
 export const profileGap = (e: unknown): "missing" | "unknown" =>
   (e as { errcode?: string })?.errcode === "M_NOT_FOUND" || (e as { httpStatus?: number })?.httpStatus === 404 ? "missing" : "unknown";
