@@ -2480,3 +2480,16 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sub .ti-card > h3 { margin-top: 8px; }
 .st-sub .ti-row mark { background: none; color: var(--accent); font-weight: 600; }
 .st-sub > form > .ti-card, .st-sub > .people-step > .ti-card { margin-top: 12px; }
+
+/* ---------- forward page (Forward.tsx) ---------- */
+.fw-tabs { margin-top: 4px; }
+.fw-tabs button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.fw-list { margin-top: 8px; padding-block: 4px; background: var(--panel); min-height: 100%; }
+.fw-list .pick-badge { box-shadow: 0 0 0 2px var(--panel); }
+.ti-page > .fw-bar {
+  position: absolute; inset-inline: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+}
+@media (prefers-reduced-transparency: reduce) { .ti-page > .fw-bar { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.fw-bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(14px * var(--text-scale)); }
+.fw-bar > button.primary { flex: none; }

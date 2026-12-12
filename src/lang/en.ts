@@ -89,6 +89,7 @@ export default {
   "common.copyLink": "Copy link",
   "common.share": "Share",
   "forward.title": "Forward to…",
+  "forward.nameSep": ", ",
   "common.search": "Search",
   "common.sending": "Sending…",
   "forward.sendTo": "Send to {count} chats",

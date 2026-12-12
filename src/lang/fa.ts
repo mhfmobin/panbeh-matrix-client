@@ -81,6 +81,7 @@ export default {
   "common.copyLink": "کپی پیوند",
   "common.share": "اشتراک‌گذاری",
   "forward.title": "هدایت به…",
+  "forward.nameSep": "، ",
   "common.search": "جستجو",
   "common.sending": "در حال ارسال…",
   "forward.sendTo": "ارسال به {count} گفتگو",
