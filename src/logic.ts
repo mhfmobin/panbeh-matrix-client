@@ -483,6 +483,12 @@ export function reorderPack(c: PackContent, visible: string[], from: number, to:
   let k = 0;
   return withOrder(c, orderedImages(c).map(([key]) => (vis.has(key) ? moved[k++] : key)));
 }
+/** The pack with its `visible` images in the order `want` (codes no longer in the pack skipped, new ones kept at the end); other images keep their slots. */
+export function orderAs(c: PackContent, want: string[], visible: string[]): PackContent {
+  const vis = new Set(visible), seq = [...want.filter((k) => vis.has(k)), ...visible.filter((k) => !want.includes(k))];
+  let j = 0;
+  return withOrder(c, orderedImages(c).map(([key]) => (vis.has(key) ? seq[j++] : key)));
+}
 /** A pack's images usable as `use`: by the image's usage, else the pack's, else both (absent or empty = both, per MSC2545). */
 export const packImages = (p: PackContent, use: Usage): [string, PackImage][] =>
   orderedImages(p).filter(([, i]) => {

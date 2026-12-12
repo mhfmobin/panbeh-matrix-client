@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { ClientEvent, RoomStateEvent, type Room } from "matrix-js-sdk";
 import { addToMyPack, canEditPacks, client, isPackGlobal, packOrder, packsFor, personalPack, setPackOrder, putPersonalPack, prepEmote, putRoomPack, roomPack, roomPacks, setPackGlobal, upPrepped, type Pack } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
-import { cleanCode, codeErrors, codeFrom, freeCode, moveItem, ORDER, orderedImages, orderPacks, PACK_CAP, packImages, reorderPack, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
+import { cleanCode, codeErrors, codeFrom, freeCode, moveItem, ORDER, orderedImages, orderPacks, PACK_CAP, packImages, orderAs, TINT, type PackContent, type PackImage, type Tint, type Usage } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { errText, Sheet, toast } from "./common.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
@@ -164,20 +164,20 @@ export function PackPage({ pack, nav }: { pack: PackRef; nav: FrameNav }) {
   const [pick, setPick] = useState<{ files: File[]; skipped: number } | null>(null); // files being reviewed before upload
   const [openMenu, menuUi] = useMenu();
   const box = useRef<HTMLDivElement>(null);
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const ids = list.map(([code]) => code);
   const { lifted, props } = useSortableGrid(box, ids, {
     item: "button[data-id]", enabled: editable && !busy,
     onHold: (id) => setSel((s) => new Set(s).add(id)),
     onMove: (from, to) => {
-      setOpt(moveItem(ids, from, to));
-      run(async () => {
-        try {
-          const cur = load(), vis = listOf(cur).map(([k]) => k);
-          const a = vis.indexOf(ids[from]), b = vis.indexOf(ids[to]); // by code: the pack may have changed since this render
-          if (a < 0 || b < 0) return setOpt(null);
-          await save(reorderPack(cur, vis, a, b));
-        } catch (e) { setOpt(null); throw e; }
-      });
+      // no busy/spinner: the grid already shows the new order; saves queue so a quick second drag can't race the first
+      const want = moveItem(ids, from, to);
+      setOpt(want);
+      setSel(null);
+      saving.current = saving.current.then(async () => {
+        const cur = load();
+        await save(orderAs(cur, want, listOf(cur).map(([k]) => k)));
+      }).catch((e) => { setOpt(null); alertDialog(errText(e)); });
     },
   });
   useEffect(() => { if (gone) nav.back(); }, [gone]);
