@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -466,6 +466,27 @@ test("schedule days, spans and labels", () => {
   assert.equal(fmtSpan(5.5 * 3_600_000), "۵ ساعت");
   assert.equal(fmtSpan(600_000), "۱۰ دقیقه");
   assert.match(scheduleLabel(new Date("2026-10-11T21:00:00").getTime(), new Date("2026-10-11T08:00:00").getTime()), /^امروز ساعت ۲۱:۰۰$/);
+});
+
+test("schedule wheels, clamping and day groups", () => {
+  const at = (s: string) => new Date(s).getTime();
+  const now = at("2026-10-11T22:30:20"), today = at("2026-10-11T00:00:00"), tomorrow = at("2026-10-12T00:00:00");
+  const e = new Date(earliestPick(now));
+  assert.deepEqual([e.getHours(), e.getMinutes(), e.getSeconds(), e.getMilliseconds()], [22, 32, 0, 0]);
+  assert.deepEqual(wheelHours(today, now), [22, 23]);
+  assert.equal(wheelHours(tomorrow, now).length, 24);
+  assert.equal(wheelMinutes(today, 22, now)[0], 32);
+  assert.equal(wheelMinutes(today, 22, now).length, 28);
+  assert.equal(wheelMinutes(today, 23, now).length, 60);
+  const now2 = at("2026-10-11T23:59:30");
+  assert.equal(earliestPick(now2), at("2026-10-12T00:01:00"));
+  assert.deepEqual(wheelHours(today, now2), []);
+  assert.equal(clampPick(now - 3_600_000, now), earliestPick(now));
+  assert.equal(clampPick(earliestPick(now) + 600_000, now), earliestPick(now) + 600_000);
+  const g = groupScheduled([{ sendAt: at("2026-10-11T23:00:00") }, { sendAt: at("2026-10-12T08:00:00") }, { sendAt: at("2026-10-12T08:05:00") }], now);
+  assert.deepEqual(g.map((x) => x.label), ["زمان‌بندی برای امروز", "زمان‌بندی برای فردا"]);
+  assert.deepEqual(g.map((x) => x.items.length), [1, 2]);
+  assert.match(scheduleDayChip(at("2026-10-15T12:00:00"), now), /^زمان‌بندی برای ۲۳ مهر$/);
 });
 
 test("custom emoji: :code: becomes an emoticon img, not in code, unknown codes stay text", () => {
