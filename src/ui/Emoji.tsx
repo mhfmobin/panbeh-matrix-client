@@ -224,7 +224,7 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
       onClick={() => { setGroup(g); if (term) { goTo.current = g; setQ(""); } else scrollTo(g); }}>{icon}</button>;
   };
   const glyph = (e: Emoji) => (tone && e.tones ? e.tones[tone - 1] : e.u);
-  const pick = (e: Emoji, u: string) => { keep(emojiUrl(u)); onPick({ ...e, u }); };
+  const pick = (e: Emoji, u: string) => { if (!e.custom) keep(emojiUrl(u)); onPick({ ...e, u }); };
   const btn = (e: Emoji) => <EmojiBtn key={e.u} e={e} glyph={glyph(e)} onPick={pick}
     onMenu={e.tones ? (r) => {
       const p = grid.current!.parentElement!.getBoundingClientRect(), w = 6 * 40 + 12; // the picker's width
