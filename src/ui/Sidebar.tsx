@@ -149,22 +149,33 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const activeSpace = spaces.find((s) => s.roomId === active);
   // Folders are pages of one sideways scroller (.pager): the browser moves them with the finger and snaps them, off the
   // main thread. Telegram: everything else follows the pages' position. The pill's place and width and the tabs' colors
-  // come from it on every scroll (syncTabs), and a tapped tab glides the pages there on one curve (glideTo), however far.
+  // come from it on every scroll (syncTabs), and a tapped tab glides the pages there (glideTo): a far one one page only,
+  // the folder left moved beside it for the glide (Telegram's: nothing in between shows).
   const pager = useRef<HTMLDivElement>(null);
   const paging = useRef(false); // a scroll of the pages is under way: don't steer it
   const glide = useRef(0); // the running glide's frame request, 0 when none
-  const pick = (id: string) => { setFolder(id); localStorage.setItem(FOLDER_KEY(), id); setArchive(false); };
+  const jump = useRef<{ src: number; dst: number } | null>(null); // a far glide: the page left (src) sits beside dst
+  const [kept, setKept] = useState(""); // the folder left stays drawn while the next glides in
+  const pick = (id: string) => { setKept(active); setFolder(id); localStorage.setItem(FOLDER_KEY(), id); setArchive(false); };
+  const at = (el: HTMLElement, slot: number) => (rtl ? -1 : 1) * slot * el.clientWidth;
+  /** Ends a glide where it is going: cut short (a touch, another tap), it lands at once. */
   const stopGlide = () => {
     if (!glide.current) return;
     cancelAnimationFrame(glide.current);
     glide.current = 0;
-    pager.current?.style.removeProperty("scroll-snap-type");
+    const el = pager.current;
+    if (!el) return;
+    if (jump.current) { // the pages back in order: dst keeps its place
+      el.scrollLeft = at(el, jump.current.dst);
+      jump.current = null;
+      for (const p of el.children) (p as HTMLElement).style.removeProperty("order");
+    }
+    el.style.removeProperty("scroll-snap-type");
   };
   // a tap overrides a scroll of the pages still under way (a swipe's glide, the last tap's glide)
   const tapTab = (id: string) => {
     clearTimeout(settleTimer.current);
     paging.current = false;
-    setAllPages(true); // a far tab glides past the folders between: drawn, not blank
     pick(id);
   };
   const tabOf = (id: string) => nav.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) ?? null;
@@ -177,6 +188,13 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const syncTabs = () => {
     const el = pager.current;
     if (!el || !folders.length) return;
+    if (jump.current) { // a far glide: the pill goes straight from the tab left to the one tapped
+      const { src, dst } = jump.current, k = Math.max(0, Math.min(1, 1 - Math.abs(Math.abs(el.scrollLeft) / (el.clientWidth || 1) - dst)));
+      const a = tabOf(folders[src].id), b = tabOf(folders[dst].id);
+      if (a && b) pillAt(a, b, k);
+      folders.forEach((f, j) => tabOf(f.id)?.style.setProperty("--on", String(j === dst ? k : j === src ? 1 - k : 0)));
+      return;
+    }
     const p = Math.min(Math.abs(el.scrollLeft) / (el.clientWidth || 1), folders.length - 1), i = Math.floor(p);
     const a = tabOf(folders[i].id), b = folders[i + 1] ? tabOf(folders[i + 1].id) : a;
     if (a && b) pillAt(a, b, p - i);
@@ -186,9 +204,20 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     const el = pager.current;
     if (!el) return;
     stopGlide();
-    const from = el.scrollLeft, to = (rtl ? -1 : 1) * i * el.clientWidth;
-    if (reducedMotion() || Math.abs(to - from) < 1) { el.scrollLeft = to; return; }
+    const to = at(el, i);
+    if (reducedMotion() || Math.abs(to - el.scrollLeft) < 1) { el.scrollLeft = to; return; }
     el.style.scrollSnapType = "none"; // snapping would pull each step back to a page
+    // a far tab: the page left moves beside the tapped one (flex order; dst keeps its slot), the view with it, in one frame
+    const p = Math.abs(el.scrollLeft) / (el.clientWidth || 1), src = Math.round(p);
+    if (Math.abs(i - src) > 1 && src < folders.length) {
+      const dir = i > src ? 1 : -1, pages = el.children as HTMLCollectionOf<HTMLElement>;
+      for (let j = 0; j < pages.length; j++) pages[j].style.order = String(j * 2);
+      pages[src].style.order = String(i * 2 - dir);
+      jump.current = { src, dst: i };
+      el.scrollLeft = at(el, i - dir + (p - src));
+      syncTabs();
+    }
+    const from = el.scrollLeft;
     let t0 = 0;
     const step = (now: number) => {
       t0 ||= now;
@@ -344,7 +373,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
             : !pagerShown ? listOf(listKey)
             : <div className="pager" ref={pager} onScroll={onPager} onTouchStart={stopGlide}>
               {folders.map((f, i) => {
-                const near = Math.abs(i - folders.findIndex((x) => x.id === active)) <= 1;
+                const near = Math.abs(i - folders.findIndex((x) => x.id === active)) <= 1 || f.id === kept;
                 return (
                   <div key={f.id} data-id={f.id} className={"page" + (f.id === active ? " cur" : "")} aria-hidden={f.id !== active || undefined}>
                     {(near || allPages) && listOf(f.id)}
