@@ -58,7 +58,7 @@ function ImageSheet({ code, img, kind, mine, editable, onTake, onRename, onTint,
 }
 
 type Prepped = Awaited<ReturnType<typeof prepEmote>>;
-type Rv = { key: number; name: string; url: string; code: string; prep?: Prepped; err?: string; fail?: string }; // err: the file can't be used; fail: its upload failed (retry allowed)
+type Rv = { key: number; name: string; url: string; code: string; prep?: Prepped; err?: string; fail?: string; up?: PackImage }; // err: the file can't be used; fail: its upload failed (retry allowed)
 
 /** Review before upload: one row per file with its shortcode to check. Rows with an error aren't uploaded; the rest go up one by one
  *  and are saved together (the pack is re-read right before). A file that fails to upload stays here with its error. */
@@ -73,13 +73,15 @@ function ReviewSheet({ files, skipped, kind, use, load, save, onClose }: {
   const [busy, setBusy] = useState(false);
   const urls = useRef<string[]>([]);
   urls.current = rows.map((r) => r.url);
+  const latest = useRef(rows);
+  latest.current = rows;
   useEffect(() => () => urls.current.forEach(URL.revokeObjectURL), []);
   const set = (key: number, d: Partial<Rv>) => setRows((rs) => rs.map((r) => r.key === key ? { ...r, ...d } : r));
   useEffect(() => {
     files.forEach((f, key) => prepEmote(f, kind).then((prep) => set(key, { prep }), (e) => set(key, { err: errText(e) })));
   }, []);
   const taken = load().images ?? {};
-  const ce = codeErrors(rows.map((r) => r.code), taken);
+  const ce = codeErrors(rows.map((r) => r.err ? "" : r.code), taken);
   const msg = (r: Rv, i: number) => r.err ?? r.fail ?? (ce[i] === "exists" ? t("packs.exists", { code: cleanCode(r.code) }) : ce[i] === "empty" ? t("packs.codeEmpty") : ce[i] === "dup" ? t("packs.codeDup") : null);
   const ready = rows.filter((r, i) => !(r.err || ce[i]) && r.prep);
   const upload = async () => {
@@ -87,7 +89,7 @@ function ReviewSheet({ files, skipped, kind, use, load, save, onClose }: {
     const done: { key: number; code: string; img: PackImage }[] = [];
     try {
       for (const r of ready) {
-        try { done.push({ key: r.key, code: r.code, img: await upPrepped(r.prep!) }); }
+        try { const img = r.up ?? await upPrepped(r.prep!); set(r.key, { up: img, fail: undefined }); done.push({ key: r.key, code: r.code, img }); } // up: kept in case the save fails
         catch (e) { set(r.key, { fail: errText(e) }); }
       }
       if (done.length) {
@@ -95,9 +97,9 @@ function ReviewSheet({ files, skipped, kind, use, load, save, onClose }: {
         for (const d of done) images[freeCode(cleanCode(d.code), images)] = { ...d.img, ...(use && { usage: [use] }) };
         await save({ ...cur, images });
         const gone = new Set(done.map((d) => d.key));
-        const left = rows.filter((r) => !gone.has(r.key));
-        gone.forEach((k) => URL.revokeObjectURL(rows.find((r) => r.key === k)!.url));
-        setRows(left);
+        const left = latest.current.filter((r) => !gone.has(r.key));
+        latest.current.forEach((r) => gone.has(r.key) && URL.revokeObjectURL(r.url));
+        setRows((rs) => rs.filter((r) => !gone.has(r.key)));
         if (!left.length) onClose();
       }
     } catch (e) { alertDialog(errText(e)); } finally { setBusy(false); }
@@ -112,7 +114,7 @@ function ReviewSheet({ files, skipped, kind, use, load, save, onClose }: {
           <div key={r.key} className="user-row rv-row">
             <span className="device-box"><img src={r.url} alt="" /></span>
             <span className="form">
-              <input dir="ltr" value={r.code} disabled={busy} aria-label={t("packs.shortcode")} onChange={(e) => set(r.key, { code: e.target.value, fail: undefined })} />
+              <input dir="ltr" value={r.code} disabled={busy} aria-label={`${t("packs.shortcode")}: ${r.name}`} onChange={(e) => set(r.key, { code: e.target.value, fail: undefined })} />
               {m && <p className="error">{m}</p>}
             </span>
           </div>

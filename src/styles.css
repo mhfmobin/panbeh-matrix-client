@@ -2518,5 +2518,5 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .sheet .rv-row .form { gap: 2px; }
 .sheet .rv-row .form input { min-height: 40px; }
 .sheet .rv-row .form .error { font-size: calc(12px * var(--text-scale)); }
-.sheet .rv-row .device-box { width: 56px; height: 56px; border-radius: 12px; }
+.sheet .rv-row .device-box { flex: none; width: 56px; height: 56px; border-radius: 12px; }
 .sheet .rv-hint { text-align: start; font-size: calc(13px * var(--text-scale)); }
