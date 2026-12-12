@@ -39,6 +39,7 @@ export const newDraft = (kind: ChatDraft["kind"], parent: string): ChatDraft =>
 function NewStack({ activeSpace, onClose, onOpen }: { activeSpace?: string; onClose: () => void; onOpen: (roomId: string, space: boolean) => void }) {
   const [view, setView] = useState<View>("new");
   const [closing, close] = useDismiss(onClose, 300);
+  const [handoff, setHandoff] = useState(false);
   // all group/space state lives here, so going 2 → 1 → 2 keeps everything
   const [draft, setDraft] = useState(() => newDraft("group", ""));
   const chain = viewChain(view, PARENT, "new");
@@ -47,7 +48,8 @@ function NewStack({ activeSpace, onClose, onOpen }: { activeSpace?: string; onCl
     setDraft(newDraft(kind, addableSpaces().some((s) => s.roomId === activeSpace) ? activeSpace! : ""));
     setView(kind);
   };
-  const done = (id: string, space = false) => { close(); onOpen(id, space); };
+  // a chat slides in over these pages on a phone (styles.css: .handoff), not after them with the list showing between; a space lands on the list
+  const done = (id: string, space = false) => { setHandoff(!space); close(); onOpen(id, space); };
   const render = (v: View, back: () => void) => {
     const nav: FrameNav = { back };
     if (v === "group" || v === "space") return <MembersPage draft={draft} setDraft={setDraft} nav={nav} onNext={() => setView(`${v}-2`)} />;
@@ -56,7 +58,7 @@ function NewStack({ activeSpace, onClose, onOpen }: { activeSpace?: string; onCl
     return <NewDM nav={nav} start={start} go={setView} onDone={done} />;
   };
   return (
-    <FrameStack closing={closing} className="st">
+    <FrameStack closing={closing} className={handoff ? "st handoff" : "st"}>
       {chain.map((v, i) => (
         <FramePage key={v} top={i === chain.length - 1} first={i === 0} onBack={i === 0 ? close : () => setView(PARENT[v] ?? "new")}>
           {(back) => render(v, back)}
