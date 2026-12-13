@@ -15,12 +15,13 @@ import { toast } from "./common.tsx";
 import { confirmDialog } from "./dialog.tsx";
 import { downloadSpeechPacks, speechMB } from "./VoiceTyping.tsx";
 
-/** busy: being worked out; text: what was said ("" when no speech was heard). open: shown under the player. */
-type Entry = { busy: boolean; text: string | null; open: boolean };
+/** busy: being worked out; text: what was said ("" when no speech was heard), only its final words while busy, the
+ *  still changing ones in partial. open: shown under the player. */
+type Entry = { busy: boolean; text: string | null; partial: string; open: boolean };
 const entries = new Map<string, Entry>();
 const subs = new Set<() => void>();
 const set = (id: string, e: Partial<Entry> | null) => {
-  if (e) entries.set(id, { busy: false, text: null, open: false, ...entries.get(id), ...e });
+  if (e) entries.set(id, { busy: false, text: null, partial: "", open: false, ...entries.get(id), ...e });
   else entries.delete(id);
   subs.forEach((f) => f());
 };
@@ -73,27 +74,44 @@ async function ready() {
 
 /** Messages between a tap and their text's start (the download dialog): a second tap does nothing. */
 const asking = new Set<string>();
+/** The messages being worked out, to cancel them. */
+const running = new Map<string, AbortController>();
+
+/** Longer messages aren't turned into text: the whole message is decoded and queued at once, ~8 MB a minute.
+ *  ponytail: decode in pieces if longer ones are wanted. */
+const MAX_MINUTES = 10;
+const tooLong = () => new Error(t("voiceText.tooLong", { min: MAX_MINUTES }));
 
 async function run(ev: MatrixEvent) {
   const id = ev.getId()!;
   if (entries.get(id)?.busy || asking.has(id)) return;
+  // the sender's claim; what's decoded is checked too
+  if (ev.getContent().info?.duration > MAX_MINUTES * 60_000) return void toast(tooLong().message);
   asking.add(id);
   try {
     if (!await ready()) return;
   } finally {
     asking.delete(id);
   }
+  const ac = new AbortController(), { signal } = ac;
+  running.set(id, ac);
   set(id, { busy: true, open: true });
   try {
     const url = await mediaUrl(ev.getContent() as Parameters<typeof mediaUrl>[0]);
     if (!url) throw new Error(t("voice.unavailable"));
     const pcm = await decode(url);
+    if (pcm.length > MAX_MINUTES * 60 * RATE) throw tooLong();
     // in the app's language first; detection switches to the other when it hears it
-    const text = hasSound(pcm) ? (await transcribe(pcm, "fa,en", lang === "en" ? "en" : "fa", true)).text : "";
-    set(id, { busy: false, text });
+    const onText = (text: string, partial: string) => set(id, { text, partial });
+    const text = hasSound(pcm) ? (await transcribe(pcm, "fa,en", lang === "en" ? "en" : "fa", true, { onText, signal })).text : "";
+    if (!signal.aborted) set(id, { busy: false, text, partial: "" });
   } catch (e) {
+    if (signal.aborted) return;
     set(id, null);
-    toast((e as Error)?.message === "busy" ? t("voiceText.busy") : t("voiceText.failed"));
+    const m = (e as Error)?.message;
+    toast(m === "busy" ? t("voiceText.busy") : m === tooLong().message ? m : t("voiceText.failed"));
+  } finally {
+    if (running.get(id) === ac) running.delete(id);
   }
 }
 
@@ -105,8 +123,10 @@ export function shownVoiceText(id: string | undefined) {
 
 function toggle(ev: MatrixEvent) {
   const id = ev.getId()!, e = entries.get(id);
-  if (e?.busy) return;
-  if (e?.text != null) set(id, { open: !e.open });
+  if (e?.busy) { // cancel: gone at once, the engine follows
+    running.get(id)?.abort();
+    set(id, null);
+  } else if (e?.text != null) set(id, { open: !e.open });
   else void run(ev);
 }
 
@@ -115,22 +135,25 @@ export function VoiceMessage({ ev }: { ev: MatrixEvent }) {
   const id = ev.getId()!;
   const e = useEntry(id);
   const can = useAvailable() && !!ev.getId() && !ev.status; // not while it's still being sent
-  const label = e?.busy ? t("voiceText.working") : e?.open ? t("voiceText.hide") : t("voiceText.show");
+  const label = e?.busy ? t("voiceText.cancel") : e?.open ? t("voiceText.hide") : t("voiceText.show");
   const button = can && (
     <button className="voice-stt" onClick={() => toggle(ev)} title={label} aria-label={label} aria-expanded={!!e?.open} aria-busy={!!e?.busy}>
-      {e?.busy ? <span className="spinner inline" /> : <Icon name={e?.open ? "up" : "stt"} size={18} />}
+      {e?.busy ? <><span className="spinner inline" /><Icon name="close" size={8} /></> : <Icon name={e?.open ? "up" : "stt"} size={18} />}
     </button>
   );
   return (
     <>
       <AudioPlayer track={trackFor(ev)} end={button || undefined} />
-      {e?.open && (e.busy ? (
-        <div className="voice-shim" role="status" aria-label={t("voiceText.working")}><i style={{ width: "100%" }} /><i style={{ width: "86%" }} /><i style={{ width: "52%" }} /></div>
-      ) : e.text ? (
-        <p className="msg-text voice-text" dir={textDir(e.text)}>{e.text}</p>
-      ) : (
+      {e?.open && (e.text || e.partial ? (
+        <p className="msg-text voice-text" dir={textDir(`${e.text ?? ""} ${e.partial}`)}>
+          {e.text}{e.partial && <span className="voice-partial">{e.text ? " " : ""}{e.partial}</span>}
+        </p>
+      ) : !e.busy && (
         <div className="voice-note" dir={rtl ? "rtl" : "ltr"}><Icon name="info" size={15} /><span>{t("voiceText.none")}</span></div>
       ))}
+      {e?.open && e.busy && (e.text || e.partial
+        ? <div className="voice-shim more" role="status" aria-label={t("voiceText.working")}><i style={{ width: "40%" }} /></div>
+        : <div className="voice-shim" role="status" aria-label={t("voiceText.working")}><i style={{ width: "100%" }} /><i style={{ width: "86%" }} /><i style={{ width: "52%" }} /></div>)}
     </>
   );
 }

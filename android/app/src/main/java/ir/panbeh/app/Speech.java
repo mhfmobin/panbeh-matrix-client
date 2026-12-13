@@ -73,6 +73,8 @@ final class Speech {
     private static volatile boolean recording, stopRequested;
     /** The recording is a voice message's audio, fed (feed()) instead of heard from the microphone. */
     private static volatile boolean fromFile;
+    /** cancel(): a file recording is thrown away, what's still queued included. */
+    private static volatile boolean discard;
     /** A file recording's audio not recognized yet, in 100 ms pieces. */
     /** How long a file recording waits for more audio before it gives up on the page that started it. */
     private static final long FEED_WAIT_MS = 30_000;
@@ -243,6 +245,7 @@ final class Speech {
         if (recording) return false;
         recording = true;
         stopRequested = false;
+        discard = false;
         forced = null;
         fromFile = file;
         fed.clear();
@@ -263,6 +266,15 @@ final class Speech {
     /** Ends the recording; the last words come in onEvents before onDone. A file recording ends once all that was
      *  fed is recognized. */
     static synchronized void stop() { stopRequested = true; }
+
+    /** Drops a file recording: stop() would first recognize all that's queued, which for a long message is most of it.
+     *  Takes effect between two 100 ms pieces. Voice typing isn't touched. */
+    static synchronized void cancel() {
+        if (!recording || !fromFile) return;
+        discard = true;
+        stopRequested = true;
+        fed.clear();
+    }
 
     /** A file's events, sent on together about twice a second: it's recognized far faster than it was spoken, and an
      *  event for every 100 ms of it would flood the bridge to the page. The order stays as it was. */
@@ -360,6 +372,7 @@ final class Speech {
             long lastAudio = android.os.SystemClock.elapsedRealtime();
             for (;;) {
                 int n = 0;
+                if (discard) break;
                 if (file) {
                     short[] b = next();
                     if (b == null) {
@@ -396,9 +409,11 @@ final class Speech {
                 } else if (r.detect) detectStep(r, audio);
             }
             if (rec != null) rec.stop();
-            if (r.detect && !r.confirmed) finalCheck(r, audio);
-            byte[] ev = nativeSessionFinish(r.session);
-            l.onEvents(ev == null ? "[]" : new String(ev, StandardCharsets.UTF_8), 0);
+            if (!discard) {
+                if (r.detect && !r.confirmed) finalCheck(r, audio);
+                byte[] ev = nativeSessionFinish(r.session);
+                l.onEvents(ev == null ? "[]" : new String(ev, StandardCharsets.UTF_8), 0);
+            }
         } catch (IOException | RuntimeException e) {
             error = e.getMessage() == null ? e.toString() : e.getMessage();
         } finally {
@@ -488,7 +503,7 @@ final class Speech {
         r.lang = lang;
         if (!a.full) {
             short[] chunk = new short[CHUNK];
-            for (int i = 0; i < a.n; i += CHUNK) {
+            for (int i = 0; i < a.n && !discard; i += CHUNK) {
                 int k = Math.min(CHUNK, a.n - i);
                 System.arraycopy(a.pcm, i, chunk, 0, k);
                 append(out, nativeSessionPush(next, chunk, k));

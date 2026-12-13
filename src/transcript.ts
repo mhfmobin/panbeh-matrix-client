@@ -44,6 +44,8 @@ export class Transcript {
       else if (e.type === "detecting") this.detecting = e.on;
     }
   }
-  get text() { return [this.kept, this.committed, this.partial].filter(Boolean).join(" "); }
+  /** the words that won't change any more (short of a language switch) */
+  get final() { return [this.kept, this.committed].filter(Boolean).join(" "); }
+  get text() { return [this.final, this.partial].filter(Boolean).join(" "); }
 }
 

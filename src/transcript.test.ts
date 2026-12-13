@@ -14,6 +14,8 @@ test("partial words show after the committed ones and are replaced, not added", 
   assert.equal(t.text, "سلام، امروز هوا");
   t.apply(JSON.stringify([{ type: "eou", at: 1, p: 0.9 }, { type: "partial", open: [w("خوب")], tail: [] }]));
   assert.equal(t.text, "سلام، امروز هوا خوب");
+  assert.equal(t.final, "سلام، امروز هوا");
+  assert.equal(t.partial, "خوب");
   t.apply(JSON.stringify([{ type: "commit", words: [w("خوب"), w("است.")] }]));
   assert.equal(t.committed, "سلام، امروز هوا خوب است.");
 });

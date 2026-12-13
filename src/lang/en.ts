@@ -1302,6 +1302,8 @@ export default {
   "voiceText.show": "Show as text",
   "voiceText.hide": "Hide text",
   "voiceText.working": "Turning into text",
+  "voiceText.cancel": "Cancel",
+  "voiceText.tooLong": "Only messages up to {min} minutes can be turned into text",
   "voiceText.none": "No speech heard in this message",
   "voiceText.failed": "Couldn't turn this voice message into text",
   "voiceText.busy": "Voice typing is on. Try again once it stops.",

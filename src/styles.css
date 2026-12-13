@@ -1140,17 +1140,20 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .voice-stt { width: 30px; height: 24px; flex: none; align-self: flex-start; margin-top: 3px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); } /* level with the waveform, clear of the time */
 .voice-stt[aria-expanded="true"] { color: #fff; background: var(--accent); } /* its text is shown */
 .msg.mine .voice-stt[aria-expanded="true"] { color: var(--bubble-out); background: var(--out-ink); }
-.voice-stt .spinner.inline { margin: 0; width: 14px; height: 14px; border-width: 2px; }
+.voice-stt > * { grid-area: 1 / 1; }
+.voice-stt .spinner.inline { margin: 0; width: 16px; height: 16px; border-width: 2px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; } /* a cross in it: tap to cancel */
 .voice-text { margin-top: 6px; max-width: 320px; overflow-wrap: anywhere; }
 .bubble:has(.voice-text[dir="rtl"]) > .msg-meta, .bubble:has(.voice-note[dir="rtl"]) > .msg-meta { right: auto; left: 9px; } /* the time follows the text, as for a text message */
 .voice-note { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-bottom: 1px; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
 .msg.mine .voice-note { color: var(--out-meta); }
 .voice-note::after { content: ""; flex: none; width: calc(52px * var(--text-scale)); } /* the time's room, as .msg-text's */
 .msg.mine .voice-note::after { width: calc(70px * var(--text-scale)); }
+.voice-partial { opacity: .55; } /* still being worked out: can change */
 /* while it works: placeholder lines that shimmer (Telegram's) */
 .voice-shim { display: grid; gap: 7px; margin-top: 10px; padding-bottom: 20px; }
 .voice-shim i { display: block; height: 9px; border-radius: 5px; background-size: 200% 100%; animation: voice-shim 1.3s linear infinite;
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)); }
+.voice-shim.more { margin-top: 6px; } /* under the text so far: more is coming */
 @keyframes voice-shim { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .voice-shim i { animation: none; } }
 .recorder-preview .voice-meta { padding-right: 0; }

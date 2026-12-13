@@ -26,6 +26,8 @@ export interface SpeechEngine {
   feed(p: { pcm: string }): Promise<void>;
   setLanguage(p: { lang: string }): Promise<void>;
   stop(): Promise<void>;
+  /** Throws a file recording away, its queued audio too. */
+  cancel(): Promise<void>;
   addListener(e: "speechProgress", f: (d: { pack: PackId; percent: number }) => void): Promise<Handle | PluginListenerHandle>;
   addListener(e: "speech", f: (d: { json: string; level: number }) => void): Promise<Handle | PluginListenerHandle>;
   addListener(e: "speechEnd", f: (d: { error?: string }) => void): Promise<Handle | PluginListenerHandle>;
@@ -142,36 +144,61 @@ export type Transcription = { text: string; lang: string | null };
 const FEED = RATE * 10;
 let transcribing: Promise<unknown> = Promise.resolve();
 
+export type TranscribeOptions = {
+  /** the text so far, a few times a second: the final words, then those still being worked out. Not before the
+   *  language is decided, as until then all of it can be replaced. */
+  onText?: (final: string, partial: string) => void;
+  signal?: AbortSignal;
+};
+
 /** Recognizes a recording (16 kHz mono, pcm.ts) as voice typing does, in startLang and, with detect, whichever of
- *  langs is spoken. One at a time: a second waits its turn. Rejects with "busy" while voice typing listens. */
-export function transcribe(pcm: Int16Array, langs: string, startLang: string, detect: boolean): Promise<Transcription> {
-  const run = transcribing.then(() => transcribeNow(pcm, langs, startLang, detect));
+ *  langs is spoken. One at a time: a second waits its turn. Rejects with "busy" while voice typing listens, and with
+ *  "cancelled" once signal aborts. */
+export function transcribe(pcm: Int16Array, langs: string, startLang: string, detect: boolean, o: TranscribeOptions = {}): Promise<Transcription> {
+  const run = transcribing.then(() => transcribeNow(pcm, langs, startLang, detect, o));
   transcribing = run.catch(() => {});
   return run;
 }
 
-async function transcribeNow(pcm: Int16Array, langs: string, startLang: string, detect: boolean): Promise<Transcription> {
+async function transcribeNow(pcm: Int16Array, langs: string, startLang: string, detect: boolean, { onText, signal }: TranscribeOptions): Promise<Transcription> {
+  const cancelled = () => { if (signal?.aborted) throw new Error("cancelled"); };
+  cancelled();
   const { e } = await use();
   const tr = new Transcript();
   let started = false; // events before are someone else's (voice typing's, when the start is refused as busy)
   let ended!: (error?: string) => void;
   const end = new Promise<string | undefined>((ok) => { ended = ok; });
+  let shown = 0;
+  const cancel = () => void e.cancel().catch(() => {});
   const subs = await Promise.all([
-    e.addListener("speech", (d) => { if (started) tr.apply(d.json); }),
+    e.addListener("speech", (d) => {
+      if (!started) return;
+      tr.apply(d.json);
+      // the web engine sends every 100 ms of audio, many times a second of real time
+      if (!onText || tr.detecting || signal?.aborted || Date.now() - shown < 300) return;
+      shown = Date.now();
+      onText(tr.final, tr.partial);
+    }),
     e.addListener("speechEnd", (d) => { if (started) ended(d.error); }),
   ]);
   try {
     await e.start({ langs, startLang, detect: detect && langs.includes(","), file: true });
     started = true;
+    signal?.addEventListener("abort", cancel);
+    if (signal?.aborted) cancel(); // while the model was loading
     try {
-      for (let i = 0; i < pcm.length; i += FEED) await e.feed({ pcm: pcmToBase64(pcm.subarray(i, i + FEED)) });
+      for (let i = 0; i < pcm.length && !signal?.aborted; i += FEED) await e.feed({ pcm: pcmToBase64(pcm.subarray(i, i + FEED)) });
+    } catch (err) {
+      if (!signal?.aborted) throw err; // a cancelled recording takes no more audio
     } finally {
       await e.stop(); // the last words come, then speechEnd
     }
     const error = await end;
+    cancelled();
     if (error) throw new Error(error);
     return { text: tr.text.trim(), lang: tr.lang ?? startLang };
   } finally {
+    signal?.removeEventListener("abort", cancel);
     for (const s of subs) void s.remove();
   }
 }

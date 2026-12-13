@@ -147,6 +147,13 @@ public class SpeechPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Throws a voice message's recognition away; "speechEnd" follows. */
+    @PluginMethod
+    public void cancel(PluginCall call) {
+        Speech.cancel();
+        call.resolve();
+    }
+
     @PluginMethod
     public void stop(PluginCall call) {
         if (!Speech.recording()) { call.resolve(); return; }

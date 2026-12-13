@@ -265,6 +265,15 @@ export const webSpeech: SpeechEngine = {
     closeMic(); // no more audio; the last words come, then "end"
     await new Promise<void>((ok) => { stopping.push(ok); send({ type: "stop" }); });
   },
+  // the audio is already queued in the worker, ahead of any message: ending the worker is what drops it
+  async cancel() {
+    if (!listening || !fromFile) return;
+    unload();
+    listening = false;
+    emit("speechEnd", {});
+    for (const f of stopping) f();
+    stopping = [];
+  },
   async addListener(e: string, f: Listener) {
     let set = listeners.get(e);
     if (!set) listeners.set(e, set = new Set());

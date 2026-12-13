@@ -1257,6 +1257,8 @@ export default {
   "voiceText.show": "نمایش به‌صورت متن",
   "voiceText.hide": "پنهان کردن متن",
   "voiceText.working": "در حال تبدیل به متن",
+  "voiceText.cancel": "لغو",
+  "voiceText.tooLong": "فقط پیام‌های تا {min} دقیقه به متن تبدیل می‌شوند",
   "voiceText.none": "گفتاری در این پیام شنیده نشد",
   "voiceText.failed": "تبدیل این پیام صوتی به متن ممکن نشد",
   "voiceText.busy": "تایپ صوتی روشن است. بعد از پایان آن دوباره امتحان کنید.",
