@@ -16,7 +16,8 @@
       "نظرسنجی و موقعیت مکانی حالا زبانه‌های همان برگه‌ی پیوست‌اند؛ فرم نظرسنجی ظاهری تازه دارد و نقشه در حالت تیره، تیره است (با دکمه‌ی تغییر)",
       "جستجو ظاهری تازه گرفت: در گفتگو نتیجه‌ها همان‌جا در پیام‌ها پیدا می‌شوند، با شمارنده و فهرست؛ جستجوی فهرست گفتگوها گفتگوهای اخیر را نشان می‌دهد",
       "برنامه از همان لحظهٔ باز شدن آمادهٔ کار است: فهرست گفتگوها فوراً دیده می‌شود و بی‌آنکه از نو ساخته شود به‌روز می‌شود، حدود سه برابر زودتر از قبل؛ می‌توانید همان لحظه گفتگویی را باز کنید، بنویسید و بفرستید (پیام به‌محض آماده شدن فرستاده می‌شود)، و تنظیمات و منوی هر گفتگو بی‌درنگ باز می‌شوند",
-      "جابه‌جایی میان پوشه‌ها: فهرست را به کنار بکشید تا نرم و همراه انگشت به پوشهٔ بعدی برود و نشانگر زبانه هم پا‌به‌پا بیاید؛ زدن روی زبانه هم با حرکتی نرم به آن پوشه می‌رود"
+      "جابه‌جایی میان پوشه‌ها: فهرست را به کنار بکشید تا نرم و همراه انگشت به پوشهٔ بعدی برود و نشانگر زبانه هم پا‌به‌پا بیاید؛ زدن روی زبانه هم با حرکتی نرم به آن پوشه می‌رود",
+      "ساخت گفتگو، گروه و فضا و هدایت پیام ظاهری تازه گرفتند: صفحهٔ پیام جدید، ساخت گروه و فضا در دو گام با انتخاب افراد، افزودن عضو با همان انتخاب‌گر، و هدایت پیام با زبانه‌های پوشه و فهرست گفتگوها"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -34,7 +35,8 @@
       "Poll and Location are now tabs of the attach sheet; the poll form has a new look, and the map is dark in dark mode (with a toggle)",
       "Search has a new look: in a chat, results are found right in the conversation, with a counter and a list; the chat list's search shows your recent chats",
       "The app is ready the moment it opens: the chat list shows at once and catches up without being rebuilt, about three times sooner than before; you can open a chat, type and send right away (it goes out as soon as the app is ready), and Settings and each chat's menu open immediately",
-      "Switching folders: swipe the list sideways and it follows your finger smoothly to the next folder, with the tab highlight moving along; tapping a tab glides over to it"
+      "Switching folders: swipe the list sideways and it follows your finger smoothly to the next folder, with the tab highlight moving along; tapping a tab glides over to it",
+      "Creating chats, groups and spaces, and forwarding, got a new look: a New message page, two-step group and space creation with picked people, adding members with the same picker, and forwarding with folder tabs and your chat list"
     ]
   },
   "0.12.2": {

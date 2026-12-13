@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
-import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
+import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, userCandidate, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -768,4 +768,16 @@ test("appDark: the theme attribute wins, else the system", () => {
   assert.ok(!appDark("light", true));
   assert.ok(appDark(undefined, true));
   assert.ok(!appDark(undefined, false));
+});
+
+test("userCandidate: full ids as typed, bare usernames on my server", () => {
+  assert.equal(userCandidate("@ali:example.org", "my.org"), "@ali:example.org");
+  assert.equal(userCandidate("  @ali:example.org ", "my.org"), "@ali:example.org");
+  assert.equal(userCandidate("ali", "my.org"), "@ali:my.org");
+  assert.equal(userCandidate("@ali", "my.org"), "@ali:my.org");
+  assert.equal(userCandidate("Ali", "my.org"), "@ali:my.org"); // localparts are lower-case
+  assert.equal(userCandidate("ali reza", "my.org"), null);     // a name, not a username
+  assert.equal(userCandidate("علی", "my.org"), null);          // localparts are ASCII
+  assert.equal(userCandidate("", "my.org"), null);
+  assert.equal(userCandidate("@", "my.org"), null);
 });

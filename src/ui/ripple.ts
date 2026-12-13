@@ -13,6 +13,9 @@ addEventListener("pointerdown", (e) => {
   if (!host || host.matches(":disabled") || host.closest(SKIP)) return;
   const { clientX, clientY } = e;
   let grow: Animation | undefined;
+  // Picker rows: an animated transform or opacity puts the tapped row and every row under it on a new layer, which Android
+  // flashes while the list slides for the new chip. So there the ink grows by size and fades by colour: paint only.
+  const flat = host.matches(".people-step .person-row");
 
   // a Settings picker row is one stretched <select> button: ripple the whole row, and leave the button static so its stretch still works
   const box = host.closest<HTMLElement>(".st-pick:has(> .select.plain)") ?? host;
@@ -30,7 +33,8 @@ addEventListener("pointerdown", (e) => {
     ink.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px`;
     clip.append(ink);
     box.append(clip);
-    grow = ink.animate([{ transform: "scale(0)" }, { transform: "none" }], { duration: GROW, easing: "cubic-bezier(.2,0,0,1)", fill: "forwards" });
+    const full = { width: `${d}px`, height: `${d}px`, left: `${x - d / 2}px`, top: `${y - d / 2}px` };
+    grow = ink.animate(flat ? [{ width: "0px", height: "0px", left: `${x}px`, top: `${y}px` }, full] : [{ transform: "scale(0)" }, { transform: "none" }], { duration: GROW, easing: "cubic-bezier(.2,0,0,1)", fill: "forwards" });
     return clip;
   };
 
@@ -45,7 +49,8 @@ addEventListener("pointerdown", (e) => {
     clearTimeout(timer);
     if (!clip) { if (ev.type === "pointercancel") return; clip = show(); } // a tap quicker than the delay still ripples
     const c = clip;
-    grow!.finished.then(() => c.animate({ opacity: 0 }, { duration: FADE, fill: "forwards" }).finished).catch(() => {}).finally(() => c.remove());
+    const fade = () => flat ? c.firstElementChild!.animate({ backgroundColor: "transparent" }, { duration: FADE, fill: "forwards" }) : c.animate({ opacity: 0 }, { duration: FADE, fill: "forwards" });
+    grow!.finished.then(() => fade().finished).catch(() => {}).finally(() => c.remove());
   };
   addEventListener("pointerup", end);
   addEventListener("pointercancel", end);
