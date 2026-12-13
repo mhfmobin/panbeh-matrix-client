@@ -163,6 +163,10 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
       hideT = window.setTimeout(() => setFloating((f) => ({ ...f, show: false })), 1200);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
+    // the list's own height changing (the keyboard, the docked emoji panel): Virtuoso keeps only part of the offset, so a
+    // pinned chat slid its newest message under the composer. Before paint, so it never shows
+    let h = el.clientHeight;
+    new ResizeObserver(() => { if (el.clientHeight === h) return; h = el.clientHeight; if (stuck.current) el.scrollTop = el.scrollHeight; }).observe(el);
     const unpin = () => { stuck.current = false; };
     el.addEventListener("wheel", (e) => { if (e.deltaY < 0) unpin(); }, { passive: true });
     // a finger dragging the list down (towards history), not any touch: a long-press to react mustn't unpin

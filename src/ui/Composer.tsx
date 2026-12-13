@@ -106,15 +106,22 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   // panel is open the row stays put as one replaces the other; the panel leaves once the keyboard is back up.
   const emojiOn = useRef(emoji);
   emojiOn.current = emoji;
-  const fit = useRef((_toggled?: boolean) => {});
+  const fit = useRef((_toggled?: boolean, _settled?: boolean) => {});
   useEffect(() => {
     if (!DOCK) return;
     const el = root.current!, host = pane(el);
-    let full = 0, width = 0;
-    fit.current = (toggled = false) => {
-      const h = host.clientHeight;
-      if (host.clientWidth !== width) { width = host.clientWidth; full = 0; } // rotated: a new baseline
-      full = Math.max(full, h);
+    let full = 0, width = 0, win = 0, lastH = 0, lastWin = 0;
+    fit.current = (toggled = false, settled = false) => {
+      let h = host.clientHeight;
+      if (host.clientWidth !== width) { width = host.clientWidth; full = win = 0; } // rotated: a new baseline
+      // the window's resize can come before the page's layout has caught up: the pane then grows with the window
+      if (!settled && h === lastH && innerHeight !== lastWin) h += innerHeight - lastWin;
+      lastH = h; lastWin = innerHeight;
+      // the pane's height with the keyboard down: its latest settled one while the window is whole, not its tallest
+      // ever. Android gives back the gesture bar's inset a moment after the keyboard goes, so the pane briefly overshoots,
+      // and that made the panel (the keyboard's measured height) taller than the keyboard
+      win = Math.max(win, innerHeight);
+      full = settled && innerHeight >= win ? h : Math.max(full, h);
       const kb = full - h, up = kb > 120, on = emojiOn.current;
       if (up && !on && kb !== kbH) { kbH = kb; localStorage.setItem(KB_KEY, String(kb)); }
       if (up && on && document.activeElement === ta.current) setEmoji(false); // typing again: the keyboard took over
@@ -124,7 +131,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
       host.style.setProperty("--emoji-gap", (on ? (search ? panel : Math.max(0, panel - kb)) : 0) + "px"); // the timeline makes room too
       host.classList.toggle("emoji-slide", toggled && !up); // opened or closed with no keyboard: it slides; swaps with the keyboard mustn't
     };
-    const ro = new ResizeObserver(() => fit.current());
+    const ro = new ResizeObserver(() => fit.current(false, true));
     ro.observe(host);
     const focus = () => fit.current();
     addEventListener("focusin", focus);
