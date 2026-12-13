@@ -849,6 +849,19 @@ button.user-row:hover { background: var(--hover); }
   .sheet:has(> .wheels) { border-radius: 20px; animation: pop 0.16s var(--ease-out); }
   .sheet-backdrop.closing .sheet:has(> .wheels) { animation: pop-out 0.15s ease-in forwards; }
 }
+/* chat <-> scheduled screen (Room.showScheduled): the newer screen slides over the other, which shifts a little. Named on
+   .main, not .room-main: the wallpaper is its, and a see-through snapshot would show both screens at once */
+:root[data-vt] .main { view-transition-name: chat; }
+::view-transition-group(chat) { overflow: clip; }
+::view-transition-old(chat), ::view-transition-new(chat) { mix-blend-mode: normal; animation: 0.28s var(--ease-out) both; }
+:root[data-vt="in"]::view-transition-new(chat) { animation-name: vt-over-in; }
+:root[data-vt="in"]::view-transition-old(chat) { animation-name: vt-under-out; }
+:root[data-vt="out"]::view-transition-old(chat) { animation-name: vt-over-out; z-index: 1; }
+:root[data-vt="out"]::view-transition-new(chat) { animation-name: vt-under-in; }
+@keyframes vt-over-in { from { transform: translateX(calc(var(--fwd) * 100%)); } }
+@keyframes vt-over-out { to { transform: translateX(calc(var(--fwd) * 100%)); } }
+@keyframes vt-under-in { from { transform: translateX(calc(var(--fwd) * -25%)); } }
+@keyframes vt-under-out { to { transform: translateX(calc(var(--fwd) * -25%)); } }
 /* scheduled messages: our own bubbles under day chips, over the chat wallpaper */
 .sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
 .sched-view .row { width: 100%; flex: none; }

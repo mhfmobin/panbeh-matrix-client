@@ -1,5 +1,7 @@
 import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { reducedMotion } from "./useDismiss.ts";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
 import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, type Scheduled } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
@@ -52,11 +54,19 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
   const [editing, setEditing] = useState<Scheduled | null>(null);
   const sched = useScheduled(room);
   useEffect(() => { if (!schedMode) setEditing(null); }, [schedMode]); // an edit cancelled (Esc, the bar's X) leaves nothing stale
+  // the two screens slide over each other (styles.css, data-vt); no View Transitions or reduced motion: just the swap
+  const showScheduled = (on: boolean) => {
+    const apply = () => { setScheduled(on); if (on) setSchedMounted(true); };
+    if (!document.startViewTransition || reducedMotion()) return apply();
+    const root = document.documentElement;
+    root.dataset.vt = on ? "in" : "out";
+    void document.startViewTransition(() => flushSync(apply)).finished.finally(() => delete root.dataset.vt);
+  };
   useEffect(() => { // Android Back and Esc leave it (registered when it opens: a thread opened later closes first)
     if (!scheduled) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen() && !(e.target as Element | null)?.closest?.(".thread-panel")) { e.preventDefault(); setScheduled(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen() && !(e.target as Element | null)?.closest?.(".thread-panel")) { e.preventDefault(); showScheduled(false); } };
     addEventListener("keydown", onKey);
-    const off = pushBack(() => (overlayOpen() ? false : setScheduled(false)));
+    const off = pushBack(() => (overlayOpen() ? false : showScheduled(false)));
     return () => { removeEventListener("keydown", onKey); off(); };
   }, [scheduled]);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -317,7 +327,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
         </header>
         ) : scheduled ? (
         <header className="room-head">
-          <button className="icon-btn back" onClick={() => setScheduled(false)} aria-label={t("common.back")}><Icon name="back" /></button>
+          <button className="icon-btn back" onClick={() => showScheduled(false)} aria-label={t("common.back")}><Icon name="back" /></button>
           <div className="room-head-info sched-pill">
             <RoomAvatar room={room} size={40} />
             <div className="room-head-text">
@@ -380,7 +390,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
             </div>}
             <div hidden={!!search || scheduled} ref={composerBox}>{/* stays mounted: the draft and files survive */}
               <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} idle={scheduled} sched={sched}
-                onOpenScheduled={() => { setScheduled(true); setSchedMounted(true); }} /></Upgraded>
+                onOpenScheduled={() => showScheduled(true)} /></Upgraded>
             </div>
             {search && <>
               {!search.list && <div className="search-steps">
