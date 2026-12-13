@@ -101,6 +101,13 @@ final class Speech {
         return n;
     }
 
+    /** What the downloaded model takes on the phone (unpacked); 0 when it isn't there. */
+    static long diskBytes(Context c) {
+        long n = 0;
+        for (Part p : parts(c)) n += new File(dir(c), p.name).length();
+        return n;
+    }
+
     interface Progress { void percent(int p); }
 
     /** Fetches the missing files, each checked against its SHA-256 before it's kept. Blocks; call off the main thread. */

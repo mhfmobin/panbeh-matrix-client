@@ -3,9 +3,10 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { Transcript } from "./transcript.ts";
 
-type Status = { available: boolean; downloaded: boolean; downloading: boolean; bytes: number; listening: boolean };
+/** bytes: the download's size; disk: what the model takes on the phone once downloaded (0 before). */
+export type SpeechStatus = { available: boolean; downloaded: boolean; downloading: boolean; bytes: number; disk: number; listening: boolean };
 interface SpeechPlugin {
-  status(): Promise<Status>;
+  status(): Promise<SpeechStatus>;
   download(): Promise<void>;
   cancelDownload(): Promise<void>;
   deleteModel(): Promise<void>;
@@ -20,7 +21,7 @@ const plugin = registerPlugin<SpeechPlugin>("PanbehSpeech");
 const native = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("PanbehSpeech");
 
 /** The app build has the engine (an older one, or a build without android/tinyasr/build.sh, doesn't). */
-export async function speechStatus(): Promise<Status | null> {
+export async function speechStatus(): Promise<SpeechStatus | null> {
   if (!native) return null;
   try {
     const s = await plugin.status();
@@ -30,10 +31,31 @@ export async function speechStatus(): Promise<Status | null> {
   }
 }
 
-/** Downloads the model; `onProgress` gets 0..100. Rejects with "cancelled" after cancelSpeechDownload(). */
-export async function downloadSpeech(onProgress: (percent: number) => void) {
-  const h = await plugin.addListener("speechProgress", (d) => onProgress(d.percent));
-  try { await plugin.download(); } finally { void h.remove(); }
+// One download at a time, shared by whoever shows it (the first-use dialog, Settings → Offline packs): leaving a page
+// doesn't stop it, and coming back shows where it is.
+let download: Promise<void> | null = null;
+let percent = 0;
+const watchers = new Set<(percent: number | null) => void>();
+const tell = (p: number | null) => { for (const w of watchers) w(p); };
+
+/** The download under way (0..100), or null. */
+export const speechDownloadPercent = () => (download ? percent : null);
+/** Calls `f` with the percent on every step, and null when the download ends (done, failed or cancelled). */
+export function watchSpeechDownload(f: (percent: number | null) => void) {
+  watchers.add(f);
+  return () => { watchers.delete(f); };
+}
+
+/** Starts the model download, or joins the one under way. Rejects with "cancelled" after cancelSpeechDownload(). */
+export function downloadSpeech(): Promise<void> {
+  if (download) return download;
+  percent = 0;
+  tell(0);
+  download = (async () => {
+    const h = await plugin.addListener("speechProgress", (d) => { percent = d.percent; tell(percent); });
+    try { await plugin.download(); } finally { void h.remove(); download = null; tell(null); }
+  })();
+  return download;
 }
 export const cancelSpeechDownload = () => plugin.cancelDownload().catch(() => {});
 export const deleteSpeechModel = () => plugin.deleteModel();

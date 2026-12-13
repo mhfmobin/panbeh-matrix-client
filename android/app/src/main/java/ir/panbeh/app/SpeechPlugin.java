@@ -24,6 +24,7 @@ public class SpeechPlugin extends Plugin {
             .put("downloaded", Speech.AVAILABLE && Speech.downloaded(getContext()))
             .put("downloading", Speech.downloading)
             .put("bytes", Speech.downloadBytes(getContext()))
+            .put("disk", Speech.diskBytes(getContext()))
             .put("listening", Speech.recording()));
     }
 

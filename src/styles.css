@@ -685,7 +685,7 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .composer-row { display: flex; align-items: flex-end; gap: 8px; }
 :root[dir="ltr"] .composer-row { flex-direction: row-reverse; } /* send/mic on the right in both directions */
 .composer-field { /* pill: emoji | text | attach */
-  flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto auto; align-items: end; padding-inline: 4px; /* the last: voice typing, when there */
+  flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto auto auto; align-items: end; padding-inline: 4px; /* the last two: voice typing's language and button, when there */
   background: var(--panel); border-radius: 18px; box-shadow: var(--shadow);
   /* frosted like the header pills: messages show faintly through */
   background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
@@ -711,6 +711,11 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .dictate-btn.on::before {
   content: ""; position: absolute; inset: 4px; z-index: -1; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent);
   transform: scale(calc(1 + var(--level, 0) * 0.5)); transition: transform 0.1s;
+}
+/* the language it listens for, beside it while listening: a tap switches Persian <-> English */
+.dictate-lang {
+  align-self: end; margin-bottom: 13px; min-width: 34px; height: 28px; padding: 0 8px; border-radius: 14px; font: inherit; font-size: calc(13px * var(--text-scale)); font-weight: 600;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .speech-download .speech-progress { height: 6px; margin: 4px 0; border-radius: 3px; overflow: hidden; background: var(--hover); }
 .speech-progress i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.3s; }
@@ -1651,6 +1656,7 @@ img.tint {
   .composer-row .composer-text { min-height: 46px; padding: 12px 6px; font-size: calc(15px * var(--text-scale)); line-height: 1.45; }
   .send-btn { width: 46px; height: 46px; }
   .composer-row .attach, .composer-row .emoji-toggle, .composer-row .dictate-btn { margin-bottom: 3px; }
+  .composer-row .dictate-lang { margin-bottom: 9px; }
   .room-head { gap: 4px; padding: 0 6px; }
   .room-head-info { gap: 10px; padding: 0 4px; }
 }
@@ -2328,6 +2334,17 @@ img.tint {
 :root[data-theme="dark"] .ti-stack { --st-dark: #4a4a50; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ti-stack { --st-dark: #4a4a50; } }
 .st-main { padding-block: 10px; }
+/* Settings → Offline packs */
+.st-pack-sum { padding-block: 14px; }
+.st-pack-sum .st-sq { width: 48px; height: 48px; border-radius: 14px; }
+.st-pack-sum b { font-size: calc(18px * var(--text-scale)); font-weight: 700; }
+.st-pack { min-height: 64px; }
+.st-pack small.bad { color: var(--danger); }
+.st-pack .speech-progress { display: block; height: 4px; margin-top: 6px; border-radius: 2px; overflow: hidden; background: var(--hover); }
+.st-pack .icon-btn { flex: none; }
+.st-pack .icon-btn.del { color: var(--danger); }
+.st-pack.soon .st-sq { opacity: 0.55; }
+.st-pack > em.muted { padding: 3px 10px; border-radius: 999px; background: var(--hover); font-size: calc(12px * var(--text-scale)); font-weight: 600; }
 .st-acc { padding-block: 6px; min-height: 60px; }
 .st-acc .avatar { flex: none; }
 .st-acc > svg { flex: none; color: var(--accent); }

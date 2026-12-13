@@ -2,7 +2,7 @@ import { t } from "../i18n.ts";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { pushBack } from "../back.ts";
-import { cancelSpeechDownload, downloadSpeech } from "../speech.ts";
+import { cancelSpeechDownload, downloadSpeech, speechDownloadPercent, watchSpeechDownload } from "../speech.ts";
 
 /** The model's download size in MB. */
 export const speechMB = (bytes: number) => Math.round(bytes / 1e6);
@@ -18,16 +18,17 @@ export function downloadSpeechModel(): Promise<boolean> {
 }
 
 function Download({ done }: { done: (ok: boolean) => void }) {
-  const [pct, setPct] = useState(0);
+  const [pct, setPct] = useState(speechDownloadPercent() ?? 0);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    downloadSpeech((p) => live && setPct(p)).then(() => live && done(true), (e: Error) => {
+    const unwatch = watchSpeechDownload((p) => { if (p !== null) setPct(p); });
+    downloadSpeech().finally(unwatch).then(() => live && done(true), (e: Error) => {
       if (!live) return;
       if (e?.message === "cancelled") done(false);
       else setError(e?.message || String(e));
     });
-    return () => { live = false; };
+    return () => { live = false; unwatch(); };
   }, []);
   const cancel = () => { if (error) done(false); else void cancelSpeechDownload(); }; // the download's rejection closes it
   useEffect(() => pushBack(() => { cancel(); }), [error]);

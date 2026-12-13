@@ -51,8 +51,11 @@ type Suggestion = Mention & { mxc?: string | null; emote?: Emote; tag?: boolean 
 let focusNext: string | null = null;
 /** Voice typing is in this app build (speech.ts): asked once. */
 let speechAvailable: boolean | null = null;
-/** Voice typing's language (the model is Persian and English): Persian. */
-const DICTATE_LANGS = "fa";
+/** Voice typing's language: the model knows Persian and English, and listens best for one at a time. The chip beside
+ *  the button switches it; the choice is kept. */
+type DictLang = "fa" | "en";
+const DICT_LANG_KEY = "panbeh.dictateLang";
+const dictLangNow = (): DictLang => (localStorage.getItem(DICT_LANG_KEY) === "en" ? "en" : "fa");
 export const focusComposerNext = (roomId: string | null) => { focusNext = roomId; };
 
 export function Composer({ room, threadId, mode, setMode, files, setFiles, scheduled, onOpenScheduled, idle, sched = { ok: false, list: [] } }: Props) {
@@ -86,6 +89,8 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const dict = useRef<{ before: string; after: string; said: string } | null>(null);
   const [dictating, setDictating] = useState(false);
   const [level, setLevel] = useState(0);
+  const [dictLang, setDictLang] = useState(dictLangNow);
+  const relang = useRef(false); // the language was switched mid-dictation: start again in the new one when this one ends
   useEffect(() => {
     if (speechAvailable !== null || !isNative) return;
     speechStatus().then((s) => { speechAvailable = !!s; setCanDictate(!!s); });
@@ -525,24 +530,32 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   function endDictation() {
     if (!dict.current) return;
     dict.current = null;
+    relang.current = false;
     setDictating(false);
     setLevel(0);
     void stopDictation();
   }
 
+  /** Persian <-> English; while listening, the words so far stay and it goes on in the other language. */
+  function switchDictLang() {
+    const next: DictLang = dictLangNow() === "fa" ? "en" : "fa";
+    localStorage.setItem(DICT_LANG_KEY, next);
+    setDictLang(next);
+    if (dict.current) { relang.current = true; void stopDictation(); }
+  }
+
   /** Voice typing: the first tap (after downloading the model, the first time) listens, the next one stops. */
-  async function dictate() {
+  async function dictate(from?: { text: string; at: number }) { // from: the text and caret to go on from (a language switch)
     if (dict.current) { void stopDictation(); return; } // the last words come, then speechEnd
     const s = await speechStatus();
     if (!s) return;
-    if (s.downloading) return toast(t("dictate.downloading"));
-    if (!s.downloaded) {
-      if (!await confirmDialog(t("dictate.downloadQ", { mb: speechMB(s.bytes) }), { ok: t("dictate.download") })) return;
+    if (!s.downloaded) { // a download already under way (from Settings) is joined without asking again
+      if (!s.downloading && !await confirmDialog(t("dictate.downloadQ", { mb: speechMB(s.bytes) }), { ok: t("dictate.download") })) return;
       if (!await downloadSpeechModel()) return;
     }
-    const el = ta.current;
-    const [a, b] = el ? caretOf(el) : [text.length, text.length];
-    const before = text.slice(0, a), after = text.slice(b);
+    const el = ta.current, cur = from?.text ?? text;
+    const [a, b] = from ? [from.at, from.at] : el ? caretOf(el) : [cur.length, cur.length];
+    const before = cur.slice(0, a), after = cur.slice(b);
     const d = { before: before && !/\s$/.test(before) ? before + " " : before, after, said: "" };
     const sepAfter = after && !/^\s/.test(after) ? " " : "";
     const show = (said: string) => setText(d.before + said + (said ? sepAfter : "") + d.after);
@@ -550,7 +563,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     setDictating(true);
     setEmoji(false);
     try {
-      await startDictation(DICTATE_LANGS, {
+      await startDictation(dictLangNow(), {
         onText: (said, lvl) => {
           if (dict.current !== d) return;
           d.said = said;
@@ -566,6 +579,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
           const c = (d.before + d.said).length; // the caret after the dictated words
           setCaret(c);
           requestAnimationFrame(() => ta.current && placeCaret(ta.current, c));
+          if (relang.current) {
+            relang.current = false;
+            if (!error) void dictate({ text: d.before + d.said + (d.said ? sepAfter : "") + d.after, at: c });
+          }
         },
       });
     } catch (e) {
@@ -711,7 +728,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             {hasSched && <button className="icon-btn" title={t("composer.scheduled")} aria-label={t("composer.scheduled")} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined}
               onClick={onOpenScheduled}><Icon name="calendar" /><span className="sched-dot" /></button>}
           </div>
-          <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} placeholder={dictating ? t("dictate.listening") : mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
+          <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} placeholder={dictating ? t(dictLang === "en" ? "dictate.listeningEn" : "dictate.listening") : mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
             onChange={(t, c) => { if (recording) return; endDictation(); setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}
             onCaret={(c, end) => { setCaret(c); setSelEnd(end); }}
             // a keyboard that doesn't resize the page (a browser tab, a hardware one) never closes the panel by itself
@@ -719,6 +736,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             onKeyDown={onKey} onPaste={(e) => pasteFiles(e, setFiles)} onBlur={() => { setSelEnd(0); if (typingAt.current) typing(false); }} />
           <button className="icon-btn emoji-toggle" title={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-label={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-expanded={kbBtn ? undefined : emoji}
             onMouseDown={(e) => e.preventDefault()} /* the keyboard stays up until the panel is in its place */ onClick={toggleEmoji}><Icon name={kbBtn ? "keyboard" : "smile"} /></button>
+          {canDictate && !scheduled && dictating && (
+            <button className="dictate-lang" lang={dictLang} title={t(dictLang === "fa" ? "dictate.toEn" : "dictate.toFa")} aria-label={t(dictLang === "fa" ? "dictate.toEn" : "dictate.toFa")}
+              onMouseDown={(e) => e.preventDefault()} onClick={switchDictLang}>{dictLang === "fa" ? "فا" : "EN"}</button>
+          )}
           {canDictate && !scheduled && (
             <button className={"icon-btn dictate-btn" + (dictating ? " on" : "")} style={dictating ? { ["--level" as string]: level.toFixed(2) } : undefined}
               title={dictating ? t("dictate.stop") : t("dictate.start")} aria-label={dictating ? t("dictate.stop") : t("dictate.start")} aria-pressed={dictating}

@@ -111,13 +111,15 @@ before and has no voice-typing button.
 
 ## Voice typing (offline speech to text)
 
-The small mic in the composer's text field turns Persian speech into text on the phone, with no server. It uses
+The waveform button in the composer's text field turns Persian or English speech into text on the phone, with no
+server. While it listens, the فا/EN chip beside it switches the language (the choice is kept). It uses
 [tinyasr](https://github.com/dkaraush/tinyasr), the engine Telegram uses for its offline dictation.
 
 - **Engine:** `android/tinyasr/build.sh` fetches tinyasr at a pinned commit and builds it with Rust for arm64-v8a,
   armeabi-v7a and x86_64 into `android/app/src/main/cpp/tinyasr/`. Gradle then links it with the JNI bridge
   (`src/main/cpp/speech_jni.c`) into `libpanbehspeech.so`. CI runs the script before the build.
-- **Model:** not in the APK. The first tap asks, then downloads the Persian model (`en-fa.tzf`, about 30 MB) and the
+- **Model:** not in the APK. It can be downloaded, cancelled and deleted in Settings → Offline packs (the page shows
+  only in builds with the engine; an emoji pack is to come there). Otherwise the first tap asks, then downloads the Persian model (`en-fa.tzf`, about 30 MB) and the
   voice detector (`silero_vad.onnx`, about 2 MB) into the app's private files. Each file is checked against its SHA-256.
   The address is `speech_model_base_url` in `android/app/src/main/res/values/speech.xml`; to host the files on your
   own server, copy the two `.gz` files there unchanged and change only that URL.
