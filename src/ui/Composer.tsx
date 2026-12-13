@@ -128,7 +128,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     ro.observe(host);
     const focus = () => fit.current();
     addEventListener("focusin", focus);
-    return () => { ro.disconnect(); removeEventListener("focusin", focus); host.style.removeProperty("--emoji-gap"); };
+    // the keyboard going down grows the page: the gap must be in before that frame's layout, which the observer comes
+    // after. Otherwise one frame lays the chat out at full height: the page jumps and the list loses its bottom
+    addEventListener("resize", focus);
+    return () => { ro.disconnect(); removeEventListener("focusin", focus); removeEventListener("resize", focus); host.style.removeProperty("--emoji-gap"); };
   }, []);
   useLayoutEffect(() => fit.current(true), [emoji]);
   useEffect(() => { // docked: a tap outside the composer closes it (a scroll doesn't click); a rising keyboard covers it first

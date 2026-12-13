@@ -284,8 +284,9 @@ const Cells = memo(function Cells({ list, tone, on }: { list: Emoji[]; tone: num
   return <>{list.map((e) => <EmojiBtn key={e.u} e={e} glyph={tone && e.tones ? e.tones[tone - 1] : e.u} onPick={on.pick} onMenu={e.tones ? (r) => on.menu(e, r) : undefined} />)}</>;
 }, (a, b) => sameCells(a, b) && a.on === b.on);
 
-/** A picker's emoji: the 160px picture. At 32px on a phone it covers ~100 screen pixels, which the 64px one leaves blurry. */
-const Glyph = ({ u }: { u: string }) => <img decoding="async" className="emoji" src={emojiUrl(u, true)} alt={u} draggable={false} ref={watch} />;
+/** A picker's emoji: the 160px picture. At 32px on a phone it covers ~100 screen pixels, which the 64px one leaves blurry.
+ *  Kept on the device once shown: Android's small HTTP cache dropped them, so every open fetched the grid again. */
+const Glyph = ({ u }: { u: string }) => { keep(emojiUrl(u, true)); return <img decoding="async" className="emoji" src={emojiUrl(u, true)} alt={u} draggable={false} ref={watch} />; };
 
 /** One emoji cell. mousedown's default would move focus off the composer: keep its caret where the emoji goes. */
 function EmojiBtn({ e, glyph, onPick, onMenu }: { e: Emoji; glyph: string; onPick: (e: Emoji, u: string) => void; onMenu?: (r: DOMRect) => void }) {
