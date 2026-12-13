@@ -71,6 +71,14 @@ final class Speech {
     private static long models, lid; // engine thread only
     private static ScheduledFuture<?> unload;
     private static volatile boolean recording, stopRequested;
+    /** The recording is a voice message's audio, fed (feed()) instead of heard from the microphone. */
+    private static volatile boolean fromFile;
+    /** cancel(): a file recording is thrown away, what's still queued included. */
+    private static volatile boolean discard;
+    /** A file recording's audio not recognized yet, in 100 ms pieces. */
+    /** How long a file recording waits for more audio before it gives up on the page that started it. */
+    private static final long FEED_WAIT_MS = 30_000;
+    private static final java.util.concurrent.LinkedBlockingQueue<short[]> fed = new java.util.concurrent.LinkedBlockingQueue<>();
     private static volatile String forced; // setLanguage(): the language to go on in, from the next 100 ms
     /** Packs being downloaded or waiting their turn (one at a time), and those asked to stop. */
     static final java.util.Set<String> downloading = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -227,22 +235,68 @@ final class Speech {
     // ---------- recognition ----------
 
     static boolean recording() { return recording; }
+    /** A voice message is being recognized (not the microphone). */
+    static boolean fromFile() { return recording && fromFile; }
 
-    /** Starts recording and recognizing on the engine thread. The caller has the RECORD_AUDIO permission.
+    /** Starts recording and recognizing on the engine thread. The caller has the RECORD_AUDIO permission (unless file).
      *  langs: comma-separated codes ("fa", "fa,en"); startLang the one to begin in. detect: listen for which of langs
-     *  is spoken (tinylid) and switch to it; without, it stays in startLang. */
-    static synchronized boolean start(Context c, String langs, String startLang, boolean detect, Listener l) {
+     *  is spoken (tinylid) and switch to it; without, it stays in startLang. file: the audio comes from feed(). */
+    static synchronized boolean start(Context c, String langs, String startLang, boolean detect, boolean file, Listener l) {
         if (recording) return false;
         recording = true;
         stopRequested = false;
+        discard = false;
         forced = null;
+        fromFile = file;
+        fed.clear();
         if (unload != null) unload.cancel(false);
-        engine.execute(() -> run(c.getApplicationContext(), langs, startLang, detect, l));
+        Listener to = file ? new Batched(l) : l;
+        engine.execute(() -> run(c.getApplicationContext(), langs, startLang, detect, file, to));
         return true;
     }
 
-    /** Ends the recording; the last words come in onEvents before onDone. */
-    static void stop() { stopRequested = true; }
+    /** A file recording's next audio (16 kHz mono), recognized in order after what came before. False when no file
+     *  recording is on, or it's ending. */
+    static synchronized boolean feed(short[] pcm) {
+        if (!recording || !fromFile || stopRequested) return false;
+        for (int i = 0; i < pcm.length; i += CHUNK) fed.add(java.util.Arrays.copyOfRange(pcm, i, Math.min(pcm.length, i + CHUNK)));
+        return true;
+    }
+
+    /** Ends the recording; the last words come in onEvents before onDone. A file recording ends once all that was
+     *  fed is recognized. */
+    static synchronized void stop() { stopRequested = true; }
+
+    /** Drops a file recording: stop() would first recognize all that's queued, which for a long message is most of it.
+     *  Takes effect between two 100 ms pieces. Voice typing isn't touched. */
+    static synchronized void cancel() {
+        if (!recording || !fromFile) return;
+        discard = true;
+        stopRequested = true;
+        fed.clear();
+    }
+
+    /** A file's events, sent on together about twice a second: it's recognized far faster than it was spoken, and an
+     *  event for every 100 ms of it would flood the bridge to the page. The order stays as it was. */
+    private static final class Batched implements Listener {
+        private final Listener l;
+        private final StringBuilder out = new StringBuilder("[");
+        private long last = android.os.SystemClock.uptimeMillis();
+        Batched(Listener l) { this.l = l; }
+        @Override public void onEvents(String json, float level) {
+            append(out, json);
+            if (android.os.SystemClock.uptimeMillis() - last >= 500) flush();
+        }
+        void flush() {
+            last = android.os.SystemClock.uptimeMillis();
+            if (out.length() <= 1) return;
+            l.onEvents(out.append(']').toString(), 0);
+            out.setLength(0);
+            out.append('[');
+        }
+        @Override public void onListening() { l.onListening(); }
+        @Override public void onDone(String error) { flush(); l.onDone(error); }
+    }
 
     /** Goes on in this language (the user's pick: detection stops), recognizing what was said so far again in it. */
     static void setLanguage(String lang) { if (recording) forced = lang; }
@@ -285,7 +339,7 @@ final class Speech {
     }
 
     @SuppressLint("MissingPermission") // checked by SpeechPlugin before start
-    private static void run(Context c, String langs, String startLang, boolean detect, Listener l) {
+    private static void run(Context c, String langs, String startLang, boolean detect, boolean file, Listener l) {
         AudioRecord rec = null;
         Run r = new Run(l, langs, startLang, detect && langs.contains(","));
         Audio audio = new Audio();
@@ -298,25 +352,47 @@ final class Speech {
             if (r.detect && lid == 0) {
                 try { lid = nativeLidLoad(new File(d, parts(c, LID)[0].name).getPath()); } catch (IOException e) { r.detect = false; } // recognizing still works
             }
-            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            if (min <= 0) throw new IOException("the microphone can't record at 16 kHz");
-            // room for 10 s: a slow phone (or recognizing the recording again after a switch) catches up instead of losing audio
-            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE * 2 * 10));
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException("the microphone is busy");
+            if (!file) {
+                int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                if (min <= 0) throw new IOException("the microphone can't record at 16 kHz");
+                // room for 10 s: a slow phone (or recognizing the recording again after a switch) catches up instead of losing audio
+                rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE * 2 * 10));
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException("the microphone is busy");
+            }
             r.session = nativeSessionNew(models, r.lang, r.lang);
             if (r.session == 0) throw new IOException("can't start recognizing");
-            rec.startRecording();
-            if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException("the microphone is busy");
+            if (rec != null) {
+                rec.startRecording();
+                if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException("the microphone is busy");
+            }
             l.onListening();
             if (r.detect) l.onEvents(DETECTING_ON, 0);
             short[] buf = new short[CHUNK];
-            while (!stopRequested) {
+            long lastAudio = android.os.SystemClock.elapsedRealtime();
+            for (;;) {
                 int n = 0;
-                while (n < CHUNK && !stopRequested) {
-                    int k = rec.read(buf, n, CHUNK - n);
-                    if (k < 0) throw new IOException("the microphone stopped (" + k + ")");
-                    n += k;
+                if (discard) break;
+                if (file) {
+                    short[] b = next();
+                    if (b == null) {
+                        if (stopRequested && fed.isEmpty()) break; // all of it fed (feed() comes before stop()) and recognized
+                        // the page went away mid-message (reloaded, killed) and nothing will feed or stop it: end, so the
+                        // engine is free for the next one
+                        if (!stopRequested && android.os.SystemClock.elapsedRealtime() - lastAudio > FEED_WAIT_MS) throw new IOException("no audio");
+                        ((Batched) l).flush();
+                        continue;
+                    }
+                    lastAudio = android.os.SystemClock.elapsedRealtime();
+                    buf = b;
+                    n = b.length;
+                } else {
+                    if (stopRequested) break;
+                    while (n < CHUNK && !stopRequested) {
+                        int k = rec.read(buf, n, CHUNK - n);
+                        if (k < 0) throw new IOException("the microphone stopped (" + k + ")");
+                        n += k;
+                    }
                 }
                 if (n == 0) continue;
                 audio.add(buf, n);
@@ -332,19 +408,32 @@ final class Speech {
                     if (!f.equals(r.lang)) switchTo(r, f, audio, 1);
                 } else if (r.detect) detectStep(r, audio);
             }
-            rec.stop();
-            if (r.detect && !r.confirmed) finalCheck(r, audio);
-            byte[] ev = nativeSessionFinish(r.session);
-            l.onEvents(ev == null ? "[]" : new String(ev, StandardCharsets.UTF_8), 0);
+            if (rec != null) rec.stop();
+            if (!discard) {
+                if (r.detect && !r.confirmed) finalCheck(r, audio);
+                byte[] ev = nativeSessionFinish(r.session);
+                l.onEvents(ev == null ? "[]" : new String(ev, StandardCharsets.UTF_8), 0);
+            }
         } catch (IOException | RuntimeException e) {
             error = e.getMessage() == null ? e.toString() : e.getMessage();
         } finally {
             if (rec != null) rec.release();
             if (r.session != 0) nativeSessionFree(r.session);
+            fed.clear();
             recording = false;
             unload = engine.schedule(Speech::freeModels, IDLE_MS, TimeUnit.MILLISECONDS);
         }
         l.onDone(error);
+    }
+
+    /** A file recording's next 100 ms, or null after waiting a little for it. */
+    private static short[] next() throws IOException {
+        try {
+            return fed.poll(100, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted");
+        }
     }
 
     /** The next LID_AT check, once there's that much speech. */
@@ -414,7 +503,7 @@ final class Speech {
         r.lang = lang;
         if (!a.full) {
             short[] chunk = new short[CHUNK];
-            for (int i = 0; i < a.n; i += CHUNK) {
+            for (int i = 0; i < a.n && !discard; i += CHUNK) {
                 int k = Math.min(CHUNK, a.n - i);
                 System.arraycopy(a.pcm, i, chunk, 0, k);
                 append(out, nativeSessionPush(next, chunk, k));

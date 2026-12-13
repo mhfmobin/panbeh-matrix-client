@@ -5,6 +5,7 @@
 // would stop images and media from other servers that don't allow it). Recognizing runs in speechWorker.ts.
 import type { PackId, SpeechEngine, SpeechPack, SpeechStatus } from "./speech.ts";
 import type { FromWorker, ToWorker } from "./speechWorker.ts";
+import { base64ToFloat32 } from "./pcm.ts";
 
 const REPO = "https://raw.githubusercontent.com/dkaraush/tinyasr/70ba462fabf7683f1da0252f8223a94396aca4f6/";
 type File = { name: string; url: string; sha256: string; bytes: number; gz?: boolean };
@@ -115,8 +116,11 @@ let withLid = false; // ...language detection among them
 let idle: ReturnType<typeof setTimeout> | undefined;
 /** Unloads the model (~100 MB of memory) after this long without voice typing. */
 const IDLE_MS = 2 * 60_000;
+const CHUNK = 1600; // 100 ms at 16 kHz
 let mic: { stream: MediaStream; ctx: AudioContext } | null = null;
 let listening = false;
+let opening = false; // a start() under way, until it's listening or has failed
+let fromFile = false; // the recording is fed (a voice message's audio), not heard
 let stopping: (() => void)[] = [];
 let starting: { ok: () => void; fail: (e: Error) => void } | null = null;
 
@@ -221,22 +225,38 @@ export const webSpeech: SpeechEngine = {
     const cache = await caches.open(CACHE);
     await Promise.all([...files(pack), ...(pack === "voice" ? ASR_WASM : [])].map((f) => cache.delete(key(f))));
   },
-  async start({ langs, startLang, detect }) {
-    if (listening || starting) throw new Error("busy");
-    clearTimeout(idle);
-    const lid = detect && (await packStatus("lid")).downloaded;
-    await load(lid);
-    mic = await openMic();
-    listening = true;
+  async start({ langs, startLang, detect, file }) {
+    // voice typing and a voice message's text share the engine: one at a time, from the first await on
+    if (listening || starting || opening) throw new Error("busy");
+    opening = true;
     try {
-      await new Promise<void>((ok, fail) => {
-        starting = { ok, fail };
-        send({ type: "start", langs, startLang, detect: lid });
-      });
-    } catch (e) {
-      listening = false;
-      closeMic();
-      throw e;
+      clearTimeout(idle);
+      const lid = detect && (await packStatus("lid")).downloaded;
+      await load(lid);
+      fromFile = !!file;
+      if (!file) mic = await openMic();
+      listening = true;
+      try {
+        await new Promise<void>((ok, fail) => {
+          starting = { ok, fail };
+          send({ type: "start", langs, startLang, detect: lid });
+        });
+      } catch (e) {
+        listening = false;
+        closeMic();
+        throw e;
+      }
+    } finally {
+      opening = false;
+    }
+  },
+  async feed({ pcm }) {
+    if (!listening || !fromFile || starting) throw new Error("not recording");
+    const x = base64ToFloat32(pcm);
+    // in the microphone's 100 ms steps: language detection looks again after each one
+    for (let i = 0; i < x.length; i += CHUNK) {
+      const part = x.slice(i, i + CHUNK);
+      send({ type: "audio", x: part }, [part.buffer]);
     }
   },
   async setLanguage({ lang }) { if (listening) send({ type: "lang", lang }); },
@@ -244,6 +264,15 @@ export const webSpeech: SpeechEngine = {
     if (!listening) return;
     closeMic(); // no more audio; the last words come, then "end"
     await new Promise<void>((ok) => { stopping.push(ok); send({ type: "stop" }); });
+  },
+  // the audio is already queued in the worker, ahead of any message: ending the worker is what drops it
+  async cancel() {
+    if (!listening || !fromFile) return;
+    unload();
+    listening = false;
+    emit("speechEnd", {});
+    for (const f of stopping) f();
+    stopping = [];
   },
   async addListener(e: string, f: Listener) {
     let set = listeners.get(e);
@@ -254,4 +283,4 @@ export const webSpeech: SpeechEngine = {
 } as SpeechEngine;
 
 // leaving the page mid-recording: the browser cuts the microphone anyway
-addEventListener("pagehide", () => { if (listening) void webSpeech.stop(); });
+addEventListener("pagehide", () => { if (listening && !fromFile) void webSpeech.stop(); });

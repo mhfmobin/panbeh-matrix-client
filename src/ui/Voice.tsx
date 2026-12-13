@@ -85,8 +85,8 @@ function cycleSpeed() {
 }
 
 /** Voice/audio player. The media is fetched on first play, so a chat full of voice notes downloads nothing up front.
- *  `lead` replaces the play button (an upload's progress ring). */
-export function AudioPlayer({ track, lead }: { track: Track; lead?: ReactNode }) {
+ *  `lead` replaces the play button (an upload's progress ring); `end` comes after the waveform (voice to text's button). */
+export function AudioPlayer({ track, lead, end }: { track: Track; lead?: ReactNode; end?: ReactNode }) {
   const s = usePlayer();
   const cur = s.track?.id === track.id;
   const state = cur ? s.state : "idle", pos = cur ? s.pos : 0, dur = cur ? s.dur : track.duration / 1000;
@@ -123,9 +123,10 @@ export function AudioPlayer({ track, lead }: { track: Track; lead?: ReactNode })
         </div>
         <div className="voice-meta">
           <span>{fmtDuration((state === "idle" ? dur : pos) * 1000)}</span>
-          <button className="speed" onClick={cycleSpeed} aria-label={t("media.speed")}>{num(speed)}×</button>
+          {state !== "idle" && /* only while listening, where it matters (Telegram's) */ <button className="speed" onClick={cycleSpeed} aria-label={t("media.speed")}>{num(speed)}×</button>}
         </div>
       </div>
+      {end}
     </div>
   );
 }
