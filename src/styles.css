@@ -839,6 +839,16 @@ button.user-row:hover { background: var(--hover); }
 .wheel::-webkit-scrollbar { display: none; }
 .wheel > div { height: 44px; scroll-snap-align: center; display: grid; place-items: center; font-size: calc(18px * var(--text-scale)); color: var(--muted); cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wheel > div.on { color: var(--text); font-weight: 600; }
+/* the picker rises from the bottom like the media sheet; on a desktop it's a centred card, like the media sheet's compact panel */
+.sheet-backdrop:has(.wheels) { align-items: flex-end; justify-content: center; }
+.sheet:has(> .wheels) { height: auto; max-height: 100%; padding-top: 8px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.18); animation: ms-up 0.32s var(--ease-out); }
+.sheet-backdrop.closing .sheet:has(> .wheels) { animation: sheet-down 0.22s var(--ease-out) forwards; }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+@media (min-width: 701px) and (pointer: fine) {
+  .sheet-backdrop:has(.wheels) { align-items: center; }
+  .sheet:has(> .wheels) { border-radius: 20px; animation: pop 0.16s var(--ease-out); }
+  .sheet-backdrop.closing .sheet:has(> .wheels) { animation: pop-out 0.15s ease-in forwards; }
+}
 /* scheduled messages: our own bubbles under day chips, over the chat wallpaper */
 .sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
 .sched-view .row { width: 100%; flex: none; }
