@@ -6,7 +6,7 @@ import { getDraft, setDraft, showingDraft } from "../drafts.ts";
 import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, onImeImage } from "../native.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
-import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif } from "../logic.ts";
+import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
@@ -34,6 +34,10 @@ export const EDITABLE = ["m.text", "m.emote", "m.notice", ...MEDIA];
 export const captionOf = (c: IContent): string => (c.filename && c.body !== c.filename ? c.body ?? "" : "");
 
 const LOCK_AT = 60, CANCEL_AT = 100; // px the held finger slides up to lock, sideways to cancel
+
+/** The chat pane the composer floats in: it's measured for the keyboard's height and takes the --composer-h / --emoji-gap the
+ *  timeline reads. Not parentElement: the main chat wraps the composer in a box of no height (hidden during search). */
+const pane = (el: HTMLElement) => el.closest<HTMLElement>(".drop-zone")!;
 
 type Props = { room: Room; threadId: string | null; mode: Mode; setMode: (m: Mode) => void; files: File[]; setFiles: (f: (x: File[]) => File[]) => void;
   /** present: this instance schedules (every send asks for a time first, no drafts, no replies); `edit` is the scheduled message being changed */
@@ -64,6 +68,13 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const [recordMode, setRecordMode] = useState(() => loadPrefs().recordMode);
   const [livePick, setLivePick] = useState(false);
   const [emoji, setEmoji] = useState(false);
+  const [tab, setTab] = useState<"emoji" | "sticker" | "gif">("emoji"); // the panel's tab, for the ^ in the mic's place
+  const [tall, setTall] = useState(false); // ^ tapped: the row moves up under the header, the panel fills the rest (GIF/sticker tabs)
+  useEffect(() => { if (!emoji) { setTab("emoji"); setTall(false); } }, [emoji]);
+  const canExpand = DOCK && emoji && tab !== "emoji" && !text.trim() && !mediaEdit && !recording; // the Emoji tab, text or a media edit leave full too
+  const full = canExpand && tall;
+  useEffect(() => { if (!canExpand) setTall(false); }, [canExpand]); // reopened later, it starts small
+  const [fullShown, fullLeaving] = useExit(full, 220); // the layout stays full while it slides back
   const [emojiShown, emojiClosing] = useExit(emoji && !recording, 220); // outlasts the docked panel's slide
   const [caret, setCaret] = useState(0);
   const [sel, setSel] = useState(0);
@@ -90,9 +101,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   useEffect(() => idle ? undefined : onImeImage((f) => { if (sending.current || document.activeElement === ta.current) setFiles((x) => [...x, ...f]); }), [setFiles, idle]);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { // the composer floats over the timeline; tell it how much room to leave at the bottom
-    const el = root.current!, host = el.parentElement!;
+    const el = root.current!, host = pane(el);
     // without the docked emoji panel: the timeline ends above it (--emoji-gap), so its fade covers the row only
-    const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", el.offsetHeight - (el.querySelector<HTMLElement>(".emoji-dock")?.offsetHeight ?? 0) + "px"));
+    // hidden (search): the search bar's height stands there, not our 0
+    const ro = new ResizeObserver(() => { if (el.offsetHeight) host.style.setProperty("--composer-h", el.offsetHeight - (el.querySelector<HTMLElement>(".emoji-dock")?.offsetHeight ?? 0) + "px"); });
     ro.observe(el);
     return () => { ro.disconnect(); host.style.removeProperty("--composer-h"); };
   }, []);
@@ -100,15 +112,22 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   // panel is open the row stays put as one replaces the other; the panel leaves once the keyboard is back up.
   const emojiOn = useRef(emoji);
   emojiOn.current = emoji;
-  const fit = useRef((_toggled?: boolean) => {});
+  const fit = useRef((_toggled?: boolean, _settled?: boolean) => {});
   useEffect(() => {
     if (!DOCK) return;
-    const el = root.current!, host = el.parentElement!;
-    let full = 0, width = 0;
-    fit.current = (toggled = false) => {
-      const h = host.clientHeight;
-      if (host.clientWidth !== width) { width = host.clientWidth; full = 0; } // rotated: a new baseline
-      full = Math.max(full, h);
+    const el = root.current!, host = pane(el);
+    let full = 0, width = 0, win = 0, lastH = 0, lastWin = 0;
+    fit.current = (toggled = false, settled = false) => {
+      let h = host.clientHeight;
+      if (host.clientWidth !== width) { width = host.clientWidth; full = win = 0; } // rotated: a new baseline
+      // the window's resize can come before the page's layout has caught up: the pane then grows with the window
+      if (!settled && h === lastH && innerHeight !== lastWin) h += innerHeight - lastWin;
+      lastH = h; lastWin = innerHeight;
+      // the pane's height with the keyboard down: its latest settled one while the window is whole, not its tallest
+      // ever. Android gives back the gesture bar's inset a moment after the keyboard goes, so the pane briefly overshoots,
+      // and that made the panel (the keyboard's measured height) taller than the keyboard
+      win = Math.max(win, innerHeight);
+      full = settled && innerHeight >= win ? h : Math.max(full, h);
       const kb = full - h, up = kb > 120, on = emojiOn.current;
       if (up && !on && kb !== kbH) { kbH = kb; localStorage.setItem(KB_KEY, String(kb)); }
       if (up && on && document.activeElement === ta.current) setEmoji(false); // typing again: the keyboard took over
@@ -118,11 +137,14 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       host.style.setProperty("--emoji-gap", (on ? (search ? panel : Math.max(0, panel - kb)) : 0) + "px"); // the timeline makes room too
       host.classList.toggle("emoji-slide", toggled && !up); // opened or closed with no keyboard: it slides; swaps with the keyboard mustn't
     };
-    const ro = new ResizeObserver(() => fit.current());
+    const ro = new ResizeObserver(() => fit.current(false, true));
     ro.observe(host);
     const focus = () => fit.current();
     addEventListener("focusin", focus);
-    return () => { ro.disconnect(); removeEventListener("focusin", focus); host.style.removeProperty("--emoji-gap"); };
+    // the keyboard going down grows the page: the gap must be in before that frame's layout, which the observer comes
+    // after. Otherwise one frame lays the chat out at full height: the page jumps and the list loses its bottom
+    addEventListener("resize", focus);
+    return () => { ro.disconnect(); removeEventListener("focusin", focus); removeEventListener("resize", focus); host.style.removeProperty("--emoji-gap"); };
   }, []);
   useLayoutEffect(() => fit.current(true), [emoji]);
   useEffect(() => { // docked: a tap outside the composer closes it (a scroll doesn't click); a rising keyboard covers it first
@@ -130,7 +152,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     nativeHoldIme(true);
     const out = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
-      if (root.current!.contains(t)) return;
+      if (root.current!.contains(t) || !t.closest("#root")) return; // the panel's own menu and dialogs live outside the app's root
       setEmoji(false);
       if (t.closest(".timeline-wrap")) { e.preventDefault(); e.stopPropagation(); } // a tap on the chat only closes it, as with the keyboard
     };
@@ -478,9 +500,9 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     requestAnimationFrame(() => el && placeCaret(el, c));
   }
 
-  function sendSticker(s: Emote) {
+  function sendSticker(s: StickerRef) {
     setEmoji(false);
-    const content: Record<string, unknown> = { body: s.img.body || s.code, url: s.img.url, info: s.img.info ?? {} };
+    const content: Record<string, unknown> = { body: s.body, url: s.url, info: s.info ?? {} };
     if (scheduled) return ask((ts) => void scheduledToast(scheduleMessage(room, content, ts, "m.sticker"), ts));
     if (mode?.kind === "reply") content["m.relates_to"] = { "m.in_reply_to": { event_id: mode.ev.getId() } };
     client.sendEvent(room.roomId, threadId, "m.sticker" as never, content as never).catch((e) => alertDialog(errText(e)));
@@ -581,11 +603,11 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   );
 
   const kbBtn = DOCK && emoji; // ⌨ in place of 😊 while the panel stands in for the keyboard
-  const emojiPanel = emojiShown && <EmojiPanel closing={emojiClosing} docked={DOCK} room={room} onEmoji={(k, custom) => insert(custom ? k + " " : k)} onBackspace={backspace} onClose={() => setEmoji(false)}
+  const emojiPanel = emojiShown && <EmojiPanel closing={emojiClosing} docked={DOCK} room={room} onEmoji={(k, custom) => insert(custom ? k + " " : k)} onBackspace={backspace} onClose={() => setEmoji(false)} onTab={(t) => { setTab(t); if (t === "emoji") setTall(false); }}
     gifs={mode?.kind === "edit" ? undefined : { onPick: sendGif }} stickers={mode?.kind === "edit" ? undefined : { onPick: sendSticker }} />;
 
   return (
-    <div className="composer" ref={root}>
+    <div className={"composer" + (fullShown ? " full" : "") + (fullLeaving ? " leaving" : "")} ref={root}>
       {/* Telegram's attach tabs: a frosted bar over the composer (inside the media sheet once that is open). Outside .composer-field: glass inside its glass blurs nothing */}
       {menuShown && !sheetOpen && (
         <>
@@ -613,7 +635,12 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
           held mic button would jump with the layout */}
       <div className={"composer-row" + (rec ? " behind-rec" : "")} aria-hidden={recording || undefined}>
         {/* RTL: first child sits on the right — send/mic there, the pill on the left */}
-        {canRecord ? (
+        {canExpand ? (
+          <button className="icon-btn expand-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => setTall(!full)}
+            title={full ? t("emoji.collapse") : t("emoji.expand")} aria-label={full ? t("emoji.collapse") : t("emoji.expand")}>
+            <span className="chev"><Icon name="chevron" /></span>
+          </button>
+        ) : canRecord ? (
           <button className="send-btn rec-btn" onPointerDown={holdRecord} onContextMenu={(e) => e.preventDefault()}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setRec({ kind: recordMode, locked: true, dx: 0 }); } }}
             title={recordMode === "video" ? t("composer.videoHold") : t("composer.voiceHold")} aria-label={recordMode === "video" ? t("composer.recVideo") : t("composer.recVoice")}>
@@ -641,7 +668,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             onChange={(t, c) => { if (recording) return; setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}
             onCaret={(c, end) => { setCaret(c); setSelEnd(end); }}
             // a keyboard that doesn't resize the page (a browser tab, a hardware one) never closes the panel by itself
-            onFocus={() => { if (DOCK && emoji) backToKb.current = window.setTimeout(() => setEmoji(false), 700); }}
+            onFocus={() => { setTall(false); if (DOCK && emoji) backToKb.current = window.setTimeout(() => setEmoji(false), 700); }}
             onKeyDown={onKey} onPaste={(e) => pasteFiles(e, setFiles)} onBlur={() => { setSelEnd(0); if (typingAt.current) typing(false); }} />
           <button className="icon-btn emoji-toggle" title={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-label={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-expanded={kbBtn ? undefined : emoji}
             onMouseDown={(e) => e.preventDefault()} /* the keyboard stays up until the panel is in its place */ onClick={toggleEmoji}><Icon name={kbBtn ? "keyboard" : "smile"} /></button>

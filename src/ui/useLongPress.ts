@@ -5,7 +5,7 @@ const LONG_PRESS = 500;
 /** Once our hold has fired, the system's own long-press (Android's Paste/selection on whatever is now under the finger,
  *  e.g. the search field the hold just opened) is swallowed until the finger lifts. */
 function swallowNativeHold() {
-  const stop = (e: Event) => e.preventDefault();
+  const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); }; // nothing our hold opened hears it (the tone picker's backdrop closes on it)
   const done = () => setTimeout(() => { removeEventListener("contextmenu", stop, true); removeEventListener("touchend", done, true); removeEventListener("touchcancel", done, true); });
   addEventListener("contextmenu", stop, true);
   addEventListener("touchend", done, true);

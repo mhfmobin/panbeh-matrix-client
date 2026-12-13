@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver } from "./logic.ts";
+import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -807,4 +807,82 @@ test("userCandidate: full ids as typed, bare usernames on my server", () => {
   assert.equal(userCandidate("علی", "my.org"), null);          // localparts are ASCII
   assert.equal(userCandidate("", "my.org"), null);
   assert.equal(userCandidate("@", "my.org"), null);
+});
+
+import { withSticker, withoutSticker, stripTone, justifyRows, type StickerRef } from "./logic.ts";
+const st = (url: string): StickerRef => ({ url, body: url });
+test("withSticker puts newest first, dedupes by url, caps", () => {
+  assert.deepEqual(withSticker([st("a"), st("b")], st("b"), 50).map((s) => s.url), ["b", "a"]);
+  assert.equal(withSticker(Array.from({ length: 50 }, (_, i) => st("x" + i)), st("n"), 50).length, 50);
+  assert.deepEqual(withoutSticker([st("a"), st("b")], "a").map((s) => s.url), ["b"]);
+});
+test("stripTone removes skin modifiers only", () => {
+  assert.equal(stripTone("👋🏽"), "👋");
+  assert.equal(stripTone("🧑🏿‍🤝‍🧑🏻"), "🧑‍🤝‍🧑");
+  assert.equal(stripTone("❤️"), "❤️");
+});
+test("justifyRows fills the width and keeps the last row at target", () => {
+  const rows = justifyRows([{ w: 200, h: 100 }, { w: 200, h: 100 }, { w: 100, h: 100 }, { w: 100, h: 100 }], 300, 100, 0);
+  assert.deepEqual(rows[0], { start: 0, end: 2, height: 75 });       // 2 items of 200@100 → 400 wide, scaled to 300
+  assert.deepEqual(rows.at(-1), { start: 2, end: 4, height: 100 });  // last row not stretched
+  const sq = justifyRows([{}, { w: 0, h: 0 }, { w: NaN, h: 5 }], 300, 100, 0);
+  assert.ok(sq.every((r) => r.height > 0));
+});
+
+test("reorderImages moves inside the visible slots only", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const images = { a: img("a"), x: img("x"), b: img("b"), c: img("c") }; // x is the other usage
+  const out = reorderImages(images, ["a", "b", "c"], 2, 0); // c to the front
+  assert.deepEqual(Object.keys(out), ["c", "x", "a", "b"]);
+  assert.equal(out.c.url, "mxc://s/c");
+  assert.deepEqual(Object.keys(reorderImages(images, ["a", "b", "c"], 0, 0)), ["a", "x", "b", "c"]);
+});
+test("packImages follows the order list: unlisted after, stale ignored", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const p = { pack: { "app.panbeh.order": ["c", "gone", "a"] }, images: { a: img("a"), b: img("b"), c: img("c"), d: img("d") } } as never;
+  assert.deepEqual(packImages(p, "sticker").map(([k]) => k), ["c", "a", "b", "d"]);
+  assert.deepEqual(orderedImages(p).map(([k]) => k), ["c", "a", "b", "d"]);
+});
+test("withOrder sets the list and the key order", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const out = withOrder({ images: { a: img("a"), b: img("b") } }, ["b", "a"]);
+  assert.deepEqual(out.pack?.["app.panbeh.order"], ["b", "a"]);
+  assert.deepEqual(Object.keys(out.images!), ["b", "a"]);
+});
+test("reorderPack in a shared pack keeps the other usage's slot in the list", () => {
+  const img = (u: string, usage?: ("sticker" | "emoticon")[]) => ({ url: "mxc://s/" + u, usage });
+  // server sorted keys; the list says c, x, a, b (x is the other usage)
+  const c = { pack: { "app.panbeh.order": ["c", "x", "a", "b"] }, images: { a: img("a"), b: img("b"), c: img("c"), x: img("x", ["emoticon"]) } } as never;
+  const vis = packImages(c, "sticker").map(([k]) => k); // c a b
+  const out = reorderPack(c, vis, 2, 0); // b to the front
+  assert.deepEqual(out.pack?.["app.panbeh.order"], ["b", "x", "c", "a"]);
+  assert.deepEqual(packImages(out, "sticker").map(([k]) => k), ["b", "c", "a"]);
+});
+test("reorderPack: number-like codes keep their place in the list", () => {
+  const img = (u: string) => ({ url: "mxc://s/" + u });
+  const c = { pack: { "app.panbeh.order": ["a", "1", "b"] }, images: { a: img("a"), "1": img("1"), b: img("b") } } as never;
+  const vis = ["a", "1", "b"];
+  assert.deepEqual(reorderPack(c, vis, 2, 0).pack?.["app.panbeh.order"], ["b", "a", "1"]);
+  assert.deepEqual(reorderPack(c, vis, 1, 2).pack?.["app.panbeh.order"], ["a", "b", "1"]);
+  assert.deepEqual(packImages(reorderPack(c, vis, 1, 2), "emoticon").map(([k]) => k), ["a", "b", "1"]);
+});
+test("orderPacks: saved keys first, the rest after in their order, unknown keys ignored", () => {
+  const p = (key: string) => ({ key });
+  assert.deepEqual(orderPacks([p("r1"), p("r2"), p("r3")], ["r3", "gone", "r1"]).map((x) => x.key), ["r3", "r1", "r2"]);
+  assert.deepEqual(orderPacks([p("r1")], []).map((x) => x.key), ["r1"]);
+});
+test("codeErrors flags empty, taken and repeated codes", () => {
+  assert.deepEqual(codeErrors(["smile", "", "cat", "smile", "cat"], { cat: 1 }), [null, "empty", "exists", "dup", "exists"]);
+});
+test("nearestSlot picks the closest center", () => {
+  const c = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 0, y: 50 }];
+  assert.equal(nearestSlot(c, { x: 40, y: 5 }), 1);
+  assert.equal(nearestSlot(c, { x: 5, y: 40 }), 2);
+  assert.equal(nearestSlot([], { x: 0, y: 0 }), -1);
+});
+
+test("orderAs: visible images take the wanted order, others keep their slots", () => {
+  const img = { url: "mxc://a/b" };
+  const c = { images: { a: img, s: img, b: img, c: img } };
+  assert.deepEqual(orderedImages(orderAs(c, ["c", "a", "gone"], ["a", "b", "c"])).map(([k]) => k), ["c", "s", "a", "b"]);
 });

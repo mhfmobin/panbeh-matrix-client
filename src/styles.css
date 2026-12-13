@@ -1440,6 +1440,9 @@ button.select-row { width: 100%; }
 .emoji-bksp { position: absolute; right: 0; bottom: 0; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .emoji-bksp:active { transform: scale(0.9); }
 .floating .emoji-grid, .floating .gif-grid { padding-bottom: 56px; } /* the last row clear of the floating bar */
+.sticker-grid .emoji-sec { grid-template-columns: repeat(5, 1fr); } /* 5 square cells per row */
+.emoji-grid.sticker-grid button { height: auto; aspect-ratio: 1; padding: 6px; display: grid; place-items: center; border-radius: 12px; }
+.sticker-grid img, .sticker-grid .shimmer { width: 100%; height: 100%; object-fit: contain; }
 /* categories: recents, the built-in groups in one gray pill, then custom packs; no scrollbar, the edges fade where
    there's more to scroll to (Emoji.tsx sets data-start / data-end) */
 .emoji-cats {
@@ -1456,13 +1459,30 @@ button.select-row { width: 100%; }
 .emoji-groups button.on, .emoji-groups button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
 .emoji-cats img { width: 26px; height: 26px; object-fit: contain; }
 .emoji-grid, .gif-grid { position: relative; flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; }
-.emoji-grid { grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); }
-.emoji-grid button { height: 38px; font-size: 26px; line-height: 1; border-radius: 8px; }
+.emoji-grid { display: block; } /* one long scroll of sections; 44px cells make 8 per row on a 384px phone */
+.emoji-sec { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.emoji-grid section { content-visibility: auto; }
+.emoji-grid section[data-lazy] { content-visibility: visible; }
+.emoji-grid h4 { margin: 0; padding: 8px 6px 4px; min-height: 30px; box-sizing: border-box; color: var(--muted); font-size: calc(13px * var(--text-scale)); font-weight: 600; }
+.emoji-grid button { height: 44px; font-size: 32px; line-height: 1; border-radius: 8px; }
+/* skin-tone picker: frosted bubble over the emoji; its backdrop catches the outside tap */
+.tone-away { position: absolute; inset: 0; z-index: 2; }
+.tone-picker {
+  position: absolute; z-index: 3; width: 252px; transform: translateY(calc(-100% - 4px)); display: flex; padding: 6px; border-radius: 22px;
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25); animation: pop 0.14s var(--ease-out);
+}
+.tone-picker button { flex: none; width: 40px; height: 40px; font-size: 26px; line-height: 1; border-radius: 50%; }
+.tone-picker button.on { background: var(--hover); box-shadow: inset 0 0 0 2px var(--accent); }
 .emoji-grid button:hover, .gif-grid button:hover { background: var(--hover); }
 .gif-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: max-content; gap: 4px; } /* auto rows would shrink to fit, overlapping the square buttons */
 .gif-grid button { position: relative; aspect-ratio: 1; padding: 4px; display: grid; place-items: center; border-radius: 10px; overflow: hidden; }
 .gif-grid img, .gif-grid video { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
 .gif-grid .shimmer { width: 100%; height: 100%; }
+.gif-rows { display: block; margin: -8px; border-radius: 14px; } /* edge to edge: cancels the panel padding, keeps its rounded corners */
+.gif-row { display: flex; gap: 3px; margin-bottom: 3px; }
+.gif-rows button { flex: none; aspect-ratio: auto; padding: 0; border-radius: 0; height: 100%; } /* width is set inline: height x aspect */
+.gif-rows img, .gif-rows video { border-radius: 0; }
 .quick-react button.more { display: grid; place-items: center; color: var(--muted); }
 /* Apple's emoji (src/jsx/jsx-runtime.ts), a native emoji's size */
 img.emoji { width: 1.2em; height: 1.2em; vertical-align: -0.25em; }
@@ -1473,7 +1493,8 @@ img.emote, span.emote img { height: 1.5em; width: auto; max-width: 4em; object-f
 .room-preview img.emote, .reply-quote img.emote, .composer-mode img.emote, .pinned-text img.emote, .pinned-row img.emote { height: 1.25em; }
 .room-preview .emote.shimmer, .reply-quote .emote.shimmer, .composer-mode .emote.shimmer, .pinned-text .emote.shimmer, .pinned-row .emote.shimmer { width: 1.25em; height: 1.25em; }
 span.emote[data-mxc] { cursor: pointer; }
-.emoji-grid .emote, .mention-room .emote { height: 28px; max-width: 34px; }
+.emoji-grid .emote { height: 32px; max-width: 40px; }
+.mention-room .emote { height: 28px; max-width: 34px; }
 .user-row > .mention-room.emote-sug { background: none; border-radius: 6px; }
 .emoji-cats .emote.shimmer { width: 26px; height: 26px; }
 /* a text box showing custom emoji as images (EmoteInput) */
@@ -1486,11 +1507,9 @@ img.tint {
   mask-image: var(--src), var(--src); mask-mode: alpha, luminance; mask-composite: subtract;
   mask-size: contain; mask-position: center; mask-repeat: no-repeat;
 }
-.sticker-grid h4, .pack-grid h4 { grid-column: 1 / -1; margin: 8px 4px 0; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
-.sticker-grid img, .pack-grid img { object-fit: contain; }
+.pack-grid img { object-fit: contain; }
 .pack-grid { margin: 8px 0; }
 .pack-grid button { grid-template-rows: minmax(0, 1fr) auto; gap: 2px; }
-.pack-grid small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11px * var(--text-scale)); color: var(--muted); }
 .pack-add { aspect-ratio: 1; display: grid; place-items: center; border: 2px dashed var(--border); border-radius: 10px; color: var(--muted); cursor: pointer; }
 .device-box img { width: 100%; height: 100%; object-fit: contain; }
 /* ---------- timeline: unread / jump / link preview ---------- */
@@ -1857,7 +1876,7 @@ img.tint {
 /* touch: docked under the row in the keyboard's place. Composer sets --emoji-h (the keyboard's height) and --emoji-gap
    (what the keyboard doesn't cover); with the keyboard still up the panel waits below it, off screen */
 .emoji-dock { position: relative; height: var(--emoji-gap, 0px); }
-.emoji-slide .emoji-dock, .emoji-slide .timeline-wrap { transition: height 0.2s var(--ease-out), margin 0.2s var(--ease-out); }
+.emoji-slide .emoji-dock, .emoji-slide .timeline-wrap { transition: height 0.2s var(--ease-out), margin 0.2s var(--ease-out), opacity var(--dur) var(--ease-out); }
 .timeline-wrap { margin-bottom: var(--emoji-gap, 0px); } /* the docked emoji panel's space: the chat ends above it, as above a keyboard */
 .emoji-dock .emoji-panel, .emoji-dock .emoji-panel.closing { top: 8px; bottom: auto; inset-inline: 0; width: auto; height: calc(var(--emoji-h) - 8px); animation: none; }
 @media (max-width: 700px) {
@@ -2425,8 +2444,10 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .ti-row > .st-rd { color: #fff; }
 .st-dev > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
 .st-dev > span > small { text-align: start; }
-.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; }
-.st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-up 0.2s ease-out; outline: none; }
+.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; animation: fade 0.2s ease-out; }
+.st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-rise 0.22s var(--ease-out); outline: none; }
+/* the shade fades in as the sheet rises, solid, from the bottom edge: the close (sheet-down + fade-out) in reverse, no dark flash first */
+@keyframes sheet-rise { from { transform: translateY(100%); } }
 .st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
 .st-sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 10px; }
 .st-sheet .ti-row { min-height: 48px; }
@@ -2490,6 +2511,67 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
   * { scrollbar-width: none !important; }
   ::-webkit-scrollbar { display: none !important; }
 }
+/* ^ in the mic's place on the GIF/sticker tabs: the row goes up under the header, the panel fills the rest; ˅ goes back */
+.expand-btn { width: 54px; height: 54px; flex: none; border-radius: 50%; color: var(--muted); }
+@media (max-width: 700px) { .expand-btn { width: 46px; height: 46px; } } /* the mic's size, or the row jumps */
+.expand-btn .chev { display: grid; transition: transform var(--dur) var(--ease-out); transform: rotate(-90deg); }
+:root[dir="rtl"] .expand-btn .chev { transform: rotate(90deg); }
+.composer.full .expand-btn .chev { transform: rotate(90deg); }
+:root[dir="rtl"] .composer.full .expand-btn .chev { transform: rotate(-90deg); }
+/* full: the composer spans header to bottom; it slides up from where the normal one stands (100% = its own height) and back */
+.composer.full { top: var(--top-h, 0px); display: flex; flex-direction: column; animation: full-in var(--dur) var(--ease-out); }
+.composer.full.leaving { animation: full-out var(--dur) var(--ease-out) forwards; }
+@keyframes full-in { from { transform: translateY(calc(100% - var(--composer-h, 0px) - var(--emoji-gap, 0px))); } }
+@keyframes full-out { to { transform: translateY(calc(100% - var(--composer-h, 0px) - var(--emoji-gap, 0px))); } }
+.composer.full > .emoji-dock { flex: 1; min-height: 0; height: auto; }
+.composer.full .emoji-dock .emoji-panel { height: auto; bottom: 0; }
+.timeline-wrap { transition: opacity var(--dur) var(--ease-out); }
+.room-main:has(.composer.full:not(.leaving)) .timeline-wrap, .thread-panel:has(.composer.full:not(.leaving)) .timeline-wrap { opacity: 0; pointer-events: none; } /* only the wallpaper shows behind */
+.room-main:has(.composer.full) .pinned-bar, .thread-panel:has(.composer.full) .pinned-bar { display: none; } /* the header pills stay */
+
+/* pack page: five to a row, no code labels, select circles, the lifted tile */
+.pack-grid.five { grid-template-columns: repeat(5, 1fr); gap: 2px; margin: 0; }
+.pack-grid.five button { grid-template-rows: none; user-select: none; -webkit-touch-callout: none; }
+.device-box.big { width: 96px; height: 96px; }
+.device-box.big img { padding: 16px; }
+.ti-hero .ti-av .device-box { display: grid; }
+.ti-hero + .ti-card, .ti-hero + .ti-note { margin-top: 0; }
+.pack-grid.five button .sel-check { left: auto; inset-inline-start: 3px; top: 3px; margin: 0; width: 20px; height: 20px; background: var(--panel); }
+.pack-grid.five button.selected { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.pack-grid.five button.selected .sel-check { background: var(--accent); border-color: var(--accent); }
+.pack-grid.five button.lifted { background: var(--panel); border-radius: 14px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32); }
+.ti-bar.plain .ti-ends .danger-i { color: var(--danger); }
+/* pack page Select mode: the same floating pills as the page's own bar (no layout jump), title always shown */
+.ti-bar.selecting .ti-title { opacity: 1; transform: none; }
+.ti-bar.selecting > .ti-ends .danger-i { color: var(--danger); }
+.pk-sheet-head { display: grid; justify-items: center; gap: 4px; padding: 6px 20px 12px; text-align: center; }
+.pk-sheet-head small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.pk-sheet-head .device-box.pk-pic { width: 140px; height: 140px; margin-bottom: 6px; }
+/* review step before upload */
+.sheet .rv-row { padding-inline: 0; }
+.sheet .rv-row .form { gap: 2px; }
+.sheet .rv-row .form input { min-height: 40px; }
+.sheet .rv-row .form .error { font-size: calc(12px * var(--text-scale)); }
+.sheet .rv-row .device-box { flex: none; width: 56px; height: 56px; border-radius: 12px; }
+.sheet .rv-hint { text-align: start; font-size: calc(13px * var(--text-scale)); }
+
+/* emoji & stickers manager: a card per pack, its first images underneath, a grip to reorder */
+.pk-list { display: contents; }
+.ti-row.pk-row { flex-wrap: wrap; row-gap: 10px; align-items: center; }
+.ti-row.pk-row > span.pk-strip { flex: 1 1 100%; display: flex; gap: 6px; padding-inline-start: 58px; }
+.pk-strip img { width: 36px; height: 36px; object-fit: contain; }
+.ti-row.pk-row > .device-box { flex: none; }
+.ti-row > .pk-grip { flex: none; color: var(--muted); display: grid; padding: 8px; margin: -8px; touch-action: none; user-select: none; }
+.pk-row .device-box img { padding: 7px; box-sizing: border-box; }
+.ti-card.lift { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); position: relative; z-index: 3; }
+
+/* chat info > packs: each pack and the "new pack" rows are cards of their own, not rows inside the page card */
+.ti-body:has(> .pk-room) { margin: 0; padding: 0; background: none; border-radius: 0; }
+.pk-room .ti-row { position: relative; padding-inline: 20px; }
+.pk-room .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; }
+/* pack names sit on their own script's side of the row */
+.pk-row > span > :is(b, small) { text-align: var(--start); }
+.pk-row > span > b { unicode-bidi: plaintext; }
 
 /* People picker (new chat, add members): the chat list's search pill, chips, and a card of person rows */
 .people-step { display: grid; gap: 8px; }
