@@ -79,7 +79,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, alwaysSchedule, on
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const [albumMenu, setAlbumMenu] = useState<{ x: number; y: number } | null>(null);
-  const [sendMenu, setSendMenu] = useState<{ x: number; y: number } | null>(null);
+  const [sendMenu, setSendMenu] = useState<{ x: number; y: number; anchor?: DOMRect } | null>(null);
   const [picking, setPicking] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [full, setFull] = useState(false);
@@ -88,7 +88,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, alwaysSchedule, on
   const [slot, setSlot] = useState<HTMLElement | null>(null); // the header's place for the poll's «Create»
   const [closing, setClosing] = useState(false);
   const [urls, setUrls] = useState<(string | null)[]>([]);
-  const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y }) : undefined);
+  const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y, anchor: document.elementFromPoint(x, y)?.closest(".ms-send")?.getBoundingClientRect() }) : undefined);
   const cap = useRef<HTMLDivElement>(null);
   const [view_, setView] = useState<number | null>(null); // the pick view: the tile it opened on
   const [edited, setEdited] = useState<Record<string, { file: File; url: string }>>({}); // gallery id → its edited photo
@@ -446,7 +446,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, alwaysSchedule, on
       )}
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".ms-send" onClose={() => setSendMenu(null)}>
-          <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="calendar" /> {t("schedule.title")}</button>
+          <button role="menuitem" onClick={() => { setSendMenu(null); (document.activeElement as HTMLElement | null)?.blur(); setPicking(true); }}><Icon name="calendar" /> {t("schedule.title")}</button>
         </ContextMenu>
       )}
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); void go(ts); }} onClose={() => setPicking(false)} />}

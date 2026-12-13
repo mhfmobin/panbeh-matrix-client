@@ -70,10 +70,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const [selEnd, setSelEnd] = useState(0); // past `caret` when text is selected: the format bar shows
   const [closedAt, setClosedAt] = useState(-1); // Esc hides the mention list for this "@"
   const canSched = sched.ok && !threadId && !scheduled; // a thread reply needs the thread's latest event, unknown until it goes out
-  const [sendMenu, setSendMenu] = useState<{ x: number; y: number } | null>(null);
+  const [sendMenu, setSendMenu] = useState<{ x: number; y: number; anchor?: DOMRect } | null>(null);
   const [picking, setPicking] = useState(false);
   const held = useRef<((ts: number) => void) | null>(null); // scheduled mode: what the picked time is for (a GIF, sticker, files, a pin); none = the text
-  const sendPress = useLongPress(canSched ? (x, y) => { if (text.trim() && mode?.kind !== "edit") setSendMenu({ x, y }); } : undefined);
+  const sendPress = useLongPress(canSched ? (x, y) => { if (text.trim() && mode?.kind !== "edit") setSendMenu({ x, y, anchor: document.elementFromPoint(x, y)?.closest(".send-btn")?.getBoundingClientRect() }); } : undefined);
   const ta = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (threadId || focusNext !== room.roomId) return;
@@ -654,7 +654,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
         onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} onPickPhotos={pickPhotos} editNext={editNext} onEditing={() => setEditNext(null)} />
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".send-btn" onClose={() => setSendMenu(null)}>
-          <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="calendar" /> {t("schedule.title")}</button>
+          <button role="menuitem" onClick={() => { setSendMenu(null); (document.activeElement as HTMLElement | null)?.blur(); setPicking(true); }}><Icon name="calendar" /> {t("schedule.title")}</button>
         </ContextMenu>
       )}
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); const run = held.current; held.current = null; if (run) run(ts); else schedule(ts); }} onClose={() => { setPicking(false); held.current = null; }} />}
