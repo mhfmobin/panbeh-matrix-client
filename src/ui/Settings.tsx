@@ -26,6 +26,7 @@ import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
 import { matrixToLink } from "../uri.ts";
 import NOTES from "../releaseNotes.json";
+import { cancelSpeechDownload, deleteSpeechPack, downloadSpeech, packOf, speechDownloadPercent, speechStatus, watchSpeechDownload, type SpeechPack, type SpeechStatus } from "../speech.ts";
 
 type Prefs = { theme: "system" | "light" | "dark"; accent: string; wallpaper: string; notify: boolean; notifyDMs: boolean; notifyGroups: boolean; notifyPreview: "all" | "name" | "none"; previews: boolean; previewsEncrypted: boolean; shareLastSeen: boolean; strictDevices: boolean; searchIndex: boolean; dev: boolean; legacyCalls: boolean; enterSends: boolean; askSave: boolean;
   camQuality: "360" | "540" | "720" | "1080"; screenQuality: "720" | "1080" | "1080hi"; audioQuality: "low" | "normal" | "high";
@@ -77,7 +78,7 @@ export function applyPrefs(p = loadPrefs()) {
 }
 
 const NETS = ["mobile", "wifi"] as const, KINDS: DlKind[] = ["photos", "videos", "files", "gifs", "voice"];
-export type View = "main" | "chats" | "notify" | "privacy" | "data" | "account" | "app"
+export type View = "main" | "chats" | "notify" | "privacy" | "data" | "offline" | "account" | "app"
   | "devices" | "password" | "keys" | "blocked" | "deactivate" | "link" | "lock" | "emoji"
   | `pack:${string}` | "language" | "devices-main" | "link-main" | "autodl" | `autodl-${typeof NETS[number]}` | `autodl-${typeof NETS[number]}-${DlKind}`;
 /** Opens Settings from anywhere (main.tsx owns it). */
@@ -177,6 +178,8 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
   settled.current = settled.current.filter((v) => chain.includes(v)); // a page that has left the stack slides in again next time
   useTick(client, [ClientEvent.AccountData]); // the blocked count
+  const [offline, setOffline] = useState(false); // this build has voice typing, so the offline packs page has something
+  useEffect(() => { speechStatus().then((s) => setOffline(!!s)); }, []);
   const [devCount, setDevCount] = useState<number | null>(null);
   useEffect(() => { if (view === "privacy") client.getDevices().then((r) => setDevCount(r.devices.length), () => {}); }, [view]); // every return to Privacy (e.g. after signing a device out)
   // one page of the stack; `back` is the page's own (slide out, then its parent; the main page closes everything)
@@ -295,6 +298,8 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       </Card>
     </>);
 
+    if (v === "offline") return page(t("offline.title"), <OfflinePacks />);
+
     if (v === "account") return <AccountView nav={nav} profile={profile} go={setView} />;
 
     if (v === "app") return page(t("set.app"), <>
@@ -310,7 +315,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
       </Card>
     </>);
 
-    return <MainPage nav={nav} profile={profile} menu={menu} go={setView} hint={{ chats: t("set.chatsHint", { theme: THEMES[prefs.theme] }), notify: prefs.notify ? t("mute.on") : t("common.off"),
+    return <MainPage nav={nav} profile={profile} menu={menu} go={setView} offline={offline} hint={{ chats: t("set.chatsHint", { theme: THEMES[prefs.theme] }), notify: prefs.notify ? t("mute.on") : t("common.off"),
       privacy: security === "unlock" ? t("set.unverified") : security === "setup" ? t("set.noRecovery") : t("set.privacyHint"),
       app: u.status === "available" || u.status === "ready" || u.status === "downloading" ? t("update.newIs", { v: ver(u.version) }) : t("app.name") + " " + ver(VERSION.replace(/^v/, "")) }} />;
   };
@@ -525,6 +530,72 @@ function DlKindPage(p: DlProps & { kind: DlKind }) {
   );
 }
 
+/** Offline packs: what's kept on the device so features work in an internet shutdown. Today voice typing's packs, each
+ *  downloaded and deleted on its own (download, cancel, delete). Apple's emoji ship inside the app. Shown only where voice
+ *  typing works (an Android build with it, a browser or desktop app that can run it). */
+function OfflinePacks() {
+  const [s, setS] = useState<SpeechStatus | null>(null);
+  const refresh = () => { speechStatus().then(setS, () => {}); };
+  useEffect(() => { refresh(); return watchSpeechDownload((_, p) => { if (p === null) refresh(); }); }, []);
+  if (!s) return null;
+  const disk = s.packs.reduce((n, p) => n + p.disk, 0);
+  return (
+    <>
+      <Card hint={t("offline.intro")}>
+        <div className="ti-row st-pack-sum">
+          <i className="st-sq" style={{ "--c": "#d6457b" } as CSSProperties}><Icon name="box" size={28} /></i>
+          <span><b>{disk ? formatSize(disk) : t("offline.none")}</b><small>{disk ? t("offline.used") : t("offline.noneHint")}</small></span>
+        </div>
+      </Card>
+      <Card title={t("dictate.start")}>
+        <PackRow pack={packOf(s, "voice")} icon="dictate" title={t("offline.speech")} about={t("offline.voiceNote")} del={t("offline.speechDelete")} delQ={t("offline.speechDeleteQ")} refresh={refresh} />
+        <PackRow pack={packOf(s, "lid")} icon="globe" title={t("offline.lid")} about={t("offline.lidAbout")} del={t("offline.lidDelete")} delQ={t("offline.lidDeleteQ")} refresh={refresh} />
+      </Card>
+    </>
+  );
+}
+
+/** One pack: its size or progress, and download, cancel or delete. */
+function PackRow({ pack, icon, title, about, del, delQ, refresh }: { pack: SpeechPack; icon: IconName; title: string; about?: string; del: string; delQ: string; refresh: () => void }) {
+  const [pct, setPct] = useState(() => speechDownloadPercent(pack.id));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => watchSpeechDownload((id, p) => { if (id === pack.id) setPct(p); }), [pack.id]);
+  const get = () => {
+    setFailed(false);
+    downloadSpeech(pack.id).catch((e: Error) => { if (e?.message !== "cancelled") setFailed(true); });
+  };
+  const remove = async () => {
+    if (!await confirmDialog(delQ, { ok: t("common.delete"), danger: true })) return;
+    await deleteSpeechPack(pack.id).catch((e) => alertDialog(errText(e)));
+    refresh();
+  };
+  const sub = pct !== null ? t("offline.speechLoading", { pct: t("poll.pct", { n: num(pct) }) })
+    : failed ? t("offline.speechFailed")
+    : pack.downloaded ? t("offline.speechReady", { size: formatSize(pack.disk) })
+    : t("offline.speechGet", { size: formatSize(pack.bytes) });
+  return (
+    <div className="ti-row st-pack">
+      <i className="st-sq" style={{ "--c": "var(--accent)" } as CSSProperties}><Icon name={icon} size={19} /></i>
+      <span>
+        <b>{title}</b><small className={failed && pct === null ? "bad" : undefined}>{sub}</small>
+        {pct !== null && <span className="speech-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: pct + "%" }} /></span>}
+      </span>
+      {about && <About title={title} text={about} />}
+      {pct !== null ? <button className="icon-btn" title={t("common.cancel")} aria-label={t("common.cancel")} onClick={() => void cancelSpeechDownload(pack.id)}><Icon name="close" /></button>
+        : pack.downloaded ? <button className="icon-btn del" title={del} aria-label={del} onClick={() => void remove()}><Icon name="trash" /></button>
+        : <button className="small-btn" onClick={get}>{t("dictate.download")}</button>}
+    </div>
+  );
+}
+
+/** A pack's "i": what it is, in a dialog, so the row stays one line of title and status. */
+function About({ title, text }: { title: string; text: string }) {
+  return (
+    <button className="icon-btn st-about" title={t("offline.about")} aria-label={t("offline.about") + ": " + title}
+      onClick={() => alertDialog(title, { body: <><b dir="auto">{title}</b><p dir="auto">{text}</p></> })}><Icon name="info" /></button>
+  );
+}
+
 /** The desktop app starts with the system, into the tray. */
 function Autostart() {
   const [on, setOn] = useState<boolean>();
@@ -673,7 +744,7 @@ function SqRow({ icon, c, title, sub, red, onClick }: { icon: IconName; c: strin
   );
 }
 
-function MainPage({ nav, profile: pr, menu, go, hint }: { nav: FrameNav; profile: ReturnType<typeof useProfile>; menu: ReturnType<typeof useMenu>[0]; go: (v: View) => void; hint: Record<"chats" | "notify" | "privacy" | "app", string> }) {
+function MainPage({ nav, profile: pr, menu, go, offline, hint }: { nav: FrameNav; profile: ReturnType<typeof useProfile>; menu: ReturnType<typeof useMenu>[0]; go: (v: View) => void; offline: boolean; hint: Record<"chats" | "notify" | "privacy" | "app", string> }) {
   const { profile } = pr;
   const file = useRef<HTMLInputElement>(null);
   const name = profile.displayname || me();
@@ -732,6 +803,7 @@ function MainPage({ nav, profile: pr, menu, go, hint }: { nav: FrameNav; profile
           <SqRow icon="lock" c="#3fb950" title={t("set.privacy")} sub={hint.privacy} onClick={() => go("privacy")} />
           <SqRow icon="bell" c="#e5484d" title={t("notify.title")} sub={hint.notify} onClick={() => go("notify")} />
           <SqRow icon="download" c="#6e6ae0" title={t("set.data")} sub={t("set.dataHint")} onClick={() => go("data")} />
+          {offline && <SqRow icon="box" c="#d6457b" title={t("offline.title")} sub={t("offline.hint")} onClick={() => go("offline")} />}
           <SqRow icon="screen" c="#14a8a8" title={t("set.devices")} sub={t("set.devicesHint")} onClick={() => go("devices-main")} />
           <SqRow icon="globe" c="#a45be0" title={t("settings.language")} sub={LANGS.find(([l]) => l === lang)?.[1]} onClick={() => go("language")} />
         </div>

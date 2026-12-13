@@ -106,6 +106,43 @@ cd android && ./gradlew assembleDebug   # → app/build/outputs/apk/debug/app-de
 Or open the `android/` folder in Android Studio and press Run. Run `npm run build && npx cap sync android`
 again after every change to the web code.
 
+For voice typing, also run `android/tinyasr/build.sh` once (needs `rustup`; see below). Without it the app builds as
+before and has no voice-typing button.
+
+## Voice typing (offline speech to text)
+
+The waveform button in the composer's text field turns Persian or English speech into text on the phone, with no
+server. It tells which of the two is spoken and switches to it, recognizing what was said so far again; the next
+dictation starts in the last language. While it listens, the فا/EN chip above the button shows the language, and a tap
+overrides the detection. It uses [tinyasr](https://github.com/dkaraush/tinyasr), the engine Telegram uses for its
+offline dictation, and [tinylid](https://github.com/dkaraush/tinylid) to tell the language.
+
+- **Engine:** `android/tinyasr/build.sh` fetches tinyasr and tinylid at pinned commits and builds them with Rust for
+  arm64-v8a, armeabi-v7a and x86_64, as one library (`android/tinyasr/engine/`, `libspeech.a`), into
+  `android/app/src/main/cpp/tinyasr/`. Gradle then links it with the JNI bridge (`src/main/cpp/speech_jni.c`) into
+  `libpanbehspeech.so`. CI runs the script before the build, only when GitHub's cache doesn't already hold its result
+  for the same `build.sh` and `engine/` (the "Restore speech engine" step in `.github/workflows/android.yml`).
+- **Language detection:** as tinyasr's web demo does it. tinylid hears only the speech (pauses don't count) at 1, 2, 5
+  and 10 s of it, and its answer counts when it's 85%, 75% or 60% sure (Persian against English). A different answer
+  starts a new session in that language and recognizes the recording so far again; a language already confirmed moves
+  only on an 80% answer. At stop, a recording no check was sure about gets one last check on all its speech.
+- **Packs:** not in the APK. Two packs, each downloaded, cancelled and deleted on its own in Settings → Offline packs
+  (the page shows only where the engine is; an emoji pack is to come there): **speech** (the Persian and English model
+  `en-fa.tzf`, about 30 MB, and the voice detector `silero_vad.onnx`, about 2 MB, which tinyasr loads together) and
+  **language detection** (`tinylid.bin`, about 4 MB, optional: without it the فا/EN chip picks the language, and the
+  chip shows no dots). Otherwise the first tap asks, offering both or the speech alone. They go into the app's private
+  files, each checked against its SHA-256.
+  The address is `speech_model_base_url` in `android/app/src/main/res/values/speech.xml`; to host the files on your
+  own server, copy the three `.gz` files there unchanged and change only that URL.
+- **Detecting:** while detection hasn't decided, the chip shows its guess with three dots fading in turn (Panbeh's own
+  `detecting` event; a `detected` or `restart` ends it).
+- **Web and desktop:** the same engine as WebAssembly (tinyasr's own browser builds), see `src/speechWeb.ts`.
+- **Code:** `Speech.java` (download, recording at 16 kHz, the engine thread), `SpeechPlugin.java` (the page's API),
+  `src/speech.ts` and the button in `src/ui/Composer.tsx`. The model is unloaded after 2 minutes unused (about 50 MB of
+  memory while loaded).
+- **License:** tinyasr, tinylid and their models are GPL-3.0-or-later. An APK that includes them has to be distributed with its
+  complete source under GPL-compatible terms.
+
 ## OAuth login (MAS)
 
 On Android, login opens in the browser and comes back to the app through `ir.panbeh.app:/oauth`.

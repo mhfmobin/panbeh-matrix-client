@@ -1,0 +1,4 @@
+# fetched and built by build.sh
+src/
+tinylid/
+target/

@@ -1,0 +1,24 @@
+# The voice-typing engine as one static library (libspeech.a) for the JNI bridge: tinyasr (speech recognition) and
+# tinylid (spoken language ID), both GPL-3.0-or-later and fetched by ../build.sh into ../src and ../tinylid.
+# One library, so the two share one copy of Rust's standard library.
+[package]
+name = "panbeh-speech"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "speech"
+crate-type = ["staticlib"]
+path = "lib.rs"
+
+[dependencies]
+tinyasr = { path = "../src", features = ["c-api"] }
+tinylid = { path = "../tinylid", features = ["c-api"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

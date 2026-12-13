@@ -1,5 +1,7 @@
 apply plugin: 'com.android.application'
 
+def speechEngine = file('src/main/cpp/tinyasr/arm64-v8a/libspeech.a').exists()
+
 android {
     namespace = "ir.panbeh.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -17,6 +19,17 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+        if (speechEngine) ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } // the ABIs android/tinyasr/build.sh builds
+    }
+    // Voice typing (Speech.java): only when android/tinyasr/build.sh has built the engine; without it the app has no
+    // native code and the composer shows no voice-typing button
+    if (speechEngine) {
+        externalNativeBuild {
+            cmake {
+                path "src/main/cpp/CMakeLists.txt"
+                version "3.22.1"
+            }
         }
     }
     signingConfigs {

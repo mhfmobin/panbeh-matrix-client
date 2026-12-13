@@ -53,8 +53,6 @@ function loadEmoji() {
     }
     const flags = groups.get(9) ?? [], ir = flags.findIndex((e) => e.u === IRAN);
     if (ir > 0) flags.unshift(...flags.splice(ir, 1));
-    // every picture kept on the device the first time the panel opens, so each group shows whole from then on
-    for (const g of groups.values()) for (const e of g) keep(emojiUrl(e.u));
     return groups;
   });
   data.catch(() => { data = null; }); // retry next time the panel opens
