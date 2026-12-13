@@ -14,6 +14,7 @@
   --bubble-out: color-mix(in srgb, var(--accent) 14%, #ffffff);
   --out-text: var(--text);
   --out-meta: color-mix(in srgb, var(--accent) 80%, #000);
+  --out-ink: var(--accent); /* controls on a sent bubble (voice player): accent on the light tint, white on dark's accent bubble */
   --pill: color-mix(in srgb, var(--accent) 45%, #506070);
   --chat-bg: color-mix(in srgb, var(--accent) 12%, #e8efe0);
   --doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' fill='none' stroke='%23000' stroke-opacity='.07' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 30c0-6 8-8 10-2 2-6 10-4 10 2 0 7-10 12-10 12s-10-5-10-12z'/%3E%3Ccircle cx='120' cy='30' r='9'/%3E%3Cpath d='M70 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/%3E%3Cpath d='M20 110h24v18H20zM20 110l12 10 12-10'/%3E%3Cpath d='M110 100c10-10 26 6 16 16l-10 10'/%3E%3Cpath d='M130 70q5-10 10 0t10 0'/%3E%3Cpath d='M70 140a8 8 0 1 0 16 0'/%3E%3C/svg%3E");
@@ -35,7 +36,7 @@
     --bg: #181818; --panel: #212121; --hover: #2c2c2c; --text: #ffffff; --muted: #aaaaaa; --border: #303030;
     --bubble-in: #212121;
     --bubble-out: color-mix(in srgb, var(--accent) 70%, #212121);
-    --out-text: #ffffff; --out-meta: rgba(255, 255, 255, 0.7);
+    --out-text: #ffffff; --out-meta: rgba(255, 255, 255, 0.7); --out-ink: #ffffff;
     --pill: rgba(0, 0, 0, 0.35);
     --chat-bg: color-mix(in srgb, var(--accent) 18%, #0f0f0f);
     --doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' fill='none' stroke='%23fff' stroke-opacity='.05' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 30c0-6 8-8 10-2 2-6 10-4 10 2 0 7-10 12-10 12s-10-5-10-12z'/%3E%3Ccircle cx='120' cy='30' r='9'/%3E%3Cpath d='M70 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/%3E%3Cpath d='M20 110h24v18H20zM20 110l12 10 12-10'/%3E%3Cpath d='M110 100c10-10 26 6 16 16l-10 10'/%3E%3Cpath d='M130 70q5-10 10 0t10 0'/%3E%3Cpath d='M70 140a8 8 0 1 0 16 0'/%3E%3C/svg%3E");
@@ -47,7 +48,7 @@
   --bg: #181818; --panel: #212121; --hover: #2c2c2c; --text: #ffffff; --muted: #aaaaaa; --border: #303030;
   --bubble-in: #212121;
   --bubble-out: color-mix(in srgb, var(--accent) 70%, #212121);
-  --out-text: #ffffff; --out-meta: rgba(255, 255, 255, 0.7);
+  --out-text: #ffffff; --out-meta: rgba(255, 255, 255, 0.7); --out-ink: #ffffff;
   --pill: rgba(0, 0, 0, 0.35);
   --chat-bg: color-mix(in srgb, var(--accent) 18%, #0f0f0f);
   --doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' fill='none' stroke='%23fff' stroke-opacity='.05' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 30c0-6 8-8 10-2 2-6 10-4 10 2 0 7-10 12-10 12s-10-5-10-12z'/%3E%3Ccircle cx='120' cy='30' r='9'/%3E%3Cpath d='M70 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/%3E%3Cpath d='M20 110h24v18H20zM20 110l12 10 12-10'/%3E%3Cpath d='M110 100c10-10 26 6 16 16l-10 10'/%3E%3Cpath d='M130 70q5-10 10 0t10 0'/%3E%3Cpath d='M70 140a8 8 0 1 0 16 0'/%3E%3C/svg%3E");
@@ -1121,9 +1122,12 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .wave { display: flex; align-items: center; gap: 2px; height: 26px; cursor: pointer; }
 .wave span { flex: 1; min-width: 2px; max-width: 3px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .wave span.on { background: var(--accent); }
+.msg.mine .wave span { background: color-mix(in srgb, var(--out-ink) 35%, transparent); }
+.msg.mine .wave span.on { background: var(--out-ink); }
 .voice-meta { display: flex; align-items: center; gap: 8px; padding-right: calc(64px * var(--text-scale)); font-size: calc(12px * var(--text-scale)); color: var(--muted); font-variant-numeric: tabular-nums; }
 .msg.mine .voice-meta { padding-right: calc(76px * var(--text-scale)); color: var(--out-meta); }
 .speed { padding: 0 6px; border-radius: 8px; font-size: calc(11px * var(--text-scale)); font-weight: 700; line-height: calc(18px * var(--text-scale)); color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.msg.mine .speed, .msg.mine .voice-stt { color: var(--out-ink); background: color-mix(in srgb, var(--out-ink) 18%, transparent); }
 .recorder { align-items: center; flex-direction: row-reverse; } /* stop/send where the mic was: the right */
 :root[dir="ltr"] .recorder { flex-direction: row; }
 .recorder > .icon-btn { color: #e53935; }
@@ -1133,7 +1137,9 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 }
 .recorder-preview .voice { flex: 1; max-width: none; }
 /* voice to text (VoiceText.tsx): the button at the player's end, like its speed button; the text under it, in the bubble */
-.voice-stt { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 10px; color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.voice-stt { width: 30px; height: 24px; flex: none; align-self: flex-start; margin-top: 3px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); } /* level with the waveform, clear of the time */
+.voice-stt[aria-expanded="true"] { color: #fff; background: var(--accent); } /* its text is shown */
+.msg.mine .voice-stt[aria-expanded="true"] { color: var(--bubble-out); background: var(--out-ink); }
 .voice-stt .spinner.inline { margin: 0; width: 14px; height: 14px; border-width: 2px; }
 .voice-text { margin-top: 6px; max-width: 320px; overflow-wrap: anywhere; }
 .bubble:has(.voice-text[dir="rtl"]) > .msg-meta, .bubble:has(.voice-note[dir="rtl"]) > .msg-meta { right: auto; left: 9px; } /* the time follows the text, as for a text message */

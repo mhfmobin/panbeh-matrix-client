@@ -123,7 +123,7 @@ export function AudioPlayer({ track, lead, end }: { track: Track; lead?: ReactNo
         </div>
         <div className="voice-meta">
           <span>{fmtDuration((state === "idle" ? dur : pos) * 1000)}</span>
-          <button className="speed" onClick={cycleSpeed} aria-label={t("media.speed")}>{num(speed)}×</button>
+          {state !== "idle" && /* only while listening, where it matters (Telegram's) */ <button className="speed" onClick={cycleSpeed} aria-label={t("media.speed")}>{num(speed)}×</button>}
         </div>
       </div>
       {end}

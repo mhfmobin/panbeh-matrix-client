@@ -118,7 +118,7 @@ export function VoiceMessage({ ev }: { ev: MatrixEvent }) {
   const label = e?.busy ? t("voiceText.working") : e?.open ? t("voiceText.hide") : t("voiceText.show");
   const button = can && (
     <button className="voice-stt" onClick={() => toggle(ev)} title={label} aria-label={label} aria-expanded={!!e?.open} aria-busy={!!e?.busy}>
-      {e?.busy ? <span className="spinner inline" /> : <Icon name={e?.open ? "up" : "stt"} size={20} />}
+      {e?.busy ? <span className="spinner inline" /> : <Icon name={e?.open ? "up" : "stt"} size={18} />}
     </button>
   );
   return (
