@@ -2481,13 +2481,13 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .people-step .chips { position: relative; overflow: hidden; box-sizing: border-box; }
 .people-step .chips.none { padding-block: 0; margin-top: -8px; }
 .people-step .chip { position: relative; }
-.people-step .chip { animation: chip-in 0.25s var(--ease-out); }
-.people-step .chip.out { animation: chip-out 0.18s var(--ease-out) forwards; pointer-events: none; }
+.people-step .chip { animation: pick-in 0.25s var(--ease-out); }
+.people-step .chip.out { animation: pick-out 0.18s var(--ease-out) forwards; pointer-events: none; }
 /* the badge scales in: unbounded, that moves its row and all rows under it to a new layer, and Android flashes them */
 .people-step .person-row { contain: paint; }
-.people-step .pick-badge { animation: chip-in 0.2s var(--ease-out); }
-@keyframes chip-in { from { scale: 0.5; opacity: 0; } }
-@keyframes chip-out { to { scale: 0.5; opacity: 0; } }
+.people-step .pick-badge { animation: pick-in 0.2s var(--ease-out); }
+@keyframes pick-in { from { scale: 0.5; opacity: 0; } }
+@keyframes pick-out { to { scale: 0.5; opacity: 0; } }
 .nc-lock { border: 0; margin: 0; min-width: 0; }
 .nc-lock:not(.st-sub) { padding: 0; }
 .st-sub .ti-card > h3 { margin-top: 8px; }
