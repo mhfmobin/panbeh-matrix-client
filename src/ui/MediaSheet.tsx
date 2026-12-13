@@ -53,6 +53,8 @@ export function pasteFiles(e: ClipboardEvent, setFiles: Files) {
 
 export type Tab = "gallery" | "poll" | "map";
 type Props = { room: Room; open: boolean; onClose: () => void; files: File[]; setFiles: Files; canSchedule: boolean;
+  /** scheduled mode: a plain Send asks for the time in the sheet's own picker */
+  alwaysSchedule?: boolean;
   onSend: (files: File[], caption: string, asFile: boolean, asGif: boolean, sendAt?: number) => void; onCamera: () => void; onPickSystem: () => void; onPickPhotos: () => void;
   /** the bottom bar: Media / Location / Poll switch the sheet's body (`go`), Camera and File are actions; `active` gets the pill */
   tabs: (active: Tab, go: (t: Tab) => void) => ReactNode;
@@ -68,7 +70,7 @@ export function MediaSheet(p: Props) {
   return p.open ? <Sheet {...p} /> : null;
 }
 
-function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab: tab0, threadId, map, onCamera, onPickSystem, onPickPhotos, editNext, onEditing }: Props) {
+function Sheet({ room, onClose, files, setFiles, canSchedule, alwaysSchedule, onSend, tabs, tab: tab0, threadId, map, onCamera, onPickSystem, onPickPhotos, editNext, onEditing }: Props) {
   const size = sheetSize(innerWidth, matchMedia("(pointer: fine)").matches);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [caption, setCaption] = useState("");
@@ -77,7 +79,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const [albumMenu, setAlbumMenu] = useState<{ x: number; y: number } | null>(null);
-  const [sendMenu, setSendMenu] = useState<{ x: number; y: number } | null>(null);
+  const [sendMenu, setSendMenu] = useState<{ x: number; y: number; anchor?: DOMRect } | null>(null);
   const [picking, setPicking] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [full, setFull] = useState(false);
@@ -86,7 +88,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
   const [slot, setSlot] = useState<HTMLElement | null>(null); // the header's place for the poll's «Create»
   const [closing, setClosing] = useState(false);
   const [urls, setUrls] = useState<(string | null)[]>([]);
-  const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y }) : undefined);
+  const press = useLongPress(canSchedule ? (x, y) => setSendMenu({ x, y, anchor: document.elementFromPoint(x, y)?.closest(".ms-send")?.getBoundingClientRect() }) : undefined);
   const cap = useRef<HTMLDivElement>(null);
   const [view_, setView] = useState<number | null>(null); // the pick view: the tile it opened on
   const [edited, setEdited] = useState<Record<string, { file: File; url: string }>>({}); // gallery id → its edited photo
@@ -230,6 +232,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
   const hasVideo = picks.some((x) => (x.kind === "gallery" ? x.item.kind === "video" : x.file.type.startsWith("video/")));
   const hasImage = picks.some((x) => (x.kind === "gallery" ? x.item.kind === "image" : x.file.type.startsWith("image/")));
 
+  const send = () => alwaysSchedule ? setPicking(true) : void go();
   async function go(sendAt?: number) {
     if (busy || !picked) return;
     setBusy(true);
@@ -414,10 +417,10 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
             <div className="ms-cap">
               <EmoteInput className="ms-caption" inputRef={cap} autoFocus={!sheet} value={caption} emotes={emoteMap(room)} placeholder={t("composer.caption")} aria-label={t("send.caption")}
                 onChange={setCaption} onPaste={(e) => pasteFiles(e, setFiles)}
-                onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); void go(); } }} />
+                onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); send(); } }} />
               <button className="icon-btn ms-emoji" aria-label={t("packs.both")} aria-expanded={emoji} onMouseDown={(e) => e.preventDefault()} onClick={() => setEmoji((x) => !x)}><Icon name="smile" /></button>
             </div>
-            <button className="send-btn ready ms-send" aria-label={t("composer.send")} title={t("composer.send")} disabled={busy} aria-busy={busy} onClick={press.click(() => void go())} {...press.handlers}>
+            <button className="send-btn ready ms-send" aria-label={t("composer.send")} title={t("composer.send")} disabled={busy} aria-busy={busy} onClick={press.click(send)} {...press.handlers}>
               <Icon name="send" /><span className="ms-badge">{fmtNum(picked)}</span>
             </button>
           </div>
@@ -428,7 +431,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
         </div>
       </div>
       {view_ !== null && <PickView items={tiles} total={fileTiles.length + galleryTotal} onNear={() => void load(false)} start={view_} srcOf={srcOf} num={num} count={picked} busy={busy} emotes={emoteMap(room)} caption={caption} setCaption={setCaption}
-        onToggle={toggle} onEdit={(pk, tool) => void editPick(pk, tool)} onSend={() => void go()} onClose={() => setView(null)} />}
+        onToggle={toggle} onEdit={(pk, tool) => void editPick(pk, tool)} onSend={send} onClose={() => setView(null)} />}
       {more && (
         <ContextMenu {...more} target=".ms-more" onClose={() => setMore(null)}>
           {hasImage && <button role="menuitemcheckbox" aria-checked={asFile} onClick={() => { setMore(null); setAsFile((x) => !x); }}><Icon name={asFile ? "check" : "file"} /> {t("send.asFile")}</button>}
@@ -443,7 +446,7 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, onSend, tabs, tab:
       )}
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".ms-send" onClose={() => setSendMenu(null)}>
-          <button role="menuitem" onClick={() => { setSendMenu(null); setPicking(true); }}><Icon name="clock" /> {t("schedule.title")}</button>
+          <button role="menuitem" onClick={() => { setSendMenu(null); (document.activeElement as HTMLElement | null)?.blur(); setPicking(true); }}><Icon name="calendar" /> {t("schedule.title")}</button>
         </ContextMenu>
       )}
       {picking && <SchedulePicker onPick={(ts) => { setPicking(false); void go(ts); }} onClose={() => setPicking(false)} />}

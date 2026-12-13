@@ -436,7 +436,7 @@ export function Caption({ c, room, onUser }: { c: Content; room: Room; onUser: (
     : <Plain text={body} className="msg-text caption" dir={textDir(body)}>{linkify(body, room, onUser)}</Plain>;
 }
 
-function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; room: Room; onView: (ev: MatrixEvent) => void; onUser: (id: string) => void; album?: MatrixEvent[]; framed?: boolean }) {
+export function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; room: Room; onView: (ev: MatrixEvent) => void; onUser: (id: string) => void; album?: MatrixEvent[]; framed?: boolean }) {
   useEffect(() => { // auto-download: videos, files and voice go into the media cache, so opening them needs no network
     const c: Content = ev.getContent();
     const kind: DlKind | null = c.msgtype === "m.video" ? (isGif(c) ? null : "videos") : c.msgtype === "m.file" ? "files"

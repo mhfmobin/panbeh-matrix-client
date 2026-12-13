@@ -910,6 +910,41 @@ export function fmtSpan(ms: number) {
 /** When a scheduled message goes out, for its list row: "امروز ساعت ۲۱:۰۰", "۱۹ مهر ساعت ۰۹:۳۰". */
 export const scheduleLabel = (ts: number, now = Date.now()) => t("time.dayAt", { day: dayLabel(ts, now), time: TIME.format(ts) });
 
+/** The soonest a message can be scheduled: the start of the next whole minute after a minute from now. */
+export const earliestPick = (now = Date.now()) => Math.floor((now + 60_000) / 60_000) * 60_000 + 60_000;
+const dayStart = (ts: number) => new Date(new Date(ts).toDateString()).getTime();
+/** Hours the wheel offers on a day (its local midnight): all 24, fewer on the earliest day, none before it. */
+export function wheelHours(dayTs: number, now = Date.now()) {
+  const e = earliestPick(now), d = dayStart(dayTs), ed = dayStart(e);
+  const from = d < ed ? 24 : d === ed ? new Date(e).getHours() : 0;
+  return Array.from({ length: 24 - from }, (_, i) => from + i);
+}
+/** Minutes the wheel offers in an hour of that day: all 60, but only from the earliest minute in the earliest hour. */
+export function wheelMinutes(dayTs: number, hour: number, now = Date.now()) {
+  const e = new Date(earliestPick(now));
+  const from = dayStart(dayTs) === dayStart(e.getTime()) && hour === e.getHours() ? e.getMinutes() : 0;
+  return Array.from({ length: 60 - from }, (_, i) => from + i);
+}
+export const clampPick = (ts: number, now = Date.now()) => Math.max(ts, earliestPick(now));
+const dayWord = (ts: number, now: number) => {
+  const diff = Math.round((dayStart(ts) - dayStart(now)) / 86_400_000);
+  return diff === 0 ? t("day.today") : diff === 1 ? t("day.tomorrow") : (YEAR.format(ts) === YEAR.format(now) ? DAY_MONTH : DAY_MONTH_YEAR).format(ts);
+};
+/** "زمان‌بندی برای فردا": the chip over a day's scheduled messages. */
+export const scheduleDayChip = (ts: number, now = Date.now()) => t("schedule.dayChip", { day: dayWord(ts, now) });
+/** The delayed-event types listed as scheduled messages. */
+export const isScheduledType = (type: string) => ["m.room.message", "m.room.encrypted", "m.sticker", "org.matrix.msc3381.poll.start"].includes(type);
+/** Scheduled messages (sorted by sendAt) grouped by local day, each with its chip label. */
+export function groupScheduled<T extends { sendAt: number }>(list: T[], now = Date.now()) {
+  const out: { day: number; label: string; items: T[] }[] = [];
+  for (const s of list) {
+    const day = dayStart(s.sendAt);
+    if (out[out.length - 1]?.day !== day) out.push({ day, label: scheduleDayChip(s.sendAt, now), items: [] });
+    out[out.length - 1].items.push(s);
+  }
+  return out;
+}
+
 // ---------- synced drafts ----------
 // In encrypted rooms a draft goes to account data sealed with AES-GCM, under a key HKDF-derived from the key-backup private key:
 // every device of ours that holds the backup can read it, the server can't. The room id is bound in, so a draft can't be moved to another room.
