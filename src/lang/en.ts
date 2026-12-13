@@ -720,6 +720,7 @@ export default {
   "offline.emoji": "Emoji",
   "offline.emojiImages": "Emoji images",
   "offline.emojiHint": "So emoji show correctly without the internet",
+  "offline.about": "About this pack",
   "offline.soon": "Coming soon",
   "dictate.downloadVoiceQ": "Voice typing turns your speech into text on this device, without the internet. It needs a one-time download of Persian and English speech (about {mb} MB). Download it now?",
   "dictate.downloadBoth": "Download both",

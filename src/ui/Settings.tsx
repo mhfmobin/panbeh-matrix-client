@@ -537,14 +537,15 @@ function OfflinePacks() {
           <span><b>{disk ? formatSize(disk) : t("offline.none")}</b><small>{disk ? t("offline.used") : t("offline.noneHint")}</small></span>
         </div>
       </Card>
-      <Card title={t("dictate.start")} hint={t("offline.voiceNote")}>
-        <PackRow pack={packOf(s, "voice")} icon="dictate" title={t("offline.speech")} del={t("offline.speechDelete")} delQ={t("offline.speechDeleteQ")} refresh={refresh} />
+      <Card title={t("dictate.start")}>
+        <PackRow pack={packOf(s, "voice")} icon="dictate" title={t("offline.speech")} about={t("offline.voiceNote")} del={t("offline.speechDelete")} delQ={t("offline.speechDeleteQ")} refresh={refresh} />
         <PackRow pack={packOf(s, "lid")} icon="globe" title={t("offline.lid")} about={t("offline.lidAbout")} del={t("offline.lidDelete")} delQ={t("offline.lidDeleteQ")} refresh={refresh} />
       </Card>
       <Card title={t("offline.emoji")}>
         <div className="ti-row st-pack soon">
           <i className="st-sq" style={{ "--c": "#f5922b" } as CSSProperties}><Icon name="smile" size={19} /></i>
-          <span><b>{t("offline.emojiImages")}</b><small>{t("offline.emojiHint")}</small></span>
+          <span><b>{t("offline.emojiImages")}</b></span>
+          <About title={t("offline.emojiImages")} text={t("offline.emojiHint")} />
           <em className="muted">{t("offline.soon")}</em>
         </div>
       </Card>
@@ -575,13 +576,21 @@ function PackRow({ pack, icon, title, about, del, delQ, refresh }: { pack: Speec
       <i className="st-sq" style={{ "--c": "var(--accent)" } as CSSProperties}><Icon name={icon} size={19} /></i>
       <span>
         <b>{title}</b><small className={failed && pct === null ? "bad" : undefined}>{sub}</small>
-        {about && <small>{about}</small>}
         {pct !== null && <span className="speech-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: pct + "%" }} /></span>}
       </span>
+      {about && <About title={title} text={about} />}
       {pct !== null ? <button className="icon-btn" title={t("common.cancel")} aria-label={t("common.cancel")} onClick={() => void cancelSpeechDownload(pack.id)}><Icon name="close" /></button>
         : pack.downloaded ? <button className="icon-btn del" title={del} aria-label={del} onClick={() => void remove()}><Icon name="trash" /></button>
         : <button className="small-btn" onClick={get}>{t("dictate.download")}</button>}
     </div>
+  );
+}
+
+/** A pack's "i": what it is, in a dialog, so the row stays one line of title and status. */
+function About({ title, text }: { title: string; text: string }) {
+  return (
+    <button className="icon-btn st-about" title={t("offline.about")} aria-label={t("offline.about") + ": " + title}
+      onClick={() => alertDialog(title, { body: <><b dir="auto">{title}</b><p dir="auto">{text}</p></> })}><Icon name="info" /></button>
   );
 }
 
