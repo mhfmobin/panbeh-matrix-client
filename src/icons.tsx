@@ -22,6 +22,7 @@ const P = {
   check: "M5 12.5 10 17 19 7",
   checks: "M2 12.5 6.5 17 15 7M11 16l1 1 9-10",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  calendar: "M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
   file: "M13.5 3H8a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V8.5zM13.5 3v3.5a2 2 0 0 0 2 2H19M9 13h6M9 16.5h4",
   image: "M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM4.5 16.5l4.2-4.2a1.5 1.5 0 0 1 2.1 0L16.5 18M14 15.5l1.3-1.3a1.5 1.5 0 0 1 2.1 0l2.3 2.3M15 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   back: "M15 5l-7 7 7 7",
@@ -91,6 +92,7 @@ const P = {
   marker: "M9 15 4 20M15.5 4.5l4 4L11 17l-4-4zM13 7l4 4",
   neon: "M13 2 5 13h6l-1 9 8-11h-6z",
   arrow: "M5 19 19 5M10 5h9v9",
+  arrowr: "M5 12h14M13 6l6 6-6 6",
   rect: "M7 6h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-10a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3z",
   ellipse: "M12 18c4.4 0 8-2.7 8-6s-3.6-6-8-6-8 2.7-8 6 3.6 6 8 6z",
   line: "M5 19 19 5",
@@ -108,7 +110,7 @@ export type IconName = keyof typeof P;
 export const iconSvg = (name: IconName, size = 20) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name]}"/></svg>`;
 // reply/forward are drawn the other way round, so both directions flip them; back/chevron follow the page
-const FLIP = new Set<IconName>(rtl ? ["back", "logout", "reply", "forward", "chevron", "undo", "redo"] : ["reply", "forward"]);
+const FLIP = new Set<IconName>(rtl ? ["back", "logout", "reply", "forward", "chevron", "undo", "redo", "arrowr"] : ["reply", "forward"]);
 const FILLED = new Set<IconName>(["send", "play", "pause", "stop", "hangup"]);
 
 export const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => (

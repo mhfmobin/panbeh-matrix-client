@@ -4,7 +4,7 @@ import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
-import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, handOver, hasGif, isGif, normalizeServer, num, orderPacks, PACK_CAP, packImages, padToRatio, peekJson, roomName, settledAlbums, syncStatusOf, tintOf, withGif, withoutGif, withSticker, withoutSticker, type Gif, type StickerRef, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage } from "./logic.ts";
+import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, handOver, hasGif, isGif, normalizeServer, num, orderPacks, PACK_CAP, packImages, padToRatio, peekJson, roomName, settledAlbums, syncStatusOf, tintOf, withGif, withoutGif, withSticker, withoutSticker, type Gif, type StickerRef, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage, isScheduledType } from "./logic.ts";
 import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
@@ -1367,7 +1367,7 @@ export async function scheduledIn(roomId: string): Promise<Scheduled[]> {
   if (Object.keys(k).some((id) => !live.has(id))) keep(Object.fromEntries(Object.entries(k).filter(([id]) => live.has(id)))); // sent or cancelled
   return all
     // not state: Element Call schedules its own "left the call" state events this way
-    .filter((d) => d.room_id === roomId && d.state_key === undefined && [EventType.RoomMessage, EventType.RoomMessageEncrypted, "org.matrix.msc3381.poll.start"].includes(d.type))
+    .filter((d) => d.room_id === roomId && d.state_key === undefined && isScheduledType(d.type))
     .map((d) => ({ id: d.delay_id, roomId: d.room_id, sendAt: d.running_since + d.delay, type: k[d.delay_id]?.type ?? d.type,
       content: k[d.delay_id]?.content ?? (d.type === EventType.RoomMessageEncrypted ? null : d.content) }))
     .sort((a, b) => a.sendAt - b.sendAt);

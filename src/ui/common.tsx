@@ -314,19 +314,22 @@ export function menuPos(x: number, y: number, el: HTMLElement) {
   return { left: fitMenu(x, w, innerWidth), top: fitMenu(y, h, innerHeight) };
 }
 
-/** Right-click / long-press menu at (x, y), kept on screen. Holding another `target` underneath switches the menu to it. */
-export function ContextMenu({ x, y, target, onClose, children }: { x: number; y: number; target: string; onClose: () => void; children: ReactNode }) {
+/** Right-click / long-press menu at (x, y), kept on screen, or just above `anchor`. Holding another `target` underneath switches
+ *  the menu to it. Opened while typing on a phone, it leaves focus in the text box: the keyboard stays up. */
+export function ContextMenu({ x, y, anchor, target, onClose, children }: { x: number; y: number; anchor?: DOMRect; target: string; onClose: () => void; children: ReactNode }) {
+  const [typing] = useState(() => matchMedia("(pointer: coarse)").matches && !!document.activeElement?.matches("input, textarea, [contenteditable]"));
   const ref = useRef<HTMLDivElement>(null);
   const [closing, close] = useDismiss(onClose, 160);
   const [pos, setPos] = useState({ left: x, top: y });
   useEffect(() => { // keep it on screen
-    setPos(menuPos(x, y, ref.current!));
-    ref.current!.querySelector("button")?.focus();
+    const el = ref.current!, w = el.offsetWidth; // the menu's end edge lines up with the anchor's, on whichever side that is
+    setPos(anchor ? { left: Math.max(8, Math.min(anchor.left * 2 + anchor.width > innerWidth ? anchor.right - w : anchor.left, innerWidth - w - 8)), top: Math.max(8, anchor.top - el.offsetHeight - 8) } : menuPos(x, y, el));
+    if (!typing) el.querySelector("button")?.focus();
   }, [x, y]);
   const backdrop = useBackdropHold(onClose, target, close);
   // portaled, and Esc stops here: a sheet underneath would otherwise close too
   return createPortal(
-    <div className={"chat-menu-backdrop" + (closing ? " closing" : "")} {...backdrop}
+    <div className={"chat-menu-backdrop" + (closing ? " closing" : "")} {...backdrop} onMouseDown={typing ? (e) => e.preventDefault() : undefined}
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
       <div className="chat-menu" role="menu" ref={ref} style={pos} onClick={(e) => e.stopPropagation()}>{children}</div>
     </div>,
