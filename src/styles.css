@@ -2478,9 +2478,10 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .people-step .search, .st-sub .search { margin-inline: 12px; }
 .people-step .chips, .st-sub .chips { margin: 0 12px; padding: 8px 16px 4px; }
 /* empty: no room and no grid gap, so the list sits right under the search pill */
-.people-step .chips { overflow: hidden; box-sizing: border-box; transition: margin-top 0.25s var(--ease-out); }
-.people-step .chips:empty { padding-block: 0; margin-top: -8px; }
-.people-step .chip { animation: chip-in 0.2s var(--ease-out); }
+.people-step .chips { position: relative; overflow: hidden; box-sizing: border-box; }
+.people-step .chips.none { padding-block: 0; margin-top: -8px; }
+.people-step .chip { position: relative; }
+.people-step .chip { animation: chip-in 0.25s var(--ease-out); }
 .people-step .chip.out { animation: chip-out 0.18s var(--ease-out) forwards; pointer-events: none; }
 /* the badge scales in: unbounded, that moves its row and all rows under it to a new layer, and Android flashes them */
 .people-step .person-row { contain: paint; }

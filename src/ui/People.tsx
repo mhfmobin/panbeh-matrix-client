@@ -90,12 +90,13 @@ export function MemberStep({ picked, setPicked, exclude = [], placeholder }: { p
     setTimeout(() => setGone((g) => g.filter((x) => x.p !== p)), 180);
   };
   const chips: { p: Person; out?: boolean }[] = picked.map((p) => ({ p }));
-  for (const g of gone) if (!picked.some((x) => x.userId === g.p.userId)) chips.splice(Math.min(g.i, chips.length), 0, { p: g.p, out: true });
-  const box = useChipMotion(chips.map((c) => c.p.userId).join());
+  for (const g of gone) if (!chips.some((c) => c.p.userId === g.p.userId)) chips.splice(Math.min(g.i, chips.length), 0, { p: g.p, out: true });
+  // a leaving chip is out of the layout, so only the picked ones shape the box
+  const box = useChipMotion(picked.map((x) => x.userId).join());
   return (
     <div className="people-step">
       <SearchPill value={q} onChange={setQ} placeholder={placeholder} />
-      <div className="chips" ref={box}>
+      <div className={"chips" + (picked.length ? "" : " none")} ref={box}>
         {chips.map(({ p, out }) => (
           <button key={p.userId} data-id={p.userId} type="button" className={"chip" + (out ? " out" : "")} onClick={() => toggle(p)} title={t("common.delete")} tabIndex={out ? -1 : undefined}>
             <Avatar mxc={p.avatar} name={p.name} id={p.userId} size={24} /> {p.name} <Icon name="close" size={14} />
@@ -107,27 +108,38 @@ export function MemberStep({ picked, setPicked, exclude = [], placeholder }: { p
   );
 }
 
-/** The chip box grows and shrinks (so the list under it slides, not jumps) and the chips glide to their new places. */
+/** The chip box grows and shrinks (so the list under it slides, not jumps) and the chips glide to their new places.
+ *  A leaving chip is pinned where it was and fades there, so all of that starts at the tap, not after the fade. */
 function useChipMotion(sig: string) {
   const ref = useRef<HTMLDivElement>(null);
-  const last = useRef<{ h: number; at: Map<string, [number, number]> }>(null);
+  const last = useRef<{ box: Keyframe; at: Map<string, { x: number; y: number; w: number }> }>(null);
+  const slide = useRef<Animation>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
-    const anim = el.getAnimations();
-    const from = anim.length ? el.offsetHeight : last.current?.h; // mid-slide: carry on from where it is
-    anim.forEach((a) => a.cancel());
+    const measure = (): Keyframe => {
+      const c = getComputedStyle(el);
+      return { height: c.height, marginTop: c.marginTop, paddingTop: c.paddingTop, paddingBottom: c.paddingBottom };
+    };
+    const from = slide.current?.playState === "running" ? measure() : last.current?.box; // mid-slide: carry on from where it is
+    slide.current?.cancel();
     const chips = [...el.children] as HTMLElement[];
-    const at = new Map(chips.map((c) => [c.dataset.id!, [c.offsetLeft, c.offsetTop] as [number, number]])); // offsets ignore the glides' transforms
-    const h = el.offsetHeight;
-    if (last.current && !reducedMotion()) {
+    for (const c of chips) {
+      const was = last.current?.at.get(c.dataset.id!);
+      if (!c.classList.contains("out")) Object.assign(c.style, { position: "", left: "", top: "", width: "" });
+      else if (was) Object.assign(c.style, { position: "absolute", left: was.x + "px", top: was.y + "px", width: was.w + "px" }); // already pinned: not in `at`, left alone
+    }
+    // offsets ignore the glides' transforms
+    const at = new Map(chips.filter((c) => !c.classList.contains("out")).map((c) => [c.dataset.id!, { x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth }]));
+    const box = measure();
+    if (from && !reducedMotion()) {
       const opts = { duration: 250, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
-      if (from !== undefined && from !== h) el.animate({ height: [from + "px", h + "px"] }, opts);
+      if (from.height !== box.height || from.marginTop !== box.marginTop) slide.current = el.animate([from, box], opts);
       for (const c of chips) {
-        const old = last.current.at.get(c.dataset.id!), now = at.get(c.dataset.id!)!;
-        if (old && (old[0] !== now[0] || old[1] !== now[1])) c.animate({ translate: [`${old[0] - now[0]}px ${old[1] - now[1]}px`, "0 0"] }, opts);
+        const old = last.current!.at.get(c.dataset.id!), now = at.get(c.dataset.id!);
+        if (old && now && (old.x !== now.x || old.y !== now.y)) c.animate({ translate: [`${old.x - now.x}px ${old.y - now.y}px`, "0 0"] }, opts);
       }
     }
-    last.current = { h, at };
+    last.current = { box, at };
   }, [sig]);
   return ref;
 }
