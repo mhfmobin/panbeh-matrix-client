@@ -1,22 +1,20 @@
 import { rtl, t } from "../i18n.ts";
-import { useLongPress } from "./useLongPress.ts";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject } from "react";
 import { Virtuoso } from "react-virtuoso";
-import { EventType, NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
-import { client, dmPeer, emoteMap, seenBy, whenSynced } from "../matrix.ts";
+import { EventType, NotificationCountType, type Room } from "matrix-js-sdk";
+import { client, dmPeer, seenBy, whenSynced } from "../matrix.ts";
 import { setMuted } from "../notify.ts";
-import { isCallStart, useFolderOrder, useRooms, useSyncStatus, useTick, useTyping, type RoomRow } from "../hooks.ts";
+import { isCallStart, useFolderOrder, useFolders, useRooms, useSyncStatus, type RoomRow } from "../hooks.ts";
 import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, unreadCount } from "../chats.ts";
-import { applyFolderOrder, BASE_FOLDERS, inFolder, isUnread, listTime, moveFolder, normalize, num, type Folder } from "../logic.ts";
+import { BASE_FOLDERS, inFolder, isUnread, moveFolder, normalize, num, type Folder } from "../logic.ts";
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
 import { useSortableTabs } from "./useSortableTabs.ts";
 import { overlayOpen, pushBack } from "../back.ts";
 import { setBadge } from "../desktop.ts";
 import logo from "../logo.svg";
 import { Icon } from "../icons.tsx";
-import { Avatar, bdi, ContextMenu, Dots, errText, formattedPlain, useChange, me, noticeText, previewText, RoomAvatar, roomAvatarMxc, senderName, SyncLabel } from "./common.tsx";
-import { EmoteText } from "./Emoji.tsx";
-import { Ticks } from "./Message.tsx";
+import { ContextMenu, errText, RoomAvatar, roomAvatarMxc, SyncLabel } from "./common.tsx";
+import { RoomItem, TOUCH, lastPreview, nameOf, rowSig } from "./ChatRow.tsx";
 import { NewChat } from "./NewChat.tsx";
 import { RoomInfo } from "./ChatInfo.tsx";
 import { MessageResults, requestJump } from "./Search.tsx";
@@ -53,10 +51,11 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const commitSearching = () => { if (pending.current) { pending.current = false; if (document.activeElement === searchInput.current) setSearching(true); } };
   const top = useTopHeight();
 
-  const [order, setOrder] = useFolderOrder();
+  const [, setOrder] = useFolderOrder();
+  const live = useFolders();
   // until the client has loaded its cache: the list as it was last shown (listSnapshot.ts), then the live one
   const snap = loading ? loadSnapshot(client.getUserId()!) : null;
-  const folders = snap ? snapFolders(snap.folders) : applyFolderOrder([...BASE_FOLDERS, ...spaces.map((s) => ({ id: s.roomId, label: s.name }))], order);
+  const folders = snap ? snapFolders(snap.folders) : live;
   const listed: (RoomRow | SnapRow)[] = snap?.rows ?? rows;
   const active = folders.some((f) => f.id === folder) ? folder : "all";
   const q = normalize(query.trim());
@@ -411,24 +410,6 @@ function chatOps(row: RoomRow | SnapRow, room: Room) {
   };
 }
 
-function OnlineDot({ room }: { room: Room }) {
-  const peer = dmPeer(room);
-  const u = peer ? client.getUser(peer) : null;
-  useTick(client, [UserEvent.Presence]);
-  return u?.presence === "online" ? <i className="online-dot" aria-label={t("seen.online")} /> : null;
-}
-
-/** What a row shows of its last message ("You: …", a group's "Sender: …"), and the custom emoji in it, code → mxc. */
-function lastPreview(row: RoomRow): { preview: string; emotes?: ReadonlyMap<string, string> } {
-  const { last, kept } = row;
-  if (row.invite) return { preview: t("room.invite") };
-  if (kept) return { preview: kept.preview, emotes: kept.emotes && new Map(kept.emotes) };
-  if (!last) return { preview: "" };
-  if (isCallStart(last)) return { preview: "📞 " + noticeText(last) }; // names the caller itself
-  const who = last.getSender() === me() ? t("common.you") : row.isDM ? "" : bdi(senderName(last).split(" ")[0]);
-  return { preview: (who ? who + ": " : "") + previewText(last), emotes: formattedPlain(last.getContent())?.emotes };
-}
-
 /** A row as saved for the next open. One still decrypting keeps what it was saved with: its text isn't known yet. */
 function snapOf(row: RoomRow, userId: string): SnapRow {
   const { room, last } = row;
@@ -487,57 +468,6 @@ function SearchStart({ rows, onPick }: { rows: RoomRow[]; onPick: (id: string) =
   </>;
 }
 
-type ItemProps = { row: RoomRow | SnapRow; active: boolean; sig: unknown; onClick: () => void; onMenu: (x: number, y: number) => void };
-const nameOf = (r: RoomRow | SnapRow) => ("room" in r ? r.room.name : r.name);
-
-/** What a row shows, worked out when the list renders: the SDK changes events and rooms in place, so the old props can't
- *  be compared with the new. Typing, presence and ticks re-render themselves. The callbacks are left out: they only use
- *  the row's id and setters. */
-function rowSig(r: RoomRow) {
-  const l = r.last, k = r.kept;
-  return [r.id, r.ts, r.unread, r.pinned, r.archived, r.marked, r.muted, r.invite, r.isDM, r.draft?.body,
-    k?.lastId, k?.preview, k?.ticks, r.room.name, roomAvatarMxc(r.room), unreadCount(r.room, NotificationCountType.Highlight),
-    l?.getId(), l?.status, l?.getType(), l?.isDecryptionFailure(), l?.isRedacted(), l?.replacingEventId(), l?.sender?.name].join("\u0000");
-}
-const RoomItem = memo(RoomItemInner, (a, b) => a.active === b.active && a.sig === b.sig);
-
-/** A chat's row, live or as saved (until the client has loaded its cache): one component, so the live list takes the
- *  saved one's place without drawing a row again. */
-function RoomItemInner({ row, active, onClick, onMenu }: ItemProps) {
-  const live = "room" in row ? row : undefined, room = live?.room, last = live?.last, kept = live ? undefined : (row as SnapRow);
-  const { click, handlers } = useLongPress(row.invite ? undefined : onMenu);
-  let { preview, emotes } = live ? lastPreview(live) : { preview: kept!.preview, emotes: kept!.emotes && new Map(kept!.emotes) };
-  const typers = useTyping(room);
-  const typing = row.invite ? [] : typers;
-  if (typing.length) preview = row.isDM ? t("typing.dm") : t("typing.single", { a: bdi(typing[0].name.split(" ")[0]) });
-  const draft = !typing.length && (live ? live.draft?.body.split("\n")[0] : kept!.draft);
-  if (draft) { preview = draft; emotes = room && emoteMap(room); } // composer text: this room's emoji
-  const mine = last && room && !row.invite && !isCallStart(last) && last.getSender() === me(); // sent/seen, like in the chat
-  const saved = live ? live.kept?.ticks : !kept!.draft && kept!.ticks;
-  const muted = !!row.muted;
-  const bumped = useChange(row.unread);
-  const previewChanged = useChange(preview, 350);
-  const mentioned = room ? row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0 : kept!.mention;
-  return (
-    <button className={"room-item" + (active && HILITE ? " active" : "")} data-room={row.id} onClick={click(onClick)} {...handlers}>
-      <span className="avatar-wrap"><Avatar mxc={room ? roomAvatarMxc(room) : kept!.avatar} name={nameOf(row)} id={row.id} size={52} />{room && row.isDM && !row.invite && <OnlineDot room={room} />}</span>
-      <div className="room-item-body">
-        <div className="room-item-top">
-          <span className="room-name">{nameOf(row)}</span>
-          {muted && <span className="room-muted" aria-label={t("chat.muted")}><Icon name="bellOff" size={14} /></span>}
-          <span className={"room-time" + (row.pinned ? " pinned" : "")}>{row.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{mine ? <Ticks ev={last} room={room} /> : saved && <SavedTicks seen={saved === "seen"} />}{listTime(row.ts)}</span>
-        </div>
-        <div className="room-item-bottom">
-          <span className={"room-preview" + (typing.length ? " typing" : "") + (previewChanged ? " changed" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
-          {mentioned && <span className="badge">@</span>}
-          {(row.unread > 0 || row.invite) ? <span className={"badge" + (muted ? " muted" : "") + (bumped ? " bump" : "")}>{row.invite ? "!" : num(row.unread)}</span>
-            : row.marked && <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />}
-        </div>
-      </div>
-    </button>
-  );
-}
-
 function ChatMenu({ row, x, y, onClose }: Menu & { onClose: () => void }) {
   // a saved row (the client is still loading): the choice is made now and carried out once its room is in
   const roomOf = async () => { if (!("room" in row)) await whenSynced(); return client.getRoom(row.id); }; // gone since: nothing to do
@@ -566,7 +496,7 @@ function ChatMenu({ row, x, y, onClose }: Menu & { onClose: () => void }) {
 const snapFolders = (f: Folder[]) => f.map((x) => BASE_FOLDERS.find((b) => b.id === x.id) ?? x);
 
 /** The tabs' underline slides to the active tab; the first placement and resizes don't animate. */
-function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTMLSpanElement | null>, deps: unknown[], follow: (() => void) | null) {
+export function useTabLine(nav: RefObject<HTMLElement | null>, indicator: RefObject<HTMLSpanElement | null>, deps: unknown[], follow: (() => void) | null) {
   const last = useRef<string>(undefined);
   useLayoutEffect(() => {
     const bar = nav.current, ind = indicator.current, tab = bar?.querySelector<HTMLElement>("button.on");
@@ -622,10 +552,7 @@ const TOP_SPACE = { Header: ({ context }: { context?: ReactNode }) => <><div cla
 /** A tapped folder's glide (Telegram's tab switch: quick, easing out) */
 const GLIDE_MS = 300;
 const FOLD_AT = 44; // the search pill (38px) and the 6px under it
-const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
 const FOLDS = TOUCH;
-/** Phones show the open chat over the list: no accent fill on its row there, only the tap's ripple and press shade (desktop keeps it) */
-const HILITE = !TOUCH;
 /** Telegram: the list's scrollbar shows while it scrolls (and a while after) or under the mouse, hidden otherwise */
 function useScrollbar() {
   const [shown, setShown] = useState(false);
@@ -638,9 +565,6 @@ function useScrollbar() {
 /** Rows drawn on a list's first paint: Virtuoso otherwise draws none until it has measured, and the saved list and
  *  the live one replacing it each flashed empty for a frame. */
 const firstRows = (rows: unknown[]) => Math.min(rows.length, 20);
-
-const SavedTicks = ({ seen }: { seen: boolean }) =>
-  <span className={"tick" + (seen ? " read" : "")}><Icon name={seen ? "checks" : "check"} size={15} /></span>;
 
 /** An empty folder still scrolls (the search folds in it too), so it sits in a scroller like the lists do. */
 const EmptyList = ({ onScroll, head }: { onScroll?: (e: React.UIEvent<HTMLElement>) => void; head?: ReactNode }) =>
