@@ -54,7 +54,8 @@ public class SpeechPlugin extends Plugin {
         Speech.delete(getContext(), call::resolve);
     }
 
-    /** { langs, startLang }: resolves once the microphone is on (the first time, after loading the model). */
+    /** { langs, startLang, detect }: resolves once the microphone is on (the first time, after loading the model).
+     *  detect: tell which of langs is spoken and switch to it. */
     @PluginMethod
     public void start(PluginCall call) {
         if (!Speech.AVAILABLE) { call.reject("unavailable"); return; }
@@ -75,7 +76,8 @@ public class SpeechPlugin extends Plugin {
     private void begin(PluginCall call) {
         String langs = call.getString("langs", "fa");
         String startLang = call.getString("startLang", "fa");
-        boolean ok = Speech.start(getContext(), langs, startLang, new Speech.Listener() {
+        boolean detect = Boolean.TRUE.equals(call.getBoolean("detect", false));
+        boolean ok = Speech.start(getContext(), langs, startLang, detect, new Speech.Listener() {
             private boolean listening;
             @Override public void onEvents(String json, float level) {
                 notifyListeners("speech", new JSObject().put("json", json).put("level", level));
@@ -95,6 +97,13 @@ public class SpeechPlugin extends Plugin {
             }
         });
         if (!ok) call.reject("busy");
+    }
+
+    /** { lang }: goes on in this language (detection stops), recognizing what was said so far again in it. */
+    @PluginMethod
+    public void setLanguage(PluginCall call) {
+        Speech.setLanguage(call.getString("lang", "fa"));
+        call.resolve();
     }
 
     @PluginMethod

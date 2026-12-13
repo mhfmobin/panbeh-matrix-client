@@ -1,4 +1,5 @@
-// JNI bridge to tinyasr (on-device speech recognition, GPL-3.0-or-later), for voice typing in the composer.
+// JNI bridge to tinyasr (on-device speech recognition) and tinylid (spoken language identification), both
+// GPL-3.0-or-later, for voice typing in the composer.
 // The Java side (Speech.java) calls every session function from one thread: sessionNew pins that thread to the big
 // cores and gives the engine that many threads, as tinyasr.h recommends for phones.
 #define _GNU_SOURCE
@@ -14,6 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "tinyasr.h"
+#include "tinylid.h"
 
 #define CLASS(name) Java_ir_panbeh_app_Speech_##name
 
@@ -146,4 +148,64 @@ JNIEXPORT jbyteArray JNICALL CLASS(nativeSessionFinish)(JNIEnv *env, jclass cls,
 JNIEXPORT void JNICALL CLASS(nativeSessionFree)(JNIEnv *env, jclass cls, jlong s) {
     (void)env; (void)cls;
     tinyasr_session_free((tinyasr_session *)(intptr_t)s);
+}
+
+// ---------- tinylid: which language is being spoken ----------
+
+JNIEXPORT jlong JNICALL CLASS(nativeLidLoad)(JNIEnv *env, jclass cls, jstring path) {
+    (void)cls;
+    const char *p = (*env)->GetStringUTFChars(env, path, NULL);
+    size_t len = 0;
+    const uint8_t *b = p ? map_file(p, &len) : NULL;
+    if (p) (*env)->ReleaseStringUTFChars(env, path, p);
+    TinylidModel *m = b ? tinylid_load(b, len) : NULL; // copies what it needs
+    if (b) munmap((void *)b, len);
+    if (!m) { throw_io(env, "can't read the language model"); return 0; }
+    return (jlong)(intptr_t)m;
+}
+
+JNIEXPORT void JNICALL CLASS(nativeLidFree)(JNIEnv *env, jclass cls, jlong m) {
+    (void)env; (void)cls;
+    tinylid_free((TinylidModel *)(intptr_t)m);
+}
+
+// The probability of each language in `langs` ("fa,en", in that order) for the first n samples of pcm (16 kHz,
+// 16-bit mono). tinylid_restrict hands other languages' share to the listed one closest to them, or to "other", so the
+// listed ones can sum to less than 1. NULL on failure.
+JNIEXPORT jfloatArray JNICALL CLASS(nativeLidProbs)(JNIEnv *env, jclass cls, jlong lid, jshortArray pcm, jint n, jstring langs) {
+    (void)cls;
+    const TinylidModel *m = (const TinylidModel *)(intptr_t)lid;
+    if (!m || n <= 0) return NULL;
+    jint len = (*env)->GetArrayLength(env, pcm);
+    if (n > len) n = len;
+    uint32_t nl = tinylid_num_languages(m);
+    float *f = malloc(sizeof(float) * (size_t)n), *probs = malloc(sizeof(float) * nl);
+    jshort *in = f && probs ? (*env)->GetShortArrayElements(env, pcm, NULL) : NULL;
+    if (!in) { free(f); free(probs); return NULL; }
+    for (jint i = 0; i < n; i++) f[i] = (float)in[i] / 32768.0f;
+    (*env)->ReleaseShortArrayElements(env, pcm, in, JNI_ABORT);
+    const char *l = (*env)->GetStringUTFChars(env, langs, NULL);
+    jfloatArray out = NULL;
+    // exact = 0: only the real audio, much faster for the few seconds it hears
+    if (l && tinylid_predict(m, f, (size_t)n, 16000, 0, probs) == 0 && tinylid_restrict(m, probs, l, probs) == 0) {
+        float want[8];
+        int k = 0;
+        for (const char *c = l; *c && k < 8;) {
+            const char *e = strchr(c, ',');
+            size_t cl = e ? (size_t)(e - c) : strlen(c);
+            want[k] = 0;
+            for (uint32_t i = 0; i < nl; i++) {
+                const char *code = tinylid_language(m, i);
+                if (strlen(code) == cl && strncmp(code, c, cl) == 0) { want[k] = probs[i]; break; }
+            }
+            k++;
+            c = e ? e + 1 : c + cl;
+        }
+        out = (*env)->NewFloatArray(env, k);
+        if (out) (*env)->SetFloatArrayRegion(env, out, 0, k, want);
+    }
+    if (l) (*env)->ReleaseStringUTFChars(env, langs, l);
+    free(f);
+    free(probs);
+    return out;
 }

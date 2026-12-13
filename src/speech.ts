@@ -10,7 +10,8 @@ interface SpeechPlugin {
   download(): Promise<void>;
   cancelDownload(): Promise<void>;
   deleteModel(): Promise<void>;
-  start(p: { langs: string; startLang: string }): Promise<void>;
+  start(p: { langs: string; startLang: string; detect: boolean }): Promise<void>;
+  setLanguage(p: { lang: string }): Promise<void>;
   stop(): Promise<void>;
   addListener(e: "speechProgress", f: (d: { percent: number }) => void): Promise<PluginListenerHandle>;
   addListener(e: "speech", f: (d: { json: string; level: number }) => void): Promise<PluginListenerHandle>;
@@ -60,19 +61,29 @@ export function downloadSpeech(): Promise<void> {
 export const cancelSpeechDownload = () => plugin.cancelDownload().catch(() => {});
 export const deleteSpeechModel = () => plugin.deleteModel();
 
-export type DictationHandlers = { onText: (text: string, level: number) => void; onEnd: (error?: string) => void };
+export type DictationHandlers = {
+  onText: (text: string, level: number) => void;
+  /** the language it's listening in, when detection decides it */
+  onLang?: (lang: string) => void;
+  onEnd: (error?: string) => void;
+};
 
-/** Listens until stop(); onText gets the whole dictated text so far on every change. Rejects if the microphone
- *  can't start (permission refused, busy). */
-export async function startDictation(langs: string, h: DictationHandlers) {
+/** Listens until stop(), beginning in startLang and switching to whichever of langs ("fa,en") is spoken; onText gets
+ *  the whole dictated text so far on every change. Rejects if the microphone can't start (permission refused, busy). */
+export async function startDictation(langs: string, startLang: string, h: DictationHandlers) {
   const tr = new Transcript();
   let started = false; // a start that fails ends too: that's the rejection, not onEnd
   const subs = await Promise.all([
-    plugin.addListener("speech", (d) => { tr.apply(d.json); h.onText(tr.text, d.level); }),
+    plugin.addListener("speech", (d) => {
+      const was = tr.lang;
+      tr.apply(d.json);
+      if (tr.lang && tr.lang !== was) h.onLang?.(tr.lang);
+      h.onText(tr.text, d.level);
+    }),
     plugin.addListener("speechEnd", (d) => { if (!started) return; for (const s of subs) void s.remove(); h.onEnd(d.error); }),
   ]);
   try {
-    await plugin.start({ langs, startLang: langs.split(",")[0] });
+    await plugin.start({ langs, startLang, detect: langs.includes(",") });
     started = true;
   } catch (e) {
     for (const s of subs) void s.remove();
@@ -80,3 +91,5 @@ export async function startDictation(langs: string, h: DictationHandlers) {
   }
 }
 export const stopDictation = () => plugin.stop().catch(() => {});
+/** The user's pick while listening: goes on in `lang` (no more detection), recognizing what was said so far again in it. */
+export const setDictationLang = (lang: string) => plugin.setLanguage({ lang }).catch(() => {});

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Voice typing (Speech.java): where the speech model is downloaded from on first use. Each file is fetched as
      speech_model_base_url + name + ".gz", checked against its SHA-256 (of the .gz) and unpacked into files/tinyasr.
-     To serve the model from Panbeh's own server, copy the two .gz files there unchanged and change only the URL.
+     To serve the model from Panbeh's own server, copy the three .gz files there unchanged and change only the URL.
      The files are from tinyasr (github.com/dkaraush/tinyasr, GPL-3.0-or-later; Silero VAD is MIT), at the same commit
-     as the engine (android/tinyasr/build.sh). Not translated. -->
+     as the engine (android/tinyasr/build.sh); its tinylid.bin is tinylid's own (github.com/dkaraush/tinylid). Not translated. -->
 <resources>
     <string name="speech_model_base_url" translatable="false">https://raw.githubusercontent.com/dkaraush/tinyasr/70ba462fabf7683f1da0252f8223a94396aca4f6/models/</string>
     <!-- the recognizer: Persian and English -->
@@ -14,4 +14,8 @@
     <string name="speech_vad_name" translatable="false">silero_vad.onnx</string>
     <string name="speech_vad_sha256" translatable="false">4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13</string>
     <integer name="speech_vad_gz_bytes">1936861</integer>
+    <!-- language identification: is it Persian or English -->
+    <string name="speech_lid_name" translatable="false">tinylid.bin</string>
+    <string name="speech_lid_sha256" translatable="false">bdbe2aa4284e50a3e925e9d691288dfc1a5e30ae17a4239683029a191ba773c5</string>
+    <integer name="speech_lid_gz_bytes">3873157</integer>
 </resources>

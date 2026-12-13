@@ -25,3 +25,17 @@ test("replace swaps all committed words; bad JSON is ignored", () => {
   t.apply("not json");
   assert.equal(t.text, "A. B");
 });
+
+test("a language switch starts the text over, or keeps it when the recording is too long to recognize again", () => {
+  const t = new Transcript();
+  t.apply(JSON.stringify([{ type: "commit", words: [w("هلو")] }, { type: "partial", open: [w("ورلد")], tail: [] }]));
+  t.apply(JSON.stringify([{ type: "restart", lang: "en", keep: false }, { type: "commit", words: [w("Hello")] }, { type: "partial", open: [w("world")], tail: [] }]));
+  assert.equal(t.text, "Hello world");
+  assert.equal(t.lang, "en");
+  t.apply(JSON.stringify([{ type: "commit", words: [w("world.")] }, { type: "restart", lang: "fa", keep: true }, { type: "partial", open: [w("سلام")], tail: [] }]));
+  assert.equal(t.text, "Hello world. سلام");
+  t.apply(JSON.stringify([{ type: "replace", words: [w("سلام!")] }, { type: "partial", open: [], tail: [] }]));
+  assert.equal(t.text, "Hello world. سلام!");
+  t.apply(JSON.stringify([{ type: "detected", lang: "fa" }]));
+  assert.equal(t.lang, "fa");
+});

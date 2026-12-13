@@ -30,7 +30,7 @@ jobs:
           java-version: 21
           cache: gradle
 
-      # tinyasr, the on-device speech recognizer behind voice typing (Rust, built per ABI; Gradle links it in)
+      # the on-device engine behind voice typing: tinyasr (recognition) and tinylid (which language), Rust, built per ABI; Gradle links it in
       - name: Build speech engine
         run: android/tinyasr/build.sh
 
