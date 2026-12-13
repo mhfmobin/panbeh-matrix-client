@@ -452,20 +452,40 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   // reopened at the saved spot: aim again as Virtuoso measures the rows it placed on estimated heights, and as the
   // deferred first page of older history prepends (as a jump does), for the first moment after opening
   const resumeUntil = useRef(0);
+  // aimed frame by frame until it holds still, before the chat slides in (main.tsx waits while data-aiming is on):
+  // corrected on timers instead, the rows jumped in the middle of the slide
+  const [aiming, setAiming] = useState(!!resume);
   useEffect(() => {
-    if (!opened || !resume || view.at !== resume || Date.now() > resumeUntil.current) return;
+    if (!opened) return;
+    if (!resume || view.at !== resume || Date.now() > resumeUntil.current) return setAiming(false);
     stuck.current = false;
+    /** How far it was off (px), now put right; null while its row isn't drawn yet. */
     const go = () => {
       const pos = indexOf(resume);
-      if (pos < 0) return;
+      if (pos < 0) return 0;
       const sc = scroller.current, row = sc?.querySelector(`[data-index="${pos}"]`);
       // drawn: put it exactly where it was, resumeOff into it; not yet: Virtuoso scrolls to its top on estimated heights
       // (not with the offset: on a row it hasn't measured, that lands rows away)
-      if (sc && row) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - topInset() + resumeOff;
-      else list.current?.scrollToIndex({ index: pos, align: "start", offset: -topInset() });
+      if (sc && row) {
+        const off = row.getBoundingClientRect().top - sc.getBoundingClientRect().top - topInset() + resumeOff;
+        if (Math.abs(off) >= 1) sc.scrollTop += off;
+        return off;
+      }
+      list.current?.scrollToIndex({ index: pos, align: "start", offset: -topInset() });
+      return null;
     };
-    const ts = [150, 400, 800].map((ms) => setTimeout(go, ms));
-    return () => ts.forEach(clearTimeout);
+    let id = 0, n = 0, held = 0;
+    const step = () => {
+      const off = go();
+      held = off !== null && Math.abs(off) < 1 ? held + 1 : 0;
+      if (held >= 2 || ++n > 40) return setAiming(false); // ponytail: 40 frames, then it slides wherever it is
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    // older history prepended after the slide can still nudge it: once more, never while a screen slides
+    let dead = false;
+    const t = setTimeout(() => void whenStill().then(() => { if (!dead) go(); }), 800);
+    return () => { cancelAnimationFrame(id); clearTimeout(t); dead = true; };
   }, [opened, rows.length]);
 
   const lastIsMine = lastEv?.getSender() === me();
@@ -508,7 +528,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   const opensAt = view.at ? rows.findIndex((r) => rowEvents(r).some((x) => byId.get(x)?.getId() === view.at)) : -1;
 
   return (
-    <div className="timeline-wrap">
+    <div className="timeline-wrap" data-aiming={aiming || undefined}>
     {loading && <span className="spinner" />}
     <div className="timeline-fabs">
       {!thread && <UnreadJumps room={room} actions={actions} />}

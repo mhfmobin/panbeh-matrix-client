@@ -191,7 +191,7 @@ function Shell({ started }: { started: boolean }) {
       // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
       // timeline at all (an invite): nothing to wait for.
       const list = document.querySelector<HTMLElement>('.main [data-testid="virtuoso-item-list"]');
-      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 : !document.querySelector(".main .timeline-wrap");
+      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 && !document.querySelector(".main [data-aiming]") : !document.querySelector(".main .timeline-wrap");
       next();
     }); };
     next();
