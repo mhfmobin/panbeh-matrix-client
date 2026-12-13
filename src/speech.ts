@@ -27,22 +27,22 @@ export interface SpeechEngine {
 }
 
 const native = Capacitor.isNativePlatform();
-let engine: Promise<SpeechEngine | null> | null = null;
+// Always boxed: a Capacitor plugin answers every property, `then` too, so a promise must never resolve to one (nor an
+// async function return one, nor `await` one). It would call the plugin's "then", which never answers, and hang.
+let engine: Promise<{ e: SpeechEngine } | null> | null = null;
 /** The engine of this build, or null: an Android build without it, or a browser that can't run it. The web one is
  *  loaded only when asked for (it isn't part of the app's first download). */
-function getEngine() {
-  return engine ??= native
-    ? Promise.resolve(Capacitor.isPluginAvailable("PanbehSpeech") ? registerPlugin<SpeechEngine>("PanbehSpeech") : null)
-    : import("./speechWeb.ts").then((m) => (m.supported() ? m.webSpeech : null), () => null);
-}
-const use = async () => (await getEngine())!;
+const getEngine = () => engine ??= native
+  ? Promise.resolve(Capacitor.isPluginAvailable("PanbehSpeech") ? { e: registerPlugin<SpeechEngine>("PanbehSpeech") } : null)
+  : import("./speechWeb.ts").then((m) => (m.supported() ? { e: m.webSpeech } : null), () => null);
+const use = () => getEngine().then((b) => { if (!b) throw new Error("no speech engine"); return b; });
 
 /** Whether voice typing is here, and its packs. Null when this build or browser has no engine. */
 export async function speechStatus(): Promise<SpeechStatus | null> {
   try {
-    const e = await getEngine();
-    if (!e) return null;
-    const s = await e.status();
+    const b = await getEngine();
+    if (!b) return null;
+    const s = await b.e.status();
     return s.available ? s : null;
   } catch {
     return null;
@@ -73,7 +73,7 @@ export function downloadSpeech(pack: PackId): Promise<void> {
   tell(pack, 0);
   d.p = (async () => {
     try {
-      const e = await use();
+      const { e } = await use();
       progress ??= e.addListener("speechProgress", (x) => {
         const dl = downloads.get(x.pack);
         if (dl) { dl.percent = x.percent; tell(x.pack, x.percent); }
@@ -84,8 +84,8 @@ export function downloadSpeech(pack: PackId): Promise<void> {
   })();
   return d.p;
 }
-export const cancelSpeechDownload = (pack: PackId) => use().then((e) => e.cancelDownload({ pack })).catch(() => {});
-export const deleteSpeechPack = (pack: PackId) => use().then((e) => e.deleteModel({ pack }));
+export const cancelSpeechDownload = (pack: PackId) => use().then(({ e }) => e.cancelDownload({ pack })).catch(() => {});
+export const deleteSpeechPack = (pack: PackId) => use().then(({ e }) => e.deleteModel({ pack }));
 
 export type DictationHandlers = {
   onText: (text: string, level: number) => void;
@@ -100,7 +100,7 @@ export type DictationHandlers = {
  *  spoken; onText gets the whole dictated text so far on every change. Rejects if the microphone can't start
  *  (permission refused, busy). */
 export async function startDictation(langs: string, startLang: string, detect: boolean, h: DictationHandlers) {
-  const e = await use();
+  const { e } = await use();
   const tr = new Transcript();
   let started = false; // a start that fails ends too: that's the rejection, not onEnd
   const subs = await Promise.all([
@@ -126,6 +126,6 @@ export async function startDictation(langs: string, startLang: string, detect: b
     throw err;
   }
 }
-export const stopDictation = () => use().then((e) => e.stop()).catch(() => {});
+export const stopDictation = () => use().then(({ e }) => e.stop()).catch(() => {});
 /** The user's pick while listening: goes on in `lang` (no more detection), recognizing what was said so far again in it. */
-export const setDictationLang = (lang: string) => use().then((e) => e.setLanguage({ lang })).catch(() => {});
+export const setDictationLang = (lang: string) => use().then(({ e }) => e.setLanguage({ lang })).catch(() => {});
