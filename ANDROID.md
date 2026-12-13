@@ -120,7 +120,8 @@ offline dictation, and [tinylid](https://github.com/dkaraush/tinylid) to tell th
 - **Engine:** `android/tinyasr/build.sh` fetches tinyasr and tinylid at pinned commits and builds them with Rust for
   arm64-v8a, armeabi-v7a and x86_64, as one library (`android/tinyasr/engine/`, `libspeech.a`), into
   `android/app/src/main/cpp/tinyasr/`. Gradle then links it with the JNI bridge (`src/main/cpp/speech_jni.c`) into
-  `libpanbehspeech.so`. CI runs the script before the build.
+  `libpanbehspeech.so`. CI runs the script before the build, only when GitHub's cache doesn't already hold its result
+  for the same `build.sh` and `engine/` (the "Restore speech engine" step in `.github/workflows/android.yml`).
 - **Language detection:** as tinyasr's web demo does it. tinylid hears only the speech (pauses don't count) at 1, 2, 5
   and 10 s of it, and its answer counts when it's 85%, 75% or 60% sure (Persian against English). A different answer
   starts a new session in that language and recognizes the recording so far again; a language already confirmed moves

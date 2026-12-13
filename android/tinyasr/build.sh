@@ -17,12 +17,15 @@ TINYLID_COMMIT=64739ceb84a49d2b57bf2b017ac5a70cb6659a4f
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="$HERE/../app/src/main/cpp/tinyasr"
 
+# Only the source of that one commit: no history, and none of the model files (tinyasr's models/ is about 1 GB) or
+# web builds, which the app downloads or doesn't use.
 fetch() { # repo url, commit, directory
   if [ "$(git -C "$3" rev-parse HEAD 2>/dev/null || true)" != "$2" ]; then
     rm -rf "$3"
     git init -q "$3"
     git -C "$3" remote add origin "$1"
-    git -C "$3" fetch -q --depth 1 origin "$2"
+    git -C "$3" sparse-checkout set --no-cone '/*' '!/models/' '!/web/' '!*.gz'
+    git -C "$3" fetch -q --depth 1 --filter=blob:none origin "$2"
     git -C "$3" checkout -q FETCH_HEAD
   fi
 }
