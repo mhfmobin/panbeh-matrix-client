@@ -15,6 +15,7 @@ import { useAttentive } from "../desktop.ts";
 import { clearLocalUnread, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
+import { whenStill } from "../motion.ts";
 
 // from the room itself, so other chats' traffic doesn't re-render this one
 const ROOM_EVENTS = [
@@ -28,6 +29,8 @@ const THREAD_EVENTS = [RoomEvent.Timeline, RoomEvent.TimelineReset, ThreadEvent.
 const START = 1_000_000_000;
 
 const shown = (ev: MatrixEvent) => isMessage(ev) || !!noticeText(ev);
+const FULL = 20; // messages that fill a phone screen, with some above it
+export const FILL_MS = 550; // the most a chat's opening waits for its first screen (main.tsx's cap is a little longer)
 const rowId = (ev: MatrixEvent) => ev.getTxnId() ?? ev.getId()!; // stable across local echo → remote echo, so rows don't remount
 
 /** The event an album row speaks for: its captioned item (caption, edits, reply target), else the last. */
@@ -221,7 +224,10 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
     };
   }, []);
 
-  const [opened, setOpened] = useState(!opening && !resume);
+  // opening at the bottom with only the last message or two (start-up keeps just that, trimReplay.ts): a screenful is
+  // loaded before the list mounts, so the chat slides in full (main.tsx waits for the list) and the list is laid out once
+  const [fill] = useState(() => !thread && !opening && !resume && msgs.length < FULL && !!live.getPaginationToken(EventTimeline.BACKWARDS));
+  const [opened, setOpened] = useState(!opening && !resume && !fill);
   const jumped = useRef(false); // a jump came in while the chat was still opening at its saved spot or the unread divider
   useEffect(() => {
     if (resume) { // reopen around the saved position
@@ -242,6 +248,17 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
         } else putResume(me(), room.roomId, null); // gone (redacted or pruned): the usual view next time
         setOpened(true);
       })();
+      return;
+    }
+    if (fill) {
+      const work = (async () => {
+        for (let i = 0; i < 3 && live.getEvents().filter(shown).length < FULL && live.getPaginationToken(EventTimeline.BACKWARDS); i++) {
+          if (!(await client.paginateEventTimeline(live, { backwards: true, limit: 40 }).catch(() => false))) break;
+          await Promise.all(live.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
+        }
+      })();
+      // a slow network (a chat not kept on the device): what's there, the rest arrives as it would have
+      void Promise.race([work, new Promise((r) => setTimeout(r, FILL_MS))]).then(() => setOpened(true));
       return;
     }
     if (!opening) return;
@@ -299,6 +316,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
     if (settling(olderLater, () => { if (nearTop.current) loadOlder(); })) return;
     if (paging.current || !first.getPaginationToken(EventTimeline.BACKWARDS)) return;
     paging.current = true;
+    await whenStill(); // never while a screen slides: decrypting a page took its frames
     setLoading(true);
     pagingUntil.current = Infinity;
     hold.current = first.getEvents()[0] ?? null;
@@ -322,6 +340,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
     if (settling(newerLater, loadNewer)) return;
     if (pagingNew.current || !last.getPaginationToken(EventTimeline.FORWARDS)) return;
     pagingNew.current = true;
+    await whenStill();
     setLoading(true);
     holdEnd.current = last.getEvents().at(-1) ?? null;
     await client.paginateEventTimeline(last, { backwards: false, limit: 40 }).catch(console.warn);
@@ -336,7 +355,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   // events (no overflow = startReached never fires again); one try per event count, so a failing request can't loop.
   const triedAt = useRef(-1);
   useEffect(() => {
-    if (!opened || loading || msgs.length >= 20 || triedAt.current === events.length) return; // not while reopening pages itself
+    if (!opened || loading || msgs.length >= FULL || triedAt.current === events.length) return; // not while reopening pages itself
     triedAt.current = events.length;
     loadOlder();
   }, [view.n, events.length, loading, opened]);

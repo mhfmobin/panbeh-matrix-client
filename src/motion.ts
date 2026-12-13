@@ -25,3 +25,9 @@ export function startMotionWatch() {
   document.addEventListener("transitionrun", on, true);
   document.addEventListener("animationstart", on, true);
 }
+
+/** Resolves once no screen is sliding: work that would take a slide's frames waits for it. */
+export const whenStill = (): Promise<void> => {
+  const live = sliding();
+  return live.length ? Promise.allSettled(live.map((a) => a.finished)).then(whenStill) : Promise.resolve();
+};

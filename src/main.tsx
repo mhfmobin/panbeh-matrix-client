@@ -21,6 +21,7 @@ import { LangPick, Login } from "./ui/Login.tsx";
 import { Sidebar } from "./ui/Sidebar.tsx";
 import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
+import { FILL_MS } from "./ui/Timeline.tsx";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -180,7 +181,13 @@ function Shell({ started }: { started: boolean }) {
     const t0 = performance.now();
     let id = 0, seen = false;
     const next = () => { id = requestAnimationFrame(() => {
-      if (seen || performance.now() - t0 > 400) { setBuilt(true); return; }
+      if (seen || performance.now() - t0 > FILL_MS + 100) {
+        // the bars in their sliding look in the same frame the slide starts: added on the slide's start (motion.ts), it
+        // restyled the whole page again in the slide's first frame
+        if (phone) document.documentElement.classList.add("moving");
+        setBuilt(true);
+        return;
+      }
       // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
       // timeline at all (an invite): nothing to wait for.
       const list = document.querySelector<HTMLElement>('.main [data-testid="virtuoso-item-list"]');
@@ -198,7 +205,7 @@ function Shell({ started }: { started: boolean }) {
 
   return (
     <>
-    <div className={"app" + (slideIn || opening ? " room-open" : "")} inert={locked}>
+    <div className={"app" + (slideIn || opening ? " room-open" : room ? " room-building" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
