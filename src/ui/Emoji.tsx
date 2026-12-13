@@ -13,7 +13,7 @@ import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { ContextMenu, errText, formattedPlain, previewText } from "./common.tsx";
 import { openSettings } from "./Settings.tsx";
 import { Icon } from "../icons.tsx";
-import { emojiUrl, keep } from "../jsx/jsx-runtime.ts";
+import { emojiUrl, keep, watch } from "../jsx/jsx-runtime.ts";
 
 /** `tones`: the 5 skin-tone versions, light to dark. */
 type Emoji = { u: string; name: string; search: string; custom?: Emote; tones?: string[] };
@@ -237,7 +237,6 @@ function EmojiGrid({ room, onPick }: { room?: Room; onPick: (e: Emoji) => void }
   const pick = (e: Emoji, u: string) => { if (!e.custom) keep(emojiUrl(u)); onPick({ ...e, u }); };
   const menuAt = (e: Emoji, r: DOMRect) => {
     const p = grid.current!.parentElement!.getBoundingClientRect(), w = 6 * 40 + 12; // the picker's width
-    e.tones!.forEach((u) => keep(emojiUrl(u)));
     setMenu({ e, left: Math.max(4, Math.min(p.width - w - 4, r.left + r.width / 2 - p.left - w / 2)), top: r.top - p.top });
   };
   // the cells' handlers never change, so a re-render of the grid (a tick, a category change) leaves the cells alone
@@ -285,12 +284,15 @@ const Cells = memo(function Cells({ list, tone, on }: { list: Emoji[]; tone: num
   return <>{list.map((e) => <EmojiBtn key={e.u} e={e} glyph={tone && e.tones ? e.tones[tone - 1] : e.u} onPick={on.pick} onMenu={e.tones ? (r) => on.menu(e, r) : undefined} />)}</>;
 }, (a, b) => sameCells(a, b) && a.on === b.on);
 
+/** A picker's emoji: the 160px picture. At 32px on a phone it covers ~100 screen pixels, which the 64px one leaves blurry. */
+const Glyph = ({ u }: { u: string }) => <img decoding="async" className="emoji" src={emojiUrl(u, true)} alt={u} draggable={false} ref={watch} />;
+
 /** One emoji cell. mousedown's default would move focus off the composer: keep its caret where the emoji goes. */
 function EmojiBtn({ e, glyph, onPick, onMenu }: { e: Emoji; glyph: string; onPick: (e: Emoji, u: string) => void; onMenu?: (r: DOMRect) => void }) {
   const el = useRef<HTMLButtonElement>(null);
   const lp = useLongPress(onMenu && (() => onMenu(el.current!.getBoundingClientRect())));
   return <button ref={el} title={e.name} aria-label={e.name} onMouseDown={(ev) => ev.preventDefault()} onClick={lp.click(() => onPick(e, glyph))} {...lp.handlers}>
-    {e.custom ? <EmoteImg url={e.custom.img.url} alt={e.name} /> : glyph}</button>;
+    {e.custom ? <EmoteImg url={e.custom.img.url} alt={e.name} /> : <Glyph u={glyph} />}</button>;
 }
 
 /** Six choices (the plain emoji and its 5 tones) in a frosted bubble above the emoji; a tap outside or Esc closes it, not the panel. */
@@ -305,7 +307,7 @@ function TonePicker({ e, left, top, tone, onPick, onClose }: { e: Emoji; left: n
       <div className="tone-away" onPointerDown={onClose} onContextMenu={(ev) => { ev.preventDefault(); onClose(); }} />
       <div className="tone-picker" role="group" aria-label={t("emoji.tone")} style={{ left, top }}>
         {[e.u, ...e.tones!].map((u, i) => (
-          <button key={i} className={i === tone ? "on" : ""} aria-pressed={i === tone} onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(i)}>{u}</button>
+          <button key={i} className={i === tone ? "on" : ""} aria-pressed={i === tone} onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(i)}><Glyph u={u} /></button>
         ))}
       </div>
     </>

@@ -2483,6 +2483,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 }
 /* ^ in the mic's place on the GIF/sticker tabs: the row goes up under the header, the panel fills the rest; ˅ goes back */
 .expand-btn { width: 54px; height: 54px; flex: none; border-radius: 50%; color: var(--muted); }
+@media (max-width: 700px) { .expand-btn { width: 46px; height: 46px; } } /* the mic's size, or the row jumps */
 .expand-btn .chev { display: grid; transition: transform var(--dur) var(--ease-out); transform: rotate(-90deg); }
 :root[dir="rtl"] .expand-btn .chev { transform: rotate(90deg); }
 .composer.full .expand-btn .chev { transform: rotate(90deg); }

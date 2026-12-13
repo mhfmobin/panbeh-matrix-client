@@ -146,20 +146,11 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
   // search mode swaps the composer for the counter bar, and with it what --composer-h holds
   const composerBox = useRef<HTMLDivElement>(null), barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const box = composerBox.current, host = box?.parentElement;
-    if (!box || !host) return;
-    if (search) { // the hidden composer reports 0: the bar's height takes its place
-      const bar = barRef.current!;
-      const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", bar.offsetHeight + "px"));
-      ro.observe(bar);
-      return () => { ro.disconnect(); host.style.removeProperty("--composer-h"); };
-    }
-    // the composer sets --composer-h on its parent, which is now `box`: hand it on to the drop zone (where the timeline reads it)
-    const copy = () => { const v = box.style.getPropertyValue("--composer-h"); if (v && v !== "0px") host.style.setProperty("--composer-h", v); else host.style.removeProperty("--composer-h"); };
-    const mo = new MutationObserver(copy);
-    mo.observe(box, { attributes: true, attributeFilter: ["style"] });
-    copy();
-    return () => mo.disconnect();
+    const host = composerBox.current?.parentElement, bar = barRef.current;
+    if (!search || !host || !bar) return; // out of search the composer sets it itself
+    const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", bar.offsetHeight + "px")); // the hidden composer says nothing
+    ro.observe(bar);
+    return () => { ro.disconnect(); host.style.removeProperty("--composer-h"); };
   }, [!!search]);
   const lp = useLongPress(room.getMyMembership() === KnownMembership.Invite ? undefined : () => openSearch());
 

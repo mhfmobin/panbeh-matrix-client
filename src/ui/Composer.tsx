@@ -35,6 +35,10 @@ export const captionOf = (c: IContent): string => (c.filename && c.body !== c.fi
 
 const LOCK_AT = 60, CANCEL_AT = 100; // px the held finger slides up to lock, sideways to cancel
 
+/** The chat pane the composer floats in: it's measured for the keyboard's height and takes the --composer-h / --emoji-gap the
+ *  timeline reads. Not parentElement: the main chat wraps the composer in a box of no height (hidden during search). */
+const pane = (el: HTMLElement) => el.closest<HTMLElement>(".drop-zone")!;
+
 type Props = { room: Room; threadId: string | null; mode: Mode; setMode: (m: Mode) => void; files: File[]; setFiles: (f: (x: File[]) => File[]) => void };
 type Mention = { name: string; id: string };
 type Suggestion = Mention & { mxc?: string | null; emote?: Emote; tag?: boolean };
@@ -91,9 +95,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   useEffect(() => onImeImage((f) => { if (sending.current || document.activeElement === ta.current) setFiles((x) => [...x, ...f]); }), [setFiles]);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { // the composer floats over the timeline; tell it how much room to leave at the bottom
-    const el = root.current!, host = el.parentElement!;
+    const el = root.current!, host = pane(el);
     // without the docked emoji panel: the timeline ends above it (--emoji-gap), so its fade covers the row only
-    const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", el.offsetHeight - (el.querySelector<HTMLElement>(".emoji-dock")?.offsetHeight ?? 0) + "px"));
+    // hidden (search): the search bar's height stands there, not our 0
+    const ro = new ResizeObserver(() => { if (el.offsetHeight) host.style.setProperty("--composer-h", el.offsetHeight - (el.querySelector<HTMLElement>(".emoji-dock")?.offsetHeight ?? 0) + "px"); });
     ro.observe(el);
     return () => { ro.disconnect(); host.style.removeProperty("--composer-h"); };
   }, []);
@@ -104,7 +109,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
   const fit = useRef((_toggled?: boolean) => {});
   useEffect(() => {
     if (!DOCK) return;
-    const el = root.current!, host = el.parentElement!;
+    const el = root.current!, host = pane(el);
     let full = 0, width = 0;
     fit.current = (toggled = false) => {
       const h = host.clientHeight;
@@ -131,7 +136,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles }: Pro
     nativeHoldIme(true);
     const out = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
-      if (root.current!.contains(t)) return;
+      if (root.current!.contains(t) || !t.closest("#root")) return; // the panel's own menu and dialogs live outside the app's root
       setEmoji(false);
       if (t.closest(".timeline-wrap")) { e.preventDefault(); e.stopPropagation(); } // a tap on the chat only closes it, as with the keyboard
     };
