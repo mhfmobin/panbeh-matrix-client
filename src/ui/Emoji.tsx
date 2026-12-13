@@ -11,7 +11,6 @@ import { emoteRe, isDarkMono, normalize, type Gif } from "../logic.ts";
 import { confirmDialog } from "./dialog.tsx";
 import { formattedPlain, previewText } from "./common.tsx";
 import { Icon } from "../icons.tsx";
-import { emojiUrl, keep } from "../jsx/jsx-runtime.ts";
 
 type Emoji = { u: string; name: string; search: string; custom?: Emote };
 type Raw = { unicode: string; label: string; tags?: string[]; group?: number; order?: number };
@@ -41,8 +40,6 @@ function loadEmoji() {
     }
     const flags = groups.get(9) ?? [], ir = flags.findIndex((e) => e.u === IRAN);
     if (ir > 0) flags.unshift(...flags.splice(ir, 1));
-    // every picture kept on the device the first time the panel opens, so each group shows whole from then on
-    for (const g of groups.values()) for (const e of g) keep(emojiUrl(e.u));
     return groups;
   });
   data.catch(() => { data = null; }); // retry next time the panel opens

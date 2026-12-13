@@ -521,7 +521,7 @@ function DlKindPage(p: DlProps & { kind: DlKind }) {
 }
 
 /** Offline packs: what's kept on the device so features work in an internet shutdown. Today voice typing's packs, each
- *  downloaded and deleted on its own (download, cancel, delete); the emoji images are to come. Shown only where voice
+ *  downloaded and deleted on its own (download, cancel, delete). Apple's emoji ship inside the app. Shown only where voice
  *  typing works (an Android build with it, a browser or desktop app that can run it). */
 function OfflinePacks() {
   const [s, setS] = useState<SpeechStatus | null>(null);
@@ -540,14 +540,6 @@ function OfflinePacks() {
       <Card title={t("dictate.start")}>
         <PackRow pack={packOf(s, "voice")} icon="dictate" title={t("offline.speech")} about={t("offline.voiceNote")} del={t("offline.speechDelete")} delQ={t("offline.speechDeleteQ")} refresh={refresh} />
         <PackRow pack={packOf(s, "lid")} icon="globe" title={t("offline.lid")} about={t("offline.lidAbout")} del={t("offline.lidDelete")} delQ={t("offline.lidDeleteQ")} refresh={refresh} />
-      </Card>
-      <Card title={t("offline.emoji")}>
-        <div className="ti-row st-pack soon">
-          <i className="st-sq" style={{ "--c": "#f5922b" } as CSSProperties}><Icon name="smile" size={19} /></i>
-          <span><b>{t("offline.emojiImages")}</b></span>
-          <About title={t("offline.emojiImages")} text={t("offline.emojiHint")} />
-          <em className="muted">{t("offline.soon")}</em>
-        </div>
       </Card>
     </>
   );

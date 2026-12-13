@@ -2353,8 +2353,6 @@ img.tint {
 .st-pack .icon-btn { flex: none; }
 .st-pack .icon-btn.del { color: var(--danger); }
 .st-pack .icon-btn.st-about { color: var(--muted); margin-inline-end: -6px; }
-.st-pack.soon .st-sq { opacity: 0.55; }
-.st-pack > em.muted { padding: 3px 10px; border-radius: 999px; background: var(--hover); font-size: calc(12px * var(--text-scale)); font-weight: 600; }
 .st-acc { padding-block: 6px; min-height: 60px; }
 .st-acc .avatar { flex: none; }
 .st-acc > svg { flex: none; color: var(--accent); }
