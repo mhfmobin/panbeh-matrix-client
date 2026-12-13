@@ -685,7 +685,7 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .composer-row { display: flex; align-items: flex-end; gap: 8px; }
 :root[dir="ltr"] .composer-row { flex-direction: row-reverse; } /* send/mic on the right in both directions */
 .composer-field { /* pill: emoji | text | attach */
-  flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: end; padding-inline: 4px;
+  flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto auto; align-items: end; padding-inline: 4px; /* the last: voice typing, when there */
   background: var(--panel); border-radius: 18px; box-shadow: var(--shadow);
   /* frosted like the header pills: messages show faintly through */
   background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
@@ -706,6 +706,14 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
   background: var(--accent); color: #fff; box-shadow: var(--shadow); transition: background 0.18s, color 0.18s, transform 0.18s; /* the mic too (Telegram's) */
 }
 .send-btn.ready { background: var(--accent); color: #fff; }
+/* voice typing (VoiceTyping.tsx): beside the emoji button; while listening it's the accent colour and swells with the voice */
+.dictate-btn.on { position: relative; isolation: isolate; color: var(--accent); }
+.dictate-btn.on::before {
+  content: ""; position: absolute; inset: 4px; z-index: -1; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: scale(calc(1 + var(--level, 0) * 0.5)); transition: transform 0.1s;
+}
+.speech-download .speech-progress { height: 6px; margin: 4px 0; border-radius: 3px; overflow: hidden; background: var(--hover); }
+.speech-progress i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.3s; }
 .send-btn:disabled { opacity: 1; }
 
 /* ---------- invite ---------- */
@@ -1410,7 +1418,7 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .quick-list .user-row.on { background: var(--hover); }
 .kbd-hint { color: var(--muted); font-size: calc(12px * var(--text-scale)); text-align: center; margin: 10px 0 0; }
 /* ---------- emoji / gifs ---------- */
-.emoji-toggle { margin-bottom: 7px; }
+.emoji-toggle, .dictate-btn { margin-bottom: 7px; }
 .emoji-panel {
   position: absolute; z-index: 21; bottom: calc(100% + 4px); inset-inline-end: 12px; width: min(360px, calc(100% - 24px)); height: 380px;
   display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--panel); border-radius: 14px;
@@ -1642,7 +1650,7 @@ img.tint {
   .composer-field { border-radius: 23px; }
   .composer-row .composer-text { min-height: 46px; padding: 12px 6px; font-size: calc(15px * var(--text-scale)); line-height: 1.45; }
   .send-btn { width: 46px; height: 46px; }
-  .composer-row .attach, .composer-row .emoji-toggle { margin-bottom: 3px; }
+  .composer-row .attach, .composer-row .emoji-toggle, .composer-row .dictate-btn { margin-bottom: 3px; }
   .room-head { gap: 4px; padding: 0 6px; }
   .room-head-info { gap: 10px; padding: 0 4px; }
 }

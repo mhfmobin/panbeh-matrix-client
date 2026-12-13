@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voice typing (Speech.java): where the speech model is downloaded from on first use. Each file is fetched as
+     speech_model_base_url + name + ".gz", checked against its SHA-256 (of the .gz) and unpacked into files/tinyasr.
+     To serve the model from Panbeh's own server, copy the two .gz files there unchanged and change only the URL.
+     The files are from tinyasr (github.com/dkaraush/tinyasr, GPL-3.0-or-later; Silero VAD is MIT), at the same commit
+     as the engine (android/tinyasr/build.sh). Not translated. -->
+<resources>
+    <string name="speech_model_base_url" translatable="false">https://raw.githubusercontent.com/dkaraush/tinyasr/70ba462fabf7683f1da0252f8223a94396aca4f6/models/</string>
+    <!-- the recognizer: Persian and English -->
+    <string name="speech_asr_name" translatable="false">en-fa.tzf</string>
+    <string name="speech_asr_sha256" translatable="false">026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411</string>
+    <integer name="speech_asr_gz_bytes">30111631</integer>
+    <!-- voice activity detection -->
+    <string name="speech_vad_name" translatable="false">silero_vad.onnx</string>
+    <string name="speech_vad_sha256" translatable="false">4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13</string>
+    <integer name="speech_vad_gz_bytes">1936861</integer>
+</resources>

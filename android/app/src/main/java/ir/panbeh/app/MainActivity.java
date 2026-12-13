@@ -62,6 +62,7 @@ public class MainActivity extends BridgeActivity {
         boolean call = isCall(getIntent()); // read first: the plugin consumes the launch intent during super.onCreate
         registerPlugin(PanbehPlugin.class);
         registerPlugin(MediaPlugin.class);
+        registerPlugin(SpeechPlugin.class);
         super.onCreate(savedInstanceState);
         WebView w = bridge.getWebView();
         // the app's own sizes are the source of truth; don't let the system font scale inflate the UI

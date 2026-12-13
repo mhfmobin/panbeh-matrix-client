@@ -106,6 +106,27 @@ cd android && ./gradlew assembleDebug   # → app/build/outputs/apk/debug/app-de
 Or open the `android/` folder in Android Studio and press Run. Run `npm run build && npx cap sync android`
 again after every change to the web code.
 
+For voice typing, also run `android/tinyasr/build.sh` once (needs `rustup`; see below). Without it the app builds as
+before and has no voice-typing button.
+
+## Voice typing (offline speech to text)
+
+The small mic in the composer's text field turns Persian speech into text on the phone, with no server. It uses
+[tinyasr](https://github.com/dkaraush/tinyasr), the engine Telegram uses for its offline dictation.
+
+- **Engine:** `android/tinyasr/build.sh` fetches tinyasr at a pinned commit and builds it with Rust for arm64-v8a,
+  armeabi-v7a and x86_64 into `android/app/src/main/cpp/tinyasr/`. Gradle then links it with the JNI bridge
+  (`src/main/cpp/speech_jni.c`) into `libpanbehspeech.so`. CI runs the script before the build.
+- **Model:** not in the APK. The first tap asks, then downloads the Persian model (`en-fa.tzf`, about 30 MB) and the
+  voice detector (`silero_vad.onnx`, about 2 MB) into the app's private files. Each file is checked against its SHA-256.
+  The address is `speech_model_base_url` in `android/app/src/main/res/values/speech.xml`; to host the files on your
+  own server, copy the two `.gz` files there unchanged and change only that URL.
+- **Code:** `Speech.java` (download, recording at 16 kHz, the engine thread), `SpeechPlugin.java` (the page's API),
+  `src/speech.ts` and the button in `src/ui/Composer.tsx`. The model is unloaded after 2 minutes unused (about 50 MB of
+  memory while loaded).
+- **License:** tinyasr and its models are GPL-3.0-or-later. An APK that includes them has to be distributed with its
+  complete source under GPL-compatible terms.
+
 ## OAuth login (MAS)
 
 On Android, login opens in the browser and comes back to the app through `ir.panbeh.app:/oauth`.

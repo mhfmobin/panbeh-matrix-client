@@ -30,6 +30,10 @@ jobs:
           java-version: 21
           cache: gradle
 
+      # tinyasr, the on-device speech recognizer behind voice typing (Rust, built per ABI; Gradle links it in)
+      - name: Build speech engine
+        run: android/tinyasr/build.sh
+
       - name: Build web app
         env:
           VITE_APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('0.1.0-{0}', github.run_number) }}
