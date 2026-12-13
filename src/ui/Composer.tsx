@@ -11,9 +11,9 @@ import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
 import { caretOf, EmoteInput, focusAt, placeCaret } from "./EmoteInput.tsx";
-import { alertDialog, confirmDialog, editable, editImage, promptDialog } from "./dialog.tsx";
-import { setDictationLang, speechStatus, startDictation, stopDictation } from "../speech.ts";
-import { downloadSpeechModel, speechMB } from "./VoiceTyping.tsx";
+import { alertDialog, choiceDialog, confirmDialog, editable, editImage, promptDialog } from "./dialog.tsx";
+import { packOf, setDictationLang, speechStatus, startDictation, stopDictation } from "../speech.ts";
+import { downloadSpeechPacks, speechMB } from "./VoiceTyping.tsx";
 import { isSendKey, loadPrefs } from "./Settings.tsx";
 import { useExit } from "./useDismiss.ts";
 import { useLongPress } from "./useLongPress.ts";
@@ -90,8 +90,9 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const [dictating, setDictating] = useState(false);
   const [level, setLevel] = useState(0);
   const [dictLang, setDictLang] = useState(dictLangNow);
+  const [detecting, setDetecting] = useState(false); // language detection hasn't decided yet: dots in the switch
   useEffect(() => {
-    if (speechAvailable !== null || !isNative) return;
+    if (speechAvailable !== null) return;
     speechStatus().then((s) => { speechAvailable = !!s; setCanDictate(!!s); });
   }, []);
   useEffect(() => () => { if (dict.current) { dict.current = null; void stopDictation(); } }, []); // left the chat mid-dictation
@@ -547,9 +548,16 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     if (dict.current) { void stopDictation(); return; } // the last words come, then speechEnd
     const s = await speechStatus();
     if (!s) return;
-    if (!s.downloaded) { // a download already under way (from Settings) is joined without asking again
-      if (!s.downloading && !await confirmDialog(t("dictate.downloadQ", { mb: speechMB(s.bytes) }), { ok: t("dictate.download") })) return;
-      if (!await downloadSpeechModel()) return;
+    const voice = packOf(s, "voice"), lid = packOf(s, "lid");
+    if (!voice.downloaded) { // a download already under way (from Settings) is joined without asking again
+      let get = [voice, ...(lid.downloading ? [lid] : [])];
+      if (!voice.downloading) {
+        const how = lid.downloaded || lid.downloading ? (await confirmDialog(t("dictate.downloadVoiceQ", { mb: speechMB(voice.bytes) }), { ok: t("dictate.download") }) ? "ok" : null)
+          : await choiceDialog(t("dictate.downloadQ", { mb: speechMB(voice.bytes), lid: speechMB(lid.bytes) }), { ok: t("dictate.downloadBoth"), cancel: t("dictate.downloadVoiceOnly") });
+        if (!how) return;
+        if (how === "ok" && !lid.downloaded) get = [voice, lid];
+      }
+      if (!await downloadSpeechPacks(get)) return;
     }
     const el = ta.current, cur = text;
     const [a, b] = el ? caretOf(el) : [cur.length, cur.length];
@@ -563,7 +571,8 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     try {
       const start = dictLangNow();
       setDictLang(start);
-      await startDictation("fa,en", start, {
+      setDetecting(false);
+      await startDictation("fa,en", start, true, {
         onText: (said, lvl) => {
           if (dict.current !== d) return;
           d.said = said;
@@ -575,10 +584,12 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
           localStorage.setItem(DICT_LANG_KEY, lang);
           setDictLang(lang);
         },
+        onDetecting: (on) => { if (dict.current === d) setDetecting(on); },
         onEnd: (error) => {
           if (dict.current !== d) return;
           dict.current = null;
           setDictating(false);
+          setDetecting(false);
           setLevel(0);
           if (error) toast(t("dictate.failed"));
           const c = (d.before + d.said).length; // the caret after the dictated words
@@ -590,6 +601,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       if (dict.current !== d) return;
       dict.current = null;
       setDictating(false);
+      setDetecting(false);
       const msg = (e as Error)?.message;
       toast(msg === "no microphone" ? t("dictate.noMic") : t("dictate.failed"));
     }
@@ -739,8 +751,12 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             onMouseDown={(e) => e.preventDefault()} /* the keyboard stays up until the panel is in its place */ onClick={toggleEmoji}><Icon name={kbBtn ? "keyboard" : "smile"} /></button>
           {canDictate && !scheduled && (<span className="dictate">
             {dictating && ( /* the language it listens for, above the button: a tap switches Persian <-> English */
-              <button className="dictate-lang" lang={dictLang} title={t(dictLang === "fa" ? "dictate.toEn" : "dictate.toFa")} aria-label={t(dictLang === "fa" ? "dictate.toEn" : "dictate.toFa")}
-                onMouseDown={(e) => e.preventDefault()} onClick={switchDictLang}>{dictLang === "fa" ? "فا" : "EN"}</button>
+              <button className={"dictate-lang" + (detecting ? " detecting" : "")} lang={dictLang} title={t(dictLang === "fa" ? "dictate.toEn" : "dictate.toFa")}
+                aria-label={t(dictLang === "fa" ? "dictate.toEn" : "dictate.toFa")} aria-description={detecting ? t("dictate.detecting") : undefined}
+                onMouseDown={(e) => e.preventDefault()} onClick={switchDictLang}>
+                {dictLang === "fa" ? "فا" : "EN"}
+                {detecting && <i className="dictate-dots" aria-hidden><b /><b /><b /></i>} {/* still telling which language: its guess, and dots like "typing…" */}
+              </button>
             )}
             <button className={"icon-btn dictate-btn" + (dictating ? " on" : "")} style={dictating ? { ["--level" as string]: level.toFixed(2) } : undefined}
               title={dictating ? t("dictate.stop") : t("dictate.start")} aria-label={dictating ? t("dictate.stop") : t("dictate.start")} aria-pressed={dictating}

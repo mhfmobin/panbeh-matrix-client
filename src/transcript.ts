@@ -10,6 +10,8 @@ export type Event =
   | { type: "restart"; lang: string; keep: boolean }
   /** Panbeh's own: language detection agrees with the language it's listening in */
   | { type: "detected"; lang: string }
+  /** Panbeh's own: language detection starts listening for the language, or gives up (a "detected" or "restart" ends it too) */
+  | { type: "detecting"; on: boolean }
   | { type: "eou"; at: number; p: number };
 
 /** Joins recognized words into text. */
@@ -23,6 +25,8 @@ export class Transcript {
   partial = "";
   /** the language it's listening in, once a restart or detection has said */
   lang: string | null = null;
+  /** language detection hasn't decided yet */
+  detecting = false;
   /** Applies tinyasr's events (a JSON array). */
   apply(json: string) {
     let evs: Event[];
@@ -35,7 +39,9 @@ export class Transcript {
         this.kept = e.keep ? [this.kept, this.committed].filter(Boolean).join(" ") : ""; // the session finished first: all its words are committed
         this.committed = this.partial = "";
         this.lang = e.lang;
-      } else if (e.type === "detected") this.lang = e.lang;
+        this.detecting = false;
+      } else if (e.type === "detected") { this.lang = e.lang; this.detecting = false; }
+      else if (e.type === "detecting") this.detecting = e.on;
     }
   }
   get text() { return [this.kept, this.committed, this.partial].filter(Boolean).join(" "); }

@@ -10,29 +10,46 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
-/** Voice typing in the composer (src/speech.ts): Speech.java's model download and recognizer for the page.
- *  Events: "speechProgress" { percent } while downloading; "speech" { json, level } while listening, json being
+/** Voice typing in the composer (src/speech.ts): Speech.java's packs (download, delete) and recognizer for the page.
+ *  Events: "speechProgress" { pack, percent } while downloading; "speech" { json, level } while listening, json being
  *  tinyasr's event array; "speechEnd" { error? } when a recording ends. */
 @CapacitorPlugin(name = "PanbehSpeech", permissions = { @Permission(strings = { Manifest.permission.RECORD_AUDIO }, alias = "microphone") })
 public class SpeechPlugin extends Plugin {
     private PluginCall stopping; // stop() resolves once the last words are out
 
+    /** { available, listening, packs: [{ id, bytes, disk, downloaded, downloading }] }: bytes is the download's size,
+     *  disk what the pack takes once downloaded (0 before). */
     @PluginMethod
     public void status(PluginCall call) {
+        com.getcapacitor.JSArray packs = new com.getcapacitor.JSArray();
+        for (String id : Speech.PACKS) packs.put(new JSObject()
+            .put("id", id)
+            .put("bytes", Speech.downloadBytes(getContext(), id))
+            .put("disk", Speech.diskBytes(getContext(), id))
+            .put("downloaded", Speech.AVAILABLE && Speech.downloaded(getContext(), id))
+            .put("downloading", Speech.downloading.contains(id)));
         call.resolve(new JSObject()
             .put("available", Speech.AVAILABLE)
-            .put("downloaded", Speech.AVAILABLE && Speech.downloaded(getContext()))
-            .put("downloading", Speech.downloading)
-            .put("bytes", Speech.downloadBytes(getContext()))
-            .put("disk", Speech.diskBytes(getContext()))
-            .put("listening", Speech.recording()));
+            .put("listening", Speech.recording())
+            .put("packs", packs));
     }
 
+    /** The call's pack, or null (rejected) when it names none we have. */
+    private String pack(PluginCall call) {
+        String id = call.getString("pack", "");
+        for (String p : Speech.PACKS) if (p.equals(id)) return p;
+        call.reject("no pack " + id);
+        return null;
+    }
+
+    /** { pack }: resolves once it's downloaded (packs download one at a time: a second one waits its turn). */
     @PluginMethod
     public void download(PluginCall call) {
         if (!Speech.AVAILABLE) { call.reject("unavailable"); return; }
-        if (Speech.downloading) { call.reject("busy"); return; }
-        Speech.downloadAsync(getContext(), (p) -> notifyListeners("speechProgress", new JSObject().put("percent", p)), new Speech.Listener() {
+        String id = pack(call);
+        if (id == null) return;
+        boolean queued = Speech.downloadAsync(getContext(), id,
+            (p) -> notifyListeners("speechProgress", new JSObject().put("pack", id).put("percent", p)), new Speech.Listener() {
             @Override public void onEvents(String json, float level) {}
             @Override public void onListening() {}
             @Override public void onDone(String error) {
@@ -40,18 +57,25 @@ public class SpeechPlugin extends Plugin {
                 else call.reject(error);
             }
         });
+        if (!queued) call.reject("busy");
     }
 
+    /** { pack } */
     @PluginMethod
     public void cancelDownload(PluginCall call) {
-        Speech.cancelDownload();
+        String id = pack(call);
+        if (id == null) return;
+        Speech.cancelDownload(id);
         call.resolve();
     }
 
+    /** { pack } */
     @PluginMethod
     public void deleteModel(PluginCall call) {
-        if (Speech.recording() || Speech.downloading) { call.reject("busy"); return; }
-        Speech.delete(getContext(), call::resolve);
+        String id = pack(call);
+        if (id == null) return;
+        if (Speech.recording() || Speech.downloading.contains(id)) { call.reject("busy"); return; }
+        Speech.delete(getContext(), id, call::resolve);
     }
 
     /** { langs, startLang, detect }: resolves once the microphone is on (the first time, after loading the model).
@@ -59,7 +83,7 @@ public class SpeechPlugin extends Plugin {
     @PluginMethod
     public void start(PluginCall call) {
         if (!Speech.AVAILABLE) { call.reject("unavailable"); return; }
-        if (!Speech.downloaded(getContext())) { call.reject("no model"); return; }
+        if (!Speech.downloaded(getContext(), Speech.VOICE)) { call.reject("no model"); return; }
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", call, "micAllowed");
             return;

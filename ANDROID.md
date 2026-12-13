@@ -126,12 +126,17 @@ offline dictation, and [tinylid](https://github.com/dkaraush/tinylid) to tell th
   and 10 s of it, and its answer counts when it's 85%, 75% or 60% sure (Persian against English). A different answer
   starts a new session in that language and recognizes the recording so far again; a language already confirmed moves
   only on an 80% answer. At stop, a recording no check was sure about gets one last check on all its speech.
-- **Model:** not in the APK. It can be downloaded, cancelled and deleted in Settings → Offline packs (the page shows
-  only in builds with the engine; an emoji pack is to come there). Otherwise the first tap asks, then downloads the Persian model (`en-fa.tzf`, about 30 MB) and the
-  voice detector (`silero_vad.onnx`, about 2 MB) and the language detector (`tinylid.bin`, about 4 MB) into the app's
-  private files. Each file is checked against its SHA-256.
+- **Packs:** not in the APK. Two packs, each downloaded, cancelled and deleted on its own in Settings → Offline packs
+  (the page shows only where the engine is; an emoji pack is to come there): **speech** (the Persian and English model
+  `en-fa.tzf`, about 30 MB, and the voice detector `silero_vad.onnx`, about 2 MB, which tinyasr loads together) and
+  **language detection** (`tinylid.bin`, about 4 MB, optional: without it the فا/EN chip picks the language, and the
+  chip shows no dots). Otherwise the first tap asks, offering both or the speech alone. They go into the app's private
+  files, each checked against its SHA-256.
   The address is `speech_model_base_url` in `android/app/src/main/res/values/speech.xml`; to host the files on your
   own server, copy the three `.gz` files there unchanged and change only that URL.
+- **Detecting:** while detection hasn't decided, the chip shows its guess with three dots fading in turn (Panbeh's own
+  `detecting` event; a `detected` or `restart` ends it).
+- **Web and desktop:** the same engine as WebAssembly (tinyasr's own browser builds), see `src/speechWeb.ts`.
 - **Code:** `Speech.java` (download, recording at 16 kHz, the engine thread), `SpeechPlugin.java` (the page's API),
   `src/speech.ts` and the button in `src/ui/Composer.tsx`. The model is unloaded after 2 minutes unused (about 50 MB of
   memory while loaded).

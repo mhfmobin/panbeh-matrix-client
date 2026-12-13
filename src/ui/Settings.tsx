@@ -26,7 +26,7 @@ import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
 import { matrixToLink } from "../uri.ts";
 import NOTES from "../releaseNotes.json";
-import { cancelSpeechDownload, deleteSpeechModel, downloadSpeech, speechDownloadPercent, speechStatus, watchSpeechDownload, type SpeechStatus } from "../speech.ts";
+import { cancelSpeechDownload, deleteSpeechPack, downloadSpeech, packOf, speechDownloadPercent, speechStatus, watchSpeechDownload, type SpeechPack, type SpeechStatus } from "../speech.ts";
 
 type Prefs = { theme: "system" | "light" | "dark"; accent: string; wallpaper: string; notify: boolean; notifyDMs: boolean; notifyGroups: boolean; notifyPreview: "all" | "name" | "none"; previews: boolean; previewsEncrypted: boolean; shareLastSeen: boolean; strictDevices: boolean; searchIndex: boolean; dev: boolean; legacyCalls: boolean; enterSends: boolean; askSave: boolean;
   camQuality: "360" | "540" | "720" | "1080"; screenQuality: "720" | "1080" | "1080hi"; audioQuality: "low" | "normal" | "high";
@@ -520,47 +520,26 @@ function DlKindPage(p: DlProps & { kind: DlKind }) {
   );
 }
 
-/** Offline packs: what's kept on the phone so features work in an internet shutdown. Today the voice typing model
- *  (download, cancel, delete); the emoji images are to come. Shown only in builds with voice typing. */
+/** Offline packs: what's kept on the device so features work in an internet shutdown. Today voice typing's packs, each
+ *  downloaded and deleted on its own (download, cancel, delete); the emoji images are to come. Shown only where voice
+ *  typing works (an Android build with it, a browser or desktop app that can run it). */
 function OfflinePacks() {
   const [s, setS] = useState<SpeechStatus | null>(null);
-  const [pct, setPct] = useState(speechDownloadPercent);
-  const [failed, setFailed] = useState(false);
   const refresh = () => { speechStatus().then(setS, () => {}); };
-  useEffect(() => { refresh(); return watchSpeechDownload((p) => { setPct(p); if (p === null) refresh(); }); }, []);
-  const get = () => {
-    setFailed(false);
-    downloadSpeech().catch((e: Error) => { if (e?.message !== "cancelled") setFailed(true); });
-  };
-  const del = async () => {
-    if (!await confirmDialog(t("offline.speechDeleteQ"), { ok: t("common.delete"), danger: true })) return;
-    await deleteSpeechModel().catch((e) => alertDialog(errText(e)));
-    refresh();
-  };
+  useEffect(() => { refresh(); return watchSpeechDownload((_, p) => { if (p === null) refresh(); }); }, []);
   if (!s) return null;
-  const sub = pct !== null ? t("offline.speechLoading", { pct: t("poll.pct", { n: num(pct) }) })
-    : failed ? t("offline.speechFailed")
-    : s.downloaded ? t("offline.speechReady", { size: formatSize(s.disk) })
-    : t("offline.speechGet", { size: formatSize(s.bytes) });
+  const disk = s.packs.reduce((n, p) => n + p.disk, 0);
   return (
     <>
       <Card hint={t("offline.intro")}>
         <div className="ti-row st-pack-sum">
           <i className="st-sq" style={{ "--c": "#d6457b" } as CSSProperties}><Icon name="box" size={28} /></i>
-          <span><b>{s.downloaded ? formatSize(s.disk) : t("offline.none")}</b><small>{s.downloaded ? t("offline.used") : t("offline.noneHint")}</small></span>
+          <span><b>{disk ? formatSize(disk) : t("offline.none")}</b><small>{disk ? t("offline.used") : t("offline.noneHint")}</small></span>
         </div>
       </Card>
       <Card title={t("dictate.start")} hint={t("offline.voiceNote")}>
-        <div className="ti-row st-pack">
-          <i className="st-sq" style={{ "--c": "var(--accent)" } as CSSProperties}><Icon name="dictate" size={19} /></i>
-          <span>
-            <b>{t("offline.speech")}</b><small className={failed && pct === null ? "bad" : undefined}>{sub}</small>
-            {pct !== null && <span className="speech-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: pct + "%" }} /></span>}
-          </span>
-          {pct !== null ? <button className="icon-btn" title={t("common.cancel")} aria-label={t("common.cancel")} onClick={() => void cancelSpeechDownload()}><Icon name="close" /></button>
-            : s.downloaded ? <button className="icon-btn del" title={t("offline.speechDelete")} aria-label={t("offline.speechDelete")} onClick={() => void del()}><Icon name="trash" /></button>
-            : <button className="small-btn" onClick={get}>{t("dictate.download")}</button>}
-        </div>
+        <PackRow pack={packOf(s, "voice")} icon="dictate" title={t("offline.speech")} del={t("offline.speechDelete")} delQ={t("offline.speechDeleteQ")} refresh={refresh} />
+        <PackRow pack={packOf(s, "lid")} icon="globe" title={t("offline.lid")} about={t("offline.lidAbout")} del={t("offline.lidDelete")} delQ={t("offline.lidDeleteQ")} refresh={refresh} />
       </Card>
       <Card title={t("offline.emoji")}>
         <div className="ti-row st-pack soon">
@@ -570,6 +549,39 @@ function OfflinePacks() {
         </div>
       </Card>
     </>
+  );
+}
+
+/** One pack: its size or progress, and download, cancel or delete. */
+function PackRow({ pack, icon, title, about, del, delQ, refresh }: { pack: SpeechPack; icon: IconName; title: string; about?: string; del: string; delQ: string; refresh: () => void }) {
+  const [pct, setPct] = useState(() => speechDownloadPercent(pack.id));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => watchSpeechDownload((id, p) => { if (id === pack.id) setPct(p); }), [pack.id]);
+  const get = () => {
+    setFailed(false);
+    downloadSpeech(pack.id).catch((e: Error) => { if (e?.message !== "cancelled") setFailed(true); });
+  };
+  const remove = async () => {
+    if (!await confirmDialog(delQ, { ok: t("common.delete"), danger: true })) return;
+    await deleteSpeechPack(pack.id).catch((e) => alertDialog(errText(e)));
+    refresh();
+  };
+  const sub = pct !== null ? t("offline.speechLoading", { pct: t("poll.pct", { n: num(pct) }) })
+    : failed ? t("offline.speechFailed")
+    : pack.downloaded ? t("offline.speechReady", { size: formatSize(pack.disk) })
+    : t("offline.speechGet", { size: formatSize(pack.bytes) });
+  return (
+    <div className="ti-row st-pack">
+      <i className="st-sq" style={{ "--c": "var(--accent)" } as CSSProperties}><Icon name={icon} size={19} /></i>
+      <span>
+        <b>{title}</b><small className={failed && pct === null ? "bad" : undefined}>{sub}</small>
+        {about && <small>{about}</small>}
+        {pct !== null && <span className="speech-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: pct + "%" }} /></span>}
+      </span>
+      {pct !== null ? <button className="icon-btn" title={t("common.cancel")} aria-label={t("common.cancel")} onClick={() => void cancelSpeechDownload(pack.id)}><Icon name="close" /></button>
+        : pack.downloaded ? <button className="icon-btn del" title={del} aria-label={del} onClick={() => void remove()}><Icon name="trash" /></button>
+        : <button className="small-btn" onClick={get}>{t("dictate.download")}</button>}
+    </div>
   );
 }
 

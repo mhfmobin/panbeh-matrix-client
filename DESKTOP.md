@@ -9,6 +9,15 @@ Electron side (`main.cjs`, plus `preload.cjs`, the only bridge between the two).
   is separate from any browser and survives updates.
 - Only one copy runs at a time: opening it again brings the running window to the front.
 
+## Voice typing
+
+The composer's waveform button works here and on the web too, as on Android (see ANDROID.md): the speech is turned
+into text on the computer, and the packs are in Settings → Offline packs. It's tinyasr's own WebAssembly build
+(`src/speechWeb.ts`, `src/speechCore.ts`, `src/speechWorker.ts`), downloaded with the packs from tinyasr's
+repository at the pinned commit and kept in the app's cache storage, each file checked against its SHA-256. It runs on
+one thread: threads need the page cross-origin isolated (COOP/COEP headers), which would stop images and media from
+other servers that don't send CORP headers, so the app isn't. The microphone permission is the one calls use.
+
 ## Notifications and the tray
 
 Closing the window doesn't quit Panbeh: it moves to the system tray (the menu bar on macOS), keeps syncing,

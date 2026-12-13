@@ -70,13 +70,20 @@ final class Speech {
     private static final ExecutorService net = Executors.newSingleThreadExecutor(r -> new Thread(r, "speech-download"));
     private static long models, lid; // engine thread only
     private static ScheduledFuture<?> unload;
-    private static volatile boolean recording, stopRequested, cancelDownload;
+    private static volatile boolean recording, stopRequested;
     private static volatile String forced; // setLanguage(): the language to go on in, from the next 100 ms
-    static volatile boolean downloading;
+    /** Packs being downloaded or waiting their turn (one at a time), and those asked to stop. */
+    static final java.util.Set<String> downloading = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<String> cancelled = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private Speech() {}
 
     // ---------- the model files ----------
+
+    /** The packs, each downloaded and deleted on its own: VOICE is the recognizer (the speech model and the voice
+     *  detector it needs, loaded together), LID tells Persian from English (optional: without it, the switch does). */
+    static final String VOICE = "voice", LID = "lid";
+    static final String[] PACKS = { VOICE, LID };
 
     static final class Part {
         final String name, sha256;
@@ -84,47 +91,50 @@ final class Speech {
         Part(String name, String sha256, long gzBytes) { this.name = name; this.sha256 = sha256; this.gzBytes = gzBytes; }
     }
 
-    static Part[] parts(Context c) {
+    static Part[] parts(Context c, String pack) {
         Resources r = c.getResources();
-        return new Part[] {
-            new Part(r.getString(R.string.speech_asr_name), r.getString(R.string.speech_asr_sha256), r.getInteger(R.integer.speech_asr_gz_bytes)),
-            new Part(r.getString(R.string.speech_vad_name), r.getString(R.string.speech_vad_sha256), r.getInteger(R.integer.speech_vad_gz_bytes)),
+        if (LID.equals(pack)) return new Part[] {
             new Part(r.getString(R.string.speech_lid_name), r.getString(R.string.speech_lid_sha256), r.getInteger(R.integer.speech_lid_gz_bytes)),
         };
+        if (VOICE.equals(pack)) return new Part[] {
+            new Part(r.getString(R.string.speech_asr_name), r.getString(R.string.speech_asr_sha256), r.getInteger(R.integer.speech_asr_gz_bytes)),
+            new Part(r.getString(R.string.speech_vad_name), r.getString(R.string.speech_vad_sha256), r.getInteger(R.integer.speech_vad_gz_bytes)),
+        };
+        throw new IllegalArgumentException("no pack " + pack);
     }
 
     static File dir(Context c) { return new File(c.getFilesDir(), "tinyasr"); }
 
-    static boolean downloaded(Context c) {
-        for (Part p : parts(c)) if (!new File(dir(c), p.name).isFile()) return false;
+    static boolean downloaded(Context c, String pack) {
+        for (Part p : parts(c, pack)) if (!new File(dir(c), p.name).isFile()) return false;
         return true;
     }
 
-    static long downloadBytes(Context c) {
+    static long downloadBytes(Context c, String pack) {
         long n = 0;
-        for (Part p : parts(c)) n += p.gzBytes;
+        for (Part p : parts(c, pack)) n += p.gzBytes;
         return n;
     }
 
-    /** What the downloaded model takes on the phone (unpacked); 0 when it isn't there. */
-    static long diskBytes(Context c) {
+    /** What the downloaded pack takes on the phone (unpacked); 0 when it isn't there. */
+    static long diskBytes(Context c, String pack) {
         long n = 0;
-        for (Part p : parts(c)) n += new File(dir(c), p.name).length();
+        for (Part p : parts(c, pack)) n += new File(dir(c), p.name).length();
         return n;
     }
 
     interface Progress { void percent(int p); }
 
-    /** Fetches the missing files, each checked against its SHA-256 before it's kept. Blocks; call off the main thread. */
-    static void download(Context c, Progress progress) throws IOException {
+    /** Fetches the pack's missing files, each checked against its SHA-256 before it's kept. Blocks; call off the main thread. */
+    static void download(Context c, String pack, Progress progress) throws IOException {
         String base = c.getString(R.string.speech_model_base_url);
-        Part[] parts = parts(c);
+        Part[] parts = parts(c, pack);
         File d = dir(c);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("can't create " + d);
-        long total = downloadBytes(c), done = 0;
+        long total = downloadBytes(c, pack), done = 0;
         int last = -1;
-        cancelDownload = false;
         for (Part p : parts) {
+            if (cancelled.contains(pack)) throw new IOException("cancelled");
             File out = new File(d, p.name);
             if (out.isFile()) { done += p.gzBytes; continue; }
             File part = new File(d, p.name + ".part");
@@ -144,7 +154,7 @@ final class Speech {
                     byte[] buf = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buf)) > 0) {
-                        if (cancelDownload) throw new IOException("cancelled");
+                        if (cancelled.contains(pack)) throw new IOException("cancelled");
                         o.write(buf, 0, n);
                         int pc = (int) Math.min(99, (done + raw.count) * 100 / total);
                         if (pc != last) progress.percent(last = pc);
@@ -165,30 +175,38 @@ final class Speech {
         progress.percent(100);
     }
 
-    static void cancelDownload() { cancelDownload = true; }
+    /** Stops the pack's download, or drops it from the queue. */
+    static void cancelDownload(String pack) { if (downloading.contains(pack)) cancelled.add(pack); }
 
-    /** Runs a download on its own thread; the callbacks come from that thread. */
-    static void downloadAsync(Context c, Progress progress, Listener done) {
-        downloading = true;
+    /** Queues a pack's download (one at a time, on its own thread); the callbacks come from that thread. False if it's
+     *  already downloading or queued. */
+    static boolean downloadAsync(Context c, String pack, Progress progress, Listener done) {
+        if (!downloading.add(pack)) return false;
+        cancelled.remove(pack);
         net.execute(() -> {
             String err = null;
             try {
-                download(c, progress);
+                download(c, pack, progress);
             } catch (IOException | RuntimeException e) {
                 err = e.getMessage() == null ? e.toString() : e.getMessage();
             } finally {
-                downloading = false;
+                downloading.remove(pack);
+                cancelled.remove(pack);
             }
             done.onDone(err);
         });
+        return true;
     }
 
-    /** Deletes the model files (after unloading them). */
-    static void delete(Context c, Runnable done) {
+    /** Deletes the pack's files (after unloading its model), and any half-downloaded leftovers of it. */
+    static void delete(Context c, String pack, Runnable done) {
+        Part[] parts = parts(c, pack);
         engine.execute(() -> {
             freeModels();
-            File[] fs = dir(c).listFiles();
-            if (fs != null) for (File f : fs) f.delete();
+            for (Part p : parts) {
+                new File(dir(c), p.name).delete();
+                new File(dir(c), p.name + ".part").delete();
+            }
             done.run();
         });
     }
@@ -235,6 +253,8 @@ final class Speech {
     private static final double[][] LID_AT = { { 1, 0.85 }, { 2, 0.75 }, { 5, 0.6 }, { 10, 0.6 } };
     /** A language already confirmed only moves on an answer at least this sure (no flip-flopping). */
     private static final double LID_MOVE = 0.8;
+    /** Events for the language switch's "detecting" dots (Panbeh's own; a "detected" or "restart" also ends them). */
+    private static final String DETECTING_ON = "[{\"type\":\"detecting\",\"on\":true}]", DETECTING_OFF = "[{\"type\":\"detecting\",\"on\":false}]";
     /** The recording kept for a switch (recognizing it again in the other language): 2 minutes. */
     private static final int KEEP = RATE * 120;
 
@@ -272,10 +292,11 @@ final class Speech {
         String error = null;
         try {
             File d = dir(c);
-            Part[] p = parts(c);
+            Part[] p = parts(c, VOICE);
             if (models == 0) models = nativeLoad(new File(d, p[0].name).getPath(), new File(d, p[1].name).getPath());
+            if (r.detect && !downloaded(c, LID)) r.detect = false; // no detection pack: the switch decides
             if (r.detect && lid == 0) {
-                try { lid = nativeLidLoad(new File(d, p[2].name).getPath()); } catch (IOException e) { r.detect = false; } // recognizing still works
+                try { lid = nativeLidLoad(new File(d, parts(c, LID)[0].name).getPath()); } catch (IOException e) { r.detect = false; } // recognizing still works
             }
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (min <= 0) throw new IOException("the microphone can't record at 16 kHz");
@@ -288,6 +309,7 @@ final class Speech {
             rec.startRecording();
             if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException("the microphone is busy");
             l.onListening();
+            if (r.detect) l.onEvents(DETECTING_ON, 0);
             short[] buf = new short[CHUNK];
             while (!stopRequested) {
                 int n = 0;
@@ -298,11 +320,13 @@ final class Speech {
                 }
                 if (n == 0) continue;
                 audio.add(buf, n);
+                if (r.detect && !r.confirmed && audio.full) { r.detect = false; l.onEvents(DETECTING_OFF, 0); } // 2 minutes and still unsure: it stays
                 byte[] ev = nativeSessionPush(r.session, buf, n);
                 l.onEvents(ev == null ? "[]" : new String(ev, StandardCharsets.UTF_8), level(buf, n));
                 String f = forced;
                 if (f != null) {
                     forced = null;
+                    if (r.detect && !r.confirmed) l.onEvents(DETECTING_OFF, 0);
                     r.detect = false; // the user's pick stands
                     r.confirmed = true;
                     if (!f.equals(r.lang)) switchTo(r, f, audio, 1);

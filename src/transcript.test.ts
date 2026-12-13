@@ -39,3 +39,18 @@ test("a language switch starts the text over, or keeps it when the recording is 
   t.apply(JSON.stringify([{ type: "detected", lang: "fa" }]));
   assert.equal(t.lang, "fa");
 });
+
+test("detecting lasts from its start until detection decides, switches or gives up", () => {
+  const t = new Transcript();
+  assert.equal(t.detecting, false);
+  t.apply(JSON.stringify([{ type: "detecting", on: true }]));
+  assert.equal(t.detecting, true);
+  t.apply(JSON.stringify([{ type: "commit", words: [w("سلام")] }]));
+  assert.equal(t.detecting, true);
+  t.apply(JSON.stringify([{ type: "detected", lang: "fa" }]));
+  assert.equal(t.detecting, false);
+  t.apply(JSON.stringify([{ type: "detecting", on: true }, { type: "restart", lang: "en", keep: false }]));
+  assert.equal(t.detecting, false);
+  t.apply(JSON.stringify([{ type: "detecting", on: true }, { type: "detecting", on: false }]));
+  assert.equal(t.detecting, false);
+});
