@@ -625,7 +625,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       setDictating(false);
       setDetecting(false);
       const msg = (e as Error)?.message;
-      toast(msg === "no microphone" ? t("dictate.noMic") : t("dictate.failed"));
+      toast(msg === "no microphone" ? t("dictate.noMic") : msg === "busy" ? t("dictate.busy") : t("dictate.failed"));
     }
   }
 

@@ -10,9 +10,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
-/** Voice typing in the composer (src/speech.ts): Speech.java's packs (download, delete) and recognizer for the page.
- *  Events: "speechProgress" { pack, percent } while downloading; "speech" { json, level } while listening, json being
- *  tinyasr's event array; "speechEnd" { error? } when a recording ends. */
+/** Voice typing in the composer, and voice messages as text (src/speech.ts): Speech.java's packs (download, delete)
+ *  and recognizer for the page. Events: "speechProgress" { pack, percent } while downloading; "speech" { json, level }
+ *  while listening, json being tinyasr's event array; "speechEnd" { error? } when a recording ends. */
 @CapacitorPlugin(name = "PanbehSpeech", permissions = { @Permission(strings = { Manifest.permission.RECORD_AUDIO }, alias = "microphone") })
 public class SpeechPlugin extends Plugin {
     private PluginCall stopping; // stop() resolves once the last words are out
@@ -78,13 +78,13 @@ public class SpeechPlugin extends Plugin {
         Speech.delete(getContext(), id, call::resolve);
     }
 
-    /** { langs, startLang, detect }: resolves once the microphone is on (the first time, after loading the model).
-     *  detect: tell which of langs is spoken and switch to it. */
+    /** { langs, startLang, detect, file? }: resolves once the microphone is on (the first time, after loading the
+     *  model). detect: tell which of langs is spoken and switch to it. file: no microphone; the audio comes from feed(). */
     @PluginMethod
     public void start(PluginCall call) {
         if (!Speech.AVAILABLE) { call.reject("unavailable"); return; }
         if (!Speech.downloaded(getContext(), Speech.VOICE)) { call.reject("no model"); return; }
-        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+        if (!Boolean.TRUE.equals(call.getBoolean("file", false)) && getPermissionState("microphone") != PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", call, "micAllowed");
             return;
         }
@@ -101,7 +101,8 @@ public class SpeechPlugin extends Plugin {
         String langs = call.getString("langs", "fa");
         String startLang = call.getString("startLang", "fa");
         boolean detect = Boolean.TRUE.equals(call.getBoolean("detect", false));
-        boolean ok = Speech.start(getContext(), langs, startLang, detect, new Speech.Listener() {
+        boolean file = Boolean.TRUE.equals(call.getBoolean("file", false));
+        boolean ok = Speech.start(getContext(), langs, startLang, detect, file, new Speech.Listener() {
             private boolean listening;
             @Override public void onEvents(String json, float level) {
                 notifyListeners("speech", new JSObject().put("json", json).put("level", level));
@@ -121,6 +122,22 @@ public class SpeechPlugin extends Plugin {
             }
         });
         if (!ok) call.reject("busy");
+    }
+
+    /** { pcm }: a file recording's next audio, 16 kHz mono 16-bit little-endian samples as base64. */
+    @PluginMethod
+    public void feed(PluginCall call) {
+        byte[] b;
+        try {
+            b = android.util.Base64.decode(call.getString("pcm", ""), android.util.Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            call.reject("bad audio");
+            return;
+        }
+        short[] pcm = new short[b.length / 2];
+        java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
+        if (Speech.feed(pcm)) call.resolve();
+        else call.reject("not recording");
     }
 
     /** { lang }: goes on in this language (detection stops), recognizing what was said so far again in it. */
@@ -144,10 +161,10 @@ public class SpeechPlugin extends Plugin {
         }
     }
 
-    /** Leaving the app: Android cuts a background app's microphone off anyway. */
+    /** Leaving the app: Android cuts a background app's microphone off anyway. A voice message goes on. */
     @Override
     protected void handleOnPause() {
         super.handleOnPause();
-        if (Speech.recording()) Speech.stop();
+        if (Speech.recording() && !Speech.fromFile()) Speech.stop();
     }
 }

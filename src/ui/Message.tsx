@@ -15,6 +15,7 @@ import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fm
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
 import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
 import { AudioPlayer, NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
+import { VoiceMessage, shownVoiceText } from "./VoiceText.tsx";
 import { PollBody } from "./Poll.tsx";
 import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
@@ -61,7 +62,7 @@ function onGlyph(x: number, y: number): boolean {
 export function copyTextOf(ev: MatrixEvent): string {
   if (ev.isDecryptionFailure() || ev.getType() === EventType.RoomMessageEncrypted || M_POLL_START.matches(ev.getType())) return "";
   const c = ev.getContent();
-  if (c.msgtype === "m.audio") return "";
+  if (c.msgtype === "m.audio") return shownVoiceText(ev.getId()); // its text, while it's shown
   if (c.msgtype === "m.image" || c.msgtype === "m.video" || c.msgtype === "m.file" || ev.getType() === EventType.Sticker) return captionOf(c);
   return stripReplyFallback(String(c.body ?? ""));
 }
@@ -457,7 +458,7 @@ export function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEv
   if (c.msgtype === "m.video") return <><Video c={c} onView={() => onView(ev)} minW={minW} />{caption}</>;
   if (c.msgtype === "m.audio") return (
     <div onClick={(e) => e.stopPropagation()}>
-      <AudioPlayer track={trackFor(ev)} />
+      {isVoice(c) ? <VoiceMessage ev={ev} /> : <AudioPlayer track={trackFor(ev)} />}
     </div>
   );
   if (c.msgtype === "m.file") return <><FileRow c={c} />{caption}</>;

@@ -1,9 +1,11 @@
 // Voice typing: on-device speech recognition (tinyasr). In the Android app it's SpeechPlugin.java; on the web and the
 // desktop app the same engine as WebAssembly (speechWeb.ts). Its packs are downloaded on first use, each on its own:
 // "voice" (the recognizer, needed) and "lid" (tells Persian from English; without it the switch above the button does).
-// Recognized words arrive as tinyasr's events, which `Transcript` turns into the text to show.
+// Recognized words arrive as tinyasr's events, which `Transcript` turns into the text to show. The same engine turns
+// voice messages into text (transcribe()): their audio is fed to it instead of the microphone's.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { Transcript } from "./transcript.ts";
+import { RATE, pcmToBase64 } from "./pcm.ts";
 
 export type PackId = "voice" | "lid";
 /** bytes: the download's size; disk: what the pack takes once downloaded (0 before). */
@@ -18,7 +20,10 @@ export interface SpeechEngine {
   download(p: { pack: PackId }): Promise<void>;
   cancelDownload(p: { pack: PackId }): Promise<void>;
   deleteModel(p: { pack: PackId }): Promise<void>;
-  start(p: { langs: string; startLang: string; detect: boolean }): Promise<void>;
+  /** file: the audio comes from feed(), not the microphone; stop() then ends it once all that was fed is recognized. */
+  start(p: { langs: string; startLang: string; detect: boolean; file?: boolean }): Promise<void>;
+  /** A file recording's next audio: 16 kHz mono 16-bit samples, little-endian, as base64 (pcm.ts). */
+  feed(p: { pcm: string }): Promise<void>;
   setLanguage(p: { lang: string }): Promise<void>;
   stop(): Promise<void>;
   addListener(e: "speechProgress", f: (d: { pack: PackId; percent: number }) => void): Promise<Handle | PluginListenerHandle>;
@@ -102,9 +107,11 @@ export type DictationHandlers = {
 export async function startDictation(langs: string, startLang: string, detect: boolean, h: DictationHandlers) {
   const { e } = await use();
   const tr = new Transcript();
-  let started = false; // a start that fails ends too: that's the rejection, not onEnd
+  let started = false; // a start that fails ends too: that's the rejection, not onEnd. Events before are someone
+  // else's: a voice message being turned into text, when this start is refused as busy
   const subs = await Promise.all([
     e.addListener("speech", (d) => {
+      if (!started) return;
       const was = tr.lang, wasDetecting = tr.detecting;
       tr.apply(d.json);
       if (tr.lang && tr.lang !== was) h.onLang?.(tr.lang);
@@ -129,3 +136,42 @@ export async function startDictation(langs: string, startLang: string, detect: b
 export const stopDictation = () => use().then(({ e }) => e.stop()).catch(() => {});
 /** The user's pick while listening: goes on in `lang` (no more detection), recognizing what was said so far again in it. */
 export const setDictationLang = (lang: string) => use().then(({ e }) => e.setLanguage({ lang })).catch(() => {});
+
+export type Transcription = { text: string; lang: string | null };
+/** Audio per feed() call: 10 s, ~430 KB as base64. */
+const FEED = RATE * 10;
+let transcribing: Promise<unknown> = Promise.resolve();
+
+/** Recognizes a recording (16 kHz mono, pcm.ts) as voice typing does, in startLang and, with detect, whichever of
+ *  langs is spoken. One at a time: a second waits its turn. Rejects with "busy" while voice typing listens. */
+export function transcribe(pcm: Int16Array, langs: string, startLang: string, detect: boolean): Promise<Transcription> {
+  const run = transcribing.then(() => transcribeNow(pcm, langs, startLang, detect));
+  transcribing = run.catch(() => {});
+  return run;
+}
+
+async function transcribeNow(pcm: Int16Array, langs: string, startLang: string, detect: boolean): Promise<Transcription> {
+  const { e } = await use();
+  const tr = new Transcript();
+  let started = false; // events before are someone else's (voice typing's, when the start is refused as busy)
+  let ended!: (error?: string) => void;
+  const end = new Promise<string | undefined>((ok) => { ended = ok; });
+  const subs = await Promise.all([
+    e.addListener("speech", (d) => { if (started) tr.apply(d.json); }),
+    e.addListener("speechEnd", (d) => { if (started) ended(d.error); }),
+  ]);
+  try {
+    await e.start({ langs, startLang, detect: detect && langs.includes(","), file: true });
+    started = true;
+    try {
+      for (let i = 0; i < pcm.length; i += FEED) await e.feed({ pcm: pcmToBase64(pcm.subarray(i, i + FEED)) });
+    } finally {
+      await e.stop(); // the last words come, then speechEnd
+    }
+    const error = await end;
+    if (error) throw new Error(error);
+    return { text: tr.text.trim(), lang: tr.lang ?? startLang };
+  } finally {
+    for (const s of subs) void s.remove();
+  }
+}
