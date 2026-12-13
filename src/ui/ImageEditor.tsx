@@ -4,7 +4,7 @@ import type { Room } from "matrix-js-sdk";
 import { Icon, type IconName } from "../icons.tsx";
 import { pushBack } from "../back.ts";
 import { num, textDir } from "../logic.ts";
-import { mediaUrl, type Emote } from "../matrix.ts";
+import { mediaUrl } from "../matrix.ts";
 import { emojiUrl } from "../jsx/jsx-runtime.ts";
 import { confirmDialog } from "./dialog.tsx";
 import { toast } from "./common.tsx";
@@ -690,8 +690,8 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
     commit({ ...s, objects: [...s.objects, o] });
     select(o);
   }
-  function addCustom(e: Emote) {
-    const u = mediaUrl({ url: e.img.url });
+  function addCustom(e: { url: string }) {
+    const u = mediaUrl({ url: e.url });
     if (u) void u.then(addSticker, () => toast(t("edit.cantOpen")));
   }
   function duplicate(o: Obj) {
@@ -950,7 +950,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
       </div>
       {panel && (
         <div className="ie-emoji">
-          <EmojiPanel room={room} onClose={() => setPanel(false)} onEmoji={(u, custom) => (custom ? addCustom(custom) : void addSticker(emojiUrl(u, true)))}
+          <EmojiPanel room={room} onClose={() => setPanel(false)} onEmoji={(u, custom) => (custom ? addCustom(custom.img) : void addSticker(emojiUrl(u, true)))}
             stickers={{ onPick: addCustom }} />
         </div>
       )}

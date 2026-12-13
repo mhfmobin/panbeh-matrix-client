@@ -303,6 +303,24 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   next.splice(to, 0, next.splice(from, 1)[0]);
   return next;
 }
+/** Moves visible[from] to `to` among the visible codes; they fill only the key slots the visible codes held. Other keys stay put. */
+export function reorderImages(images: Record<string, PackImage>, visible: string[], from: number, to: number): Record<string, PackImage> {
+  const moved = moveItem(visible, from, to), vis = new Set(visible), out: Record<string, PackImage> = {};
+  let k = 0;
+  for (const key of Object.keys(images)) {
+    if (vis.has(key)) { const code = moved[k++]; out[code] = images[code]; }
+    else out[key] = images[key];
+  }
+  return out;
+}
+/** Packs in the saved key order; unknown keys ignored; the rest follow in their incoming order. */
+export function orderPacks<T extends { key: string }>(packs: T[], order: string[]): T[] {
+  const rank = (k: string) => order.indexOf(k);
+  return [
+    ...packs.filter((p) => rank(p.key) >= 0).sort((a, b) => rank(a.key) - rank(b.key)),
+    ...packs.filter((p) => rank(p.key) < 0),
+  ];
+}
 // null = the picker was never touched, so "any number of options" is allowed.
 export function pollMaxPicks(options: number, picked: number | null): number {
   return picked === null ? options : Math.min(Math.max(2, picked), Math.max(2, options));
@@ -437,7 +455,9 @@ export type Usage = "emoticon" | "sticker";
 export type Tint = "auto" | "always" | "never";
 export const TINT = "app.panbeh.tint";
 export type PackImage = { url: string; body?: string; info?: Record<string, unknown>; usage?: Usage[]; [TINT]?: Tint };
-export type PackContent = { pack?: { display_name?: string; avatar_url?: string; usage?: Usage[]; [TINT]?: Tint }; images?: Record<string, PackImage> };
+/** Our own explicit image order (shortcodes): some servers sort JSON keys, so key order alone can't hold it. */
+export const ORDER = "app.panbeh.order";
+export type PackContent = { pack?: { display_name?: string; avatar_url?: string; usage?: Usage[]; [TINT]?: Tint; [ORDER]?: string[] }; images?: Record<string, PackImage> };
 /** The image's own setting, else its pack's, else "auto". */
 export const tintOf = (p: PackContent, i: PackImage): Tint => i[TINT] ?? p.pack?.[TINT] ?? "auto";
 /** "auto"'s test on RGBA pixels (not premultiplied): ≥95% of what's visible is gray, and it's dark on average,
@@ -453,9 +473,33 @@ export function isDarkMono(px: ArrayLike<number>) {
   }
   return n > 0 && gray / n >= 0.95 && lum / n < 0.4;
 }
+/** All of a pack's images: the ORDER list first (stale codes ignored), the unlisted after in key order. */
+export function orderedImages(p: PackContent): [string, PackImage][] {
+  const all = Object.entries(p.images ?? {}), list = p.pack?.[ORDER];
+  if (!Array.isArray(list)) return all;
+  const rank = new Map(list.map((k, i) => [k, i] as const));
+  return [...all.filter(([k]) => rank.has(k)).sort((a, b) => rank.get(a[0])! - rank.get(b[0])!), ...all.filter(([k]) => !rank.has(k))];
+}
+/** Sets the ORDER list, and the key order of `images` to match (for servers that keep it). */
+export function withOrder(c: PackContent, codes: string[]): PackContent {
+  const images = c.images ?? {}, keys = codes.filter((k) => Object.hasOwn(images, k));
+  return { ...c, pack: { ...c.pack, [ORDER]: codes }, images: Object.fromEntries([...keys, ...Object.keys(images).filter((k) => !keys.includes(k))].map((k) => [k, images[k]])) };
+}
+/** reorderImages on the pack's real order; writes the full order (all usages) so the other usage's slots stay put. */
+export function reorderPack(c: PackContent, visible: string[], from: number, to: number): PackContent {
+  const moved = moveItem(visible, from, to), vis = new Set(visible);
+  let k = 0;
+  return withOrder(c, orderedImages(c).map(([key]) => (vis.has(key) ? moved[k++] : key)));
+}
+/** The pack with its `visible` images in the order `want` (codes no longer in the pack skipped, new ones kept at the end); other images keep their slots. */
+export function orderAs(c: PackContent, want: string[], visible: string[]): PackContent {
+  const vis = new Set(visible), seq = [...want.filter((k) => vis.has(k)), ...visible.filter((k) => !want.includes(k))];
+  let j = 0;
+  return withOrder(c, orderedImages(c).map(([key]) => (vis.has(key) ? seq[j++] : key)));
+}
 /** A pack's images usable as `use`: by the image's usage, else the pack's, else both (absent or empty = both, per MSC2545). */
 export const packImages = (p: PackContent, use: Usage): [string, PackImage][] =>
-  Object.entries(p.images ?? {}).filter(([, i]) => {
+  orderedImages(p).filter(([, i]) => {
     if (typeof i?.url !== "string" || !i.url.startsWith("mxc://")) return false;
     const u = i.usage?.length ? i.usage : p.pack?.usage?.length ? p.pack.usage : null;
     return !u || u.includes(use);
@@ -488,6 +532,27 @@ export function freeCode(code: string, taken: Record<string, unknown>) {
   let c = code, n = 1;
   while (Object.hasOwn(taken, c)) c = `${code}_${++n}`;
   return c;
+}
+/** Per row: "empty" after cleanCode, "exists" in `taken`, "dup" if an earlier row has the same code, else null. */
+export function codeErrors(codes: string[], taken: Record<string, unknown>): ("empty" | "exists" | "dup" | null)[] {
+  const seen = new Set<string>();
+  return codes.map((raw) => {
+    const c = cleanCode(raw);
+    if (!c) return "empty";
+    if (Object.hasOwn(taken, c)) return "exists";
+    if (seen.has(c)) return "dup";
+    seen.add(c);
+    return null;
+  });
+}
+/** Index of the center nearest `p` (squared distance); -1 if there are none. */
+export function nearestSlot(centers: { x: number; y: number }[], p: { x: number; y: number }): number {
+  let best = -1, bd = Infinity;
+  centers.forEach((c, i) => {
+    const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
 }
 
 const TLDS = "com|org|net|edu|gov|int|io|ir|co|me|app|dev|info|biz|ai|tv|xyz|ly|gl|us|uk|de|fr|ru|tech|online|site|chat|link|page";
@@ -1067,3 +1132,26 @@ export function handOver<U extends { id: number; album?: { id: string }; done?: 
 
 /** Whether the app shows dark: an explicit theme attribute wins, otherwise the system's preference. */
 export const appDark = (attr: string | undefined, prefersDark: boolean) => attr === "dark" || (attr !== "light" && prefersDark);
+
+export type StickerRef = { url: string; body: string; info?: Record<string, unknown> };
+/** Saved/recent stickers with `s` first, deduped by url, cut to `cap`. */
+export const withSticker = (list: StickerRef[], s: StickerRef, cap: number) => [s, ...list.filter((x) => x.url !== s.url)].slice(0, cap);
+export const withoutSticker = (list: StickerRef[], url: string) => list.filter((x) => x.url !== url);
+/** Drops skin-tone modifiers (U+1F3FB–1F3FF). */
+export const stripTone = (u: string) => u.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "");
+/** Greedy justified rows: fill `width` at `target` height, then scale the row to fit; the last row stays at `target`. Missing/0/NaN size = square. */
+export function justifyRows(sizes: { w?: number; h?: number }[], width: number, target: number, gap: number) {
+  const ar = sizes.map((s) => (s.w! > 0 && s.h! > 0 ? s.w! / s.h! : 1));
+  const rows: { start: number; end: number; height: number }[] = [];
+  let start = 0, sum = 0;
+  ar.forEach((a, i) => {
+    sum += a;
+    const n = i + 1 - start;
+    if (sum * target + gap * (n - 1) >= width) {
+      rows.push({ start, end: i + 1, height: (width - gap * (n - 1)) / sum });
+      start = i + 1; sum = 0;
+    }
+  });
+  if (start < ar.length) rows.push({ start, end: ar.length, height: target });
+  return rows;
+}

@@ -21,7 +21,7 @@ import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAu
 import { isBazaar, isNative, nativeCancelAll, nativeStatus, openNotifySettings, requestBatteryExemption, requestFullScreen, requestNotifyPermission, saveFile, setBackgroundInterval, setBackgroundService, sysFontScale } from "../native.ts";
 import { alertDialog, choiceDialog, confirmDialog, editAvatar } from "./dialog.tsx";
 import { LinkSheet } from "./LinkSheet.tsx";
-import { MyPacks } from "./Packs.tsx";
+import { EmojiManager, PackPage, type PackRef } from "./Packs.tsx";
 import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
 import { matrixToLink } from "../uri.ts";
@@ -80,13 +80,22 @@ export function applyPrefs(p = loadPrefs()) {
 const NETS = ["mobile", "wifi"] as const, KINDS: DlKind[] = ["photos", "videos", "files", "gifs", "voice"];
 export type View = "main" | "chats" | "notify" | "privacy" | "data" | "offline" | "account" | "app"
   | "devices" | "password" | "keys" | "blocked" | "deactivate" | "link" | "lock" | "emoji"
-  | "language" | "devices-main" | "link-main" | "autodl" | `autodl-${typeof NETS[number]}` | `autodl-${typeof NETS[number]}-${DlKind}`;
+  | `pack:${string}` | "language" | "devices-main" | "link-main" | "autodl" | `autodl-${typeof NETS[number]}` | `autodl-${typeof NETS[number]}-${DlKind}`;
 /** Opens Settings from anywhere (main.tsx owns it). */
 export let openSettings = (_v: View) => {};
 export const setSettingsOpener = (f: (v: View) => void) => { openSettings = f; };
 /** Where a page's back goes; the rest go to the main page. `devices-main` and `link-main` are the same pages opened from the main page, so back returns there. */
 const PARENT: Partial<Record<View, View>> = { lock: "privacy", blocked: "privacy", keys: "privacy", devices: "privacy", autodl: "data", emoji: "chats", link: "account", password: "account", deactivate: "account",
   ...Object.fromEntries(NETS.flatMap((n) => [[`autodl-${n}`, "data"], ...KINDS.map((k) => [`autodl-${n}-${k}`, `autodl-${n}`])])) };
+
+/** A pack page's view: `pack:me-emoticon`, `pack:me-sticker` or `pack:<roomId>|<stateKey>`. */
+const packView = (r: PackRef): View => "mine" in r ? `pack:me-${r.mine}` : `pack:${r.roomId}|${r.stateKey}`;
+const packRefOf = (v: View): PackRef => {
+  const k = v.slice(5);
+  if (k.startsWith("me-")) return { mine: k.slice(3) as "emoticon" | "sticker" };
+  const i = k.indexOf("|");
+  return { roomId: k.slice(0, i), stateKey: k.slice(i + 1) };
+};
 
 /** A row that opens another page of settings. */
 const Row = ({ icon, label, hint, onClick }: { icon: IconName; label: string; hint?: string; onClick: () => void }) => <FrameRow icon={icon} title={label} sub={hint} onClick={onClick} />;
@@ -165,7 +174,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const profile = useProfile();
   const [menu, menuUi] = useMenu();
   const [closing, close] = useDismiss(onClose, 300);
-  const chain = viewChain(view, PARENT, "main");
+  const chain = viewChain(view, view.startsWith("pack:") ? { ...PARENT, [view]: "emoji" } : PARENT, "main");
   const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
   settled.current = settled.current.filter((v) => chain.includes(v)); // a page that has left the stack slides in again next time
   useTick(client, [ClientEvent.AccountData]); // the blocked count
@@ -187,7 +196,8 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
         <input type="radio" name="lang" checked={l === lang} onChange={() => l !== lang && setLang(l)} />
         <span><b>{own}</b><small>{t(`lang.${l}`)}</small></span>
       </label>))}</Card>);
-    if (v === "emoji") return page(t("packs.both"), <MyPacks />);
+    if (v === "emoji") return page(t("packs.manager"), <EmojiManager open={(r) => setView(packView(r))} />);
+    if (v.startsWith("pack:")) return <PackPage pack={packRefOf(v)} nav={nav} />;
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
     if (v === "password") return page(t("set.changePassword"), isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />);
     if (v === "link" || v === "link-main") return <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={back} frame={(title, body) => page(title, body)} />;
@@ -314,7 +324,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     {createPortal(<div className={"st-backdrop" + (closing ? " closing" : "")} onClick={async () => { if (!unsavedName || await unsavedName()) close(); }} />, document.body)}
     <FrameStack closing={closing} className="st">
       {chain.map((v, i) => (
-        <FramePage key={v} top={i === chain.length - 1} first={i === 0} still={settled.current.includes(v)} onBack={i === 0 ? close : () => setView(PARENT[v] ?? "main")}>
+        <FramePage key={v} top={i === chain.length - 1} first={i === 0} still={settled.current.includes(v)} onBack={i === 0 ? close : () => setView(v.startsWith("pack:") ? "emoji" : PARENT[v] ?? "main")}>
           {(back) => render(v, back)}
         </FramePage>
       ))}

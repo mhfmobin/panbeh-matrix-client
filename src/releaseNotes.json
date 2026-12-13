@@ -18,7 +18,9 @@
       "برنامه از همان لحظهٔ باز شدن آمادهٔ کار است: فهرست گفتگوها فوراً دیده می‌شود و بی‌آنکه از نو ساخته شود به‌روز می‌شود، حدود سه برابر زودتر از قبل؛ می‌توانید همان لحظه گفتگویی را باز کنید، بنویسید و بفرستید (پیام به‌محض آماده شدن فرستاده می‌شود)، و تنظیمات و منوی هر گفتگو بی‌درنگ باز می‌شوند",
       "جابه‌جایی میان پوشه‌ها: فهرست را به کنار بکشید تا نرم و همراه انگشت به پوشهٔ بعدی برود و نشانگر زبانه هم پا‌به‌پا بیاید؛ زدن روی زبانه هم با حرکتی نرم به آن پوشه می‌رود",
       "ساخت گفتگو، گروه و فضا و هدایت پیام ظاهری تازه گرفتند: صفحهٔ پیام جدید، ساخت گروه و فضا در دو گام با انتخاب افراد، افزودن عضو با همان انتخاب‌گر، و هدایت پیام با زبانه‌های پوشه و فهرست گفتگوها",
-      "پیام‌های زمان‌بندی‌شده مثل تلگرام: انتخاب زمان با چرخ‌ها، صفحه‌ی جدا با حباب‌ها و منوی ارسال اکنون، تغییر زمان، ویرایش و حذف"
+      "پیام‌های زمان‌بندی‌شده مثل تلگرام: انتخاب زمان با چرخ‌ها، صفحه‌ی جدا با حباب‌ها و منوی ارسال اکنون، تغییر زمان، ویرایش و حذف",
+      "پنل اموجی ظاهری تازه گرفت: همهٔ اموجی‌ها در یک فهرست پیوسته، رنگ پوست با نگه داشتن، گیف‌ها در اندازهٔ واقعی، و استیکرها با موردعلاقه‌ها، اخیراً استفاده‌شده و جستجو؛ گیف و استیکر تمام‌صفحه هم می‌شوند",
+      "صفحهٔ تازهٔ «اموجی و استیکر» (از ⚙ پنل و از تنظیمات): هر بسته یک کارت است؛ روی تصویر بزنید تا کارهایش را ببینید؛ نام‌های کوتاه پیش از بارگذاری بازبینی می‌شوند؛ تصویر را نگه دارید تا انتخاب شود، یا نگه دارید و بکشید تا جابه‌جا شود؛ بسته‌های گفتگو ترتیبی را که چیده‌اید نگه می‌دارند (در پنل هم)؛ بسته‌های اطلاعات گفتگو هم از همین صفحه‌ها استفاده می‌کنند"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -38,7 +40,9 @@
       "The app is ready the moment it opens: the chat list shows at once and catches up without being rebuilt, about three times sooner than before; you can open a chat, type and send right away (it goes out as soon as the app is ready), and Settings and each chat's menu open immediately",
       "Switching folders: swipe the list sideways and it follows your finger smoothly to the next folder, with the tab highlight moving along; tapping a tab glides over to it",
       "Creating chats, groups and spaces, and forwarding, got a new look: a New message page, two-step group and space creation with picked people, adding members with the same picker, and forwarding with folder tabs and your chat list",
-      "Scheduled messages, Telegram style: wheel time picker, their own screen with bubbles, and Send now / Reschedule / Edit / Delete"
+      "Scheduled messages, Telegram style: wheel time picker, their own screen with bubbles, and Send now / Reschedule / Edit / Delete",
+      "The emoji panel got a new look: all emoji in one continuous list, skin tones on hold, GIFs in their real shape, and stickers with favorites, recently used and search; GIFs and stickers can open full height",
+      "A new Emoji & stickers page (from the panel's ⚙ and from Settings): each pack is a card; tap an image for its actions; shortcodes are reviewed before uploading; hold an image to select, or hold and drag to reorder; chat packs keep the order you set (in the panel too); chat info › packs uses the same pages"
     ]
   },
   "0.12.2": {
