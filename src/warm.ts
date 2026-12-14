@@ -1,6 +1,7 @@
 // A chat slides in with what's already loaded, and start-up keeps only its last message (trimReplay.ts): tapped, it
 // arrived near empty and filled later. So while nothing is going on, the chats on screen in the list get their last
-// screenful loaded ahead of the tap. Memory only: nothing decrypted is written to the device.
+// screenful loaded ahead of the tap. The top of each list only: done once, it's done, where preparing whatever was
+// scrolled to made the scrolling stutter. Memory only: nothing decrypted is written to the device.
 import type { EventTimeline } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { sliding } from "./motion.ts";
@@ -22,6 +23,7 @@ export function startWarm() {
     for (const el of document.querySelectorAll<HTMLElement>(".sidebar .room-item[data-room]")) {
       const b = el.getBoundingClientRect();
       if (b.bottom < 0 || b.top > innerHeight || b.right <= 0 || b.left >= innerWidth) continue; // off screen, other folders included
+      if ((el.closest(".room-list")?.scrollTop ?? 0) > 100) continue; // scrolled down: not the top any more
       const room = client.getRoom(el.dataset.room!);
       if (room?.getMyMembership() !== "join") continue;
       const tl = room.getLiveTimeline();
