@@ -2496,6 +2496,8 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 /* the shade fades in as the sheet rises, solid, from the bottom edge: the close (sheet-down + fade-out) in reverse, no dark flash first */
 @keyframes sheet-rise { from { transform: translateY(100%); } }
 .st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
+.st-dev-backdrop.closing { animation: none; } /* only the shade fades out; the sheet slides away solid */
+.st-dev-backdrop.closing::before { animation: fade-out 0.18s ease-in forwards; }
 .st-sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 10px; }
 .st-sheet > .search { margin: 0 16px 8px; }
 .st-sheet .ti-row > span > small { text-align: var(--start); overflow-wrap: anywhere; }
