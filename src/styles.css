@@ -1921,6 +1921,7 @@ img.tint {
 .emoji-dock .emoji-panel, .emoji-dock .emoji-panel.closing { top: 8px; bottom: auto; inset-inline: 0; width: auto; height: calc(var(--emoji-h) - 8px); animation: none; }
 @media (max-width: 700px) {
   .chat-menu-backdrop.closing > .select-menu { animation: sheet-down 0.18s ease-in forwards; }
+  .chat-menu-backdrop.select-backdrop.closing { animation: none; background: transparent; transition: background 0.18s ease-in; } /* not the backdrop's opacity: the sheet slides away solid */
 }
 
 /* lightbox */
