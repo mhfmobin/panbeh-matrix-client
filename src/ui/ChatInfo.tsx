@@ -598,48 +598,50 @@ function EditPage({ room, nav }: { room: Room; nav: Nav }) {
   const banned = room.getMembersWithMembership("ban").length;
   return (
     <>
-      <Bar nav={nav} title={dm ? t("info.editChat") : space ? t("info.editSpace") : t("info.editGroup")} plain>
-        <button className="icon-btn ti-save" disabled={!dirty || busy} onClick={save} title={t("common.save")} aria-label={t("common.save")}><Icon name="check" size={24} /></button>
+      <Bar nav={nav} title={dm ? t("info.editChat") : space ? t("info.editSpace") : t("info.editGroup")} centred>
+        <button className="icon-btn st-save ti-save" disabled={!dirty || busy} onClick={save}>{t("common.save")}</button>
       </Bar>
       <Scroll>
-        <div className="ti-edit-head">
-          {can(EventType.RoomAvatar)
-            ? <button className="ti-cam" onClick={photoMenu} aria-label={t("info.setPhoto")}><RoomAvatar room={room} size={96} /><Icon name="camera" size={28} /></button>
-            : <RoomAvatar room={room} size={96} />}
-          <input ref={file} type="file" accept="image/*" hidden
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void editAvatar(f).then((a) => a && run(() => setRoomAvatar(room.roomId, a))); }} />
-        </div>
-        <div className="ti-fields">
-          <label className="ti-field">
-            <input value={name} disabled={!can(EventType.RoomName)} onChange={(e) => setName(e.target.value)} placeholder={curName ? " " : room.name} />
-            <span>{dm ? t("info.chatNameOptional") : t("info.name")}</span>
-          </label>
-          <label className="ti-field">
-            <textarea value={topic} rows={2} disabled={!can(EventType.RoomTopic)} onChange={(e) => setTopic(e.target.value)} placeholder=" " />
-            <span>{t("info.topic")}</span>
-          </label>
-        </div>
-        <div className="ti-card">
-          {!dm && (can(EventType.RoomJoinRules) || can(EventType.RoomCanonicalAlias)) && (
-            <Row icon="globe" title={space ? t("info.spaceType") : t("info.groupType")} sub={joinRules(room).label(room.getJoinRule())} onClick={() => nav.push({ kind: "join" })} />
-          )}
-          {!space && can(EventType.RoomHistoryVisibility) && <Row icon="clock" title={t("admin.historyWho")} sub={HISTORY[history] ?? history} onClick={historyMenu} />}
-          {!space && (enc ? <Row icon="lock" title={t("new.e2ee")} sub={t("info.e2eeLocked")} />
-            : can(EventType.RoomEncryption) && <Row icon="lock" title={t("new.e2ee")} sub={t("common.off")} end={<span className="small-btn">{t("info.turnOn")}</span>}
-              onClick={() => void confirmDialog(t("admin.e2eeQ"), { danger: true }).then((y) => y && run(() => client.sendStateEvent(room.roomId, EventType.RoomEncryption, { algorithm: "m.megolm.v1.aes-sha2" } as never, "")))} />)}
-          {!space && (roomPacks(room).length > 0 || canEditPacks(room)) && (
-            <Row icon="smile" title={t("info.packs")} sub={roomPacks(room).length ? t("info.packCount", { count: roomPacks(room).length }) : t("info.makePack")} onClick={() => nav.push({ kind: "packs" })} />
-          )}
-        </div>
-        {(admins || (!dm && banned > 0)) && (
-          <div className="ti-card">
-            {admins && <Row icon="shield" title={t("admin.admins")} sub={t("admin.people", { count: adminsOf(room).length })} onClick={() => nav.push({ kind: "admins" })} />}
-            {admins && <Row icon="lock" title={t("admin.perms")} sub={t("admin.permsHint")} onClick={() => nav.push({ kind: "perms" })} />}
-            {!dm && <Row icon="flag" title={t("info.bannedTitle")} sub={banned ? t("admin.people", { count: banned }) : t("info.bannedNone")} onClick={() => nav.push({ kind: "banned" })} />}
+        <div className="st-sub">
+          <div className="ti-edit-head">
+            {can(EventType.RoomAvatar)
+              ? <button className="ti-cam" onClick={photoMenu} aria-label={t("info.setPhoto")}><RoomAvatar room={room} size={96} /><Icon name="camera" size={28} /></button>
+              : <RoomAvatar room={room} size={96} />}
+            <input ref={file} type="file" accept="image/*" hidden
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void editAvatar(f).then((a) => a && run(() => setRoomAvatar(room.roomId, a))); }} />
           </div>
-        )}
-        <div className="ti-card"><Row icon="info" title={t("info.tech")} sub={t("info.techHint")} onClick={() => nav.push({ kind: "tech" })} /></div>
-        <div className="ti-card"><Row className="ti-red" title={space ? t("info.leaveSpace") : t("info.leaveChat")} onClick={() => leaveRoom(room, nav)} /></div>
+          <div className="ti-fields">
+            <label className="ti-field">
+              <input value={name} disabled={!can(EventType.RoomName)} onChange={(e) => setName(e.target.value)} placeholder={curName ? " " : room.name} />
+              <span>{dm ? t("info.chatNameOptional") : t("info.name")}</span>
+            </label>
+            <label className="ti-field">
+              <textarea value={topic} rows={2} disabled={!can(EventType.RoomTopic)} onChange={(e) => setTopic(e.target.value)} placeholder=" " />
+              <span>{t("info.topic")}</span>
+            </label>
+          </div>
+          <div className="ti-card">
+            {!dm && (can(EventType.RoomJoinRules) || can(EventType.RoomCanonicalAlias)) && (
+              <Row icon="globe" title={space ? t("info.spaceType") : t("info.groupType")} sub={joinRules(room).label(room.getJoinRule())} onClick={() => nav.push({ kind: "join" })} />
+            )}
+            {!space && can(EventType.RoomHistoryVisibility) && <Row icon="clock" title={t("admin.historyWho")} sub={HISTORY[history] ?? history} onClick={historyMenu} />}
+            {!space && (enc ? <Row icon="lock" title={t("new.e2ee")} sub={t("info.e2eeLocked")} />
+              : can(EventType.RoomEncryption) && <Row icon="lock" title={t("new.e2ee")} sub={t("common.off")} end={<span className="small-btn">{t("info.turnOn")}</span>}
+                onClick={() => void confirmDialog(t("admin.e2eeQ"), { danger: true }).then((y) => y && run(() => client.sendStateEvent(room.roomId, EventType.RoomEncryption, { algorithm: "m.megolm.v1.aes-sha2" } as never, "")))} />)}
+            {!space && (roomPacks(room).length > 0 || canEditPacks(room)) && (
+              <Row icon="smile" title={t("info.packs")} sub={roomPacks(room).length ? t("info.packCount", { count: roomPacks(room).length }) : t("info.makePack")} onClick={() => nav.push({ kind: "packs" })} />
+            )}
+          </div>
+          {(admins || (!dm && banned > 0)) && (
+            <div className="ti-card">
+              {admins && <Row icon="shield" title={t("admin.admins")} sub={t("admin.people", { count: adminsOf(room).length })} onClick={() => nav.push({ kind: "admins" })} />}
+              {admins && <Row icon="lock" title={t("admin.perms")} sub={t("admin.permsHint")} onClick={() => nav.push({ kind: "perms" })} />}
+              {!dm && <Row icon="flag" title={t("info.bannedTitle")} sub={banned ? t("admin.people", { count: banned }) : t("info.bannedNone")} onClick={() => nav.push({ kind: "banned" })} />}
+            </div>
+          )}
+          <div className="ti-card"><Row icon="info" title={t("info.tech")} sub={t("info.techHint")} onClick={() => nav.push({ kind: "tech" })} /></div>
+          <div className="ti-card"><Row className="ti-red" title={space ? t("info.leaveSpace") : t("info.leaveChat")} onClick={() => leaveRoom(room, nav)} /></div>
+        </div>
         <div className="ti-gap" />
       </Scroll>
       {menuUi}
