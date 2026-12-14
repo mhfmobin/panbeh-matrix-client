@@ -351,9 +351,8 @@ export function VoiceMessage({ ev }: { ev: MatrixEvent }) {
             {e.text || e.partial ? <TextBody id={id} e={e} /> : !e.busy && (
               <div className="voice-note" dir={rtl ? "rtl" : "ltr"}><Icon name="info" size={15} /><span>{t("voiceText.none")}</span></div>
             )}
-            {e.busy && (e.text || e.partial
-              ? <div className="voice-shim more" role="status" aria-label={t("voiceText.working")}><i style={{ width: "40%" }} /></div>
-              : <div className="voice-shim" role="status" aria-label={t("voiceText.working")}><i style={{ width: "100%" }} /><i style={{ width: "86%" }} /><i style={{ width: "52%" }} /></div>)}
+            {e.busy && !e.text && !e.partial && ( // before the first words; after, the lighter words still coming show it works
+              <div className="voice-shim" role="status" aria-label={t("voiceText.working")}><i style={{ width: "100%" }} /><i style={{ width: "86%" }} /><i style={{ width: "52%" }} /></div>)}
           </div>
         </div>
       )}

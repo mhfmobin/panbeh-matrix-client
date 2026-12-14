@@ -1167,8 +1167,6 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .voice-shim i { display: block; height: 9px; border-radius: 5px; background-size: 200% 100%; animation: voice-shim 1.3s linear infinite;
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)); }
 .msg.mine .voice-shim i { background-image: linear-gradient(90deg, color-mix(in srgb, var(--out-ink) 14%, transparent), color-mix(in srgb, var(--out-ink) 40%, transparent), color-mix(in srgb, var(--out-ink) 14%, transparent)); } /* accent on the sent bubble's accent can't be seen */
-.voice-shim.more { margin-top: 6px; } /* under the text so far: more is coming */
-.voice-text:has(+ .voice-shim)::after { display: none; } /* the time sits by the shimmer then, not by the text */
 @keyframes voice-shim { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .voice-shim i { animation: none; } }
 .recorder-preview .voice-meta { padding-right: 0; }
