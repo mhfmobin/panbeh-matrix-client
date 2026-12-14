@@ -1443,6 +1443,7 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .chat-menu {
   position: fixed; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--panel);
   box-shadow: 0 6px 30px rgba(0, 0, 0, 0.22); animation: pop 0.14s ease-out;
+  will-change: transform; /* keeps its layer after the pop: dropping it redrew the menu once (an Android flash) */
 }
 .chat-menu button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 9px 12px; border-radius: 10px; font-weight: 500; text-align: start; }
 .chat-menu button:focus-visible { background: var(--hover); outline: none; }
