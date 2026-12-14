@@ -429,14 +429,14 @@ function SpaceChild({ space, id, h, mayEdit, nav }: { space: Room; id: string; h
 
 function CommonList({ userId, nav }: { userId: string; nav: Nav }) {
   const rooms = commonRooms(userId);
+  if (!rooms.length) return <p className="ti-empty">{t("info.noCommon")}</p>;
   return (
-    <div className="ti-list">
+    <div className="ti-card">
       {rooms.map((r) => (
-        <button key={r.roomId} className="user-row" onClick={() => { nav.leave(); location.hash = r.roomId; }}>
+        <button key={r.roomId} className="ti-row" onClick={() => { nav.leave(); location.hash = r.roomId; }}>
           <RoomAvatar room={r} size={42} /><span><b>{r.name}</b><small>{t("room.members", { count: r.getJoinedMemberCount() })}</small></span>
         </button>
       ))}
-      {!rooms.length && <p className="ti-empty">{t("info.noCommon")}</p>}
     </div>
   );
 }
@@ -520,8 +520,8 @@ function SubPage({ pg, room, nav }: { pg: Pg; room: Room; nav: Nav }) {
   const user = (id: string) => nav.push({ kind: "user", id });
   const plain = (title: string, body: ReactNode, note?: string) => (
     <>
-      <Bar nav={nav} title={title} plain />
-      <Scroll><div className="ti-body">{body}</div>{note && <p className="ti-note">{note}</p>}<div className="ti-gap" /></Scroll>
+      <Bar nav={nav} title={title} centred />
+      <Scroll><div className="st-sub">{body}{note && <p className="ti-note">{note}</p>}</div><div className="ti-gap" /></Scroll>
     </>
   );
   switch (pg.kind) {
@@ -547,15 +547,15 @@ function AddToSpace({ room }: { room: Room }) {
   // visible = minus rooms replaced by an upgrade; a space that contains this one can't go inside it: that would be a loop
   const candidates = client.getVisibleRooms().filter((r) => r.getMyMembership() === "join" && r.roomId !== room.roomId && !inSpace.has(r.roomId)
     && !(r.isSpaceRoom() && spaceRooms(r.roomId, spaceChildren).has(room.roomId)));
+  if (!candidates.length) return <p className="ti-empty">{t("info.noCandidates")}</p>;
   return (
-    <>
-      {candidates.length === 0 && <p className="ti-empty">{t("info.noCandidates")}</p>}
+    <div className="ti-card">
       {candidates.map((r) => (
-        <button key={r.roomId} className="user-row" onClick={() => run(() => addToSpace(room.roomId, r.roomId))}>
-          <RoomAvatar room={r} size={42} /><span><b>{r.name}</b></span><Icon name="plus" />
+        <button key={r.roomId} className="ti-row" onClick={() => run(() => addToSpace(room.roomId, r.roomId))}>
+          <RoomAvatar room={r} size={42} /><span><b>{r.name}</b></span><span className="ti-end"><Icon name="plus" size={20} /></span>
         </button>
       ))}
-    </>
+    </div>
   );
 }
 

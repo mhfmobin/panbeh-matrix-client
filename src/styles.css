@@ -2270,7 +2270,7 @@ img.tint {
 
 /* cards and rows */
 .ti-card { margin: 12px 12px 0; padding: 6px 0; border-radius: 18px; overflow: hidden; background: var(--panel); }
-.ti-card > h3, .ti-body h3 { margin: 8px 20px 4px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
+.ti-card > h3 { margin: 8px 20px 4px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
 .ti-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 56px; padding: 8px 20px; text-align: start; transition: background var(--dur-fast); }
 .ti-row > svg:first-child { flex: none; color: var(--muted); }
 .ti-row > span { flex: 1; min-width: 0; display: grid; }
@@ -2282,6 +2282,7 @@ img.tint {
 .ti-row.ti-ok b, .ti-row.ti-ok > svg:first-child { color: var(--online); }
 .ti-row.accent, .ti-row.accent > svg:first-child { color: var(--accent); }
 .ti-row > .ti-end { flex: none; display: grid; color: var(--accent); }
+.ti-row > :is(.av-wrap, .device-box) { flex: none; }
 .ti-row .small-btn { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .ti-row p.topic { margin: 0; white-space: pre-line; }
 .ti-row b > bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
@@ -2293,8 +2294,6 @@ img.tint {
 .ti-note { margin: 0; padding: 6px 20px 10px; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 .ti-empty { padding: 32px 20px; color: var(--muted); text-align: center; }
 .ti-gap { height: calc(24px + env(safe-area-inset-bottom)); }
-.ti-body { margin: 12px 12px 0; padding: 8px 12px; border-radius: 18px; background: var(--panel); }
-.ti-body:has(> :first-child.form), .ti-body > .form { padding-inline: 8px; }
 .ti-list { padding-inline: 12px; }
 /* Telegram: a tab's list is one card; rows are flush, dividers inset 16px on both sides */
 .ti-panel .ti-list { margin: 0 12px 8px; padding: 4px 0; border-radius: 18px; background: var(--panel); }
@@ -2358,7 +2357,6 @@ img.tint {
 .ti-radio { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--muted); border-radius: 50%; }
 .ti-radio.on { border-color: var(--accent); }
 .ti-radio.on::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-.ti-body .ti-row { padding-inline: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ti-stack, .ti-stack.closing, .ti-page + .ti-page, .ti-page.closing, .ti-panel.slide-l, .ti-panel.slide-r { animation: none; }
@@ -2625,7 +2623,6 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .ti-card.lift { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); position: relative; z-index: 3; }
 
 /* chat info > packs: each pack and the "new pack" rows are cards of their own, not rows inside the page card */
-.ti-body:has(> .pk-room) { margin: 0; padding: 0; background: none; border-radius: 0; }
 .pk-room .ti-row { position: relative; padding-inline: 20px; }
 .pk-room .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; }
 /* pack names sit on their own script's side of the row */
