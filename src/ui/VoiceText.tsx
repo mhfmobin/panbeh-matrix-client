@@ -345,12 +345,18 @@ export function VoiceMessage({ ev }: { ev: MatrixEvent }) {
   return (
     <>
       <AudioPlayer track={trackFor(ev)} end={button || undefined} />
-      {e?.open && (e.text || e.partial ? <TextBody id={id} e={e} /> : !e.busy && (
-        <div className="voice-note" dir={rtl ? "rtl" : "ltr"}><Icon name="info" size={15} /><span>{t("voiceText.none")}</span></div>
-      ))}
-      {e?.open && e.busy && (e.text || e.partial
-        ? <div className="voice-shim more" role="status" aria-label={t("voiceText.working")}><i style={{ width: "40%" }} /></div>
-        : <div className="voice-shim" role="status" aria-label={t("voiceText.working")}><i style={{ width: "100%" }} /><i style={{ width: "86%" }} /><i style={{ width: "52%" }} /></div>)}
+      {e && (e.open || e.text != null) && ( // worked out: kept in place while hidden, so showing and hiding it slide
+        <div className={"voice-reveal" + (e.open ? " open" : "")} aria-hidden={!e.open} inert={!e.open}>
+          <div>
+            {e.text || e.partial ? <TextBody id={id} e={e} /> : !e.busy && (
+              <div className="voice-note" dir={rtl ? "rtl" : "ltr"}><Icon name="info" size={15} /><span>{t("voiceText.none")}</span></div>
+            )}
+            {e.busy && (e.text || e.partial
+              ? <div className="voice-shim more" role="status" aria-label={t("voiceText.working")}><i style={{ width: "40%" }} /></div>
+              : <div className="voice-shim" role="status" aria-label={t("voiceText.working")}><i style={{ width: "100%" }} /><i style={{ width: "86%" }} /><i style={{ width: "52%" }} /></div>)}
+          </div>
+        </div>
+      )}
     </>
   );
 }

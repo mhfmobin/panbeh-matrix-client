@@ -1142,8 +1142,14 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .msg.mine .voice-stt[aria-expanded="true"] { color: var(--bubble-out); background: var(--out-ink); }
 .voice-stt > * { grid-area: 1 / 1; }
 .voice-stt .spinner.inline { margin: 0; width: 16px; height: 16px; border-width: 2px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; } /* a cross in it: tap to cancel */
+/* the text under the player slides open and shut (a tap on a message already worked out) */
+.voice-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s ease, opacity .18s ease; }
+.voice-reveal.open { grid-template-rows: 1fr; opacity: 1; }
+.voice-reveal > div { min-height: 0; overflow: hidden; max-width: 0; transition: max-width 0s .24s; } /* shut: no longer widens the bubble, once it's slid shut */
+.voice-reveal.open > div { max-width: 100vw; transition: none; }
+@media (prefers-reduced-motion: reduce) { .voice-reveal, .voice-reveal > div { transition: none; } }
 .voice-text { margin-top: 6px; max-width: 320px; overflow-wrap: anywhere; }
-.bubble:has(.voice-text[dir="rtl"]) > .msg-meta, .bubble:has(.voice-note[dir="rtl"]) > .msg-meta { right: auto; left: 9px; } /* the time follows the text, as for a text message */
+.bubble:has(.voice-reveal.open .voice-text[dir="rtl"]) > .msg-meta, .bubble:has(.voice-reveal.open .voice-note[dir="rtl"]) > .msg-meta { right: auto; left: 9px; } /* the time follows the text, as for a text message */
 .voice-note { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-bottom: 1px; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
 .msg.mine .voice-note { color: var(--out-meta); }
 .voice-note::after { content: ""; flex: none; width: calc(52px * var(--text-scale)); } /* the time's room, as .msg-text's */
