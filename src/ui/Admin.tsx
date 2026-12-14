@@ -5,9 +5,10 @@ import { addToSpace, client, removeFromSpace, spaceChildren } from "../matrix.ts
 import { usePromise, useTick } from "../hooks.ts";
 import { aliasLocalpart, HISTORY, JOIN_RULES, levelAt, levelOptions, normalize, num, roleLabel, stamp, supportsKnock, supportsKnockRestricted, supportsRestricted, upgradeTarget, withLevel, type PowerLevels } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { Avatar, ContextMenu, copyText, errText, me, Select, Sheet, toast } from "./common.tsx";
+import { Avatar, ContextMenu, copyText, errText, me, Select, toast } from "./common.tsx";
 import { useLongPress } from "./useLongPress.ts";
-import { Row } from "./InfoFrame.tsx";
+import { BottomSheet, Row } from "./InfoFrame.tsx";
+import { SearchPill } from "./People.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 
@@ -68,30 +69,6 @@ export function memberOps(room: Room, userId: string) {
   };
 }
 
-/** Admin actions on someone I outrank, in their profile; nothing otherwise. */
-export function MemberAdmin({ room, userId }: { room: Room; userId: string }) {
-  useTick(client, STATE);
-  const [busy, act] = useAct();
-  const ops = memberOps(room, userId);
-  if (!ops) return null;
-  return (
-    <div className="admin">
-      <h3>{t("admin.title")}</h3>
-      {ops.mayRole && (
-        <label className="select-row">{t("admin.role")}
-          <Select value={ops.theirs} disabled={busy} options={ops.roles} onChange={(l) => act(() => ops.setRole(l))} />
-        </label>
-      )}
-      <div className="row-actions">
-        {ops.mayKick && <button className="warn" disabled={busy} onClick={() => act(ops.kick)}>{ops.membership === "invite" ? t("admin.revoke") : t("admin.kick")}</button>}
-        {ops.mayBan && (ops.membership === "ban"
-          ? <button disabled={busy} onClick={() => act(ops.unban)}>{t("admin.unbanHere")}</button>
-          : <button className="warn" disabled={busy} onClick={() => act(ops.ban)}>{t("admin.banHere")}</button>)}
-      </div>
-    </div>
-  );
-}
-
 /** The same actions as a long-press / right-click menu. */
 function MemberMenu({ room, userId, x, y, onClose, onProfile }: { room: Room; userId: string; x: number; y: number; onClose: () => void; onProfile: () => void }) {
   const ops = memberOps(room, userId);
@@ -114,18 +91,19 @@ function MemberMenu({ room, userId, x, y, onClose, onProfile }: { room: Room; us
 }
 
 /** A member in a list: tap = profile (or the menu, with `tapMenu`), long-press / right-click = admin menu when I have any. */
-export function MemberRow({ room, m, sub, onUser, tapMenu, online }: { room: Room; m: RoomMember; sub?: ReactNode; onUser: (id: string) => void; tapMenu?: boolean; online?: boolean }) {
+export function MemberRow({ room, m, sub, onUser, tapMenu, online, card, end }: { room: Room; m: RoomMember; sub?: ReactNode; onUser: (id: string) => void; tapMenu?: boolean; online?: boolean;
+  /** a card row (`ti-row`) instead of a list row; `end` replaces the role */ card?: boolean; end?: ReactNode }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const ops = memberOps(room, m.userId);
   const { click, handlers } = useLongPress(ops ? (x, y) => setMenu({ x, y }) : undefined);
   const role = roleLabel(m.powerLevel);
   return (
     <>
-      <button className="user-row member-row" {...handlers}
+      <button className={(card ? "ti-row" : "user-row") + " member-row"} {...handlers}
         onClick={tapMenu && ops ? (e) => setMenu({ x: e.clientX, y: e.clientY }) : click(() => onUser(m.userId))}>
         <span className="av-wrap"><Avatar mxc={m.getMxcAvatarUrl()} name={m.name} id={m.userId} size={42} />{online && <i aria-hidden />}</span>
         <span><b>{m.name}</b>{sub}</span>
-        {m.membership === "invite" ? <em className="muted">{t("admin.invited")}</em> : role && <em>{role}</em>}
+        {end !== undefined ? end : m.membership === "invite" ? <em className="muted">{t("admin.invited")}</em> : role && <em>{role}</em>}
       </button>
       {menu && <MemberMenu room={room} userId={m.userId} {...menu} onClose={() => setMenu(null)} onProfile={() => onUser(m.userId)} />}
     </>
@@ -217,19 +195,19 @@ export function Admins({ room, onUser }: { room: Room; onUser: (id: string) => v
   const admins = adminsOf(room);
   const others = room.getMembers().filter((m) => m.membership === "join" && !admins.includes(m) && m.userId !== me()
     && normalize(m.name + " " + m.userId).includes(normalize(q.trim())));
+  const mayAdd = room.currentState.maySendStateEvent(EventType.RoomPowerLevels, me());
   return (
     <>
-      {admins.map((m) => <MemberRow key={m.userId} room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
-      <div className="row-actions"><button onClick={() => setAdding(true)}><Icon name="plus" /> {t("admin.addAdmin")}</button></div>
+      <div className="ti-card">
+        {mayAdd && <Row icon="plus" className="accent" title={t("admin.addAdmin")} onClick={() => setAdding(true)} />}
+        {admins.map((m) => <MemberRow key={m.userId} card room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
+      </div>
       {adding && (
-        <Sheet title={t("admin.addAdmin")} onClose={() => setAdding(false)}>
-          <label className="search">
-            <Icon name="search" size={16} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("info.searchMembers")} aria-label={t("info.searchMembers")} autoFocus />
-          </label>
-          {others.length === 0 && <p className="muted">{t("admin.noOthers")}</p>}
-          {others.map((m) => <MemberRow key={m.userId} room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
-        </Sheet>
+        <BottomSheet label={t("admin.addAdmin")} title={t("admin.addAdmin")} onClose={() => setAdding(false)}>
+          <SearchPill value={q} onChange={setQ} placeholder={t("info.searchMembers")} autoFocus />
+          {others.length === 0 && <p className="ti-note">{t("admin.noOthers")}</p>}
+          {others.map((m) => <MemberRow key={m.userId} card room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
+        </BottomSheet>
       )}
     </>
   );

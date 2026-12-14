@@ -101,3 +101,24 @@ export const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName;
   </button>
 );
 
+
+/** A bottom sheet with a grab bar and a title, portalled to body (the 420px side panel doesn't clip it). Esc and the backdrop close it. */
+export function BottomSheet({ label, title, onClose, children }: { label: string; title: ReactNode; onClose: () => void; children: ReactNode }) {
+  const [closing, close] = useDismiss(onClose, 180);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+    addEventListener("keydown", onKey, true); // before the page stack's own Esc handler
+    return () => removeEventListener("keydown", onKey, true);
+  }, [close]);
+  return createPortal(
+    <div className={"chat-menu-backdrop st-dev-backdrop" + (closing ? " closing" : "")} onClick={close}>
+      <div className="st-sheet" role="dialog" aria-label={label} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
+        <div className="grab" />
+        <div className="st-dh"><span><b>{title}</b></span></div>
+        {children}
+      </div>
+    </div>,
+    document.body);
+}

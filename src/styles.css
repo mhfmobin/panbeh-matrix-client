@@ -2301,7 +2301,7 @@ img.tint {
 .ti-panel .ti-list > h3 { margin: 8px 16px 4px; }
 .ti-panel .ti-list > .ti-empty { padding-block: 24px; }
 /* the role as a tinted pill at the end; "online" in accent */
-.ti-page .member-row > em:not(.muted) {
+.ti-page .user-row.member-row > em:not(.muted) {
   flex: none; padding: 3px 10px; border-radius: 999px; font-style: normal; font-size: calc(13px * var(--text-scale));
   color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
@@ -2503,6 +2503,8 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 @keyframes sheet-rise { from { transform: translateY(100%); } }
 .st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
 .st-sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 10px; }
+.st-sheet > .search { margin: 0 16px 8px; }
+.st-sheet .ti-row > span > small { text-align: var(--start); }
 .st-sheet .ti-row { min-height: 48px; }
 .st-sheet .ti-row > em { color: var(--text); min-width: 0; overflow-wrap: anywhere; text-align: end; }
 .st-dh { display: flex; align-items: center; gap: 14px; padding: 6px 20px 10px; }
