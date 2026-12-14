@@ -13,9 +13,9 @@ addEventListener("pointerdown", (e) => {
   if (!host || host.matches(":disabled") || host.closest(SKIP)) return;
   const { clientX, clientY } = e;
   let grow: Animation | undefined;
-  // Picker rows: an animated transform or opacity puts the tapped row and every row under it on a new layer, which Android
-  // flashes while the list slides for the new chip. So there the ink grows by size and fades by colour: paint only.
-  const flat = host.matches(".people-step .person-row");
+  // List rows: an animated transform or opacity puts the tapped row and every row under it on a new layer, which Android
+  // flashes. So there the ink grows by size and fades by colour: paint only.
+  const flat = host.matches(".people-step .person-row, .member-row, .ti-card > .ti-row, .st-sheet > .ti-row");
 
   // a Settings picker row is one stretched <select> button: ripple the whole row, and leave the button static so its stretch still works
   const box = host.closest<HTMLElement>(".st-pick:has(> .select.plain)") ?? host;
