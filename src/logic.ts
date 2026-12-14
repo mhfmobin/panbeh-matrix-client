@@ -1155,3 +1155,6 @@ export function justifyRows(sizes: { w?: number; h?: number }[], width: number, 
   if (start < ar.length) rows.push({ start, end: ar.length, height: target });
   return rows;
 }
+
+/** Whether a chat turns incoming voice messages into text by itself: its own choice ("on", "off"), else Settings'. */
+export const autoVoiceTextIn = (chat: "default" | "on" | "off", all: boolean) => chat === "on" || (chat === "default" && all);

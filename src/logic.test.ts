@@ -886,3 +886,11 @@ test("orderAs: visible images take the wanted order, others keep their slots", (
   const c = { images: { a: img, s: img, b: img, c: img } };
   assert.deepEqual(orderedImages(orderAs(c, ["c", "a", "gone"], ["a", "b", "c"])).map(([k]) => k), ["c", "s", "a", "b"]);
 });
+
+test("a chat's own choice on voice to text beats Settings'", async () => {
+  const { autoVoiceTextIn } = await import("./logic.ts");
+  assert.equal(autoVoiceTextIn("default", true), true);
+  assert.equal(autoVoiceTextIn("default", false), false);
+  assert.equal(autoVoiceTextIn("on", false), true);
+  assert.equal(autoVoiceTextIn("off", true), false);
+});

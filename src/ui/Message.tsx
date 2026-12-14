@@ -15,7 +15,7 @@ import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fm
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
 import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
 import { AudioPlayer, NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
-import { VoiceMessage, shownVoiceText } from "./VoiceText.tsx";
+import { VoiceMessage, hasVoiceText, shownVoiceText, voiceTextAgain } from "./VoiceText.tsx";
 import { PollBody } from "./Poll.tsx";
 import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
 import { LinkPreview } from "./LinkPreview.tsx";
@@ -398,6 +398,8 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
           { icon: "reply", label: t("msg.reply"), run: () => actions.reply(ev) },
           sel && { icon: "copy", label: t("msg.copySelection"), run: () => void copyMessages(sel) },
           text && { icon: "copy", label: t("common.copy"), run: () => void copyMessages(text) },
+          isVoice(content) && hasVoiceText(ev.getId()) && { icon: "stt", label: t("voiceText.againFa"), run: () => voiceTextAgain(ev, "fa") },
+          isVoice(content) && hasVoiceText(ev.getId()) && { icon: "stt", label: t("voiceText.againEn"), run: () => voiceTextAgain(ev, "en") },
           ev.getId() && { icon: "link", label: t("common.copyLink"), run: copyLink },
           !M_POLL_START.matches(ev.getType()) && { icon: "forward", label: t("msg.forward"), run: forward },
           actions.thread && { icon: "thread", label: t("msg.replyThread"), run: () => actions.thread!(ev) },

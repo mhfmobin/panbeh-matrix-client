@@ -22,6 +22,8 @@ import { PackPage, RoomPacks } from "./Packs.tsx";
 import { identityChanged, showVerification, useUserTrust } from "./Verify.tsx";
 import { start as startCall } from "./Call.tsx";
 import { ourTransport } from "../call.ts";
+import { ensureVoiceTextPack, useVoiceTextAvailable } from "./VoiceText.tsx";
+import { autoVoiceTextAll, autoVoiceTextChanged, roomAuto, setRoomAuto, type RoomAuto } from "../voiceTextStore.ts";
 
 /** Who the link actually lets in, by join rule (public needs no note). */
 const JOIN_HINTS: Record<string, string> = {
@@ -200,6 +202,19 @@ function muteItems(room: Room) {
     onClick={() => v !== "until" && run(() => setMuted(room, v !== "on", Number(v) ? Date.now() + Number(v) * 3600_000 : undefined))} />);
 }
 
+/** Incoming voice messages into text by themselves in this chat: as Settings says, always, or never (this device). */
+const voiceTextLabel = (v: RoomAuto) => v === "on" ? t("info.voiceTextOn") : v === "off" ? t("info.voiceTextOff")
+  : t("info.voiceTextDefault", { state: autoVoiceTextAll() ? t("common.on") : t("common.off") });
+function voiceTextItems(room: Room, changed: () => void) {
+  const cur = roomAuto(room.roomId);
+  return (["default", "on", "off"] as RoomAuto[]).map((v) => <Item key={v} label={voiceTextLabel(v)} check={v === cur} onClick={() => void (async () => {
+    if ((v === "on" || (v === "default" && autoVoiceTextAll())) && !await ensureVoiceTextPack()) return; // by itself it never asks: the pack comes now
+    setRoomAuto(room.roomId, v);
+    autoVoiceTextChanged();
+    changed();
+  })()} />);
+}
+
 const leaveRoom = (room: Room, nav: Nav) => {
   const space = room.isSpaceRoom();
   void confirmDialog(space ? t("info.leaveSpaceQ") : t("info.leaveChatQ"), { danger: true }).then((y) => y && run(async () => {
@@ -249,6 +264,8 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
   const showTab = (k: string) => { setTab(k); if (MEDIA_TABS.some(([m]) => m === k)) setMediaOn(true); };
   const call = (video: boolean) => { nav.leave(); startCall(room, video).catch((e) => alertDialog(errText(e))); };
   const ruleLabel = joinRules(room).label(room.getJoinRule());
+  const voiceText = useVoiceTextAvailable() && !space;
+  const [, voiceTextChanged] = useState(0);
 
   const tiles = space ? [
     room.canInvite(me()) && ["plus", t("info.inviteShort"), () => nav.push({ kind: "invite" })],
@@ -301,6 +318,8 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
           {!space && (roomPacks(room).length > 0 || canEditPacks(room)) && (
             <Row icon="smile" title={t("info.packs")} sub={roomPacks(room).length ? t("info.packCount", { count: roomPacks(room).length }) : t("info.makePack")} onClick={() => nav.push({ kind: "packs" })} />
           )}
+          {voiceText && <Row icon="stt" title={t("info.voiceText")} sub={voiceTextLabel(roomAuto(room.roomId))}
+            onClick={(e) => menu(e, voiceTextItems(room, () => voiceTextChanged((n) => n + 1)))} />}
           {!space && (enc
             ? <Row icon="lock" title={t("info.e2eeOn")} sub={dm ? t("info.e2eeOnDm") : t("info.e2eeOnHint")} onClick={() => nav.push({ kind: "tech" })} />
             : <Row icon="lock" title={t("info.e2eeOff")} sub={t("info.e2eeOffHint")} onClick={() => nav.push({ kind: "tech" })} />)}
