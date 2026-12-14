@@ -483,6 +483,8 @@ export async function logout() {
   if (current) localStorage.removeItem(`panbeh.outbox:${current.userId}`); // sendQueue.ts
   if (current) clearSnapshot(current.userId);
   if (current) indexedDB.deleteDatabase(`panbeh-search:${current.userId}`); // searchIndex.ts's local message index
+  if (current) indexedDB.deleteDatabase(`panbeh-voicetext:${current.userId}`); // voiceTextStore.ts: voice messages' text
+  if (current) localStorage.removeItem(`panbeh.voiceTextRooms:${current.userId}`); // voiceTextStore.ts: chats that turn voice into text
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
   setSessions(left);
   if (left.length) localStorage.setItem(ACTIVE_KEY, left[0].userId); else localStorage.removeItem(ACTIVE_KEY);
@@ -510,10 +512,11 @@ export async function logoutAll() {
   for (const s of others) {
     const db = dbNames(s);
     // best effort, as in logout(): a blocked delete stays pending
-    for (const n of [`matrix-js-sdk:${db.sync}`, `${db.crypto}::matrix-sdk-crypto`, `${db.crypto}::matrix-sdk-crypto-meta`, `panbeh-search:${s.userId}`, historyName(s.userId)]) indexedDB.deleteDatabase(n);
+    for (const n of [`matrix-js-sdk:${db.sync}`, `${db.crypto}::matrix-sdk-crypto`, `${db.crypto}::matrix-sdk-crypto-meta`, `panbeh-search:${s.userId}`, `panbeh-voicetext:${s.userId}`, historyName(s.userId)]) indexedDB.deleteDatabase(n);
     localStorage.removeItem(`panbeh.drafts:${s.userId}`);
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);
+    localStorage.removeItem(`panbeh.voiceTextRooms:${s.userId}`);
     clearSnapshot(s.userId);
   }
   await logout();
