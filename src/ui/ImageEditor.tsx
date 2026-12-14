@@ -6,6 +6,7 @@ import { pushBack } from "../back.ts";
 import { num, textDir } from "../logic.ts";
 import { mediaUrl } from "../matrix.ts";
 import { emojiUrl } from "../jsx/jsx-runtime.ts";
+import { fallbackUrl } from "../emojiCore.ts";
 import { confirmDialog } from "./dialog.tsx";
 import { toast } from "./common.tsx";
 import { EmojiPanel } from "./Emoji.tsx";
@@ -690,6 +691,16 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
     commit({ ...s, objects: [...s.objects, o] });
     select(o);
   }
+  /** An emoji as a sticker: the big picture from jsDelivr if it comes in 3s, else the app's own (offline, or jsDelivr
+      filtered: its request hangs, and the sticker never came), else the system's emoji. */
+  async function addEmoji(u: string) {
+    setPanel(false);
+    for (const src of [emojiUrl(u, true), emojiUrl(u), fallbackUrl(u)]) {
+      const img = image(src);
+      const ok = await Promise.race([img.decode().then(() => !!img.naturalWidth, () => false), new Promise<false>((r) => setTimeout(r, 3000, false))]);
+      if (ok) return addSticker(src);
+    }
+  }
   function addCustom(e: { url: string }) {
     const u = mediaUrl({ url: e.url });
     if (u) void u.then(addSticker, () => toast(t("edit.cantOpen")));
@@ -950,7 +961,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
       </div>
       {panel && (
         <div className="ie-emoji">
-          <EmojiPanel room={room} onClose={() => setPanel(false)} onEmoji={(u, custom) => (custom ? addCustom(custom.img) : void addSticker(emojiUrl(u, true)))}
+          <EmojiPanel room={room} onClose={() => setPanel(false)} onEmoji={(u, custom) => (custom ? addCustom(custom.img) : void addEmoji(u))}
             stickers={{ onPick: addCustom }} />
         </div>
       )}
