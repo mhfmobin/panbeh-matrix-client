@@ -346,7 +346,7 @@ export function RoomDetails({ room, onLeave }: { room: Room; onLeave: () => void
   };
 
   const name = (id: string) => room.getMember(id)?.name ?? id;
-  const val = (v: ReactNode, ltr?: boolean) => <em className="muted" dir={ltr ? "ltr" : undefined}>{v}</em>;
+  const val = (v: ReactNode, dir?: "ltr" | "auto") => <em className="muted" dir={dir}>{v}</em>;
   return (
     <>
       <div className="ti-card">
@@ -354,10 +354,10 @@ export function RoomDetails({ room, onLeave }: { room: Room; onLeave: () => void
           <button className="icon-btn" title={t("common.copy")} aria-label={t("admin.copyId")}
             onClick={() => copyText(room.roomId).then(() => toast(t("msg.copied")), () => alertDialog(t("admin.copyFailed")))}><Icon name="copy" size={18} /></button>
         } />
-        <Row title={t("admin.version")} end={val(<>{v}{rv?.available[v] === "unstable" && " " + t("admin.unstable")}</>, true)} />
-        {creators.length > 0 && <Row title={t("admin.creator")} end={val(creators.map(name).join(t("list.sep")))} />}
+        <Row title={t("admin.version")} end={val(<>{v}{rv?.available[v] === "unstable" && " " + t("admin.unstable")}</>, "ltr")} />
+        {creators.length > 0 && <Row title={t("admin.creator")} end={val(creators.map(name).join(t("list.sep")), "auto")} />}
         {create && <Row title={t("admin.created")} end={val(stamp(create.getTs()))} />}
-        {!room.isSpaceRoom() && <Row title={t("new.e2ee")} end={val(enc ?? t("common.off"), !!enc)} />}
+        {!room.isSpaceRoom() && <Row title={t("new.e2ee")} end={val(enc ?? t("common.off"), enc ? "ltr" : undefined)} />}
       </div>
       {(old || target) && (
         <div className="ti-card">

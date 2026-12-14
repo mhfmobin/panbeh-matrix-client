@@ -108,7 +108,13 @@ export function BottomSheet({ label, title, onClose, children }: { label: string
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // a menu or dialog opened over the sheet (role menu, confirm) takes this Esc / Android back
+      const open = [...document.querySelectorAll("[role=dialog], [role=menu], [role=listbox]")].filter((el) => !el.closest(".closing"));
+      if (open[open.length - 1] !== ref.current) return;
+      e.preventDefault(); e.stopPropagation(); close();
+    };
     addEventListener("keydown", onKey, true); // before the page stack's own Esc handler
     return () => removeEventListener("keydown", onKey, true);
   }, [close]);
