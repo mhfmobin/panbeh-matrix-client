@@ -6,7 +6,7 @@
 const SCREENS = ".sidebar, .main, .ti-stack, .ti-page, .thread-panel";
 let watching = false;
 
-const sliding = () => document.getAnimations().filter((a) => a.playState === "running"
+export const sliding = () => document.getAnimations().filter((a) => a.playState === "running"
   && ((a.effect as KeyframeEffect | null)?.target as Element | null)?.matches(SCREENS));
 
 // a canceled one (a screen closed mid-slide, an element removed) rejects `finished`: allSettled waits for those too

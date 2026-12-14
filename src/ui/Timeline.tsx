@@ -90,6 +90,35 @@ async function openWindow(room: Room, id: string) {
   return tl;
 }
 
+/** The history around an event is already loaded, away from the live end. */
+const heldAround = (room: Room, id: string) => {
+  const tl = room.getUnfilteredTimelineSet().getTimelineForEvent(id);
+  return !!tl && tl !== room.getLiveTimeline();
+};
+
+/** What a chat will open on that isn't loaded yet (warm.ts loads it ahead of the tap): its saved spot, its unread line with
+ *  a little above it, or a screenful at the bottom. null: it can open at once. */
+export function openingWork(room: Room, full: number): (() => Promise<unknown>) | null {
+  const live = room.getLiveTimeline(), events = live.getEvents();
+  const older = live.getPaginationToken(EventTimeline.BACKWARDS) ? async () => {
+    await client.paginateEventTimeline(live, { backwards: true, limit: 20 });
+    await Promise.all(live.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
+  } : null;
+  const spot = getResume(me(), room.roomId)?.id;
+  if (spot) { // as reopening there needs it: 40 events above the spot, or (further back) the history around it
+    const at = events.findIndex((e) => e.getId() === spot);
+    if (at >= 40 || (at < 0 && heldAround(room, spot))) return null;
+    return at >= 0 ? older : () => openWindow(room, spot);
+  }
+  if (unreadAfterRead(events, -1)) {
+    const read = readIndex(room, events), point = readPoint(room).receipt ?? readPoint(room).marker;
+    // read further back than what's loaded: the history around it, which the chat then finds already there
+    if (read < 0 && point) return heldAround(room, point) ? null : () => openWindow(room, point);
+    if (read >= 0 && read < 5 && unreadAfterRead(events, read)) return older; // the line at the very top takes long to place
+  }
+  return events.filter(shown).length < full ? older : null;
+}
+
 /** Scrolls to an event, opening the history around it if it isn't loaded; false if it can't be found. */
 export type Jumper = (eventId: string, maxPages?: number) => Promise<boolean>;
 // peek: built off-screen before the chat is open (main.tsx), or sliding away after it closed: nobody is reading it
@@ -234,7 +263,8 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
         // above so none arrives while the list settles; only a spot further back opens as a window
         const live = room.getLiveTimeline();
         const above = () => live.getEvents().findIndex((e) => e.getId() === resume);
-        for (let i = 0; i < 5 && above() < 40 && live.getPaginationToken(EventTimeline.BACKWARDS); i++) {
+        // (the history around it already loaded, warm.ts: nothing to page)
+        for (let i = 0; i < 5 && !heldAround(room, resume) && above() < 40 && live.getPaginationToken(EventTimeline.BACKWARDS); i++) {
           if (!(await client.paginateEventTimeline(live, { backwards: true, limit: 100 }).catch(() => false))) break;
         }
         await Promise.all(live.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));

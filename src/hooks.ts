@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, type MatrixEvent } from "matrix-js-sdk";
+import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, MatrixEvent } from "matrix-js-sdk";
 import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, whenSynced, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
 import { applyFolderOrder, BASE_FOLDERS, byListOrder, type Folder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
 import { snapRow, type SnapRow } from "./listSnapshot.ts";
@@ -136,6 +136,16 @@ const ROOM_LIST_EVENTS = [
   RoomEvent.Tags, RoomEvent.AccountData, // pin/archive, marked unread
 ];
 
+/** History paged in above a chat's last message changes nothing in the list, and it arrives event by event, each one
+ *  redrawing the whole list: stutter while chats load ahead (warm.ts) or page back. Timeline passes (event, room,
+ *  toStartOfTimeline), a decryption only the event. */
+function listSees(e?: unknown, _room?: unknown, toStart?: unknown) {
+  if (toStart === true) return false;
+  if (!(e instanceof MatrixEvent) || !e.isEncrypted()) return true; // receipts and state carry no comparable time
+  const room = client.getRoom(e.getRoomId()), last = room && lastMessage(room);
+  return !last || e.getTs() >= last.getTs();
+}
+
 /** kept: the row as last saved (listSnapshot.ts), standing in for a last message that's decrypting again or not found yet. */
 export type RoomRow = RoomInfo & { room: Room; last?: MatrixEvent; ts: number; invite: boolean; pinned: boolean; draft?: Draft; kept?: SnapRow };
 
@@ -147,14 +157,14 @@ const topSpaces = (joined: Room[]) => {
 
 /** The folder tabs, in the saved order: the built-in ones, then each joined top-level space. */
 export function useFolders(): Folder[] {
-  useTick(client, ROOM_LIST_EVENTS); // not useRooms: that builds every row, and the list already does
+  useTick(client, ROOM_LIST_EVENTS, listSees); // not useRooms: that builds every row, and the list already does
   const spaces = topSpaces(client.getVisibleRooms().filter((r) => r.isSpaceRoom() && r.getMyMembership() === "join"));
   const [order] = useFolderOrder();
   return applyFolderOrder([...BASE_FOLDERS, ...spaces.map((s) => ({ id: s.roomId, label: s.name }))], order);
 }
 
 export function useRooms() {
-  useTick(client, ROOM_LIST_EVENTS);
+  useTick(client, ROOM_LIST_EVENTS, listSees);
   useSyncExternalStore(onFound, foundVersion);
   useDrafts();
   const all = client.getVisibleRooms().filter((r) => ["join", "invite"].includes(r.getMyMembership())); // visible = minus rooms replaced by a joined upgrade
