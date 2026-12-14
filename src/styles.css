@@ -878,9 +878,9 @@ button.user-row:hover { background: var(--hover); }
 .sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
 .sched-view .row { width: 100%; flex: none; }
 .sched-view .pill.sched-empty { margin: auto; }
-.switch-row, .select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
 .switch-row span { display: grid; }
-.switch-row small, .select-row { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.switch-row small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 /* min-width: 0 so a long option can't push the sheet sideways */
 .select {
   flex: 1; min-width: 0; max-width: 60%; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -915,9 +915,6 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .chip svg { color: var(--muted); }
 
 /* ---------- chat info ---------- */
-.row-actions { display: flex; gap: 8px; margin-bottom: 6px; }
-.row-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; color: var(--accent); font-weight: 500; }
-.row-actions button:hover { background: var(--hover); }
 .space-row {
   /* a list row, as wide as the chats under it */
   display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 2px 4px; padding: 10px 12px; border-radius: 12px;
@@ -1344,8 +1341,6 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 
 /* devices */
 .user-row > .device-box, .user-row > .badge { flex: none; }
-.user-row b.wrap-id { white-space: normal; overflow-wrap: anywhere; text-align: left; }
-.user-row > button.join-btn { flex: none; width: auto; min-height: 32px; padding: 0 14px; font-size: calc(13px * var(--text-scale)); }
 .user-row > span.reacted-key { flex: none; display: block; font-size: 22px; }
 .reacted-tabs { margin-bottom: 8px; overflow-x: auto; }
 .reacted-tabs button { flex: none; padding: 0 12px; }
@@ -1459,6 +1454,7 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .chat-menu {
   position: fixed; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--panel);
   box-shadow: 0 6px 30px rgba(0, 0, 0, 0.22); animation: pop 0.14s ease-out;
+  will-change: transform; /* keeps its layer after the pop: dropping it redrew the menu once (an Android flash) */
 }
 .chat-menu button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 9px 12px; border-radius: 10px; font-weight: 500; text-align: start; }
 .chat-menu button:focus-visible { background: var(--hover); outline: none; }
@@ -1478,7 +1474,6 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 }
 .react-picker .emoji-panel { position: fixed; top: var(--top); left: var(--left); bottom: auto; width: min(360px, calc(100vw - 32px)); height: min(380px, calc(100vh - 16px)); } /* under the button that opened it */
 .over-sheet .menu-backdrop, .over-sheet .emoji-panel { z-index: 46; } /* opened from settings */
-button.select-row { width: 100%; }
 .quick-emoji { font-size: 24px; line-height: 1; color: var(--text); }
 .emoji-panel .muted { margin: 0; padding: 16px; text-align: center; }
 .emoji-search { flex: none; width: 100%; padding: 8px 14px; border: 0; outline: none; border-radius: 999px; background: var(--hover); }
@@ -1602,10 +1597,7 @@ img.tint {
 .lp-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .link-preview img { flex: none; width: 72px; height: 72px; border-radius: 6px; object-fit: cover; align-self: center; }
 /* ---------- room admin ---------- */
-.admin { display: grid; gap: 6px; margin-top: 8px; }
-.row-actions button.warn { color: #e53935; }
 .icon-btn.accent { color: var(--accent); }
-.alias-input button { padding: 8px 12px; border-radius: 10px; color: var(--accent); font-weight: 500; }
 .upgraded { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: calc(14px * var(--text-scale)); text-align: center; }
 .upgraded button.primary { width: auto; margin: 0; padding: 0 16px; }
 .predecessor { flex: none; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--accent); font-size: calc(14px * var(--text-scale)); }
@@ -1941,6 +1933,7 @@ img.tint {
 .emoji-dock .emoji-panel, .emoji-dock .emoji-panel.closing { top: 8px; bottom: auto; inset-inline: 0; width: auto; height: calc(var(--emoji-h) - 8px); animation: none; }
 @media (max-width: 700px) {
   .chat-menu-backdrop.closing > .select-menu { animation: sheet-down 0.18s ease-in forwards; }
+  .chat-menu-backdrop.select-backdrop.closing { animation: none; background: transparent; transition: background 0.18s ease-in; } /* not the backdrop's opacity: the sheet slides away solid */
 }
 
 /* lightbox */
@@ -2281,7 +2274,7 @@ img.tint {
 
 /* cards and rows */
 .ti-card { margin: 12px 12px 0; padding: 6px 0; border-radius: 18px; overflow: hidden; background: var(--panel); }
-.ti-card > h3, .ti-body h3 { margin: 8px 20px 4px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
+.ti-card > h3 { margin: 8px 20px 4px; font-size: calc(14px * var(--text-scale)); font-weight: 600; color: var(--accent); }
 .ti-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 56px; padding: 8px 20px; text-align: start; transition: background var(--dur-fast); }
 .ti-row > svg:first-child { flex: none; color: var(--muted); }
 .ti-row > span { flex: 1; min-width: 0; display: grid; }
@@ -2293,7 +2286,8 @@ img.tint {
 .ti-row.ti-ok b, .ti-row.ti-ok > svg:first-child { color: var(--online); }
 .ti-row.accent, .ti-row.accent > svg:first-child { color: var(--accent); }
 .ti-row > .ti-end { flex: none; display: grid; color: var(--accent); }
-.ti-row .small-btn { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 600; }
+.ti-row > :is(.av-wrap, .device-box) { flex: none; }
+:is(.ti-row, .ti-child) .small-btn { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .ti-row p.topic { margin: 0; white-space: pre-line; }
 .ti-row b > bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
 /* Telegram: the info cards (about the chat or person) show value over label with no leading icon; end buttons stay */
@@ -2304,8 +2298,6 @@ img.tint {
 .ti-note { margin: 0; padding: 6px 20px 10px; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 .ti-empty { padding: 32px 20px; color: var(--muted); text-align: center; }
 .ti-gap { height: calc(24px + env(safe-area-inset-bottom)); }
-.ti-body { margin: 12px 12px 0; padding: 8px 12px; border-radius: 18px; background: var(--panel); }
-.ti-body:has(> :first-child.form), .ti-body > .form { padding-inline: 8px; }
 .ti-list { padding-inline: 12px; }
 /* Telegram: a tab's list is one card; rows are flush, dividers inset 16px on both sides */
 .ti-panel .ti-list { margin: 0 12px 8px; padding: 4px 0; border-radius: 18px; background: var(--panel); }
@@ -2314,7 +2306,7 @@ img.tint {
 .ti-panel .ti-list > h3 { margin: 8px 16px 4px; }
 .ti-panel .ti-list > .ti-empty { padding-block: 24px; }
 /* the role as a tinted pill at the end; "online" in accent */
-.ti-page .member-row > em:not(.muted) {
+.ti-page .user-row.member-row > em:not(.muted) {
   flex: none; padding: 3px 10px; border-radius: 999px; font-style: normal; font-size: calc(13px * var(--text-scale));
   color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
@@ -2325,7 +2317,6 @@ img.tint {
 .av-wrap > i { position: absolute; inset-block-end: 1px; inset-inline-end: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--online, #2fb35a); box-shadow: 0 0 0 2px var(--panel); }
 .ti-search { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 0 14px; height: 40px; border-radius: 20px; background: var(--panel); color: var(--muted); }
 .ti-search input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; outline: none; color: var(--text); font-size: max(16px, calc(15px * var(--text-scale))); }
-.ti-child .join-btn { flex: none; padding: 5px 14px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; }
 
 /* tabs: the chat list's pill tabs (.folders), sticky under the header pills; the chosen tab's filled pill slides (useSlider: --px/--pw) */
 .ti-tabs {
@@ -2366,10 +2357,6 @@ img.tint {
 .ti-field input:focus, .ti-field textarea:focus { border-color: var(--accent); }
 .ti-field > span { position: absolute; top: 4px; inset-inline-start: 20px; color: var(--muted); font-size: calc(12.5px * var(--text-scale)); }
 .ti-field:focus-within > span { color: var(--accent); }
-.ti-radio { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--muted); border-radius: 50%; }
-.ti-radio.on { border-color: var(--accent); }
-.ti-radio.on::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-.ti-body .ti-row { padding-inline: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ti-stack, .ti-stack.closing, .ti-page + .ti-page, .ti-page.closing, .ti-panel.slide-l, .ti-panel.slide-r { animation: none; }
@@ -2447,6 +2434,7 @@ img.tint {
 .st-sub .ti-row:not(.ti-red, .ti-bad, .ti-ok, .accent) > svg:first-child { color: var(--text); }
 .st-sub .ti-row:disabled, .st-sub .ti-row.off { opacity: 0.5; }
 .st-sub .ti-row > span > small { overflow-wrap: anywhere; }
+.st-sub .ti-row > em { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow-wrap: anywhere; text-align: end; } /* a long value (an MXID creator) wraps instead of crushing the label */
 .st-sub .ti-row .row-btn { padding-inline: 8px; }
 .st-sub .ti-row .avatar { flex: none; }
 .ti-bar:not(.plain) > .ti-ends .st-save { width: auto; color: var(--accent); min-width: 48px; padding: 0 18px; font-size: calc(15px * var(--text-scale)); font-weight: 600; }
@@ -2514,12 +2502,18 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .ti-row > .st-rd { color: #fff; }
 .st-dev > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
 .st-dev > span > small { text-align: start; }
-.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.4); touch-action: auto; animation: fade 0.2s ease-out; }
+.st-dev-backdrop { display: flex; align-items: flex-end; justify-content: center; touch-action: auto; }
+/* the shade fades on its own layer: an opacity on the backdrop would make the rising sheet see-through too */
+.st-dev-backdrop::before { content: ""; position: absolute; z-index: -1; inset: 0; background: rgb(0 0 0 / 0.4); animation: fade 0.2s ease-out; }
 .st-sheet { width: min(420px, 100%); max-height: 90%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 10px 0 calc(24px + env(safe-area-inset-bottom)); animation: sheet-rise 0.22s var(--ease-out); outline: none; }
 /* the shade fades in as the sheet rises, solid, from the bottom edge: the close (sheet-down + fade-out) in reverse, no dark flash first */
 @keyframes sheet-rise { from { transform: translateY(100%); } }
 .st-dev-backdrop.closing > .st-sheet { animation: sheet-down 0.18s ease-in forwards; }
+.st-dev-backdrop.closing { animation: none; } /* only the shade fades out; the sheet slides away solid */
+.st-dev-backdrop.closing::before { animation: fade-out 0.18s ease-in forwards; }
 .st-sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 10px; }
+.st-sheet > .search { margin: 0 16px 8px; }
+.st-sheet .ti-row > span > small { text-align: var(--start); overflow-wrap: anywhere; }
 .st-sheet .ti-row { min-height: 48px; }
 .st-sheet .ti-row > em { color: var(--text); min-width: 0; overflow-wrap: anywhere; text-align: end; }
 .st-dh { display: flex; align-items: center; gap: 14px; padding: 6px 20px 10px; }
@@ -2636,7 +2630,6 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .ti-card.lift { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3); position: relative; z-index: 3; }
 
 /* chat info > packs: each pack and the "new pack" rows are cards of their own, not rows inside the page card */
-.ti-body:has(> .pk-room) { margin: 0; padding: 0; background: none; border-radius: 0; }
 .pk-room .ti-row { position: relative; padding-inline: 20px; }
 .pk-room .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; }
 /* pack names sit on their own script's side of the row */

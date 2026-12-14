@@ -5,8 +5,11 @@ import { addToSpace, client, removeFromSpace, spaceChildren } from "../matrix.ts
 import { usePromise, useTick } from "../hooks.ts";
 import { aliasLocalpart, HISTORY, JOIN_RULES, levelAt, levelOptions, normalize, num, roleLabel, stamp, supportsKnock, supportsKnockRestricted, supportsRestricted, upgradeTarget, withLevel, type PowerLevels } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { Avatar, ContextMenu, copyText, errText, me, Select, Sheet, toast } from "./common.tsx";
+import { Avatar, ContextMenu, copyText, errText, me, toast } from "./common.tsx";
 import { useLongPress } from "./useLongPress.ts";
+import { BottomSheet, Row } from "./InfoFrame.tsx";
+import { SearchPill } from "./People.tsx";
+import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 
 const STATE = [RoomStateEvent.Events, RoomStateEvent.Members];
@@ -66,30 +69,6 @@ export function memberOps(room: Room, userId: string) {
   };
 }
 
-/** Admin actions on someone I outrank, in their profile; nothing otherwise. */
-export function MemberAdmin({ room, userId }: { room: Room; userId: string }) {
-  useTick(client, STATE);
-  const [busy, act] = useAct();
-  const ops = memberOps(room, userId);
-  if (!ops) return null;
-  return (
-    <div className="admin">
-      <h3>{t("admin.title")}</h3>
-      {ops.mayRole && (
-        <label className="select-row">{t("admin.role")}
-          <Select value={ops.theirs} disabled={busy} options={ops.roles} onChange={(l) => act(() => ops.setRole(l))} />
-        </label>
-      )}
-      <div className="row-actions">
-        {ops.mayKick && <button className="warn" disabled={busy} onClick={() => act(ops.kick)}>{ops.membership === "invite" ? t("admin.revoke") : t("admin.kick")}</button>}
-        {ops.mayBan && (ops.membership === "ban"
-          ? <button disabled={busy} onClick={() => act(ops.unban)}>{t("admin.unbanHere")}</button>
-          : <button className="warn" disabled={busy} onClick={() => act(ops.ban)}>{t("admin.banHere")}</button>)}
-      </div>
-    </div>
-  );
-}
-
 /** The same actions as a long-press / right-click menu. */
 function MemberMenu({ room, userId, x, y, onClose, onProfile }: { room: Room; userId: string; x: number; y: number; onClose: () => void; onProfile: () => void }) {
   const ops = memberOps(room, userId);
@@ -112,18 +91,19 @@ function MemberMenu({ room, userId, x, y, onClose, onProfile }: { room: Room; us
 }
 
 /** A member in a list: tap = profile (or the menu, with `tapMenu`), long-press / right-click = admin menu when I have any. */
-export function MemberRow({ room, m, sub, onUser, tapMenu, online }: { room: Room; m: RoomMember; sub?: ReactNode; onUser: (id: string) => void; tapMenu?: boolean; online?: boolean }) {
+export function MemberRow({ room, m, sub, onUser, tapMenu, online, card, end }: { room: Room; m: RoomMember; sub?: ReactNode; onUser: (id: string) => void; tapMenu?: boolean; online?: boolean;
+  /** a card row (`ti-row`) instead of a list row; `end` replaces the role */ card?: boolean; end?: ReactNode }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const ops = memberOps(room, m.userId);
   const { click, handlers } = useLongPress(ops ? (x, y) => setMenu({ x, y }) : undefined);
   const role = roleLabel(m.powerLevel);
   return (
     <>
-      <button className="user-row member-row" {...handlers}
+      <button className={(card ? "ti-row" : "user-row") + " member-row"} {...handlers}
         onClick={tapMenu && ops ? (e) => setMenu({ x: e.clientX, y: e.clientY }) : click(() => onUser(m.userId))}>
         <span className="av-wrap"><Avatar mxc={m.getMxcAvatarUrl()} name={m.name} id={m.userId} size={42} />{online && <i aria-hidden />}</span>
         <span><b>{m.name}</b>{sub}</span>
-        {m.membership === "invite" ? <em className="muted">{t("admin.invited")}</em> : role && <em>{role}</em>}
+        {end !== undefined ? end : m.membership === "invite" ? <em className="muted">{t("admin.invited")}</em> : role && <em>{role}</em>}
       </button>
       {menu && <MemberMenu room={room} userId={m.userId} {...menu} onClose={() => setMenu(null)} onProfile={() => onUser(m.userId)} />}
     </>
@@ -155,16 +135,25 @@ export function KnockRequests({ room, onUser }: { room: Room; onUser: (id: strin
 
 export function BannedList({ room, onUser }: { room: Room; onUser: (id: string) => void }) {
   useTick(client, STATE);
+  const [busy, act] = useAct();
   const banned = room.getMembersWithMembership("ban");
   if (!banned.length) return null;
+  const unban = (e: React.SyntheticEvent, fn: () => Promise<unknown>) => { e.stopPropagation(); if (!busy) act(fn); };
   return (
-    <>
+    <div className="ti-card">
       <h3>{t("admin.banned", { count: banned.length })}</h3>
-      {banned.map((m) => (
-        <MemberRow key={m.userId} room={room} m={m} onUser={onUser}
-          sub={<small>{m.events.member?.getContent().reason || <bdi dir="ltr">{m.userId}</bdi>}</small>} />
-      ))}
-    </>
+      {banned.map((m) => {
+        const ops = memberOps(room, m.userId);
+        return (
+          <MemberRow key={m.userId} card room={room} m={m} onUser={onUser}
+            sub={<small>{m.events.member?.getContent().reason || <bdi dir="ltr">{m.userId}</bdi>}</small>}
+            end={ops?.mayBan ? (
+              <em role="button" tabIndex={0} aria-disabled={busy} onClick={(e) => unban(e, ops.unban)}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && unban(e, ops.unban)}>{t("admin.unban")}</em>
+            ) : null} />
+        );
+      })}
+    </div>
   );
 }
 
@@ -215,19 +204,19 @@ export function Admins({ room, onUser }: { room: Room; onUser: (id: string) => v
   const admins = adminsOf(room);
   const others = room.getMembers().filter((m) => m.membership === "join" && !admins.includes(m) && m.userId !== me()
     && normalize(m.name + " " + m.userId).includes(normalize(q.trim())));
+  const mayAdd = room.currentState.maySendStateEvent(EventType.RoomPowerLevels, me());
   return (
     <>
-      {admins.map((m) => <MemberRow key={m.userId} room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
-      <div className="row-actions"><button onClick={() => setAdding(true)}><Icon name="plus" /> {t("admin.addAdmin")}</button></div>
+      <div className="ti-card">
+        {mayAdd && <Row icon="plus" className="accent" title={t("admin.addAdmin")} onClick={() => setAdding(true)} />}
+        {admins.map((m) => <MemberRow key={m.userId} card room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
+      </div>
       {adding && (
-        <Sheet title={t("admin.addAdmin")} onClose={() => setAdding(false)}>
-          <label className="search">
-            <Icon name="search" size={16} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("info.searchMembers")} aria-label={t("info.searchMembers")} autoFocus />
-          </label>
-          {others.length === 0 && <p className="muted">{t("admin.noOthers")}</p>}
-          {others.map((m) => <MemberRow key={m.userId} room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
-        </Sheet>
+        <BottomSheet label={t("admin.addAdmin")} title={t("admin.addAdmin")} onClose={() => setAdding(false)}>
+          <SearchPill value={q} onChange={setQ} placeholder={t("info.searchMembers")} autoFocus />
+          {others.length === 0 && <p className="ti-note">{t("admin.noOthers")}</p>}
+          {others.map((m) => <MemberRow key={m.userId} card room={room} m={m} onUser={onUser} tapMenu sub={<small dir="ltr">{m.userId}</small>} />)}
+        </BottomSheet>
       )}
     </>
   );
@@ -260,18 +249,14 @@ export function Permissions({ room }: { room: Room }) {
   const set = (keys: string[], l: number) =>
     act(() => client.sendStateEvent(room.roomId, EventType.RoomPowerLevels, keys.reduce((c, k) => withLevel(c, k, l), levels(room)) as never, ""));
   return (
-    <div className="form">
+    <Card hint={t("admin.permsNote")}>
       {(room.isSpaceRoom() ? SPACE_PERMS : PERMS).map(([label, keys]) => {
         const cur = levelAt(pl, keys[0]);
         // the server refuses changing a setting that's above my own level
         const locked = keys.some((k) => levelAt(pl, k) > mine);
-        return (
-          <label key={label} className="select-row">{label}
-            <Select value={cur} disabled={busy || locked} options={levelOptions(WHO, mine, cur)} onChange={(l) => set(keys, l)} />
-          </label>
-        );
+        return <SelectRow key={label} title={label} value={cur} disabled={busy || locked} options={levelOptions(WHO, mine, cur)} onChange={(l) => set(keys, l)} />;
       })}
-    </div>
+    </Card>
   );
 }
 
@@ -301,25 +286,28 @@ export function Address({ room }: { room: Room }) {
 
   return (
     <>
-      <h3>{t("admin.address")}</h3>
-      {alias ? (
-        <div className="user-row">
-          <span className="device-box"><Icon name="link" /></span>
-          <span><b dir="ltr">{alias}</b></span>
-          <button className="icon-btn" disabled={busy} title={t("admin.removeAddress")} aria-label={t("admin.removeAddress")} onClick={() => confirmDialog(t("admin.removeAddressQ"), { danger: true }).then((y) => y && act(remove))}><Icon name="trash" size={18} /></button>
-        </div>
-      ) : (
-        <form className="alias-input" dir="ltr" onSubmit={(e) => { e.preventDefault(); act(add); }}>
-          <span>#</span>
-          <input value={lp} onChange={(e) => setLp(e.target.value.replace(/[\s:#]/g, ""))} placeholder="address" required />
-          <span>:{client.getDomain()}</span>
-          <button className="accent-btn" disabled={busy}>{t("admin.set")}</button>
-        </form>
-      )}
+      <div className="ti-card">
+        <h3>{t("admin.address")}</h3>
+        {alias ? (
+          <Row icon="link" title={<bdi dir="ltr">{alias}</bdi>} end={
+            <button className="icon-btn" disabled={busy} title={t("admin.removeAddress")} aria-label={t("admin.removeAddress")} onClick={() => confirmDialog(t("admin.removeAddressQ"), { danger: true }).then((y) => y && act(remove))}><Icon name="trash" size={18} /></button>
+          } />
+        ) : (
+          <form className="ti-row nc-alias" onSubmit={(e) => { e.preventDefault(); act(add); }}>
+            <div className="alias-input" dir="ltr">
+              <span>#</span>
+              <input value={lp} onChange={(e) => setLp(e.target.value.replace(/[\s:#]/g, ""))} placeholder="address" aria-label={t("admin.address")} required />
+              <span>:{client.getDomain()}</span>
+            </div>
+            <button className="small-btn" disabled={busy}>{t("admin.set")}</button>
+          </form>
+        )}
+      </div>
       {listed !== null && (
-        <label className="switch-row"><span>{t("admin.directory")}<small>{t("admin.directoryHint")}</small></span>
-          <input type="checkbox" role="switch" checked={listed} disabled={busy}
-            onChange={(e) => { const on = e.target.checked; act(() => client.setRoomDirectoryVisibility(room.roomId, on ? Visibility.Public : Visibility.Private), () => setListed(on)); }} /></label>
+        <Card hint={t("admin.directoryHint")}>
+          <SwitchRow title={t("admin.directory")} checked={listed} disabled={busy}
+            onChange={(on) => act(() => client.setRoomDirectoryVisibility(room.roomId, on ? Visibility.Public : Visibility.Private), () => setListed(on))} />
+        </Card>
       )}
     </>
   );
@@ -358,30 +346,26 @@ export function RoomDetails({ room, onLeave }: { room: Room; onLeave: () => void
   };
 
   const name = (id: string) => room.getMember(id)?.name ?? id;
+  const val = (v: ReactNode, dir?: "ltr" | "auto") => <em className="muted" dir={dir}>{v}</em>;
   return (
     <>
-      <div className="user-row">
-        <span><small>{t("admin.id")}</small><b dir="ltr" className="wrap-id">{room.roomId}</b></span>
-        <button className="icon-btn" title={t("common.copy")} aria-label={t("admin.copyId")}
-          onClick={() => copyText(room.roomId).then(() => toast(t("msg.copied")), () => alertDialog(t("admin.copyFailed")))}><Icon name="copy" size={18} /></button>
+      <div className="ti-card">
+        <Row title={t("admin.id")} sub={<bdi dir="ltr">{room.roomId}</bdi>} end={
+          <button className="icon-btn" title={t("common.copy")} aria-label={t("admin.copyId")}
+            onClick={() => copyText(room.roomId).then(() => toast(t("msg.copied")), () => alertDialog(t("admin.copyFailed")))}><Icon name="copy" size={18} /></button>
+        } />
+        <Row title={t("admin.version")} end={val(<>{v}{rv?.available[v] === "unstable" && " " + t("admin.unstable")}</>, "ltr")} />
+        {creators.length > 0 && <Row title={t("admin.creator")} end={val(creators.map(name).join(t("list.sep")), "auto")} />}
+        {create && <Row title={t("admin.created")} end={val(stamp(create.getTs()))} />}
+        {!room.isSpaceRoom() && <Row title={t("new.e2ee")} end={val(enc ?? t("common.off"), enc ? "ltr" : undefined)} />}
       </div>
-      <div className="user-row">
-        <span><small>{t("admin.version")}</small><b dir="ltr">{v}{rv?.available[v] === "unstable" && <em> {t("admin.unstable")}</em>}</b></span>
-      </div>
-      {creators.length > 0 && (
-        <div className="user-row"><span><small>{t("admin.creator")}</small><b>{creators.map(name).join(t("list.sep"))}</b></span></div>
+      {(old || target) && (
+        <div className="ti-card">
+          {old && <Row icon="back" title={t("admin.toOld")} onClick={() => { location.hash = old; onLeave(); }} />}
+          {target && <Row icon="arrow" className="ti-red" title={t("admin.upgrade")} disabled={busy} onClick={() => act(upgrade)} />}
+        </div>
       )}
-      {create && <div className="user-row"><span><small>{t("admin.created")}</small><b>{stamp(create.getTs())}</b></span></div>}
-      {!room.isSpaceRoom() && (
-        <div className="user-row"><span><small>{t("new.e2ee")}</small><b dir={enc ? "ltr" : undefined}>{enc ?? t("common.off")}</b></span></div>
-      )}
-      {old && <div className="row-actions"><button onClick={() => { location.hash = old; onLeave(); }}><Icon name="back" /> {t("admin.toOld")}</button></div>}
-      {target && (
-        <>
-          <p className="muted">{t("admin.oldVersionA")}<bdi dir="ltr">{target}</bdi>{t("admin.oldVersionB")}</p>
-          <div className="row-actions"><button className="warn" disabled={busy} onClick={() => act(upgrade)}>{t("admin.upgrade")}</button></div>
-        </>
-      )}
+      {target && <p className="ti-note">{t("admin.oldVersionA")}<bdi dir="ltr">{target}</bdi>{t("admin.oldVersionB")}</p>}
     </>
   );
 }

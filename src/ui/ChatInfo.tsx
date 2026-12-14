@@ -38,7 +38,8 @@ const JOIN_DESC: Record<string, string> = { public: t("joinHint.public"), invite
 const MUTE_FOR: [string, string][] = [["on", t("mute.on")], ["1", t("mute.for", { span: t("span.hours", { count: 1 }) })], ["8", t("mute.for", { span: t("span.hours", { count: 8 }) })], ["24", t("mute.for", { span: t("span.days", { count: 1 }) })], ["168", t("mute.for", { span: t("span.weeks", { count: 1 }) })], ["ever", t("mute.ever")]];
 const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["file", t("media.tabFiles")], ["link", t("media.tabLinks")], ["audio", t("media.tabAudio")]];
 
-type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" | "new-group-2" } | { kind: "user" | "common" | "pack"; id: string };
+type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" | "new-group-2" } | { kind: "user" | "common" | "pack"; id: string } | { kind: "link"; title: string; link: string; hint?: string };
+const userLink = (id: string): Pg => ({ kind: "link", title: t("profile.link"), link: matrixToLink(id) });
 type Nav = { draft?: ChatDraft; setDraft: (d: ChatDraft) => void; push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
@@ -81,6 +82,7 @@ function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; to
     <FramePage top={top} first={first} onBack={nav.back}>
       {(back) => {
         const pnav = { ...nav, back }; // the first page leaves with the whole stack (back is nav.back then)
+        if (pg.kind === "link") return <LinkSheet title={pg.title} link={pg.link} hint={pg.hint} onClose={back} frame={(title, body) => plain(pnav, title, body)} />;
         return !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} tab0={pg.tab} forward={pg.forward} />
           : pg.kind === "user" ? <UserPage userId={pg.id} room={room} nav={pnav} />
           : <SubPage pg={pg} room={room!} nav={pnav} />;
@@ -247,7 +249,6 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
   const photo = roomAvatarMxc(room);
   const pull = usePull(!!photo);
   const [menu, menuUi] = useMenu();
-  const [qr, setQr] = useState<"room" | "user" | null>(null);
   const [tab, setTab] = useState<string>(tab0 ?? (space ? "chats" : dm ? "media" : "members"));
   const [mediaOn, setMediaOn] = useState(dm || !!tab0); // the media panel mounts on first visit and then keeps what it fetched
   const search = useRef<HTMLInputElement>(null);
@@ -264,22 +265,23 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
   const showTab = (k: string) => { setTab(k); if (MEDIA_TABS.some(([m]) => m === k)) setMediaOn(true); };
   const call = (video: boolean) => { nav.leave(); startCall(room, video).catch((e) => alertDialog(errText(e))); };
   const ruleLabel = joinRules(room).label(room.getJoinRule());
+  const roomQr = () => nav.push({ kind: "link", title: space ? t("info.spaceLink") : t("info.chatLink"), link: roomLink(room), hint: JOIN_HINTS[room.getJoinRule()] });
   const voiceText = useVoiceTextAvailable() && !space;
   const [, voiceTextChanged] = useState(0);
 
   const tiles = space ? [
     room.canInvite(me()) && ["plus", t("info.inviteShort"), () => nav.push({ kind: "invite" })],
-    ["link", t("info.link"), () => setQr("room")],
+    ["link", t("info.link"), roomQr],
     ["list", t("info.addChat"), () => nav.push({ kind: "add" }), !can(EventType.SpaceChild)],
   ] : [
     [muted ? "bellOff" : "bell", muted ? t("info.unmute") : t("info.mute"), (e: React.MouseEvent) => menu(e, muteItems(room))],
     ...(dm ? [["phone", t("call.voice"), () => call(false), !sfu], ["video", t("call.video"), () => call(true), !sfu]]
       : [["phone", t("info.call"), (e: React.MouseEvent) => menu(e, <><Item icon="phone" label={t("call.voice")} onClick={() => call(false)} /><Item icon="video" label={t("call.video")} onClick={() => call(true)} /></>), !sfu]]),
     nav.onSearch && ["search", t("common.search"), nav.onSearch],
-    !dm && (room.canInvite(me()) ? ["plus", t("info.inviteShort"), () => nav.push({ kind: "invite" })] : ["link", t("info.link"), () => setQr("room")]),
+    !dm && (room.canInvite(me()) ? ["plus", t("info.inviteShort"), () => nav.push({ kind: "invite" })] : ["link", t("info.link"), roomQr]),
   ];
   const more = (e: React.MouseEvent) => menu(e, dm ? <>
-    <Item icon="link" label={t("profile.linkQr")} onClick={() => setQr("user")} />
+    <Item icon="link" label={t("profile.linkQr")} onClick={() => peer && nav.push(userLink(peer))} />
     {peer && trust?.known && !verified && <Item icon="lock" label={t("profile.verify")} onClick={() => verify(peer)} />}
     <Item icon="info" label={t("info.tech")} onClick={() => nav.push({ kind: "tech" })} />
     {peer && <Item icon="flag" danger label={client.isUserIgnored(peer) ? t("profile.unblock") : t("profile.block")} onClick={() => blockUser(peer, name)} />}
@@ -287,7 +289,7 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
   </> : <>
     {space && can(EventType.SpaceChild) && <Item icon="plus" label={t("info.addChat")} onClick={() => nav.push({ kind: "add" })} />}
     <Item icon="search" label={t("info.searchMembers")} onClick={() => { showTab("members"); setTimeout(() => search.current?.focus(), 50); }} />
-    <Item icon="link" label={space ? t("info.spaceLink") : t("info.chatLink")} onClick={() => setQr("room")} />
+    <Item icon="link" label={space ? t("info.spaceLink") : t("info.chatLink")} onClick={roomQr} />
     {canEdit(room) && <Item icon="settings" label={space ? t("info.spaceSettings") : t("info.groupSettings")} onClick={() => nav.push({ kind: "edit" })} />}
     <Item icon="info" label={t("info.tech")} onClick={() => nav.push({ kind: "tech" })} />
     <Item icon="close" danger label={space ? t("info.leaveSpace") : t("info.leaveChat")} onClick={() => leaveRoom(room, nav)} />
@@ -309,11 +311,11 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
         <Tiles list={tiles as Parameters<typeof Tiles>[0]["list"]} />
         <div className="ti-card ti-info">
           {topic && <Row icon="info" title={<p className="topic" dir="auto">{topic}</p>} sub={t("info.topic")} />}
-          {dm && peer && <IdRow id={peer} onQr={() => setQr("user")} />}
+          {dm && peer && <IdRow id={peer} onQr={() => nav.push(userLink(peer))} />}
           {dm && peer && <TrustRow userId={peer} />}
           {!dm && (
             <Row icon="link" title={<bdi dir="ltr">{room.getCanonicalAlias() ?? `matrix.to/#/${room.roomId}`}</bdi>}
-              sub={`${space ? t("info.spaceLink") : t("info.chatLink")} · ${ruleLabel}`} onClick={() => setQr("room")} end={<span className="ti-end"><Icon name="qr" /></span>} />
+              sub={`${space ? t("info.spaceLink") : t("info.chatLink")} · ${ruleLabel}`} onClick={roomQr} end={<span className="ti-end"><Icon name="qr" /></span>} />
           )}
           {!space && (roomPacks(room).length > 0 || canEditPacks(room)) && (
             <Row icon="smile" title={t("info.packs")} sub={roomPacks(room).length ? t("info.packCount", { count: roomPacks(room).length }) : t("info.makePack")} onClick={() => nav.push({ kind: "packs" })} />
@@ -342,8 +344,6 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
         </Tabs>
       </Scroll>
       {menuUi}
-      {qr === "room" && <LinkSheet title={space ? t("info.spaceLink") : t("info.chatLink")} onClose={() => setQr(null)} hint={JOIN_HINTS[room.getJoinRule()]} link={roomLink(room)} />}
-      {qr === "user" && peer && <LinkSheet title={t("profile.link")} link={matrixToLink(peer)} onClose={() => setQr(null)} />}
     </>
   );
 }
@@ -435,7 +435,8 @@ function SpaceChild({ space, id, h, mayEdit, nav }: { space: Room; id: string; h
           <small>{[(r?.isSpaceRoom() || h?.room_type === "m.space") && t("info.space1"), suggested && t("info.suggested"), joined ? t("info.joined") : h ? t("room.members", { count: h.num_joined_members }) : t("info.notMember")].filter(Boolean).join(" · ")}</small>
         </span>
         {joined ? <em className="muted"><Icon name="check" size={18} /></em>
-          : <span className="primary join-btn" role="button" onClick={(e) => { e.stopPropagation(); join(); }}>{t("invite.join")}</span>}
+          : <span className="small-btn" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); join(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); join(); } }}>{t("invite.join")}</span>}
       </button>
       {menu && (
         <ContextMenu {...menu} target=".ti-child" onClose={() => setMenu(null)}>
@@ -448,14 +449,14 @@ function SpaceChild({ space, id, h, mayEdit, nav }: { space: Room; id: string; h
 
 function CommonList({ userId, nav }: { userId: string; nav: Nav }) {
   const rooms = commonRooms(userId);
+  if (!rooms.length) return <p className="ti-empty">{t("info.noCommon")}</p>;
   return (
-    <div className="ti-list">
+    <div className="ti-card">
       {rooms.map((r) => (
-        <button key={r.roomId} className="user-row" onClick={() => { nav.leave(); location.hash = r.roomId; }}>
+        <button key={r.roomId} className="ti-row" onClick={() => { nav.leave(); location.hash = r.roomId; }}>
           <RoomAvatar room={r} size={42} /><span><b>{r.name}</b><small>{t("room.members", { count: r.getJoinedMemberCount() })}</small></span>
         </button>
       ))}
-      {!rooms.length && <p className="ti-empty">{t("info.noCommon")}</p>}
     </div>
   );
 }
@@ -471,7 +472,6 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
   const photo = p?.avatar_url ?? m?.getMxcAvatarUrl();
   const pull = usePull(!!photo);
   const [menu, menuUi] = useMenu();
-  const [qr, setQr] = useState(false);
   const other = userId !== me();
   const dm = findDM(userId), dmRoom = dm ? client.getRoom(dm) : null; // calls only in a DM they've joined: an invite can't ring
   const sfu = usePromise(useMemo(() => ourTransport(), []));
@@ -483,7 +483,7 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
   const call = (video: boolean) => { location.hash = dmRoom!.roomId; nav.leave(); startCall(dmRoom!, video).catch((e) => alertDialog(errText(e))); };
   const more = (e: React.MouseEvent) => menu(e, <>
     {trust?.known && !verified && <Item icon="lock" label={t("profile.verify")} onClick={() => verify(userId)} />}
-    <Item icon="link" label={t("profile.linkQr")} onClick={() => setQr(true)} />
+    <Item icon="link" label={t("profile.linkQr")} onClick={() => nav.push(userLink(userId))} />
     <Item icon="flag" danger label={client.isUserIgnored(userId) ? t("profile.unblock") : t("profile.block")} onClick={() => blockUser(userId, name)} />
   </>);
   const role = m && room && !isDirect(room) && m.membership === "join" ? roleLabel(m.powerLevel) ?? t("role.member") : null;
@@ -500,7 +500,7 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
           ["send", dm ? t("profile.message") : t("profile.startChat"), message],
           ["phone", t("call.voice"), () => call(false), !dmRoom || !sfu],
           ["video", t("call.video"), () => call(true), !dmRoom || !sfu],
-          ["link", t("info.link"), () => setQr(true)],
+          ["link", t("info.link"), () => nav.push(userLink(userId))],
         ]} />}
         <div className="ti-card ti-info">
           <IdRow id={userId} />
@@ -527,36 +527,37 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
         <div className="ti-gap" />
       </Scroll>
       {menuUi}
-      {qr && <LinkSheet title={t("profile.link")} link={matrixToLink(userId)} onClose={() => setQr(false)} />}
     </>
   );
 }
 
 // ---------- ✎ and the pages under it ----------
 
+/** A sub-page in the Settings frame. */
+const plain = (nav: Nav, title: string, body: ReactNode) => (
+  <>
+    <Bar nav={nav} title={title} centred />
+    <Scroll><div className="st-sub">{body}</div><div className="ti-gap" /></Scroll>
+  </>
+);
+
 function SubPage({ pg, room, nav }: { pg: Pg; room: Room; nav: Nav }) {
   const space = room.isSpaceRoom();
   const user = (id: string) => nav.push({ kind: "user", id });
-  const plain = (title: string, body: ReactNode, note?: string) => (
-    <>
-      <Bar nav={nav} title={title} plain />
-      <Scroll><div className="ti-body">{body}</div>{note && <p className="ti-note">{note}</p>}<div className="ti-gap" /></Scroll>
-    </>
-  );
   switch (pg.kind) {
     case "edit": return <EditPage room={room} nav={nav} />;
-    case "join": return plain(space ? t("info.spaceType") : t("info.groupType"), <JoinPage room={room} />);
-    case "admins": return plain(t("admin.admins"), <Admins room={room} onUser={user} />);
-    case "perms": return plain(t("admin.perms"), <Permissions room={room} />);
-    case "banned": return plain(t("info.bannedTitle"), room.getMembersWithMembership("ban").length ? <BannedList room={room} onUser={user} /> : <p className="ti-empty">{t("info.noBanned")}</p>);
-    case "tech": return plain(t("info.tech"), <RoomDetails room={room} onLeave={nav.leave} />);
-    case "packs": return plain(t("info.packs"), <RoomPacks room={room} open={(id) => nav.push({ kind: "pack", id })} />);
+    case "join": return plain(nav, space ? t("info.spaceType") : t("info.groupType"), <JoinPage room={room} />);
+    case "admins": return plain(nav, t("admin.admins"), <Admins room={room} onUser={user} />);
+    case "perms": return plain(nav, t("admin.perms"), <Permissions room={room} />);
+    case "banned": return plain(nav, t("info.bannedTitle"), room.getMembersWithMembership("ban").length ? <BannedList room={room} onUser={user} /> : <p className="ti-empty">{t("info.noBanned")}</p>);
+    case "tech": return plain(nav, t("info.tech"), <RoomDetails room={room} onLeave={nav.leave} />);
+    case "packs": return plain(nav, t("info.packs"), <RoomPacks room={room} open={(id) => nav.push({ kind: "pack", id })} />);
     case "pack": return <PackPage pack={{ roomId: room.roomId, stateKey: pg.id }} nav={nav} />;
-    case "invite": return plain(t("info.inviteTitle"), <InviteMembers room={room} onDone={nav.back} />);
+    case "invite": return plain(nav, t("info.inviteTitle"), <InviteMembers room={room} onDone={nav.back} />);
     case "new-group": return nav.draft && <MembersPage draft={nav.draft} setDraft={nav.setDraft} nav={nav} onNext={() => nav.push({ kind: "new-group-2" })} />;
     case "new-group-2": return nav.draft && <DetailsPage draft={nav.draft} setDraft={nav.setDraft} nav={nav} onEditMembers={nav.back} onDone={(id) => { nav.leave(); location.hash = id; }} />;
-    case "add": return plain(t("info.addToSpace"), <AddToSpace room={room} />);
-    case "common": return plain(t("info.common"), <CommonList userId={pg.id} nav={nav} />);
+    case "add": return plain(nav, t("info.addToSpace"), <AddToSpace room={room} />);
+    case "common": return plain(nav, t("info.common"), <CommonList userId={pg.id} nav={nav} />);
     default: return null;
   }
 }
@@ -566,15 +567,15 @@ function AddToSpace({ room }: { room: Room }) {
   // visible = minus rooms replaced by an upgrade; a space that contains this one can't go inside it: that would be a loop
   const candidates = client.getVisibleRooms().filter((r) => r.getMyMembership() === "join" && r.roomId !== room.roomId && !inSpace.has(r.roomId)
     && !(r.isSpaceRoom() && spaceRooms(r.roomId, spaceChildren).has(room.roomId)));
+  if (!candidates.length) return <p className="ti-empty">{t("info.noCandidates")}</p>;
   return (
-    <>
-      {candidates.length === 0 && <p className="ti-empty">{t("info.noCandidates")}</p>}
+    <div className="ti-card">
       {candidates.map((r) => (
-        <button key={r.roomId} className="user-row" onClick={() => run(() => addToSpace(room.roomId, r.roomId))}>
-          <RoomAvatar room={r} size={42} /><span><b>{r.name}</b></span><Icon name="plus" />
+        <button key={r.roomId} className="ti-row" onClick={() => run(() => addToSpace(room.roomId, r.roomId))}>
+          <RoomAvatar room={r} size={42} /><span><b>{r.name}</b></span><span className="ti-end"><Icon name="plus" size={20} /></span>
         </button>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -616,48 +617,50 @@ function EditPage({ room, nav }: { room: Room; nav: Nav }) {
   const banned = room.getMembersWithMembership("ban").length;
   return (
     <>
-      <Bar nav={nav} title={dm ? t("info.editChat") : space ? t("info.editSpace") : t("info.editGroup")} plain>
-        <button className="icon-btn ti-save" disabled={!dirty || busy} onClick={save} title={t("common.save")} aria-label={t("common.save")}><Icon name="check" size={24} /></button>
+      <Bar nav={nav} title={dm ? t("info.editChat") : space ? t("info.editSpace") : t("info.editGroup")} centred>
+        <button className="icon-btn st-save ti-save" disabled={!dirty || busy} onClick={save}>{t("common.save")}</button>
       </Bar>
       <Scroll>
-        <div className="ti-edit-head">
-          {can(EventType.RoomAvatar)
-            ? <button className="ti-cam" onClick={photoMenu} aria-label={t("info.setPhoto")}><RoomAvatar room={room} size={96} /><Icon name="camera" size={28} /></button>
-            : <RoomAvatar room={room} size={96} />}
-          <input ref={file} type="file" accept="image/*" hidden
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void editAvatar(f).then((a) => a && run(() => setRoomAvatar(room.roomId, a))); }} />
-        </div>
-        <div className="ti-fields">
-          <label className="ti-field">
-            <input value={name} disabled={!can(EventType.RoomName)} onChange={(e) => setName(e.target.value)} placeholder={curName ? " " : room.name} />
-            <span>{dm ? t("info.chatNameOptional") : t("info.name")}</span>
-          </label>
-          <label className="ti-field">
-            <textarea value={topic} rows={2} disabled={!can(EventType.RoomTopic)} onChange={(e) => setTopic(e.target.value)} placeholder=" " />
-            <span>{t("info.topic")}</span>
-          </label>
-        </div>
-        <div className="ti-card">
-          {!dm && (can(EventType.RoomJoinRules) || can(EventType.RoomCanonicalAlias)) && (
-            <Row icon="globe" title={space ? t("info.spaceType") : t("info.groupType")} sub={joinRules(room).label(room.getJoinRule())} onClick={() => nav.push({ kind: "join" })} />
-          )}
-          {!space && can(EventType.RoomHistoryVisibility) && <Row icon="clock" title={t("admin.historyWho")} sub={HISTORY[history] ?? history} onClick={historyMenu} />}
-          {!space && (enc ? <Row icon="lock" title={t("new.e2ee")} sub={t("info.e2eeLocked")} />
-            : can(EventType.RoomEncryption) && <Row icon="lock" title={t("new.e2ee")} sub={t("common.off")} end={<span className="small-btn">{t("info.turnOn")}</span>}
-              onClick={() => void confirmDialog(t("admin.e2eeQ"), { danger: true }).then((y) => y && run(() => client.sendStateEvent(room.roomId, EventType.RoomEncryption, { algorithm: "m.megolm.v1.aes-sha2" } as never, "")))} />)}
-          {!space && (roomPacks(room).length > 0 || canEditPacks(room)) && (
-            <Row icon="smile" title={t("info.packs")} sub={roomPacks(room).length ? t("info.packCount", { count: roomPacks(room).length }) : t("info.makePack")} onClick={() => nav.push({ kind: "packs" })} />
-          )}
-        </div>
-        {(admins || (!dm && banned > 0)) && (
-          <div className="ti-card">
-            {admins && <Row icon="shield" title={t("admin.admins")} sub={t("admin.people", { count: adminsOf(room).length })} onClick={() => nav.push({ kind: "admins" })} />}
-            {admins && <Row icon="lock" title={t("admin.perms")} sub={t("admin.permsHint")} onClick={() => nav.push({ kind: "perms" })} />}
-            {!dm && <Row icon="flag" title={t("info.bannedTitle")} sub={banned ? t("admin.people", { count: banned }) : t("info.bannedNone")} onClick={() => nav.push({ kind: "banned" })} />}
+        <div className="st-sub">
+          <div className="ti-edit-head">
+            {can(EventType.RoomAvatar)
+              ? <button className="ti-cam" onClick={photoMenu} aria-label={t("info.setPhoto")}><RoomAvatar room={room} size={96} /><Icon name="camera" size={28} /></button>
+              : <RoomAvatar room={room} size={96} />}
+            <input ref={file} type="file" accept="image/*" hidden
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void editAvatar(f).then((a) => a && run(() => setRoomAvatar(room.roomId, a))); }} />
           </div>
-        )}
-        <div className="ti-card"><Row icon="info" title={t("info.tech")} sub={t("info.techHint")} onClick={() => nav.push({ kind: "tech" })} /></div>
-        <div className="ti-card"><Row className="ti-red" title={space ? t("info.leaveSpace") : t("info.leaveChat")} onClick={() => leaveRoom(room, nav)} /></div>
+          <div className="ti-fields">
+            <label className="ti-field">
+              <input value={name} disabled={!can(EventType.RoomName)} onChange={(e) => setName(e.target.value)} placeholder={curName ? " " : room.name} />
+              <span>{dm ? t("info.chatNameOptional") : t("info.name")}</span>
+            </label>
+            <label className="ti-field">
+              <textarea value={topic} rows={2} disabled={!can(EventType.RoomTopic)} onChange={(e) => setTopic(e.target.value)} placeholder=" " />
+              <span>{t("info.topic")}</span>
+            </label>
+          </div>
+          <div className="ti-card">
+            {!dm && (can(EventType.RoomJoinRules) || can(EventType.RoomCanonicalAlias)) && (
+              <Row icon="globe" title={space ? t("info.spaceType") : t("info.groupType")} sub={joinRules(room).label(room.getJoinRule())} onClick={() => nav.push({ kind: "join" })} />
+            )}
+            {!space && can(EventType.RoomHistoryVisibility) && <Row icon="clock" title={t("admin.historyWho")} sub={HISTORY[history] ?? history} onClick={historyMenu} />}
+            {!space && (enc ? <Row icon="lock" title={t("new.e2ee")} sub={t("info.e2eeLocked")} />
+              : can(EventType.RoomEncryption) && <Row icon="lock" title={t("new.e2ee")} sub={t("common.off")} end={<span className="small-btn">{t("info.turnOn")}</span>}
+                onClick={() => void confirmDialog(t("admin.e2eeQ"), { danger: true }).then((y) => y && run(() => client.sendStateEvent(room.roomId, EventType.RoomEncryption, { algorithm: "m.megolm.v1.aes-sha2" } as never, "")))} />)}
+            {!space && (roomPacks(room).length > 0 || canEditPacks(room)) && (
+              <Row icon="smile" title={t("info.packs")} sub={roomPacks(room).length ? t("info.packCount", { count: roomPacks(room).length }) : t("info.makePack")} onClick={() => nav.push({ kind: "packs" })} />
+            )}
+          </div>
+          {(admins || (!dm && banned > 0)) && (
+            <div className="ti-card">
+              {admins && <Row icon="shield" title={t("admin.admins")} sub={t("admin.people", { count: adminsOf(room).length })} onClick={() => nav.push({ kind: "admins" })} />}
+              {admins && <Row icon="lock" title={t("admin.perms")} sub={t("admin.permsHint")} onClick={() => nav.push({ kind: "perms" })} />}
+              {!dm && <Row icon="flag" title={t("info.bannedTitle")} sub={banned ? t("admin.people", { count: banned }) : t("info.bannedNone")} onClick={() => nav.push({ kind: "banned" })} />}
+            </div>
+          )}
+          <div className="ti-card"><Row icon="info" title={t("info.tech")} sub={t("info.techHint")} onClick={() => nav.push({ kind: "tech" })} /></div>
+          <div className="ti-card"><Row className="ti-red" title={space ? t("info.leaveSpace") : t("info.leaveChat")} onClick={() => leaveRoom(room, nav)} /></div>
+        </div>
         <div className="ti-gap" />
       </Scroll>
       {menuUi}
@@ -671,14 +674,17 @@ function JoinPage({ room }: { room: Room }) {
   const can = (type: string) => room.currentState.maySendStateEvent(type, me());
   return (
     <>
-      {can(EventType.RoomJoinRules) && <>
-        <h3>{t("info.whoJoins")}</h3>
-        {j.rules.map((r) => (
-          <button key={r} className="ti-row" role="radio" aria-checked={r === j.rule} onClick={() => r !== j.rule && run(() => j.set(r))}>
-            <span className={"ti-radio" + (r === j.rule ? " on" : "")} /><span><b>{j.label(r)}</b>{JOIN_DESC[r] && <small>{JOIN_DESC[r]}</small>}</span>
-          </button>
-        ))}
-      </>}
+      {can(EventType.RoomJoinRules) && (
+        <div className="ti-card">
+          <h3>{t("info.whoJoins")}</h3>
+          {j.rules.map((r) => (
+            <label key={r} className="ti-row st-radio">
+              <input type="radio" name="join" checked={r === j.rule} onChange={() => run(() => j.set(r))} />
+              <span><b>{j.label(r)}</b>{JOIN_DESC[r] && <small>{JOIN_DESC[r]}</small>}</span>
+            </label>
+          ))}
+        </div>
+      )}
       {can(EventType.RoomCanonicalAlias) && <Address room={room} />}
     </>
   );
