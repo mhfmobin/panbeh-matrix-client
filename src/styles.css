@@ -915,9 +915,6 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .chip svg { color: var(--muted); }
 
 /* ---------- chat info ---------- */
-.row-actions { display: flex; gap: 8px; margin-bottom: 6px; }
-.row-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; color: var(--accent); font-weight: 500; }
-.row-actions button:hover { background: var(--hover); }
 .space-row {
   /* a list row, as wide as the chats under it */
   display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 2px 4px; padding: 10px 12px; border-radius: 12px;
@@ -1333,7 +1330,6 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 
 /* devices */
 .user-row > .device-box, .user-row > .badge { flex: none; }
-.user-row b.wrap-id { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .user-row > button.join-btn { flex: none; width: auto; min-height: 32px; padding: 0 14px; font-size: calc(13px * var(--text-scale)); }
 .user-row > span.reacted-key { flex: none; display: block; font-size: 22px; }
 .reacted-tabs { margin-bottom: 8px; overflow-x: auto; }
@@ -1591,7 +1587,6 @@ img.tint {
 .link-preview img { flex: none; width: 72px; height: 72px; border-radius: 6px; object-fit: cover; align-self: center; }
 /* ---------- room admin ---------- */
 .admin { display: grid; gap: 6px; margin-top: 8px; }
-.row-actions button.warn { color: #e53935; }
 .icon-btn.accent { color: var(--accent); }
 .upgraded { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: calc(14px * var(--text-scale)); text-align: center; }
 .upgraded button.primary { width: auto; margin: 0; padding: 0 16px; }

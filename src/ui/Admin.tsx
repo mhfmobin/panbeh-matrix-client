@@ -346,30 +346,26 @@ export function RoomDetails({ room, onLeave }: { room: Room; onLeave: () => void
   };
 
   const name = (id: string) => room.getMember(id)?.name ?? id;
+  const val = (v: ReactNode, ltr?: boolean) => <em className="muted" dir={ltr ? "ltr" : undefined}>{v}</em>;
   return (
     <>
-      <div className="user-row">
-        <span><small>{t("admin.id")}</small><b dir="ltr" className="wrap-id">{room.roomId}</b></span>
-        <button className="icon-btn" title={t("common.copy")} aria-label={t("admin.copyId")}
-          onClick={() => copyText(room.roomId).then(() => toast(t("msg.copied")), () => alertDialog(t("admin.copyFailed")))}><Icon name="copy" size={18} /></button>
+      <div className="ti-card">
+        <Row title={t("admin.id")} sub={<bdi dir="ltr">{room.roomId}</bdi>} end={
+          <button className="icon-btn" title={t("common.copy")} aria-label={t("admin.copyId")}
+            onClick={() => copyText(room.roomId).then(() => toast(t("msg.copied")), () => alertDialog(t("admin.copyFailed")))}><Icon name="copy" size={18} /></button>
+        } />
+        <Row title={t("admin.version")} end={val(<>{v}{rv?.available[v] === "unstable" && " " + t("admin.unstable")}</>, true)} />
+        {creators.length > 0 && <Row title={t("admin.creator")} end={val(creators.map(name).join(t("list.sep")))} />}
+        {create && <Row title={t("admin.created")} end={val(stamp(create.getTs()))} />}
+        {!room.isSpaceRoom() && <Row title={t("new.e2ee")} end={val(enc ?? t("common.off"), !!enc)} />}
       </div>
-      <div className="user-row">
-        <span><small>{t("admin.version")}</small><b dir="ltr">{v}{rv?.available[v] === "unstable" && <em> {t("admin.unstable")}</em>}</b></span>
-      </div>
-      {creators.length > 0 && (
-        <div className="user-row"><span><small>{t("admin.creator")}</small><b>{creators.map(name).join(t("list.sep"))}</b></span></div>
+      {(old || target) && (
+        <div className="ti-card">
+          {old && <Row icon="back" title={t("admin.toOld")} onClick={() => { location.hash = old; onLeave(); }} />}
+          {target && <Row icon="arrow" className="ti-red" title={t("admin.upgrade")} disabled={busy} onClick={() => act(upgrade)} />}
+        </div>
       )}
-      {create && <div className="user-row"><span><small>{t("admin.created")}</small><b>{stamp(create.getTs())}</b></span></div>}
-      {!room.isSpaceRoom() && (
-        <div className="user-row"><span><small>{t("new.e2ee")}</small><b dir={enc ? "ltr" : undefined}>{enc ?? t("common.off")}</b></span></div>
-      )}
-      {old && <div className="row-actions"><button onClick={() => { location.hash = old; onLeave(); }}><Icon name="back" /> {t("admin.toOld")}</button></div>}
-      {target && (
-        <>
-          <p className="muted">{t("admin.oldVersionA")}<bdi dir="ltr">{target}</bdi>{t("admin.oldVersionB")}</p>
-          <div className="row-actions"><button className="warn" disabled={busy} onClick={() => act(upgrade)}>{t("admin.upgrade")}</button></div>
-        </>
-      )}
+      {target && <p className="ti-note">{t("admin.oldVersionA")}<bdi dir="ltr">{target}</bdi>{t("admin.oldVersionB")}</p>}
     </>
   );
 }
