@@ -17,6 +17,7 @@ import { isDesktop, onDesktopLink } from "./desktop.ts";
 import { parseMatrixHash } from "./uri.ts";
 import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
 import { startMotionWatch } from "./motion.ts";
+import { startWarm } from "./warm.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
 import { Sidebar } from "./ui/Sidebar.tsx";
 import { loadSnapshot } from "./listSnapshot.ts";
@@ -108,6 +109,7 @@ function Shell({ started }: { started: boolean }) {
   useEffect(() => setSettingsOpener(setSettings), []);
   useEffect(() => (started ? startCalls() : undefined), [started]);
   useEffect(() => (synced ? startLastMessages() : undefined), [synced]);
+  useEffect(() => (synced ? startWarm() : undefined), [synced]); // the listed chats ready before they're tapped
   // Android call notification buttons: answering may have cold-started the app, so wait for the rooms
   useEffect(() => (synced ? onCallAction((a) => void onNativeCall(a).catch((e) => alertDialog(errText(e)))) : undefined), [synced]);
   useEffect(startBackButton, []);
