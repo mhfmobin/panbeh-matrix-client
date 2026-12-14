@@ -652,14 +652,17 @@ function JoinPage({ room }: { room: Room }) {
   const can = (type: string) => room.currentState.maySendStateEvent(type, me());
   return (
     <>
-      {can(EventType.RoomJoinRules) && <>
-        <h3>{t("info.whoJoins")}</h3>
-        {j.rules.map((r) => (
-          <button key={r} className="ti-row" role="radio" aria-checked={r === j.rule} onClick={() => r !== j.rule && run(() => j.set(r))}>
-            <span className={"ti-radio" + (r === j.rule ? " on" : "")} /><span><b>{j.label(r)}</b>{JOIN_DESC[r] && <small>{JOIN_DESC[r]}</small>}</span>
-          </button>
-        ))}
-      </>}
+      {can(EventType.RoomJoinRules) && (
+        <div className="ti-card">
+          <h3>{t("info.whoJoins")}</h3>
+          {j.rules.map((r) => (
+            <label key={r} className="ti-row st-radio">
+              <input type="radio" name="join" checked={r === j.rule} onChange={() => run(() => j.set(r))} />
+              <span><b>{j.label(r)}</b>{JOIN_DESC[r] && <small>{JOIN_DESC[r]}</small>}</span>
+            </label>
+          ))}
+        </div>
+      )}
       {can(EventType.RoomCanonicalAlias) && <Address room={room} />}
     </>
   );

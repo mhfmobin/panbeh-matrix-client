@@ -1594,7 +1594,6 @@ img.tint {
 .admin { display: grid; gap: 6px; margin-top: 8px; }
 .row-actions button.warn { color: #e53935; }
 .icon-btn.accent { color: var(--accent); }
-.alias-input button { padding: 8px 12px; border-radius: 10px; color: var(--accent); font-weight: 500; }
 .upgraded { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: calc(14px * var(--text-scale)); text-align: center; }
 .upgraded button.primary { width: auto; margin: 0; padding: 0 16px; }
 .predecessor { flex: none; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--accent); font-size: calc(14px * var(--text-scale)); }
@@ -2354,9 +2353,6 @@ img.tint {
 .ti-field input:focus, .ti-field textarea:focus { border-color: var(--accent); }
 .ti-field > span { position: absolute; top: 4px; inset-inline-start: 20px; color: var(--muted); font-size: calc(12.5px * var(--text-scale)); }
 .ti-field:focus-within > span { color: var(--accent); }
-.ti-radio { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--muted); border-radius: 50%; }
-.ti-radio.on { border-color: var(--accent); }
-.ti-radio.on::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
   .ti-stack, .ti-stack.closing, .ti-page + .ti-page, .ti-page.closing, .ti-panel.slide-l, .ti-panel.slide-r { animation: none; }

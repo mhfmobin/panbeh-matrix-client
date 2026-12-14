@@ -7,6 +7,8 @@ import { aliasLocalpart, HISTORY, JOIN_RULES, levelAt, levelOptions, normalize, 
 import { Icon } from "../icons.tsx";
 import { Avatar, ContextMenu, copyText, errText, me, Select, Sheet, toast } from "./common.tsx";
 import { useLongPress } from "./useLongPress.ts";
+import { Row } from "./InfoFrame.tsx";
+import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 
 const STATE = [RoomStateEvent.Events, RoomStateEvent.Members];
@@ -301,25 +303,28 @@ export function Address({ room }: { room: Room }) {
 
   return (
     <>
-      <h3>{t("admin.address")}</h3>
-      {alias ? (
-        <div className="user-row">
-          <span className="device-box"><Icon name="link" /></span>
-          <span><b dir="ltr">{alias}</b></span>
-          <button className="icon-btn" disabled={busy} title={t("admin.removeAddress")} aria-label={t("admin.removeAddress")} onClick={() => confirmDialog(t("admin.removeAddressQ"), { danger: true }).then((y) => y && act(remove))}><Icon name="trash" size={18} /></button>
-        </div>
-      ) : (
-        <form className="alias-input" dir="ltr" onSubmit={(e) => { e.preventDefault(); act(add); }}>
-          <span>#</span>
-          <input value={lp} onChange={(e) => setLp(e.target.value.replace(/[\s:#]/g, ""))} placeholder="address" required />
-          <span>:{client.getDomain()}</span>
-          <button className="accent-btn" disabled={busy}>{t("admin.set")}</button>
-        </form>
-      )}
+      <div className="ti-card">
+        <h3>{t("admin.address")}</h3>
+        {alias ? (
+          <Row icon="link" title={<bdi dir="ltr">{alias}</bdi>} end={
+            <button className="icon-btn" disabled={busy} title={t("admin.removeAddress")} aria-label={t("admin.removeAddress")} onClick={() => confirmDialog(t("admin.removeAddressQ"), { danger: true }).then((y) => y && act(remove))}><Icon name="trash" size={18} /></button>
+          } />
+        ) : (
+          <form className="ti-row nc-alias" onSubmit={(e) => { e.preventDefault(); act(add); }}>
+            <div className="alias-input" dir="ltr">
+              <span>#</span>
+              <input value={lp} onChange={(e) => setLp(e.target.value.replace(/[\s:#]/g, ""))} placeholder="address" aria-label={t("admin.address")} required />
+              <span>:{client.getDomain()}</span>
+            </div>
+            <button className="small-btn" disabled={busy}>{t("admin.set")}</button>
+          </form>
+        )}
+      </div>
       {listed !== null && (
-        <label className="switch-row"><span>{t("admin.directory")}<small>{t("admin.directoryHint")}</small></span>
-          <input type="checkbox" role="switch" checked={listed} disabled={busy}
-            onChange={(e) => { const on = e.target.checked; act(() => client.setRoomDirectoryVisibility(room.roomId, on ? Visibility.Public : Visibility.Private), () => setListed(on)); }} /></label>
+        <Card hint={t("admin.directoryHint")}>
+          <SwitchRow title={t("admin.directory")} checked={listed} disabled={busy}
+            onChange={(on) => act(() => client.setRoomDirectoryVisibility(room.roomId, on ? Visibility.Public : Visibility.Private), () => setListed(on))} />
+        </Card>
       )}
     </>
   );
