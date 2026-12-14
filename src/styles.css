@@ -1330,7 +1330,6 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 
 /* devices */
 .user-row > .device-box, .user-row > .badge { flex: none; }
-.user-row > button.join-btn { flex: none; width: auto; min-height: 32px; padding: 0 14px; font-size: calc(13px * var(--text-scale)); }
 .user-row > span.reacted-key { flex: none; display: block; font-size: 22px; }
 .reacted-tabs { margin-bottom: 8px; overflow-x: auto; }
 .reacted-tabs button { flex: none; padding: 0 12px; }
@@ -2276,7 +2275,7 @@ img.tint {
 .ti-row.accent, .ti-row.accent > svg:first-child { color: var(--accent); }
 .ti-row > .ti-end { flex: none; display: grid; color: var(--accent); }
 .ti-row > :is(.av-wrap, .device-box) { flex: none; }
-.ti-row .small-btn { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 600; }
+:is(.ti-row, .ti-child) .small-btn { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .ti-row p.topic { margin: 0; white-space: pre-line; }
 .ti-row b > bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: var(--start); }
 /* Telegram: the info cards (about the chat or person) show value over label with no leading icon; end buttons stay */
@@ -2306,7 +2305,6 @@ img.tint {
 .av-wrap > i { position: absolute; inset-block-end: 1px; inset-inline-end: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--online, #2fb35a); box-shadow: 0 0 0 2px var(--panel); }
 .ti-search { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 0 14px; height: 40px; border-radius: 20px; background: var(--panel); color: var(--muted); }
 .ti-search input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; outline: none; color: var(--text); font-size: max(16px, calc(15px * var(--text-scale))); }
-.ti-child .join-btn { flex: none; padding: 5px 14px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; }
 
 /* tabs: the chat list's pill tabs (.folders), sticky under the header pills; the chosen tab's filled pill slides (useSlider: --px/--pw) */
 .ti-tabs {

@@ -416,7 +416,8 @@ function SpaceChild({ space, id, h, mayEdit, nav }: { space: Room; id: string; h
           <small>{[(r?.isSpaceRoom() || h?.room_type === "m.space") && t("info.space1"), suggested && t("info.suggested"), joined ? t("info.joined") : h ? t("room.members", { count: h.num_joined_members }) : t("info.notMember")].filter(Boolean).join(" · ")}</small>
         </span>
         {joined ? <em className="muted"><Icon name="check" size={18} /></em>
-          : <span className="primary join-btn" role="button" onClick={(e) => { e.stopPropagation(); join(); }}>{t("invite.join")}</span>}
+          : <span className="small-btn" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); join(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); join(); } }}>{t("invite.join")}</span>}
       </button>
       {menu && (
         <ContextMenu {...menu} target=".ti-child" onClose={() => setMenu(null)}>
