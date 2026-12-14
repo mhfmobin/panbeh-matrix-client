@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Clip
 import { createPortal, flushSync } from "react-dom";
 import type { Room } from "matrix-js-sdk";
 import { isHeicBlob, viewable } from "../heic.ts";
+import { isSvgFile } from "../svg.ts";
+import { SVG_TYPE } from "../svgCore.ts";
 import { fmtNum, t } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import { OVERLAY, pushBack } from "../back.ts";
@@ -144,10 +146,12 @@ function Sheet({ room, onClose, files, setFiles, canSchedule, alwaysSchedule, on
     setFiles((x) => x.map((y) => (y === old ? now : y)));
     setPicks((x) => x.map((y) => (y.kind === "file" && y.file === old ? { kind: "file", file: now } : y)));
   };
-  // pickers (desktop Chrome, some Android galleries) give a HEIC no type: it would go as a file nothing can show
+  // pickers (desktop Chrome, some Android galleries) give a HEIC or an SVG no type: it would go as a file nothing can show
   useEffect(() => {
     files.forEach(async (f) => {
-      if ((!f.type || f.type === "application/octet-stream") && await isHeicBlob(f)) swap(f, new File([f], f.name, { type: "image/heic", lastModified: f.lastModified }));
+      if (f.type && f.type !== "application/octet-stream") return;
+      const type = await isHeicBlob(f) ? "image/heic" : await isSvgFile(f) ? SVG_TYPE : null;
+      if (type) swap(f, new File([f], f.name, { type, lastModified: f.lastModified }));
     });
   }, [files]);
   useEffect(() => {

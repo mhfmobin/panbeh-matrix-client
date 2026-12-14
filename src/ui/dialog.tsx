@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { pushBack } from "../back.ts";
 import { reducedMotion } from "./useDismiss.ts";
 import type { Room } from "matrix-js-sdk";
+import { isSvgFile, svgToPng } from "../svg.ts";
 
 type Opts = { ok?: string; cancel?: string; danger?: boolean; body?: ReactNode }; // body: shown instead of the text, which still names the dialog
 /** filter: applied as the user types, so disallowed characters never appear; hint: a line under the field. */
@@ -64,8 +65,9 @@ export const editable = (f: File) => /^image\/(jpeg|png|webp|bmp|avif|heic|heif)
 
 /** The photo editor, full screen: the edited file (the same one if nothing changed), or null if cancelled.
  *  avatar: a square crop shown as a circle. Loaded on first use, it stays out of the main bundle. */
-/** A picked profile or room photo, cropped square in the editor first (GIFs and SVGs as they are); null: cancelled. */
-export const editAvatar = (f: File) => (editable(f) ? editImage(f, { avatar: true }) : Promise.resolve(f));
+/** A picked profile or room photo, cropped square in the editor first (GIFs as they are; an SVG as a 512px PNG, since
+ *  many apps can't show an SVG one, or as it is if it won't draw); null: cancelled. */
+export const editAvatar = async (f: File) => (editable(f) ? editImage(f, { avatar: true }) : await isSvgFile(f) ? (await svgToPng(f, 512)) ?? f : f);
 
 export async function editImage(file: File, o: { avatar?: boolean; room?: Room; tool?: "crop" | "draw" | "adjust" } = {}): Promise<File | null> {
   const { ImageEditor } = await import("./ImageEditor.tsx");
