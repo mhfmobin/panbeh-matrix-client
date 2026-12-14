@@ -2,7 +2,8 @@ import { LOCALE, rtl, t } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type ReactNode, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { EventStatus, EventTimeline, type MatrixEvent, type Room } from "matrix-js-sdk";
-import { avatarUrl, client, historyPage, mediaUrl } from "../matrix.ts";
+import { avatarUrl, client, historyPage, mediaUrl, originalUrl } from "../matrix.ts";
+import { SVG_AUTO_MAX, isSvgContent } from "../svgCore.ts";
 import { chainOf, eventsAround, usePromise } from "../hooks.ts";
 import { albumSpan, contentLinks, fmtDuration, isGif, mediaKind, num, shouldDismiss, stamp, type MediaKind, type Msg } from "../logic.ts";
 import { captionOf } from "./Composer.tsx";
@@ -47,9 +48,11 @@ export async function pageAround(room: Room, ev: MatrixEvent, older: boolean): P
   return true;
 }
 
-/** Small preview: the sender's thumbnail if any, else a server-side one (encrypted media: the file itself). */
+/** Small preview: the sender's thumbnail if any, else a server-side one (encrypted media: the file itself). An SVG small
+ *  enough to show by itself is its own preview: a vector, sharp at any size, which no server can thumbnail. */
 export const thumbFor = (c: Content) =>
-  c.info?.thumbnail_file ? mediaUrl({ file: c.info.thumbnail_file })
+  isSvgContent(c) && !(c.info?.size > SVG_AUTO_MAX) ? mediaUrl(c)
+  : c.info?.thumbnail_file ? mediaUrl({ file: c.info.thumbnail_file })
   : c.info?.thumbnail_url ? mediaUrl({ url: c.info.thumbnail_url }, { w: 320, h: 320 })
   : c.msgtype === "m.video" ? null : mediaUrl(c, { w: 320, h: 320 });
 
@@ -120,8 +123,10 @@ export function useZoom(zoomable: boolean, onSwipe?: (dx: number) => void, onDis
   return { stage, zoom, drag, reset: () => setZoom(NO_ZOOM), moved: () => down.current.moved, handlers };
 }
 
-/** The viewer's ⋮ menu: Save, `before`, Share (only where the browser can share this very file), `after`. `url` is the loaded file; `named` names it from its type. */
-function MoreMenu({ at, url, named, before, after, onClose }: { at: { x: number; y: number }; url: string; named: (type: string) => string; before?: ReactNode; after?: ReactNode; onClose: () => void }) {
+/** The viewer's ⋮ menu: Save, `before`, Share (only where the browser can share this very file), `after`. `url` is the loaded file
+ *  (for a shown SVG, the file as it was sent); `named` names it from its type. */
+function MoreMenu({ at, url: shown, named, before, after, onClose }: { at: { x: number; y: number }; url: string; named: (type: string) => string; before?: ReactNode; after?: ReactNode; onClose: () => void }) {
+  const url = originalUrl(shown);
   // a failed fetch leaves null: no Share, and Save says why
   const file = useMemo(() => fetch(url).then((r) => r.blob()).then((b) => new File([b], named(b.type), { type: b.type })).catch((e) => { failed.current = e; return null; }), [url]);
   const failed = useRef<unknown>(null);

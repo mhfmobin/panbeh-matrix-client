@@ -1,5 +1,6 @@
 // HEIC/HEIF photos (iPhones, recent Android cameras): no engine we run in (Chromium, Android's WebView, Electron) decodes
 // them, so libheif does, as wasm, loaded the first time one turns up.
+import { svgViewable } from "./svg.ts";
 
 /** By the file's own header (its ftyp brands), not its name or stated type: pickers and other clients often give none.
  *  AVIF shares the container and browsers decode it, so it doesn't count. */
@@ -36,9 +37,9 @@ async function heicBitmap(b: Blob): Promise<ImageBitmap> {
 /** createImageBitmap that also takes HEIC. */
 export const decodeImage = async (b: Blob) => (await isHeicBlob(b) ? heicBitmap(b) : createImageBitmap(b));
 
-/** A HEIC as a JPEG anything can show; other images as they are. */
+/** A HEIC as a JPEG anything can show; an SVG cleaned and typed (svg.ts); other images as they are. */
 export async function viewable(b: Blob): Promise<Blob> {
-  if (!await isHeicBlob(b)) return b;
+  if (!await isHeicBlob(b)) return (await svgViewable(b)) ?? b;
   const bmp = await heicBitmap(b);
   const c = Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height });
   c.getContext("2d")!.drawImage(bmp, 0, 0);

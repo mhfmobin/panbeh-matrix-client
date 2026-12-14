@@ -1,11 +1,12 @@
 import { t } from "../i18n.ts";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { EventTimeline, KnownMembership, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { EventTimeline, EventType, KnownMembership, MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, isCached, isEncrypted, mediaUrl, searchOlder, searchServer } from "../matrix.ts";
 import { isMessage, usePromise } from "../hooks.ts";
 import { backfill, backfillDone, indexOn, searchIndex } from "../searchIndex.ts";
+import { cachedVoiceText, searchVoiceTexts } from "../voiceTextStore.ts";
 import { hashtagsOf, listTime, matchRange, matchRanges, mediaKind, normalize, soleHashtag, stamp, type MediaKind } from "../logic.ts";
-import { Avatar, bdi, isGroupChat, previewText, RoomAvatar, senderMember, senderName } from "./common.tsx";
+import { Avatar, bdi, isGroupChat, isVoice, previewText, RoomAvatar, senderMember, senderName } from "./common.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { Ticks } from "./Message.tsx";
 
@@ -31,8 +32,27 @@ export function scanLoaded(room: Room, term: string): MatrixEvent[] {
   return merge(evs.filter((e) => isMessage(e) && normalize(previewText(e)).includes(t)));
 }
 
+/** Voice messages whose text (voiceTextStore.ts) contains the term, newest first: the loaded message where there is one. */
+async function voiceHits(term: string, roomId?: string): Promise<MatrixEvent[]> {
+  const found = await searchVoiceTexts(term, roomId).catch(() => []);
+  return found.flatMap((v) => {
+    const loaded = client.getRoom(v.roomId)?.findEventById(v.id);
+    if (loaded) return loaded.isRedacted() ? [] : [loaded];
+    return [new MatrixEvent({
+      event_id: v.id, room_id: v.roomId, sender: v.sender, origin_server_ts: v.ts, type: EventType.RoomMessage,
+      content: { msgtype: "m.audio", body: "", "org.matrix.msc3245.voice": {}, ...(v.root && { "m.relates_to": { rel_type: "m.thread", event_id: v.root } }) }, // so it opens in its thread
+    })];
+  });
+}
+
+/** A result's line: a voice message's saved text in place of "Voice message". */
+const resultText = (ev: MatrixEvent) => {
+  const said = isVoice(ev.getContent()) && cachedVoiceText(ev.getId()!)?.text;
+  return said ? "🎤 " + said : previewText(ev);
+};
+
 function ResultRow({ ev, term, tag, onClick }: { ev: MatrixEvent; term: string; tag?: boolean; onClick: () => void }) {
-  const text = previewText(ev);
+  const text = resultText(ev);
   const hit = matchRange(text, term.trim());
   const name = senderName(ev);
   return (
@@ -141,6 +161,10 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
   const [olderFailed, setOlderFailed] = useState(false);
   useEffect(() => setOlderFailed(false), [term, room]); // a failed older page belongs to the term it failed for
   const found = useResults<{ next: string | null; total: number | null }>(term, async (t, failed) => {
+    const [r, voice] = await Promise.all([find(t, failed), voiceHits(t, room.roomId)]);
+    return voice.length ? { ...r, evs: merge([...r.evs, ...voice]) } : r; // voice messages' saved text: whichever way the chat is searched
+  }, [round], true);
+  async function find(t: string, failed: () => void) {
     // while older history is still unsearched, a hit found locally further back (a loaded thread's reply) would come
     // before the ones in between: it waits until paging reaches it
     const floor = (evs: MatrixEvent[], ts: number | undefined) => ts === undefined ? evs : evs.filter((e) => e.getTs() >= ts);
@@ -162,7 +186,7 @@ export function useChatSearch(room: Room, term: string): ChatSearch {
     // the server doesn't fold ي/ك or ZWNJ; the local scan catches loaded messages it misses
     const oldest = s.next && s.events.length ? Math.min(...s.events.map((e) => e.getTs())) : undefined;
     return { evs: merge([...s.events, ...floor(scanLoaded(room, t), oldest)]), next: s.next, total: s.total };
-  }, [round], true);
+  }
   const older = async () => {
     setPaging(true);
     setOlderFailed(false);
@@ -212,6 +236,7 @@ export function MessageResults({ term, onPick }: { term: string; onPick: (roomId
     const server = (await serverOr(searchServer(t).then((r) => r.events), failed)).filter((e) => joined.some((r) => r.roomId === e.getRoomId()));
     const local = joined.filter((r) => !r.isSpaceRoom() && isEncrypted(r)).flatMap((r) => scanLoaded(r, t));
     if (indexOn()) local.push(...(await searchIndex(t, undefined, Infinity).catch(() => [])).filter((e) => joined.some((r) => r.roomId === e.getRoomId())));
+    local.push(...(await voiceHits(t)).filter((e) => joined.some((r) => r.roomId === e.getRoomId())));
     return { evs: merge([...server, ...local]) }; // every match: many encrypted messages may be indexed locally
   });
   // a common term can match thousands: rows go on screen a page at a time, the next as the list nears its end

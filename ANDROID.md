@@ -143,6 +143,19 @@ offline dictation, and [tinylid](https://github.com/dkaraush/tinylid) to tell th
 - **License:** tinyasr, tinylid and their models are GPL-3.0-or-later. An APK that includes them has to be distributed with its
   complete source under GPL-compatible terms.
 
+### Voice messages as text
+
+The button at the end of a voice message turns it into text with the same engine (`src/ui/VoiceText.tsx`). The text is
+kept on the device (`src/voiceTextStore.ts`, IndexedDB `panbeh-voicetext:<user>`, removed on sign-out and when the
+message is deleted), so it isn't worked out again after a restart and chat and message search find it. Like the search
+index, it keeps encrypted chats' words in plain form on the device; it's never sent anywhere. The message's menu works
+it out again in Persian or English, for when the language was taken for the other.
+
+Settings → Chats → «تبدیل خودکار پیام‌های صوتی به متن» turns others' voice messages up to 5 minutes into text by
+themselves, and each chat's info can say always, never or as Settings says (both kept on this device only). It runs
+one message at a time, newest first, only while the app is open and on screen (never in the background page), waits
+while voice typing listens or the battery is under 20% and not charging, and a tap on another message goes first.
+
 ## OAuth login (MAS)
 
 On Android, login opens in the browser and comes back to the app through `ir.panbeh.app:/oauth`.

@@ -8,6 +8,8 @@ import { cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, past
 import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
 import { startSearchIndex } from "./searchIndex.ts";
+import { startVoiceTextCleanup } from "./voiceTextStore.ts";
+import { startAutoVoiceText } from "./ui/VoiceText.tsx";
 import { startSendQueue } from "./sendQueue.ts";
 import { isHeadless, isNative, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
 import { onNativeCall, startCalls } from "./call.ts";
@@ -104,6 +106,8 @@ function Shell({ started }: { started: boolean }) {
   useEffect(() => { if (synced) refreshSecurity(); }, [synced]);
   useEffect(() => (started ? startNotifications() : undefined), [started]);
   useEffect(() => (started ? startSearchIndex() : undefined), [started]);
+  useEffect(() => (started ? startVoiceTextCleanup() : undefined), [started]);
+  useEffect(() => (started ? startAutoVoiceText() : undefined), [started]); // not in the headless page: only while the app is open
   useEffect(() => (started ? startSendQueue() : undefined), [started]);
   useEffect(() => (started ? notesAfterUpdate() : undefined), [started]);
   useEffect(() => setSettingsOpener(setSettings), []);
@@ -237,7 +241,7 @@ function headless() {
   const s = savedSession();
   if (!s || !loadPrefs().notify) return setBackgroundService(false);
   onNotifyAction((a) => void onNotifyButton(a)); // before start: a button may be what woke the service
-  start(s).then(() => { startNotifications(); startSearchIndex(); startCalls(); onCallAction((a) => void onNativeCall(a)); }, (e) => console.error("headless start failed", e));
+  start(s).then(() => { startNotifications(); startSearchIndex(); startVoiceTextCleanup(); startCalls(); onCallAction((a) => void onNativeCall(a)); }, (e) => console.error("headless start failed", e));
 }
 
 if (isHeadless) headless();
