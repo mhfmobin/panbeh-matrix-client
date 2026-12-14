@@ -1,13 +1,15 @@
 // A chat slides in with what's already loaded, and start-up keeps only its last message (trimReplay.ts): tapped, it
-// arrived near empty and filled later. So while nothing is going on, the chats on screen in the list get their last
-// screenful loaded ahead of the tap. The top of each list only: done once, it's done, where preparing whatever was
-// scrolled to made the scrolling stutter. Memory only: nothing decrypted is written to the device.
-import type { EventTimeline } from "matrix-js-sdk";
+// arrived near empty and filled later. So while nothing is going on, the chats most likely to be tapped get what they'll
+// open on loaded ahead. A few of them only, whatever is scrolled to: preparing the rows on screen made every scroll and
+// folder swipe stutter. Memory only: nothing decrypted is written to the device.
+import type { EventTimeline, Room } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { sliding } from "./motion.ts";
 import { openingWork } from "./ui/Timeline.tsx";
 
-const FULL = 12; // messages: a phone's screenful. Fewer to decrypt ahead; the chat pages the rest in as it always did
+const RECENT = 8; // these whatever their state: the top of the list
+const UNREAD_WITHIN = 20; // further down, to here, only the unread ones (the slowest to open)
+const FULL = 12; // messages: a phone's screenful; the chat pages the rest in as it always did
 const QUIET = 1500; // ms without a touch, scroll or key before loading
 
 export function startWarm() {
@@ -17,33 +19,29 @@ export function startWarm() {
   const INPUT = ["pointerdown", "pointerup", "touchmove", "touchend", "scroll", "wheel", "keydown"];
   INPUT.forEach((e) => addEventListener(e, touched, { capture: true, passive: true }));
 
-  /** The first few chats on screen that would open short. */
-  const next = () => {
-    const short: [EventTimeline, () => Promise<unknown>][] = [];
-    for (const el of document.querySelectorAll<HTMLElement>(".sidebar .room-item[data-room]")) {
-      const b = el.getBoundingClientRect();
-      if (b.bottom < 0 || b.top > innerHeight || b.right <= 0 || b.left >= innerWidth) continue; // off screen, other folders included
-      if ((el.closest(".room-list")?.scrollTop ?? 0) > 100) continue; // scrolled down: not the top any more
-      const room = client.getRoom(el.dataset.room!);
-      if (room?.getMyMembership() !== "join") continue;
+  const pinned = (r: Room) => Number("m.favourite" in r.tags);
+  /** The first of those chats that would open short, if any. */
+  const next = (): [EventTimeline, () => Promise<unknown>] | undefined => {
+    const rooms = client.getVisibleRooms().filter((r) => r.getMyMembership() === "join" && !r.isSpaceRoom())
+      .sort((a, b) => pinned(b) - pinned(a) || b.getLastActiveTimestamp() - a.getLastActiveTimestamp());
+    for (const [i, room] of rooms.slice(0, UNREAD_WITHIN).entries()) {
+      if (i >= RECENT && !room.getUnreadNotificationCount()) continue;
       const tl = room.getLiveTimeline();
       if ((pages.get(tl) ?? 0) >= 3) continue;
       const work = openingWork(room, FULL);
-      // a few at once: most of the time goes waiting on the server
-      if (work && short.push([tl, work]) === 2) break;
+      if (work) return [tl, work];
     }
-    return short;
   };
 
   const tick = async () => {
     const busy = document.hidden || performance.now() - last < QUIET || sliding().length > 0
       || (location.hash.length > 1 && matchMedia("(max-width: 700px)").matches); // a phone in a chat: the list isn't seen
-    const due = busy ? [] : next();
-    await Promise.all(due.map(async ([tl, work]) => {
-      pages.set(tl, (pages.get(tl) ?? 0) + 1);
-      await work().catch(() => {});
-    }));
-    if (!dead) timer = window.setTimeout(tick, due.length ? 30 : 500); // a breath between rounds
+    const due = busy ? undefined : next();
+    if (due) {
+      pages.set(due[0], (pages.get(due[0]) ?? 0) + 1);
+      await due[1]().catch(() => {});
+    }
+    if (!dead) timer = window.setTimeout(tick, due ? 200 : 500); // one chat at a time, a breath between them
   };
   timer = window.setTimeout(tick, QUIET);
 
