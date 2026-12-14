@@ -1,5 +1,7 @@
 import { clearSnapshot } from "./listSnapshot.ts";
 import { decodeImage, isHeicBlob, viewable } from "./heic.ts";
+import { drawSvg } from "./svg.ts";
+import { SVG_AUTO_MAX, SVG_TYPE, isSvgType, looksSvg, looksSvgBytes } from "./svgCore.ts";
 import { t } from "./i18n.ts";
 import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVENTS, Direction, EventTimeline, EventType, Filter, SearchOrderBy, HttpApiEvent, IndexedDBStore, MatrixEvent, Method, OAuth2, Preset, SetPresence, SyncState, Visibility, type ICreateRoomStateEvent, type MatrixClient, type MatrixError, type Room } from "matrix-js-sdk";
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
@@ -483,6 +485,8 @@ export async function logout() {
   if (current) localStorage.removeItem(`panbeh.outbox:${current.userId}`); // sendQueue.ts
   if (current) clearSnapshot(current.userId);
   if (current) indexedDB.deleteDatabase(`panbeh-search:${current.userId}`); // searchIndex.ts's local message index
+  if (current) indexedDB.deleteDatabase(`panbeh-voicetext:${current.userId}`); // voiceTextStore.ts: voice messages' text
+  if (current) localStorage.removeItem(`panbeh.voiceTextRooms:${current.userId}`); // voiceTextStore.ts: chats that turn voice into text
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
   setSessions(left);
   if (left.length) localStorage.setItem(ACTIVE_KEY, left[0].userId); else localStorage.removeItem(ACTIVE_KEY);
@@ -510,10 +514,11 @@ export async function logoutAll() {
   for (const s of others) {
     const db = dbNames(s);
     // best effort, as in logout(): a blocked delete stays pending
-    for (const n of [`matrix-js-sdk:${db.sync}`, `${db.crypto}::matrix-sdk-crypto`, `${db.crypto}::matrix-sdk-crypto-meta`, `panbeh-search:${s.userId}`, historyName(s.userId)]) indexedDB.deleteDatabase(n);
+    for (const n of [`matrix-js-sdk:${db.sync}`, `${db.crypto}::matrix-sdk-crypto`, `${db.crypto}::matrix-sdk-crypto-meta`, `panbeh-search:${s.userId}`, `panbeh-voicetext:${s.userId}`, historyName(s.userId)]) indexedDB.deleteDatabase(n);
     localStorage.removeItem(`panbeh.drafts:${s.userId}`);
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);
+    localStorage.removeItem(`panbeh.voiceTextRooms:${s.userId}`);
     clearSnapshot(s.userId);
   }
   await logout();
@@ -612,16 +617,38 @@ export function mediaUrl(c: FileContent, thumb?: { w: number; h: number }, onPro
   let p = mediaCache.get(cacheKey);
   if (!p) {
     p = mediaBytes(c, thumb, onProgress, signal, keep)
+      .catch((e) => (thumb && !c.file ? svgInstead(c, e) : Promise.reject(e)))
       // typed so <audio>/<video> don't have to sniff; thumbnails may be another image type, so leave those untyped
       .then(async (buf) => {
         const b = new Blob([c.file ? await decryptAttachment(buf, c.file) : buf], { type: thumb ? "" : c.info?.mimetype ?? c.file?.mimetype ?? "" });
-        // a HEIC photo or its thumbnail: as a JPEG to show (a file attachment downloads as sent)
-        return URL.createObjectURL(c.msgtype === "m.file" ? b : await viewable(b));
+        if (c.msgtype === "m.file") return URL.createObjectURL(b); // a file attachment downloads as sent
+        // a HEIC photo or its thumbnail: as a JPEG to show; an SVG: cleaned, with the file as sent kept for Save
+        const shown = await viewable(b), url = URL.createObjectURL(shown);
+        if (shown !== b && isSvgType(shown.type)) originals.set(url, URL.createObjectURL(new Blob([b], { type: SVG_TYPE })));
+        return url;
       });
     p.catch(() => mediaCache.delete(cacheKey));
     mediaCache.set(cacheKey, p);
   }
   return p;
+}
+
+/** Shown SVG (cleaned) → the file as it was sent, both blob URLs: Save and Share hand over the original. */
+const originals = new Map<string, string>();
+export const originalUrl = (shown: string) => originals.get(shown) ?? shown;
+
+/** Thumbnail requests that failed, then whose file turned out not to be an SVG: not downloaded again this session. */
+const notSvg = new Set<string>();
+/** A server can't make a thumbnail of an SVG (and mustn't serve one as a thumbnail). Where one failed (avatars, link
+ *  previews, emoji: their type isn't known up front), the file itself if it's an SVG small enough to show by itself. */
+async function svgInstead(c: FileContent, e: unknown): Promise<ArrayBuffer> {
+  const mxc = c.url!;
+  if (notSvg.has(mxc)) throw e;
+  const ac = new AbortController();
+  const buf = await mediaBytes({ url: mxc }, undefined, (loaded, total) => { if (Math.max(loaded, total) > SVG_AUTO_MAX) ac.abort(); }, ac.signal).catch(() => null);
+  if (buf && looksSvgBytes(new Uint8Array(buf))) return buf;
+  notSvg.add(mxc);
+  throw e;
 }
 
 /** Downloads running now, by cache key: a prefetch and an open of the same file share one. */
@@ -677,9 +704,16 @@ export async function sendFile(room: Room, file: File, threadId: string | null, 
   const up = { progressHandler: onProgress && (({ loaded, total }: { loaded: number; total: number }) => onProgress(loaded, total)), abortController: abort };
   const encrypted = client.getCrypto() ? await client.getCrypto()!.isEncryptionEnabledInRoom(room.roomId) : false;
   if (!asFile && !extra?.msgtype) file = await compressImage(file); // not voice notes; album tags still compress
+  // pickers may give an SVG no type: it would go as a nameless file
+  if ((!file.type || file.type === "application/octet-stream") && looksSvg(await file.slice(0, 8192).text())) file = new File([file], file.name, { type: SVG_TYPE, lastModified: file.lastModified });
   const info: Record<string, unknown> = { mimetype: file.type, size: file.size };
   const msgtype = asFile ? "m.file" : file.type.startsWith("image/") ? "m.image" : file.type.startsWith("video/") ? "m.video" : "m.file";
-  if (msgtype === "m.image") Object.assign(info, await imageInfo(file));
+  let thumb: { blob: Blob; w: number; h: number; type: string } | undefined; // a preview picture to go with it
+  if (msgtype === "m.image" && isSvgType(file.type)) { // sent as it is (a vector stays sharp), with a PNG for apps that can't show SVG
+    const { thumb: t, ...s } = await svgInfo(file);
+    Object.assign(info, s);
+    thumb = t && { ...t, type: "image/png" };
+  } else if (msgtype === "m.image") Object.assign(info, await imageInfo(file));
   // encrypted rooms: the file goes up encrypted and the event carries its key (`file`); otherwise a plain `url`
   const put = async (data: Blob, type: string, o: typeof up) => {
     if (!encrypted) return { url: (await client.uploadContent(data, { type, ...o })).content_uri };
@@ -688,13 +722,14 @@ export async function sendFile(room: Room, file: File, threadId: string | null, 
     return { file: { ...fileInfo, url: content_uri, mimetype: type } };
   };
   if (msgtype === "m.video") { // size, duration and a poster frame, so bubbles (ours and other clients') are right before any download
-    const { thumb, ...v } = await videoInfo(file);
+    const { thumb: t, ...v } = await videoInfo(file);
     Object.assign(info, v);
-    if (thumb) {
-      const t = await put(thumb.blob, "image/jpeg", { abortController: abort, progressHandler: undefined });
-      if (t.file) info.thumbnail_file = t.file; else info.thumbnail_url = t.url;
-      info.thumbnail_info = { mimetype: "image/jpeg", size: thumb.blob.size, w: thumb.w, h: thumb.h };
-    }
+    thumb = t && { ...t, type: "image/jpeg" };
+  }
+  if (thumb) {
+    const t = await put(thumb.blob, thumb.type, { abortController: abort, progressHandler: undefined });
+    if (t.file) info.thumbnail_file = t.file; else info.thumbnail_url = t.url;
+    info.thumbnail_info = { mimetype: thumb.type, size: thumb.blob.size, w: thumb.w, h: thumb.h };
   }
 
   const content: Record<string, unknown> = { msgtype, body: caption || file.name, ...(caption && { filename: file.name }), ...extra, info: { ...info, ...(extra?.info as object) } };
@@ -785,7 +820,7 @@ export function startUpload(room: Room, file: File, threadId: string | null, rep
   run();
 }
 
-/** Downscale photos to 1280px JPEG; keeps the original for gif/svg or if the result isn't smaller. A HEIC is always
+/** Downscale photos to 1280px JPEG; keeps the original for gif/svg (sent as it is: svgInfo) or if the result isn't smaller. A HEIC is always
  *  converted: nothing else could show it (and its EXIF location goes with it). */
 async function compressImage(file: File): Promise<File> {
   const heic = await isHeicBlob(file);
@@ -835,6 +870,14 @@ function blurhashOf(src: CanvasImageSource, w: number, h: number) {
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
   ctx.drawImage(src, 0, 0, s.w, s.h);
   return blurhashEncode(ctx.getImageData(0, 0, s.w, s.h).data, s.w, s.h);
+}
+
+/** An SVG's shown size, blurhash and an 800px PNG of it; nothing if it can't be drawn (it still goes, as it is). */
+async function svgInfo(file: File): Promise<{ w?: number; h?: number; [BLURHASH]?: string; thumb?: { blob: Blob; w: number; h: number } }> {
+  const d = await drawSvg(file, 800).catch(() => null);
+  if (!d) return {};
+  const { canvas } = d, blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
+  return { w: d.w, h: d.h, [BLURHASH]: blurhashOf(canvas, canvas.width, canvas.height), ...(blob && { thumb: { blob, w: canvas.width, h: canvas.height } }) };
 }
 
 const imageInfo = (file: File) =>
