@@ -878,9 +878,9 @@ button.user-row:hover { background: var(--hover); }
 .sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
 .sched-view .row { width: 100%; flex: none; }
 .sched-view .pill.sched-empty { margin: auto; }
-.switch-row, .select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
 .switch-row span { display: grid; }
-.switch-row small, .select-row { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.switch-row small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 /* min-width: 0 so a long option can't push the sheet sideways */
 .select {
   flex: 1; min-width: 0; max-width: 60%; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -1467,7 +1467,6 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 }
 .react-picker .emoji-panel { position: fixed; top: var(--top); left: var(--left); bottom: auto; width: min(360px, calc(100vw - 32px)); height: min(380px, calc(100vh - 16px)); } /* under the button that opened it */
 .over-sheet .menu-backdrop, .over-sheet .emoji-panel { z-index: 46; } /* opened from settings */
-button.select-row { width: 100%; }
 .quick-emoji { font-size: 24px; line-height: 1; color: var(--text); }
 .emoji-panel .muted { margin: 0; padding: 16px; text-align: center; }
 .emoji-search { flex: none; width: 100%; padding: 8px 14px; border: 0; outline: none; border-radius: 999px; background: var(--hover); }

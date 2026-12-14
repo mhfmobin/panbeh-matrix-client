@@ -5,7 +5,7 @@ import { addToSpace, client, removeFromSpace, spaceChildren } from "../matrix.ts
 import { usePromise, useTick } from "../hooks.ts";
 import { aliasLocalpart, HISTORY, JOIN_RULES, levelAt, levelOptions, normalize, num, roleLabel, stamp, supportsKnock, supportsKnockRestricted, supportsRestricted, upgradeTarget, withLevel, type PowerLevels } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { Avatar, ContextMenu, copyText, errText, me, Select, toast } from "./common.tsx";
+import { Avatar, ContextMenu, copyText, errText, me, toast } from "./common.tsx";
 import { useLongPress } from "./useLongPress.ts";
 import { BottomSheet, Row } from "./InfoFrame.tsx";
 import { SearchPill } from "./People.tsx";
@@ -135,16 +135,25 @@ export function KnockRequests({ room, onUser }: { room: Room; onUser: (id: strin
 
 export function BannedList({ room, onUser }: { room: Room; onUser: (id: string) => void }) {
   useTick(client, STATE);
+  const [busy, act] = useAct();
   const banned = room.getMembersWithMembership("ban");
   if (!banned.length) return null;
+  const unban = (e: React.SyntheticEvent, fn: () => Promise<unknown>) => { e.stopPropagation(); if (!busy) act(fn); };
   return (
-    <>
+    <div className="ti-card">
       <h3>{t("admin.banned", { count: banned.length })}</h3>
-      {banned.map((m) => (
-        <MemberRow key={m.userId} room={room} m={m} onUser={onUser}
-          sub={<small>{m.events.member?.getContent().reason || <bdi dir="ltr">{m.userId}</bdi>}</small>} />
-      ))}
-    </>
+      {banned.map((m) => {
+        const ops = memberOps(room, m.userId);
+        return (
+          <MemberRow key={m.userId} card room={room} m={m} onUser={onUser}
+            sub={<small>{m.events.member?.getContent().reason || <bdi dir="ltr">{m.userId}</bdi>}</small>}
+            end={ops?.mayBan ? (
+              <em role="button" tabIndex={0} aria-disabled={busy} onClick={(e) => unban(e, ops.unban)}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && unban(e, ops.unban)}>{t("admin.unban")}</em>
+            ) : null} />
+        );
+      })}
+    </div>
   );
 }
 
@@ -240,18 +249,14 @@ export function Permissions({ room }: { room: Room }) {
   const set = (keys: string[], l: number) =>
     act(() => client.sendStateEvent(room.roomId, EventType.RoomPowerLevels, keys.reduce((c, k) => withLevel(c, k, l), levels(room)) as never, ""));
   return (
-    <div className="form">
+    <Card hint={t("admin.permsNote")}>
       {(room.isSpaceRoom() ? SPACE_PERMS : PERMS).map(([label, keys]) => {
         const cur = levelAt(pl, keys[0]);
         // the server refuses changing a setting that's above my own level
         const locked = keys.some((k) => levelAt(pl, k) > mine);
-        return (
-          <label key={label} className="select-row">{label}
-            <Select value={cur} disabled={busy || locked} options={levelOptions(WHO, mine, cur)} onChange={(l) => set(keys, l)} />
-          </label>
-        );
+        return <SelectRow key={label} title={label} value={cur} disabled={busy || locked} options={levelOptions(WHO, mine, cur)} onChange={(l) => set(keys, l)} />;
       })}
-    </div>
+    </Card>
   );
 }
 
