@@ -24,6 +24,7 @@ import { reducedMotion } from "./useDismiss.ts";
 import { SearchCtx, type SearchMark } from "./Search.tsx";
 import { MessageMenu } from "./MessageMenu.tsx";
 import { thumbFor } from "./Media.tsx";
+import { SVG_AUTO_MAX, isSvgContent } from "../svgCore.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 import { loadPrefs, openSettings } from "./Settings.tsx";
 import { emojiImg, emojiSplit, watch } from "../jsx/jsx-runtime.ts";
@@ -795,7 +796,7 @@ function blurUrl(hash: unknown) {
 /** Media not downloaded yet: its blurhash (or a tiny server thumbnail when unencrypted), its size, and download / cancel. */
 function Pending({ c, dl, label, noBg }: { c: Content; dl: ReturnType<typeof useMedia>; label?: string; noBg?: boolean }) {
   const blur = noBg ? null : blurUrl(c.info?.[BLURHASH]);
-  const tinyOf = noBg ? null : c.info?.thumbnail_url ? { url: c.info.thumbnail_url } : c.msgtype === "m.image" && c.url ? c : null;
+  const tinyOf = noBg ? null : c.info?.thumbnail_url ? { url: c.info.thumbnail_url } : c.msgtype === "m.image" && c.url && !isSvgContent(c) ? c : null;
   const tiny = usePromise(blur || !tinyOf ? null : mediaUrl(tinyOf, { w: 32, h: 32 }));
   const bg = blur ?? tiny;
   return (
@@ -818,8 +819,10 @@ function Image({ c, onView, auto, tile, minW }: { c: Content; onView: () => void
   const [size, setSize] = useState<{ w: number; h: number } | undefined>(c.info?.w && c.info?.h ? c.info : undefined);
   const b = mediaBox(size?.w, size?.h, minW), fill = !tile && b.fill;
   const style = tile ? undefined : boxStyle(b);
-  const own = c.info?.thumbnail_file; // the sender's thumbnail; else a server-side one (encrypted: the file itself)
-  const dl = useMedia(own ? { file: own } : c, own ? undefined : { w: 640, h: 640 }, auto);
+  // an SVG: the file itself, sharp at any size (no server can thumbnail one); a big one waits for a tap
+  const svg = isSvgContent(c);
+  const own = !svg && c.info?.thumbnail_file; // the sender's thumbnail; else a server-side one (encrypted: the file itself)
+  const dl = useMedia(own ? { file: own } : c, own || svg ? undefined : { w: 640, h: 640 }, auto && !(svg && c.info?.size > SVG_AUTO_MAX));
   if (!dl.url) return <div className="media-box" style={style}><Pending c={c} dl={dl} /></div>;
   return (
     <button className={"media-box" + (fill ? " fill" : "")} style={style} onClick={onView}>
