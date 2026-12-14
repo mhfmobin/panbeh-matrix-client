@@ -20,7 +20,8 @@
       "ساخت گفتگو، گروه و فضا و هدایت پیام ظاهری تازه گرفتند: صفحهٔ پیام جدید، ساخت گروه و فضا در دو گام با انتخاب افراد، افزودن عضو با همان انتخاب‌گر، و هدایت پیام با زبانه‌های پوشه و فهرست گفتگوها",
       "پیام‌های زمان‌بندی‌شده مثل تلگرام: انتخاب زمان با چرخ‌ها، صفحه‌ی جدا با حباب‌ها و منوی ارسال اکنون، تغییر زمان، ویرایش و حذف",
       "پنل اموجی ظاهری تازه گرفت: همهٔ اموجی‌ها در یک فهرست پیوسته، رنگ پوست با نگه داشتن، گیف‌ها در اندازهٔ واقعی، و استیکرها با موردعلاقه‌ها، اخیراً استفاده‌شده و جستجو؛ گیف و استیکر تمام‌صفحه هم می‌شوند",
-      "صفحهٔ تازهٔ «اموجی و استیکر» (از ⚙ پنل و از تنظیمات): هر بسته یک کارت است؛ روی تصویر بزنید تا کارهایش را ببینید؛ نام‌های کوتاه پیش از بارگذاری بازبینی می‌شوند؛ تصویر را نگه دارید تا انتخاب شود، یا نگه دارید و بکشید تا جابه‌جا شود؛ بسته‌های گفتگو ترتیبی را که چیده‌اید نگه می‌دارند (در پنل هم)؛ بسته‌های اطلاعات گفتگو هم از همین صفحه‌ها استفاده می‌کنند"
+      "صفحهٔ تازهٔ «اموجی و استیکر» (از ⚙ پنل و از تنظیمات): هر بسته یک کارت است؛ روی تصویر بزنید تا کارهایش را ببینید؛ نام‌های کوتاه پیش از بارگذاری بازبینی می‌شوند؛ تصویر را نگه دارید تا انتخاب شود، یا نگه دارید و بکشید تا جابه‌جا شود؛ بسته‌های گفتگو ترتیبی را که چیده‌اید نگه می‌دارند (در پنل هم)؛ بسته‌های اطلاعات گفتگو هم از همین صفحه‌ها استفاده می‌کنند",
+      "صفحه‌های زیر ✎ در اطلاعات گفتگو (نوع گروه، مدیران، دسترسی‌ها، مسدودشده‌ها، اطلاعات فنی، افزودن به فضا، گروه‌های مشترک) هم ظاهر تازه گرفتند"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -42,7 +43,8 @@
       "Creating chats, groups and spaces, and forwarding, got a new look: a New message page, two-step group and space creation with picked people, adding members with the same picker, and forwarding with folder tabs and your chat list",
       "Scheduled messages, Telegram style: wheel time picker, their own screen with bubbles, and Send now / Reschedule / Edit / Delete",
       "The emoji panel got a new look: all emoji in one continuous list, skin tones on hold, GIFs in their real shape, and stickers with favorites, recently used and search; GIFs and stickers can open full height",
-      "A new Emoji & stickers page (from the panel's ⚙ and from Settings): each pack is a card; tap an image for its actions; shortcodes are reviewed before uploading; hold an image to select, or hold and drag to reorder; chat packs keep the order you set (in the panel too); chat info › packs uses the same pages"
+      "A new Emoji & stickers page (from the panel's ⚙ and from Settings): each pack is a card; tap an image for its actions; shortcodes are reviewed before uploading; hold an image to select, or hold and drag to reorder; chat packs keep the order you set (in the panel too); chat info › packs uses the same pages",
+      "The pages under ✎ in chat info (group type, admins, permissions, banned, technical details, add to space, groups in common) have the new look too"
     ]
   },
   "0.12.2": {
