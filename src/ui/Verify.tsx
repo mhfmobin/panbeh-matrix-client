@@ -245,8 +245,8 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
         <Hero wait icon="user" title={t("verify.waitingConfirm", { other })} />
       ) : (
         <>
-          <div className="verify-warn"><Icon name="shield" size={22} /><span>{t("verify.warn")}</span></div>
-          <p className="verify-lead">{t("verify.compare", { other })}</p>
+          <div className="verify-warn"><Icon name="shield" size={22} /><span>{t(sas.sas.emoji ? "verify.warn" : "verify.warnNum")}</span></div>
+          <p className="verify-lead">{t(sas.sas.emoji ? "verify.compare" : "verify.compareNum", { other })}</p>
           {sas.sas.emoji ? (
             <div className="verify-emo" dir="ltr">
               {sas.sas.emoji.map(([e, name], i) => <div key={i}><span>{e}</span><small>{(lang === "fa" && EMOJI_FA[name.toLowerCase()]) || name}</small></div>)}
@@ -255,7 +255,7 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
           <div className="verify-foot">
             <button className="verify-btn danger-outline" onClick={() => sas.mismatch()}>{t("verify.noMatch")}</button>
             <button className="verify-btn primary" onClick={() => { setConfirmed(true); run(() => sas.confirm()); }}>{t("verify.match")}</button>
-            <p className="verify-hint">{t("verify.noHint")}</p>
+            <p className="verify-hint">{t(sas.sas.emoji ? "verify.noHint" : "verify.noHintNum")}</p>
           </div>
         </>
       );
