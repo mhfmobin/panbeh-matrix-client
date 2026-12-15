@@ -188,6 +188,60 @@ button:disabled { opacity: 0.6; cursor: default; }
   .app:not(.room-open) .sidebar, .app.room-open .main { transition-delay: 0s; visibility: visible; }
 }
 
+/* ---------- spaces sidebar (SpacesRail.tsx) ----------
+   wide screens only: a column of the logo (Home) and space avatars on the outer edge (the right in RTL), before the chat list.
+   It is drawn on every wide screen and folds to a 0px column when tabs are chosen (or there are no spaces), so switching
+   layouts slides it in and out. */
+@media (min-width: 701px) {
+  .app { grid-template-columns: 0px minmax(300px, 380px) 1fr; transition: grid-template-columns var(--dur-slow) var(--ease-out); }
+  .app.with-rail { grid-template-columns: 80px minmax(300px, 380px) 1fr; }
+  .app > .spaces-rail { grid-area: 1 / 1; }
+  .app > .sidebar { grid-area: 1 / 2; }
+  .app > .main { grid-area: 1 / 3; }
+}
+@media (max-width: 700px) { .spaces-rail { display: none; } }
+@media (prefers-reduced-motion: reduce) { .app { transition: none; } }
+.spaces-rail {
+  --rail-bg: color-mix(in srgb, var(--text) 5%, var(--panel)); --rail-text: #5d6266;
+  margin-top: calc(-1 * env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden;
+  padding: calc(env(safe-area-inset-top) + 12px) 0 12px; background: var(--rail-bg);
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.app:not(.with-rail) > .spaces-rail { opacity: 0; }
+.spaces-rail > * { flex: none; width: 80px; } /* its own width while the column folds: it slides under the list, not squeezes */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .spaces-rail { --rail-bg: var(--bg); --rail-text: #aaaaaa; } }
+:root[data-theme="dark"] .spaces-rail { --rail-bg: var(--bg); --rail-text: #aaaaaa; }
+.spaces-rail hr { width: 32px; margin: 6px 24px 8px; border: 0; border-top: 1px solid var(--border); box-sizing: border-box; }
+.rail-spaces { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 8px; }
+.rail-spaces::-webkit-scrollbar { display: none; }
+.rail-spaces.sorting { touch-action: none; user-select: none; -webkit-user-select: none; }
+/* the picked one rests on a soft tile, the way a picked chat does; the pressed state is the tap ripple, nothing moves */
+.rail-item {
+  position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 68px; margin: 0 auto; padding: 8px 4px;
+  border: 0; border-radius: 16px; background: none; color: var(--rail-text); cursor: pointer; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.rail-item.on { background: color-mix(in srgb, var(--text) 9%, transparent); }
+@media (hover: hover) { .rail-item:not(.on):hover { background: color-mix(in srgb, var(--text) 5%, transparent); } }
+.rail-ava { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; }
+.rail-ava > .avatar { width: 100% !important; height: 100% !important; }
+.rail-logo { display: block; width: 38px; height: 38px; border-radius: 10px; }
+.rail-item.add { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--text) 9%, transparent); } /* one round button: the item is the circle */
+.rail-item.add .rail-ava { width: 100%; height: 100%; }
+@media (hover: hover) { .rail-item.add:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); } }
+.rail-label { display: block; max-width: 100%; font-size: calc(11px * var(--text-scale)); line-height: 1.25; text-align: center; unicode-bidi: plaintext; overflow-wrap: anywhere; } /* the whole name, wrapped; plaintext: a Latin name keeps its own direction */
+.rail-item.on .rail-label { color: var(--text); font-weight: 600; }
+.rail-badge {
+  position: absolute; top: -3px; inset-inline-end: -7px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--rail-bg);
+  animation: rail-badge-in 0.32s var(--ease-spring);
+}
+.rail-item.on .rail-badge { box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 9%, var(--rail-bg)); }
+@keyframes rail-badge-in { from { transform: scale(0.3); opacity: 0; } }
+.rail-item.dragging { z-index: 2; background: var(--panel); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.rail-foot { display: flex; flex-direction: column; align-items: center; padding-top: 8px; }
+.rail-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .rail-badge { animation: none; } }
+
 /* ---------- sidebar ---------- */
 .sidebar { --head-h: 56px; margin-top: calc(-1 * env(safe-area-inset-top)); position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
 .sidebar-head { display: flex; align-items: center; gap: 4px; min-height: var(--head-h); padding: 6px 8px; padding-inline-start: 16px; }
@@ -267,7 +321,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; -webkit-overflow-scrolling: touch;
 }
 .folders::-webkit-scrollbar { display: none; }
-.folders button { flex: none; display: inline-flex; align-items: center; } /* the count's circle on the label's middle, not its baseline */
+.folders button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; } /* Telegram: tabs that don't fill the bar share the spare room; when they do, none grows and it scrolls */ /* the count's circle on the label's middle, not its baseline */
 .list-swipe { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* folders as pages (Sidebar.tsx pager): the browser moves them with the finger and snaps one folder per swipe */
 .pager { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -916,10 +970,11 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 
 /* ---------- chat info ---------- */
 .space-row {
-  /* a list row, as wide as the chats under it */
-  display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 2px 4px; padding: 10px 12px; border-radius: 12px;
-  color: var(--accent); font-size: calc(14px * var(--text-scale)); font-weight: 500;
+  /* a list row, as wide as the chats under it; its icon sits in the avatars' column */
+  display: flex; align-items: center; gap: 12px; width: calc(100% - 8px); margin: 2px 4px; padding: 8px 12px; border-radius: 12px;
+  color: var(--text); font-size: calc(15px * var(--text-scale)); font-weight: 500;
 }
+.space-row > svg { flex: none; box-sizing: content-box; padding: 0 17px; color: var(--accent); }
 .space-row:hover { background: var(--hover); }
 
 /* ---------- uploads ---------- */
@@ -1453,7 +1508,7 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .chat-menu-backdrop, .chat-menu-backdrop * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .chat-menu {
   position: fixed; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--panel);
-  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.22); animation: pop 0.14s ease-out;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.14); animation: pop 0.14s ease-out;
   will-change: transform; /* keeps its layer after the pop: dropping it redrew the menu once (an Android flash) */
 }
 .chat-menu button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 9px 12px; border-radius: 10px; font-weight: 500; text-align: start; }
@@ -2490,6 +2545,18 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-th .h u:nth-child(1) { top: 16%; inset-inline-start: 8%; background: var(--o); }
 .st-th .h u:nth-child(2) { top: 38%; inset-inline-end: 8%; background: var(--accent); width: 54%; }
 .st-th .h u:nth-child(3) { top: 60%; inset-inline-start: 8%; background: var(--o); width: 48%; }
+/* Settings › Chats: the list layout's previews, spaces sidebar (.rail) or tabs; the column sits on the outer edge, like the app's */
+.st-th .pv.lay { display: flex; gap: 6%; padding: 7%; background: var(--hover); }
+.pv.lay i { display: flex; flex-direction: column; gap: 7%; }
+.pv.lay .lay-rail { flex: none; width: 20%; align-items: center; padding-top: 2%; }
+.pv.lay .lay-rail b { width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--muted); opacity: 0.45; }
+.pv.lay .lay-rail b:first-child { border-radius: 30%; background: var(--accent); opacity: 1; }
+.pv.lay .lay-rail b:nth-child(2) { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 14%, transparent); } /* the picked space's tile */
+.pv.lay .lay-list { flex: 1; min-width: 0; }
+.pv.lay .lay-list s { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4%; }
+.pv.lay .lay-list em { flex: none; width: calc(33% - 3px); height: 9px; border-radius: 5px; background: var(--muted); opacity: 0.35; }
+.pv.lay .lay-list em:first-child { background: var(--accent); opacity: 1; }
+.pv.lay .lay-list u { height: 11%; border-radius: 6px; background: var(--panel); }
 .st-themes + .swatches { margin: 14px 16px; padding-inline: 4px; justify-content: space-between; } /* the selected ring overhangs the circle by 3px */
 .st-th:focus-visible .pv { outline: 2px solid var(--accent); outline-offset: 2px; }
 .st-wp { padding: 0 16px 12px; }

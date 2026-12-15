@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, MatrixEvent } from "matrix-js-sdk";
-import { client, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, whenSynced, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
-import { applyFolderOrder, BASE_FOLDERS, byListOrder, type Folder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
+import { client, dmPeer, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, whenSynced, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
+import { applyFolderOrder, BASE_FOLDERS, byListOrder, dmSpaces, type Folder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
 import { snapRow, type SnapRow } from "./listSnapshot.ts";
 import { ARCHIVED, hasTag, isMarkedUnread, PINNED, unreadCount } from "./chats.ts";
 import { isMuted } from "./notify.ts";
@@ -174,6 +174,13 @@ export function useRooms() {
   const topLevel = topSpaces(all.filter((r) => r.isSpaceRoom() && r.getMyMembership() === "join"));
   const membership = new Map<string, string[]>();
   for (const s of topLevel) for (const id of spaceRooms(s.roomId, spaceChildren)) membership.set(id, [...(membership.get(id) ?? []), s.roomId]);
+  // DMs are rarely added to a space: one with someone from the space counts as the space's too (Element does the same)
+  const people = topLevel.map((s) => ({
+    id: s.roomId,
+    people: new Set([s, ...[...spaceRooms(s.roomId, spaceChildren)].map((id) => client.getRoom(id)).filter((r) => r?.isSpaceRoom())]
+      .flatMap((r) => r!.getJoinedMembers().map((m) => m.userId))),
+  }));
+  useEffect(() => { for (const s of topLevel) s.loadMembersIfNeeded().catch(() => {}); }, [topLevel.map((s) => s.roomId).join()]);
 
   const me = client.getUserId()!;
   // space invites are listed like any invite; joined spaces become folders instead
@@ -186,6 +193,7 @@ export function useRooms() {
     const saved = invite ? undefined : snapRow(me, room.roomId);
     const kept = keepSaved(saved?.lastId, live && { id: live.getId()!, pending }) ? saved : undefined;
     const draft = invite ? undefined : draftPreview(room.roomId);
+    const isDM = dmIds.has(room.roomId) || !!room.getDMInviter();
     return {
       id: room.roomId,
       room,
@@ -195,9 +203,9 @@ export function useRooms() {
       ts: Math.max(kept?.ts ?? live?.getTs() ?? room.getLastActiveTimestamp(), invite ? 0 : draftTs(room.roomId)),
       invite,
       draft,
-      isDM: dmIds.has(room.roomId) || !!room.getDMInviter(),
+      isDM,
       unread: unreadCount(room),
-      spaces: membership.get(room.roomId) ?? [],
+      spaces: isDM ? dmSpaces(dmPeer(room), people, membership.get(room.roomId) ?? []) : membership.get(room.roomId) ?? [],
       pinned: hasTag(room, PINNED),
       archived: hasTag(room, ARCHIVED),
       marked: !invite && isMarkedUnread(room),

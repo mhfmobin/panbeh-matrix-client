@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
+import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -894,3 +894,40 @@ test("a chat's own choice on voice to text beats Settings'", async () => {
   assert.equal(autoVoiceTextIn("on", false), true);
   assert.equal(autoVoiceTextIn("off", true), false);
 });
+
+test("moveWithin: a bar showing part of the folders reorders just those, in the one saved order", async () => {
+  const { moveWithin } = await import("./logic.ts");
+  const ids = ["all", "sp1", "unread", "sp2", "dms", "sp3", "groups"];
+  // the spaces sidebar: sp3 to the top
+  assert.deepEqual(moveWithin(ids, ["sp1", "sp2", "sp3"], 2, 0), ["all", "sp3", "unread", "sp1", "dms", "sp2", "groups"]);
+  // the tabs beside it: groups before unread; "all" stays first and can't be displaced
+  assert.deepEqual(moveWithin(ids, ["all", "unread", "dms", "groups"], 3, 1), ["all", "sp1", "groups", "sp2", "unread", "sp3", "dms"]);
+  assert.deepEqual(moveWithin(ids, ["all", "unread", "dms", "groups"], 2, 0), ids);
+  assert.deepEqual(moveWithin(ids, ["sp1", "sp2"], 1, 1), ids);
+  assert.deepEqual(moveWithin(ids, ["sp1", "sp2"], 0, 5), ids);
+});
+
+test("inSpaceFolder: the space picked in the sidebar, then the folder tab", async () => {
+  const { inSpaceFolder } = await import("./logic.ts");
+  const team = { id: "!a", isDM: false, unread: 2, spaces: ["!team"] };
+  const dm = { id: "!b", isDM: true, unread: 0, spaces: [] };
+  const old = { id: "!c", isDM: false, unread: 0, spaces: ["!team"], archived: true };
+  assert.equal(inSpaceFolder(team, "home", "all"), true);
+  assert.equal(inSpaceFolder(dm, "home", "dms"), true);
+  assert.equal(inSpaceFolder(team, "!team", "unread"), true);
+  assert.equal(inSpaceFolder(team, "!team", "dms"), false);
+  assert.equal(inSpaceFolder(dm, "!team", "all"), false);
+  assert.equal(inSpaceFolder(team, "!other", "all"), false);
+  assert.equal(inSpaceFolder(old, "!team", "all"), false); // archived: only in the archive
+  assert.equal(inSpaceFolder(old, "!team", "archive"), true);
+});
+
+test("dmSpaces: a DM joins the spaces its person is in", () => {
+  const spaces = [{ id: "!a", people: new Set(["@bob:x", "@me:x"]) }, { id: "!b", people: new Set(["@carol:x"]) }];
+  assert.deepEqual(dmSpaces("@bob:x", spaces, []), ["!a"]);
+  assert.deepEqual(dmSpaces("@carol:x", spaces, ["!a"]), ["!a", "!b"]);
+  assert.deepEqual(dmSpaces("@bob:x", spaces, ["!a"]), ["!a"]);
+  assert.deepEqual(dmSpaces("@dan:x", spaces, []), []);
+  assert.deepEqual(dmSpaces(undefined, spaces, ["!b"]), ["!b"]);
+});
+

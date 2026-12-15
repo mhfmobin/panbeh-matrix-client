@@ -22,6 +22,7 @@ import { startMotionWatch } from "./motion.ts";
 import { startWarm } from "./warm.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
 import { Sidebar } from "./ui/Sidebar.tsx";
+import { useRailUi } from "./layoutPref.ts";
 import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
 import { ShareSheet } from "./ui/Forward.tsx";
@@ -200,11 +201,12 @@ function Shell({ started }: { started: boolean }) {
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
+  const railUi = useRailUi(); // the spaces sidebar takes a column of its own
   const open = (id?: string) => { location.hash = id ?? ""; };
 
   return (
     <>
-    <div className={"app" + (slideIn || opening ? " room-open" : "")} inert={locked}>
+    <div className={"app" + (slideIn || opening ? " room-open" : "") + (railUi ? " with-rail" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
