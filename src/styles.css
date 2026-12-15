@@ -1673,7 +1673,6 @@ img.tint {
 .sheet > button.secondary { width: 100%; min-height: 44px; margin-top: 8px; border-radius: 12px; font-weight: 600; color: var(--accent); background: var(--hover); }
 .card button + button { margin-top: 0; }
 /* ---------- verification (Verify.tsx): Settings' frame; cards on the ground, buttons pinned in a frosted bar ---------- */
-.verify-frame .ti-bar { --tp: 1; animation: none; } /* the title pill is always there, not faded in by the scroll */
 .verify-frame .ti-title { justify-content: center; }
 .verify-page { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 72px 0 0; }
 .verify-page:not(:has(.verify-foot)) { padding-bottom: 24px; }
