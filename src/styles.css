@@ -477,7 +477,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }
 .room-top :is(.banner, .call-bar, .now-playing, .predecessor) { margin: 0; border: 0; border-radius: 18px; }
 .room-top .banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
-.room-top .banner.identity { background: var(--panel); }
+.room-top .banner.identity { background: var(--panel); width: 100%; max-width: 440px; margin-inline: auto; box-sizing: border-box; } /* a card, not a full-width bar: on desktop it stays phone-sized, centered */
 @media (prefers-reduced-transparency: reduce) {
   .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor, .folders), .search-bar-pill, .search-step, .search-strip {
     background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
