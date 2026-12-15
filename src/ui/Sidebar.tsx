@@ -7,7 +7,7 @@ import { setMuted } from "../notify.ts";
 import { isCallStart, useFolderOrder, useFolders, useRooms, useSyncStatus, type RoomRow } from "../hooks.ts";
 import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, unreadCount } from "../chats.ts";
 import { BASE_FOLDERS, inFolder, inSpaceFolder, isUnread, moveFolder, moveWithin, normalize, num, type Folder } from "../logic.ts";
-import { useRailUi, useWide } from "../layoutPref.ts";
+import { setSpaceLayout, useRailUi, useWide } from "../layoutPref.ts";
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
 import { useSortableTabs } from "./useSortableTabs.ts";
 import { overlayOpen, pushBack } from "../back.ts";
@@ -183,6 +183,27 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     if (railUi && !BASE_IDS.has(folder) && spaceFolders.some((f) => f.id === folder)) { pickSpace(folder); pick("all"); }
     else if (!railUi && was && space !== "home" && spaceFolders.some((f) => f.id === space)) { pick(space); pickSpace("home"); }
   }, [railUi]);
+  // Moving between spaces: the list (and the header's picture and name) rise into place from the side the new space sits
+  // on in the column, the way a page turns; changing layouts fades the tabs into their new set.
+  const swipeBox = useRef<HTMLDivElement>(null);
+  const lastSpace = useRef(curSpace);
+  useLayoutEffect(() => {
+    const was = lastSpace.current;
+    lastSpace.current = curSpace;
+    if (was === curSpace || reducedMotion()) return;
+    const order = ["home", ...spaceFolders.map((f) => f.id)], dir = order.indexOf(curSpace) >= order.indexOf(was) ? 1 : -1;
+    const ease = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+    swipeBox.current?.animate([{ opacity: 0, transform: `translateY(${dir * 18}px)` }, { opacity: 1, transform: "none" }], { duration: 280, easing: ease });
+    for (const el of top.current?.querySelectorAll<HTMLElement>(".sidebar-head > .logo, .sidebar-title") ?? [])
+      el.animate([{ opacity: 0, transform: `translateY(${dir * 8}px)` }, { opacity: 1, transform: "none" }], { duration: 240, easing: ease });
+  }, [curSpace]);
+  const firstLayout = useRef(true);
+  useLayoutEffect(() => {
+    if (firstLayout.current) { firstLayout.current = false; return; }
+    if (reducedMotion()) return;
+    nav.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    swipeBox.current?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+  }, [railUi]);
   const at = (el: HTMLElement, slot: number) => (rtl ? -1 : 1) * slot * el.clientWidth;
   /** Ends a glide where it is going: cut short (a touch, another tap), it lands at once. */
   const stopGlide = () => {
@@ -350,7 +371,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const inSpace = railUi && curSpace !== "home" && activeSpace;
   return (
     <>
-    {railUi && <SpacesRail spaces={spaceFolders} current={curSpace} unread={unreadAll} onPick={pickSpace} onSettings={onSettings}
+    {wide && <SpacesRail shown={railUi} spaces={spaceFolders} current={curSpace} unread={unreadAll} onPick={pickSpace} onSettings={onSettings}
       onMove={(from, to) => setOrder(moveWithin(allIds, spaceFolders.map((f) => f.id), from, to))}
       onAdd={(first) => setNewReq((r) => ({ first, n: (r?.n ?? 0) + 1 }))} />}
     <aside className={"sidebar" + (folded ? " folded" : "") + (typing ? " typing" : "")}>
@@ -362,6 +383,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
             : <img className="logo" src={logo} alt="" />}
           {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{inSpace ? inSpace.name : t("app.name")}</h1>}
           <button className="icon-btn search-icon" tabIndex={folded ? 0 : -1} aria-hidden={!folded} onClick={() => searchInput.current?.focus()} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
+          {wide && !railUi && !inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setSpaceLayout("rail")} title={t("sidebar.showAsRail")} aria-label={t("sidebar.showAsRail")}><Icon name="space" /></button>}
           {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
           <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
         </header>
@@ -403,7 +425,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       ) : typing && !inArchiveView ? (
         <div className="room-list scroll" onScroll={onList}><SearchStart rows={rows} onPick={(id) => { addRecent(id); onSelect(id); setQuery(""); searchInput.current?.blur(); }} /></div>
       ) : (
-        <div className="list-swipe">
+        <div className="list-swipe" ref={swipeBox}>
           {loading && !snap // not a list still filling in from the sync cache: chats would land between the ones already shown
             ? <div className="skeleton-list" aria-busy aria-label={t("sidebar.syncing")}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton-row" style={{ animationDelay: i * 0.06 + "s" }}><i className="skeleton avatar-sk" /><span><i className="skeleton" style={{ width: 55 - (i % 3) * 8 + "%" }} /><i className="skeleton" style={{ width: 85 - (i % 4) * 10 + "%" }} /></span></div>)}</div>
             : !pagerShown ? listOf(listKey)

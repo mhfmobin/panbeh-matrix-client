@@ -26,7 +26,7 @@ import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
 import { matrixToLink } from "../uri.ts";
 import NOTES from "../releaseNotes.json";
-import { prefsChanged, useWide, type SpaceLayout } from "../layoutPref.ts";
+import { prefsChanged, type SpaceLayout } from "../layoutPref.ts";
 import { AUTO_MAX_MINUTES, ensureVoiceTextPack } from "./VoiceText.tsx";
 import { autoVoiceTextChanged } from "../voiceTextStore.ts";
 import { cancelSpeechDownload, deleteSpeechPack, downloadSpeech, packOf, speechDownloadPercent, speechStatus, watchSpeechDownload, type SpeechPack, type SpeechStatus } from "../speech.ts";
@@ -166,7 +166,6 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     applyPrefs(next);
     prefsChanged();
   };
-  const wide = useWide(); // the chat list's layout: only a wide screen has the spaces sidebar
   const [quick, setQuick] = useState(quickReaction); // synced (account data), not a pref
   const [quickPick, setQuickPick] = useState<DOMRect | null>(null); // the row that opened the picker
   const saveQuick = (q: Quick) => {
@@ -212,6 +211,19 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     if (v === "deactivate") return page(t("set.deactivate"), isOAuth() ? <AccountPage action="org.matrix.account_deactivate" /> : <Deactivate />);
 
     if (v === "chats") return page(t("set.chats"), <>
+      <Card title={t("set.listLayout")} hint={t("set.listLayoutHint")}>
+        <div className="st-themes" role="radiogroup" aria-label={t("set.listLayout")}>
+          {(["rail", "tabs"] as const).map((k) => (
+            <button key={k} role="radio" aria-checked={prefs.spaceLayout === k} className={"st-th" + (prefs.spaceLayout === k ? " on" : "")} onClick={() => set({ spaceLayout: k })}>
+              <span className={"pv lay " + k} aria-hidden>
+                {k === "rail" && <i className="lay-rail"><b /><b /><b /><b /></i>}
+                <i className="lay-list"><s>{Array.from({ length: k === "rail" ? 3 : 6 }, (_, i) => <em key={i} />)}</s><u /><u /><u /><u /></i>
+              </span>
+              {k === "rail" ? t("set.layoutRail") : t("set.layoutTabs")}
+            </button>
+          ))}
+        </div>
+      </Card>
       <Card title={t("set.appearance")} pad>
         <TextSize value={prefs.textSize} onChange={(v) => set({ textSize: v })} />
       </Card>
@@ -240,19 +252,6 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
           ))}
         </div>
       </Card>
-      {wide && <Card title={t("set.listLayout")} hint={t("set.listLayoutHint")}>
-        <div className="st-themes" role="radiogroup" aria-label={t("set.listLayout")}>
-          {(["rail", "tabs"] as const).map((k) => (
-            <button key={k} role="radio" aria-checked={prefs.spaceLayout === k} className={"st-th" + (prefs.spaceLayout === k ? " on" : "")} onClick={() => set({ spaceLayout: k })}>
-              <span className={"pv lay " + k} aria-hidden>
-                {k === "rail" && <i className="lay-rail"><b /><b /><b /><b /></i>}
-                <i className="lay-list"><s>{Array.from({ length: k === "rail" ? 3 : 6 }, (_, i) => <em key={i} />)}</s><u /><u /><u /><u /></i>
-              </span>
-              {k === "rail" ? t("set.layoutRail") : t("set.layoutTabs")}
-            </button>
-          ))}
-        </div>
-      </Card>}
       <Card title={t("chats")}>
         <SwitchRow title={t("set.previews")} sub={t("set.previewsHint")} checked={prefs.previews} onChange={(on) => set({ previews: on })} />
         <SwitchRow title={t("set.previewsEncrypted")} sub={t("set.previewsEncryptedHint")} disabled={!prefs.previews} checked={prefs.previews && prefs.previewsEncrypted} onChange={(on) => set({ previewsEncrypted: on })} />

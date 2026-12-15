@@ -9,6 +9,8 @@ import { useSortableTabs } from "./useSortableTabs.ts";
 import { cachedProfile, openSettings } from "./Settings.tsx";
 
 type Props = {
+  /** false while the tabs are chosen: the column stays drawn, folded to nothing, so switching layouts can slide it in and out */
+  shown: boolean;
   spaces: Folder[]; current: string; unread: (id: string) => number;
   onPick: (id: string) => void; onMove: (from: number, to: number) => void;
   onAdd: (first: "space" | "join") => void; onSettings: () => void;
@@ -17,7 +19,7 @@ type Props = {
 /** Slack/Element's column of spaces beside the chat list (wide screens): Home for every chat, then one avatar per top-level
  *  space in the folders' saved order (drag to reorder), with the unread chats' count; create/join and the user's own
  *  avatar (settings) at the bottom. Right-click it to go back to tabs. */
-export function SpacesRail({ spaces, current, unread, onPick, onMove, onAdd, onSettings }: Props) {
+export function SpacesRail({ shown, spaces, current, unread, onPick, onMove, onAdd, onSettings }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const { dragging, barProps } = useSortableTabs(list, spaces.map((s) => s.id), onMove, { axis: "y", fixedFirst: false });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -28,7 +30,7 @@ export function SpacesRail({ spaces, current, unread, onPick, onMove, onAdd, onS
 
   const badge = (n: number) => n > 0 && <span className="rail-badge">{num(n)}</span>;
   return (
-    <nav className="spaces-rail" aria-label={t("sidebar.spaces")} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
+    <nav className="spaces-rail" aria-label={t("sidebar.spaces")} inert={!shown} aria-hidden={!shown || undefined} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
       <button className={"rail-item home" + (current === "home" ? " on" : "")} aria-current={current === "home" || undefined} title={t("sidebar.homeHint")} onClick={() => onPick("home")}>
         <span className="rail-ava"><Icon name="home" size={22} />{badge(home)}</span>
         <span className="rail-label">{t("sidebar.home")}</span>
@@ -47,6 +49,9 @@ export function SpacesRail({ spaces, current, unread, onPick, onMove, onAdd, onS
         })}
       </div>
       <div className="rail-foot">
+        <button className="rail-item tool" title={t("sidebar.showAsTabs")} aria-label={t("sidebar.showAsTabs")} onClick={() => setSpaceLayout("tabs")}>
+          <span className="rail-ava"><Icon name="list" size={20} /></span>
+        </button>
         <button className="rail-item add" title={t("sidebar.addSpace")} aria-label={t("sidebar.addSpace")} onClick={(e) => setAdd(e.currentTarget.getBoundingClientRect())}>
           <span className="rail-ava"><Icon name="plus" size={22} /></span>
         </button>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 
 const HOLD_MS = 400;   // touch: hold still this long to pick a tab up
 const SLOP = 8;        // px of travel that cancels the hold (touch) or starts the drag (mouse)
@@ -68,18 +68,53 @@ export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[
     tick();
     layout(s);
   };
+  // a drop settles instead of jumping: the others are already in their new places, so once the new order is drawn they lose
+  // their offsets unseen, and the dropped tab glides from under the finger into its slot (FLIP)
+  const dropped = useRef<{ s: Drag; from: DOMRect; timer: number } | null>(null);
+  const SETTLE = "transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)";
+  const settle = (el: HTMLElement, delta: number) => {
+    el.style.transition = "none";
+    el.style.transform = delta ? translate(delta) : "";
+    if (!delta) { el.style.zIndex = ""; return; }
+    void el.offsetWidth; // the start applies before the transition is set
+    el.style.transition = SETTLE;
+    el.style.transform = "";
+    setTimeout(() => { el.style.transition = ""; el.style.zIndex = ""; }, 240);
+  };
   const end = (commit: boolean) => {
     const s = d.current;
     if (!s) return;
     const to = s.started ? target(s) : s.i;
     stop();
-    clear(s); s.el.style.zIndex = "";
     if (s.started) {
       moved.current = true;
       setTimeout(() => { moved.current = false; }, 50);
-      if (commit && to !== s.i) live.current.onMove(s.i, to);
+      if (commit && to !== s.i) {
+        const from = s.el.getBoundingClientRect();
+        // in case the order isn't redrawn (refused), put everything back after a moment
+        dropped.current = { s, from, timer: window.setTimeout(() => land(), 400) };
+        live.current.onMove(s.i, to);
+        return;
+      }
+      // dropped where it was, or cancelled: everything glides back
+      s.tabs.forEach((t) => { t.style.transition = SETTLE; t.style.transform = ""; });
+      setTimeout(() => { s.tabs.forEach((t) => { t.style.transition = ""; }); s.el.style.zIndex = ""; }, 240);
+      return;
     }
+    clear(s); s.el.style.zIndex = "";
   };
+  const land = () => {
+    const p = dropped.current;
+    if (!p) return;
+    dropped.current = null;
+    clearTimeout(p.timer);
+    p.s.tabs.forEach((t) => { if (t !== p.s.el) { t.style.transition = "none"; t.style.transform = ""; } });
+    p.s.el.style.transform = "";
+    const now = p.s.el.getBoundingClientRect();
+    settle(p.s.el, y ? p.from.top - now.top : p.from.left - now.left);
+    requestAnimationFrame(() => p.s.tabs.forEach((t) => { if (t !== p.s.el) t.style.transition = ""; }));
+  };
+  useLayoutEffect(land, [ids.join("\n")]); // the new order is in the DOM
 
   // touchmove can only be cancelled by a non-passive native listener; once a tab is picked up, the bar must not scroll
   useEffect(() => {
@@ -89,7 +124,7 @@ export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[
     el.addEventListener("touchmove", block, { passive: false });
     return () => el.removeEventListener("touchmove", block);
   });
-  useEffect(() => () => { const s = d.current; if (s) { stop(); clear(s); } }, []);
+  useEffect(() => () => { const s = d.current; if (s) { stop(); clear(s); } if (dropped.current) clearTimeout(dropped.current.timer); }, []);
   useEffect(() => {
     if (!dragging) return;
     const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") end(false); };
