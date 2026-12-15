@@ -20,7 +20,6 @@ function PinPad({ title, sub, len, art, disabled, shake, extra, forgot, onDone }
   const press = (k: string) => {
     if (disabled || pin.length === len) return; // a full PIN is being checked; a wrong one resets it
     if (k === "⌫") return setPin((p) => p.slice(0, -1));
-    if (k === "ok") return;
     const next = (pin + k).slice(0, len);
     setPin(next);
     if (next.length === len) onDone(next);
@@ -48,7 +47,7 @@ function PinPad({ title, sub, len, art, disabled, shake, extra, forgot, onDone }
       if (e.target instanceof Element && e.target.closest("input, textarea")) return;
       const k = pinKey(e);
       if (!k) return;
-      pressRef.current(k);
+      if (k !== "ok") pressRef.current(k); // Enter does nothing here (the PIN ends itself), but is not left to click a focused key
       e.preventDefault();
     };
     addEventListener("keydown", onKey);
