@@ -143,7 +143,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   display: flex; flex-direction: column; place-items: stretch; position: relative; padding: 0; background: var(--ti-sep);
 }
 :root[data-theme="dark"] .login.lv-a { --ti-sep: var(--bg); }
-.lv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(28px + env(safe-area-inset-top)) 12px 0; min-height: 76px; position: relative; z-index: 3; }
+.lv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; min-height: 60px; /* #root already pads the status bar */ position: relative; z-index: 3; }
 .lv-top .sp { flex: 1; }
 .glass { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
 @media (prefers-reduced-transparency: reduce) { .glass { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
@@ -171,7 +171,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .lv-row > label > input:focus { outline: none; }
 .lv-row > label > input[dir="rtl"] { direction: rtl; } .lv-row > label > input[dir="ltr"] { direction: ltr; } /* beats the global password rule: the typed text decides */
 .lv-row input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
-.lv-end { flex: none; display: grid; place-items: center; width: 28px; height: 28px; color: var(--muted); }
+.lv-end { flex: none; align-self: flex-end; /* on the typed line, not the row's middle */ display: grid; place-items: center; width: 28px; height: 28px; color: var(--muted); }
 .lv-end.ok { color: var(--online); }
 .lv-end .spinner.inline { margin: 0; vertical-align: 0; }
 .lv-row .eye { width: 36px; height: 36px; margin-inline-end: -8px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
@@ -202,7 +202,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 /* the globe pill's menu */
 .lv-menu-bg { position: fixed; inset: 0; z-index: 4; }
-.lv-menu { position: absolute; top: calc(76px + env(safe-area-inset-top)); inset-inline-end: 12px; z-index: 5; width: 190px; padding: 6px; border-radius: 18px; box-shadow: 0 4px 20px rgba(0,0,0,.25); }
+.lv-menu { position: absolute; top: 60px; inset-inline-end: 12px; z-index: 5; width: 190px; padding: 6px; border-radius: 18px; box-shadow: 0 4px 20px rgba(0,0,0,.25); }
 .lv-menu .ti-row { min-height: 48px; padding: 6px 12px; border-radius: 12px; gap: 10px; }
 .lv-menu .ti-row b { font-weight: 500; }
 

@@ -154,7 +154,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
           {!chip && <div className="lv-row">
             <label>
               {t("login.server")}
-              <input dir={fdir(server)} value={server} onChange={(e) => { setServer(e.target.value); setError(""); }} placeholder="matrix.example.org:8448" required autoFocus />
+              <input dir="ltr" value={server} onChange={(e) => { setServer(e.target.value); setError(""); }} placeholder="matrix.example.org:8448" required autoFocus />
             </label>
             {mode === "checking" ? <span className="lv-end"><i className="spinner inline" /></span> : mode ? <span className="lv-end ok"><Icon name="check" size={22} /></span> : null}
           </div>}
