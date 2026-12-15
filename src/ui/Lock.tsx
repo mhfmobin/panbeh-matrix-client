@@ -1,7 +1,7 @@
 import { t } from "../i18n.ts";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { App } from "@capacitor/app";
-import { biometricAvailable, biometricUnlock } from "../native.ts";
+import { biometricAvailable, biometricUnlock, isNative, isHeadless } from "../native.ts";
 import { pushBack } from "../back.ts";
 import { logoutAll } from "../matrix.ts";
 import { checkPin, lockConf, lockEntry, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, useLockConf, waitLeft } from "../lock.ts";
@@ -231,6 +231,7 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
         <SelectRow icon="clock" title={t("lock.auto")} value={conf.after} options={AFTER} onChange={(v) => setLockOpts({ after: v })} />
       </Card>
       <p className="ti-note">{t("lock.autoHint")}</p>
+      {isNative && !isHeadless && <Card><SwitchRow title={t("lock.recents")} sub={t("lock.recents.hint")} checked={!conf.secure} onChange={(on) => setLockOpts({ secure: !on })} /></Card>}
       <p className="ti-note">{t("lock.about")}</p>
       <Card><button className="ti-row lk-off" onClick={() => { removeLock(); onClose(); toast(t("lock.off")); }}>{t("lock.turnOff")}</button></Card>
     </>}

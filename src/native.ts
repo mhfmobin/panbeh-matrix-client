@@ -60,6 +60,7 @@ interface PanbehPlugin {
   clipboardImage(): Promise<{ files: { uri: string; name: string; type: string }[] }>;
   biometricAvailable(): Promise<{ available: boolean }>;
   biometricUnlock(p: { title: string; cancel: string }): Promise<{ ok: boolean }>;
+  setSecure(p: { on: boolean }): Promise<void>;
   metered(): Promise<{ metered: boolean }>;
   setLanguage(p: { lang: string }): Promise<void>;
   fontScale(): Promise<{ scale: number }>;
@@ -221,6 +222,8 @@ export function isMetered() {
 
 /** The app lock's fingerprint/face unlock: whether the phone has one set up, and asking for it. */
 export const biometricAvailable = () => (isNative && !headless ? plugin.biometricAvailable().then((r) => r.available, () => false) : Promise.resolve(false));
+/** Android FLAG_SECURE: blank recents + no screenshots. The lock page keeps it in step with its setting. */
+export const setSecure = (on: boolean) => (isNative && !headless ? plugin.setSecure({ on }).catch(() => {}) : Promise.resolve());
 export const biometricUnlock = () => plugin.biometricUnlock({ title: t("native.unlockTitle"), cancel: t("native.unlockPin") }).then((r) => r.ok, () => false);
 
 /** Message notification buttons, in the app's page or (via window.panbehNotifyAction) the headless one. Returns an unsubscribe. */

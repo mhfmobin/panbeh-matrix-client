@@ -30,6 +30,7 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebView;
 import java.io.File;
@@ -257,6 +258,18 @@ public class PanbehPlugin extends Plugin {
                 .setAllowedAuthenticators(BIO)
                 .build());
         });
+    }
+
+    /** Hides the app's content in the recent-apps list and blocks screenshots (FLAG_SECURE); kept so the next start has it before the first frame. */
+    @PluginMethod
+    public void setSecure(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        getContext().getSharedPreferences("panbeh", Context.MODE_PRIVATE).edit().putBoolean("secure", on).apply();
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        });
+        call.resolve();
     }
 
     /** The page's language, for what the app shows itself: notifications and their channels' names. */

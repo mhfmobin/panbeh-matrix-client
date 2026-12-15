@@ -2,9 +2,10 @@
 // Device-wide, not per account. The headless page never shows it.
 import { useSyncExternalStore } from "react";
 import { hashPin, lockDelay } from "./logic.ts";
+import { setSecure } from "./native.ts";
 
 /** after: minutes hidden before it locks again (0 = as soon as the app is left). len: the PIN's length, so entry ends by itself. */
-export type LockConf = { salt: string; hash: string; iter: number; len: number; after: number; bio: boolean };
+export type LockConf = { salt: string; hash: string; iter: number; len: number; after: number; bio: boolean; secure?: boolean };
 const KEY = "panbeh.lock", FAILS = "panbeh.lockFails";
 // ponytail: a 4-digit PIN can't resist an offline guess whatever the iterations; this only has to keep unlocking quick
 const ITER = 100_000;
@@ -12,6 +13,7 @@ const ITER = 100_000;
 export const lockConf = (): LockConf | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { return null; } };
 // cached so useLockConf's snapshot is the same object until the conf changes (save is the only writer)
 let conf = lockConf();
+void setSecure(conf?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 const confSubs = new Set<() => void>();
 const save = (c: LockConf | null) => {
   if (c) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY);
@@ -82,10 +84,11 @@ export async function setPin(pin: string) {
   const c = lockConf(), salt = crypto.randomUUID();
   save({ salt, hash: await hashPin(pin, salt, ITER), iter: ITER, len: pin.length, after: c?.after ?? 5, bio: c?.bio ?? false });
 }
-export const setLockOpts = (p: Partial<Pick<LockConf, "after" | "bio">>) => { const c = conf; if (c) save({ ...c, ...p }); };
+export const setLockOpts = (p: Partial<Pick<LockConf, "after" | "bio" | "secure">>) => { const c = conf; if (c) save({ ...c, ...p }); if (p.secure !== undefined) void setSecure(p.secure); };
 /** keepLocked: the PIN is forgotten and every account is being signed out; the app stays covered until the reload. */
 export function removeLock(keepLocked = false) {
   save(null);
+  void setSecure(false); // the flag only lives with a PIN
   localStorage.removeItem(FAILS);
   if (!keepLocked) { clearTimeout(leaveTimer); entry = "cold"; setPhase("off"); } // no slide: nothing is left to cover
 }
