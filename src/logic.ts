@@ -168,6 +168,15 @@ export function spaceRooms(spaceId: string, children: (id: string) => string[]):
   return seen;
 }
 
+/** Which spaces a DM belongs to, the way Element does it: a DM is in every space whose people (members of the space
+ *  or of its subspaces) include the person on the other end, besides the spaces it's a child of. */
+export function dmSpaces(peer: string | undefined, spaces: { id: string; people: Set<string> }[], own: string[]): string[] {
+  if (!peer) return own;
+  const out = [...own];
+  for (const s of spaces) if (!out.includes(s.id) && s.people.has(peer)) out.push(s.id);
+  return out;
+}
+
 export function normalizeServer(input: string) {
   const s = input.trim().replace(/\/+$/, "");
   return /^https?:\/\//i.test(s) ? s : "https://" + s;
