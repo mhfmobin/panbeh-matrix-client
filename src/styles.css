@@ -2069,6 +2069,7 @@ img.tint {
   padding: max(24px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); } /* opaque: the app mustn't show through */
 .lock-screen .pinpad { flex: 1; width: 100%; max-width: 400px; max-height: 760px; margin-block: auto; }
 .lock-screen .pin-keys { margin-top: auto; } /* title and cells up top, keys down where the thumb is */
+.lock-screen .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; } /* plain dim: the cover is the one blurred layer */
 .lock-screen .modal-actions { grid-auto-flow: row; } /* the sign-out label is long: the buttons stack */
 .lock-screen .modal-actions button { height: auto; padding-block: 12px; line-height: 1.4; }
 .art { display: block; margin: 0 auto; flex: none; }
@@ -2085,7 +2086,7 @@ img.tint {
 @keyframes lock-out { to { opacity: 0; transform: scale(0.96); } }
 /* locked from the menu: the cover fades and blurs in (the one blurred layer), the pad rises into place */
 .lock-screen.enter-now { animation: lock-in 0.22s var(--ease-out) backwards; }
-@keyframes lock-in { from { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } to { opacity: 1; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); } }
+@keyframes lock-in { from { background-color: color-mix(in srgb, var(--bg) 40%, transparent); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } to { background-color: var(--bg); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); } }
 .lock-screen.enter-now .art { animation: lock-settle 0.22s var(--ease-out) backwards; }
 .lock-screen.enter-now .pin-cells:not(.shake) { animation: lock-rise 0.1s var(--ease-out) 0.04s backwards; }
 .lock-screen.enter-now .pin-keys { animation: lock-rise 0.1s var(--ease-out) 0.08s backwards; }

@@ -44,9 +44,11 @@ function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, for
   });
   const pressRef = useRef(press);
   pressRef.current = press;
+  const offRef = useRef(!!disabled);
+  offRef.current = !!disabled;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest("input, textarea")) return;
+      if (offRef.current || (e.target instanceof Element && e.target.closest("input, textarea, .modal"))) return; // a dialog's own keys (Enter on its focused button) are left alone
       const k = pinKey(e);
       if (!k) return;
       if (k !== "ok") pressRef.current(k); // Enter does nothing here (the PIN ends itself), but is not left to click a focused key
