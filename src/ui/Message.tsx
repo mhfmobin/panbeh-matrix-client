@@ -28,6 +28,7 @@ import { SVG_AUTO_MAX, isSvgContent } from "../svgCore.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.tsx";
 import { loadPrefs, openSettings } from "./Settings.tsx";
 import { emojiImg, emojiSplit, watch } from "../jsx/jsx-runtime.ts";
+import { isEmojiSrc } from "../emojiCore.ts";
 import { useTrustVersion } from "./Verify.tsx";
 
 export type Actions = {
@@ -164,7 +165,11 @@ lastPass.addHook("uponSanitizeAttribute", (n, d) => {
   if (d.attrName === "class") d.keepAttr = !!OUR_CLASS[n.tagName]?.test(v);
   else if (d.attrName === "style") d.keepAttr = /^(\s*(background-)?color: rgb\(\d{1,3}, \d{1,3}, \d{1,3}\);)+$/.test(v); // the hook's #rrggbb
   else if (d.attrName === "target") d.keepAttr = n.tagName === "A" && v === "_blank";
-  else if (d.attrName === "src") d.keepAttr = d.forceKeepAttr = n.tagName === "IMG" && /^(https:\/\/cdn\.jsdelivr\.net\/|blob:|data:image\/svg\+xml,)/.test(v);
+  else if (d.attrName === "src") d.keepAttr = d.forceKeepAttr = n.tagName === "IMG" && isEmojiSrc(v); // the app's own files too, not only jsDelivr
+});
+// a picture with no source shows a broken-image icon, and no error event comes to swap it: its emoji as text instead
+lastPass.addHook("afterSanitizeAttributes", (n) => {
+  if (n.tagName === "IMG" && !n.getAttribute("src")) n.replaceWith(n.ownerDocument.createTextNode(n.getAttribute("alt") ?? ""));
 });
 export const lastHtml = (html: string) => lastPass.sanitize(html, LAST);
 
