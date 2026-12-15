@@ -10,18 +10,44 @@ const KEY = "panbeh.lock", FAILS = "panbeh.lockFails";
 const ITER = 100_000;
 
 export const lockConf = (): LockConf | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { return null; } };
-const save = (c: LockConf | null) => (c ? localStorage.setItem(KEY, JSON.stringify(c)) : localStorage.removeItem(KEY));
+// cached so useLockConf's snapshot is the same object until the conf changes (save is the only writer)
+let conf = lockConf();
+const confSubs = new Set<() => void>();
+const save = (c: LockConf | null) => {
+  if (c) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY);
+  conf = c;
+  confSubs.forEach((f) => f());
+};
+export const onConfChange = (f: () => void) => { confSubs.add(f); return () => { confSubs.delete(f); }; };
+export const useLockConf = () => useSyncExternalStore(onConfChange, () => conf);
 
-let locked = !!lockConf(); // starting up locks
+// off: unlocked; on: covering the app; leaving: unlocked, the cover is sliding away
+type Phase = "off" | "on" | "leaving";
+const LEAVE_MS = 260;
+let phase: Phase = conf ? "on" : "off"; // starting up locks
+// "now": locked by the user from the menu (the cover animates in); "cold": startup or came back after hiding
+let entry: "now" | "cold" = "cold";
+let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 const subs = new Set<() => void>();
-const setLocked = (v: boolean) => { locked = v; subs.forEach((f) => f()); };
-export const isLocked = () => locked;
+const setPhase = (v: Phase) => { phase = v; subs.forEach((f) => f()); };
+const setLocked = (v: boolean) => {
+  clearTimeout(leaveTimer);
+  if (v) return setPhase("on");
+  entry = "cold";
+  setPhase("leaving");
+  leaveTimer = setTimeout(() => setPhase("off"), LEAVE_MS);
+};
+export const isLocked = () => phase === "on";
 export const onLockChange = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export const useLocked = () => useSyncExternalStore(onLockChange, isLocked);
+export const useLockPhase = () => useSyncExternalStore(onLockChange, () => phase);
+export const lockEntry = () => entry;
+/** Locks right away (menu button); nothing to lock without a PIN. */
+export function lockNow() { if (!conf) return; entry = "now"; setLocked(true); }
 
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
-  const c = lockConf();
+  const c = conf;
   if (!c) return;
   if (document.hidden) { hiddenAt = Date.now(); if (c.after === 0) setLocked(true); }
   else if (hiddenAt && Date.now() - hiddenAt >= c.after * 60_000) setLocked(true);
@@ -56,10 +82,10 @@ export async function setPin(pin: string) {
   const c = lockConf(), salt = crypto.randomUUID();
   save({ salt, hash: await hashPin(pin, salt, ITER), iter: ITER, len: pin.length, after: c?.after ?? 5, bio: c?.bio ?? false });
 }
-export const setLockOpts = (p: Partial<Pick<LockConf, "after" | "bio">>) => { const c = lockConf(); if (c) save({ ...c, ...p }); };
+export const setLockOpts = (p: Partial<Pick<LockConf, "after" | "bio">>) => { const c = conf; if (c) save({ ...c, ...p }); };
 /** keepLocked: the PIN is forgotten and every account is being signed out; the app stays covered until the reload. */
 export function removeLock(keepLocked = false) {
   save(null);
   localStorage.removeItem(FAILS);
-  if (!keepLocked) setLocked(false);
+  if (!keepLocked) { clearTimeout(leaveTimer); entry = "cold"; setPhase("off"); } // no slide: nothing is left to cover
 }
