@@ -3,8 +3,9 @@ import { reducedMotion } from "./useDismiss.ts";
 // Telegram-style tap ripple on every button (and Settings switch rows). Small round buttons ripple from their centre, everything else from the finger.
 // The ink grows while the finger is down and fades once it lifts (a quick tap still finishes growing first).
 // Touch waits a moment so a scroll (which cancels the pointer) doesn't flash every row it starts on.
-// Skipped: message bubbles (they double-tap and long-press) and the small buttons that shrink when pressed instead.
-const SKIP = ".reactions button, .emoji-grid button, .gif-grid button, .call-controls button, .pin-keys button, .mv-nav, .note-flip, .emoji-bksp, .note";
+// Skipped: message bubbles (they double-tap and long-press), the small buttons that shrink when pressed instead, and the
+// spaces sidebar's Home and spaces, whose curved tab moving to them is the feedback.
+const SKIP = ".reactions button, .emoji-grid button, .gif-grid button, .call-controls button, .pin-keys button, .mv-nav, .note-flip, .emoji-bksp, .note, .rail-item.home, .rail-spaces > .rail-item";
 const TOUCH_DELAY = 80, GROW = 350, FADE = 250;
 
 addEventListener("pointerdown", (e) => {

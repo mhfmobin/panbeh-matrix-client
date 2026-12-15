@@ -1990,6 +1990,7 @@ img.tint {
   /* no ripple here: a flat pressed state instead */
   button:not(:disabled):active, [role=button]:active { filter: brightness(0.92); }
   button.ti-row:active, .ti-actions button:active, .st-pick:has(.select.plain:active), .st-sr .st-mn:active { background: var(--hover); filter: none; }
+  .rail-item.home:active, .rail-spaces > .rail-item:active { filter: none; } /* the spaces sidebar's tab is the feedback */
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
   .spinner, .rec-dot { animation-duration: 1s !important; animation-iteration-count: infinite !important; } /* progress, not decoration */
   .skeleton, .dots i, .splash .login-logo, .incoming .call-who .avatar { animation: none !important; } /* decorative loops just stop */

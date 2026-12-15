@@ -974,3 +974,13 @@ test("the picked space's bar sits at the vertical middle of the space, in line w
     assert.equal(barMid, (top + bottom) / 2, `name ${nameH}px`);
   }
 });
+
+test("clicking Home or a space in the spaces sidebar shows no tap overlay: the curved tab is the feedback", async () => {
+  const fs = await import("node:fs");
+  const skip = fs.readFileSync(new URL("./ui/ripple.ts", import.meta.url), "utf8").match(/const SKIP = "([^"]*)"/)![1].split(/,\s*/);
+  assert.ok(skip.includes(".rail-item.home") && skip.includes(".rail-spaces > .rail-item"));
+  assert.ok(!skip.some((s) => /rail-item\.(add|tool|me)\b/.test(s))); // the + , tabs and profile buttons keep theirs
+  const css = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.rail-item\.home:active, \.rail-spaces > \.rail-item:active \{ filter: none; \}/); // nor the reduced-motion shade
+  assert.match(css, /\.rail-item:focus-visible \.rail-ava[^{]*\{ outline: 2px solid var\(--accent\)/); // keyboard focus still shows
+});
