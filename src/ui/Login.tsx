@@ -110,6 +110,10 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
     }
   }
 
+  // the button stays off until every field is filled (and the terms accepted)
+  const filled = mode === "password"
+    ? !!user.trim() && !!password && (!creating || (!!password2 && (!info?.flow.includes("m.login.registration_token") || !!token.trim()) && (!info?.flow.includes("m.login.terms") || agreed)))
+    : mode === "" ? !!server.trim() : true;
   const chip = (mode === "password" || mode === "oauth") && !editServer;
   const rows = mode === "password" || !chip;
   const other = LANGS.find(([l]) => l !== lang)!;
@@ -199,7 +203,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
         </div>}
         {error && <p className="error lv-err" role="alert">{error}</p>}
         {inBrowser && !error && <p className="muted lv-note">{t("login.inBrowser")}</p>}
-        <button className="primary lv-btn" disabled={busy || mode === "checking"}>
+        <button className="primary lv-btn" disabled={busy || mode === "checking" || !filled}>
           {(busy || mode === "checking") && <i className="spinner" />}
           <span>{busy ? t(creating ? "register.busy" : "login.signingIn")
             : { "": t("login.continue"), checking: t("login.checking"), oauth: t(creating ? "register.oauth" : "login.oauth"), password: t(creating ? "register.submit" : "login.signIn") }[mode]}</span>
