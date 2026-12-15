@@ -185,7 +185,7 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
   const move = (s: LockStep, back = false) => { goingBack.current = back; setStep(s); }
   useEffect(() => { biometricAvailable().then(setBioOk); }, []);
   useEffect(() => pushBack(() => { // one step back inside; at the first page the page's own back runs
-    if (lenMenuOpen()) return false; // the PIN-length menu closes first (overlayOpen() would count this page itself, a role=dialog) // the PIN-length menu closes first
+    if (lenMenuOpen()) return false; // the PIN-length menu closes first (overlayOpen() would count this page itself, a role=dialog)
     const b = lockStepBack(stepRef.current, !!lockConf());
     if (!b) return false;
     move(b, true);

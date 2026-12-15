@@ -2065,7 +2065,7 @@ img.tint {
 .qr-link { display: block; text-align: center; font-size: calc(13px * var(--text-scale)); color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 
 /* app lock */
-.lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; overflow-y: auto; color: var(--text); background: var(--bg); --danger: #e53935;
+.lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; overflow-y: auto; color: var(--text); background: var(--bg);
   padding: max(24px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); } /* opaque: the app mustn't show through */
 .lock-screen .pinpad { flex: 1; width: 100%; max-width: 400px; max-height: 760px; margin-block: auto; }
 .lock-screen .pin-keys { margin-top: auto; } /* title and cells up top, keys down where the thumb is */
@@ -2091,7 +2091,7 @@ img.tint {
 .lock-screen.enter-now .pin-title, .lock-screen.enter-now .pin-sub, .lock-screen.enter-now .pin-forgot, .lock-screen.enter-now .pin-cells:not(.shake) { animation: lock-rise 0.1s var(--ease-out) 0.04s backwards; }
 .lock-screen.enter-now .pin-keys { animation: lock-rise 0.1s var(--ease-out) 0.08s backwards; }
 @keyframes lock-settle { from { opacity: 0; transform: translateY(14px) scale(0.9); } }
-/* the chat-list padlock: the shackle seems to snap shut as the cover comes in (the icon alone moves, never the button) */
+/* the chat-list padlock: the padlock lifts and settles as the cover comes in (the icon alone moves, never the button) */
 .lock-now:active svg { animation: lock-snap 0.15s var(--ease-out); }
 @keyframes lock-snap { from { transform: translateY(-2.5px) scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .lock-now:active svg { animation: none; } }

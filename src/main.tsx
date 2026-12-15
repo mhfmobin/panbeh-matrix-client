@@ -37,7 +37,6 @@ import { Icon } from "./icons.tsx";
 import { LockScreen } from "./ui/Lock.tsx";
 import { lockConf, useLocked, useLockPhase } from "./lock.ts";
 
-void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 import "@fontsource-variable/vazirmatn";
 import "./styles.css";
 import "./ui/ripple.ts";
@@ -48,6 +47,8 @@ screenH();
 startMotionWatch();
 addEventListener("resize", screenH); // rotation
 import logo from "./logo.svg";
+
+void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
 applyPrefs();
 // the website opens offline too (the Android and desktop apps load from their own files)
