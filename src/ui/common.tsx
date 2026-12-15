@@ -277,9 +277,11 @@ export function formatSize(n: number) {
 /** Side sheet: settings, chat info, new chat, seen-by. */
 const InSheet = createContext(false);
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** `closeRef` hands the parent the animated close, for a pick that acts at once and lets the sheet leave on its own. */
+export function Sheet({ title, onClose, closeRef, children }: { title: string; onClose: () => void; closeRef?: { current: (() => void) | null }; children: ReactNode }) {
   const nested = useContext(InSheet);
   const [closing, close] = useDismiss(onClose, 220);
+  if (closeRef) closeRef.current = close;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { // Esc closes the topmost sheet only (sheets stack: a sub-page opens inside its parent), wherever focus is
     const onKey = (e: KeyboardEvent) => {

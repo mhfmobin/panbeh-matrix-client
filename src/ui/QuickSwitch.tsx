@@ -1,9 +1,10 @@
 import { t } from "../i18n.ts";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { RoomRow } from "../hooks.ts";
-import { normalize, num } from "../logic.ts";
-import { Icon } from "../icons.tsx";
-import { RoomAvatar, Sheet } from "./common.tsx";
+import { normalize } from "../logic.ts";
+import { Sheet } from "./common.tsx";
+import { PickRow } from "./ChatRow.tsx";
+import { SearchPill } from "./People.tsx";
 
 const MAX = 8;
 
@@ -11,28 +12,24 @@ const MAX = 8;
 export function QuickSwitch({ rows, onPick, onClose }: { rows: RoomRow[]; onPick: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
+  const closeRef = useRef<(() => void) | null>(null);
+  const pick = (id: string) => { onPick(id); closeRef.current?.(); }; // the chat opens at once, the sheet slides away over it
   const n = normalize(q.trim());
   const hits = rows.filter((r) => !n || normalize(r.room.name).includes(n)).slice(0, MAX);
   const i = Math.min(sel, hits.length - 1);
   return (
-    <Sheet title={t("quick.title")} onClose={onClose}>
-      <label className="search">
-        <Icon name="search" size={16} />
-        <input autoFocus value={q} placeholder={t("quick.name")} aria-label={t("quick.name")}
-          onChange={(e) => { setQ(e.target.value); setSel(0); }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setSel((i + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % (hits.length || 1)); }
-            if (e.key === "Enter" && hits[i]) onPick(hits[i].id);
-          }} />
-      </label>
+    <Sheet title={t("quick.title")} onClose={onClose} closeRef={closeRef}>
+      <div onKeyDown={(e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setSel((i + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % (hits.length || 1)); }
+        if (e.key === "Enter" && hits[i]) pick(hits[i].id);
+      }}>
+        <SearchPill value={q} onChange={(v) => { setQ(v); setSel(0); }} placeholder={t("quick.name")} autoFocus />
+      </div>
       <div className="quick-list" role="listbox" aria-label={t("chats")}>
         {hits.map((r, k) => (
-          <button key={r.id} role="option" aria-selected={k === i} className={"user-row" + (k === i ? " on" : "")}
-            onMouseEnter={() => setSel(k)} onClick={() => onPick(r.id)}>
-            <RoomAvatar room={r.room} size={36} />
-            <span><b>{r.room.name}</b>{r.archived && <small>{t("archive")}</small>}</span>
-            {r.unread > 0 && <span className={"badge" + (r.muted ? " muted" : "")}>{num(r.unread)}</span>}
-          </button>
+          <div key={r.id} role="option" aria-selected={k === i} className={"quick-opt" + (k === i ? " on" : "")} onMouseEnter={() => setSel(k)}>
+            <PickRow row={r} onClick={() => pick(r.id)} />
+          </div>
         ))}
         {!hits.length && <p className="muted">{t("quick.none")}</p>}
       </div>
