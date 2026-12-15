@@ -216,8 +216,6 @@ export default {
   "register.busy": "Creating account…",
   "register.confirm": "Repeat password",
   "register.mismatch": "The passwords don't match.",
-  "login.required": "Fill in all the fields.",
-  "register.agree": "Accept the server's terms to continue.",
   "register.token": "Invite code",
   "register.badToken": "That invite code isn't valid.",
   "register.terms": "I accept the server's terms:",
