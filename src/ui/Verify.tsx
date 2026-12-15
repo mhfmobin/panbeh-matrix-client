@@ -246,7 +246,7 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
       ) : (
         <>
           <div className="verify-warn"><Icon name="shield" size={22} /><span>{t(sas.sas.emoji ? "verify.warn" : "verify.warnNum")}</span></div>
-          <p className="verify-lead">{t(sas.sas.emoji ? "verify.compare" : "verify.compareNum", { other })}</p>
+          <p className="verify-lead">{t(sas.sas.emoji ? (self ? "verify.compareSelf" : "verify.compare") : (self ? "verify.compareNumSelf" : "verify.compareNum"), { other })}</p>
           {sas.sas.emoji ? (
             <div className="verify-emo" dir="ltr">
               {sas.sas.emoji.map(([e, name], i) => <div key={i}><span>{e}</span><small>{(lang === "fa" && EMOJI_FA[name.toLowerCase()]) || name}</small></div>)}

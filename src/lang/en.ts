@@ -591,6 +591,8 @@ export default {
   "verify.cancelled": "Verification cancelled.",
   "verify.titleSelf": "Verify device",
   "verify.warn": "Confirm only if all seven emoji are exactly the same.",
+  "verify.compareSelf": "Confirm that {other} shows the emoji below in the same order.",
+  "verify.compareNumSelf": "Confirm that {other} shows the numbers below in the same order.",
   "verify.compareNum": "Confirm that {other} shows the numbers below in the same order.",
   "verify.warnNum": "Confirm only if all three numbers are exactly the same.",
   "verify.noHintNum": "If even one differs, tap “They don't match”.",
