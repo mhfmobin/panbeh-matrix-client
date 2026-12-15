@@ -61,7 +61,7 @@ function NewStack({ activeSpace, first, onClose, onOpen }: { activeSpace?: strin
     return <NewDM nav={nav} start={start} go={setView} onDone={done} />;
   };
   return (
-    <FrameStack closing={closing} className={handoff ? "st handoff" : "st"}>
+    <FrameStack closing={closing} className={handoff ? "st handoff" : "st"} onOutside={close}>
       {chain.map((v, i) => (
         <FramePage key={v} top={i === chain.length - 1} first={i === 0} onBack={i === 0 ? close : () => setView(PARENT[v] ?? "new")}>
           {(back) => render(v, back)}

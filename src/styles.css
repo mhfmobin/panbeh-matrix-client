@@ -2221,6 +2221,7 @@ img.tint {
 @keyframes st-in { from { transform: translateX(calc(var(--fwd) * -100%)); } }
 @keyframes st-out { to { transform: translateX(calc(var(--fwd) * -100%)); } }
 .st-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(0, 0, 0, 0.35); animation: fade 0.18s; }
+.st-backdrop.clear { background: none; animation: none; } /* info panels beside the chat: a tap outside closes them, no dimming */
 .st-backdrop.closing { animation: fade-out 0.18s var(--ease-out) forwards; pointer-events: none; }
 @media (min-width: 701px) { /* beside the chat, on its forward side, like Telegram Desktop */
   .ti-stack { --ti-from: calc(var(--fwd) * 100%); inset-inline-start: auto; width: min(420px, 100%); box-shadow: calc(var(--fwd) * -4px) 0 30px rgba(0, 0, 0, 0.2); }

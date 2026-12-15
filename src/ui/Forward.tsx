@@ -44,7 +44,7 @@ export function ForwardSheet({ evs, onClose, onSent }: { evs: MatrixEvent[]; onC
   };
   const names = sel.map((id) => joined.find((r) => r.room.roomId === id)?.room.name).filter(Boolean);
   return (
-    <FrameStack closing={closing}>
+    <FrameStack closing={closing} onOutside={close}>
       <FramePage top first onBack={close}>
         {(back) => (
           <>

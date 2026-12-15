@@ -67,7 +67,7 @@ function InfoStack({ room, first, onClose, onSearch, onLeave }: { room?: Room; f
     onSearch: onSearch && (() => { close(); onSearch(); }),
   };
   return (
-    <FrameStack closing={closing}>
+    <FrameStack closing={closing} onOutside={close}>
       {pages.map((p, i) => (
         <Page key={i + p.kind + ("id" in p ? p.id : "")} pg={p} room={room} nav={nav} top={i === pages.length - 1} first={i === 0} />
       ))}

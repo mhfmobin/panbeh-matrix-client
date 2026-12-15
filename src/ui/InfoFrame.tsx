@@ -8,8 +8,8 @@ import { useDismiss } from "./useDismiss.ts";
 /** The page frame shared by the info screens and Settings: a portalled stack of full-screen `.ti-page`s. */
 export type FrameNav = { back: () => void };
 
-/** The stack. Esc (and Android back, which sends Esc to the topmost overlay) goes back one page. `closing` plays the slide-out. */
-export function FrameStack({ children, closing, className = "" }: { children: ReactNode; closing: boolean; className?: string }) {
+/** The stack. A tap outside the panel (`onOutside`) closes it. Esc (and Android back, which sends Esc to the topmost overlay) goes back one page. `closing` plays the slide-out. */
+export function FrameStack({ children, closing, className = "", onOutside }: { children: ReactNode; closing: boolean; className?: string; onOutside?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -24,7 +24,10 @@ export function FrameStack({ children, closing, className = "" }: { children: Re
     return () => removeEventListener("keydown", onKey);
   }, []);
   return createPortal(
-    <div ref={box} className={"ti-stack" + (closing ? " closing" : "") + (className && " " + className)}>{children}</div>,
+    <>
+      {onOutside && <div className={"st-backdrop" + (className.split(" ").includes("st") ? "" : " clear") + (closing ? " closing" : "")} onClick={onOutside} />}
+      <div ref={box} className={"ti-stack" + (closing ? " closing" : "") + (className && " " + className)}>{children}</div>
+    </>,
     document.body,
   );
 }
