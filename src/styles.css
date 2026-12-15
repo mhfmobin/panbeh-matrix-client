@@ -544,7 +544,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .msg { direction: ltr; position: relative; display: flex; align-items: flex-end; gap: 6px; padding: 1px 12px; }
 .msg.first { padding-top: 5px; }
 .msg.mine { flex-direction: row-reverse; }
-.msg-avatar { width: 34px; flex: none; margin-bottom: -4px; } /* sits a little below the bubble, level with its tail curve */
+.msg-avatar { width: 34px; flex: none; }
 .msg-col { display: flex; flex-direction: column; align-items: flex-start; max-width: min(520px, 78%); min-width: 0; }
 .msg.mine .msg-col { align-items: flex-end; }
 
