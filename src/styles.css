@@ -301,14 +301,18 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .banner.warn { background: color-mix(in srgb, #f5a623 18%, transparent); color: #c77700; }
 .banner.danger { background: color-mix(in srgb, #e53935 15%, transparent); color: #d32f2f; }
-.banner.identity button { color: inherit; font-weight: 600; white-space: nowrap; }
-.banner.identity { animation: pop 0.2s ease-out; }
+/* their identity changed: an inset card in the chat's top stack (shield circle, what and why, then both buttons) */
+.banner.identity { display: grid; gap: 12px; padding: 14px; border-radius: 16px; color: var(--text); animation: pop 0.2s ease-out; }
 .banner.identity.leaving { animation: pop-out 0.2s ease-in forwards; pointer-events: none; }
-.banner.identity button:not(.info) { padding-top: 2px; } /* Vazirmatn's tall descent space sits the letters high in their line */
-.banner.identity .info { display: flex; padding: 2px; margin-inline-end: auto; } /* right after the text; the buttons keep the far end */
-.banner.identity .verify { display: none; } /* phones: no room, it's in the info popup */
-@media (min-width: 520px) { .banner.identity .verify { display: block; } }
-.banner.identity .what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; text-align: start; }
+.verify-id-top { display: flex; gap: 12px; align-items: flex-start; }
+.verify-id-circ { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #f5a623; }
+.banner.danger .verify-id-circ { background: var(--danger, #e53935); }
+.verify-id-text { flex: 1; min-width: 0; display: grid; }
+.banner.identity .what { justify-self: start; max-width: 100%; text-align: start; font-size: calc(15px * var(--text-scale)); font-weight: 600; color: inherit; }
+.verify-id-text small { margin-top: 2px; color: var(--muted); font-size: calc(13px * var(--text-scale)); line-height: 1.55; font-weight: 400; }
+.banner.identity .info { display: none; } /* the why is on the card; the popup stays on the title */
+.verify-id-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.verify-id-acts .verify-btn { padding: 0 10px; font-size: calc(14px * var(--text-scale)); }
 .banner.live-loc span { flex: 1; }
 .banner.live-loc button { color: inherit; font-weight: 600; }
 .banner.update { position: relative; overflow: hidden; }
@@ -473,8 +477,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }
 .room-top :is(.banner, .call-bar, .now-playing, .predecessor) { margin: 0; border: 0; border-radius: 18px; }
 .room-top .banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
-.room-top .banner.warn { background: color-mix(in srgb, #f5a623 18%, var(--panel)); }
-.room-top .banner.danger { background: color-mix(in srgb, #e53935 15%, var(--panel)); }
+.room-top .banner.identity { background: var(--panel); }
 @media (prefers-reduced-transparency: reduce) {
   .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor, .folders), .search-bar-pill, .search-step, .search-strip {
     background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -1669,21 +1672,50 @@ img.tint {
 .row-btn:hover { background: var(--hover); }
 .sheet > button.secondary { width: 100%; min-height: 44px; margin-top: 8px; border-radius: 12px; font-weight: 600; color: var(--accent); background: var(--hover); }
 .card button + button { margin-top: 0; }
-.verify { display: grid; gap: 14px; text-align: center; }
-.verify p { margin: 0; }
-.verify > .spinner.inline { justify-self: center; margin: 8px 0; }
-.verify-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.verify-actions button { min-height: 44px; border-radius: 12px; font-weight: 600; background: var(--hover); }
-.verify-actions button.primary { background: var(--accent); color: #fff; }
-.verify-methods { display: grid; gap: 10px; }
-.verify-methods button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 14px; border-radius: 12px; font-weight: 600; background: var(--hover); }
-.verify-methods button:not(.primary) svg { color: var(--accent); }
-.verify-methods button.primary { background: var(--accent); color: #fff; }
-.sas-emoji { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 6px; padding: 12px 4px; border-radius: 14px; background: var(--hover); }
-.sas-emoji div { display: grid; justify-items: center; gap: 4px; width: 64px; }
-.sas-emoji span { font-size: 34px; line-height: 1; }
-.sas-emoji small { font-size: calc(12px * var(--text-scale)); color: var(--muted); }
-.sas-decimal { font-size: 26px; font-weight: 600; letter-spacing: 2px; }
+/* ---------- verification (Verify.tsx): Settings' frame; cards on the ground, buttons pinned in a frosted bar ---------- */
+.verify-frame .ti-bar { --tp: 1; animation: none; } /* the title pill is always there, not faded in by the scroll */
+.verify-frame .ti-title { justify-content: center; }
+.verify-page { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 72px 0 0; }
+.verify-page:not(:has(.verify-foot)) { padding-bottom: 24px; }
+.verify-page > * { margin: 0 12px; }
+.verify-page > .ti-card { margin-top: 0; }
+.verify-page > .error { text-align: center; }
+/* buttons: Settings' own (button.primary / .st-sub > button.secondary): 44px, radius 12, weight 600; only the fill differs */
+.verify-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 12px; font-weight: 600; background: var(--hover); color: var(--accent); }
+.verify-btn.primary { background: var(--accent); color: #fff; }
+.verify-btn.danger-outline { background: transparent; color: var(--danger); box-shadow: inset 0 0 0 2px var(--danger); }
+.verify-foot { position: sticky; bottom: 0; z-index: 3; margin: auto 0 0 !important; display: grid; gap: 10px; padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
+.verify-foot.duo { grid-auto-flow: column; grid-auto-columns: 1fr; }
+.verify-hint { margin: 0; text-align: center; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+@media (prefers-reduced-transparency: reduce) { .verify-foot { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+/* status hero */
+.verify-hero { display: grid; justify-items: center; gap: 8px; padding: 40px 24px 8px; text-align: center; }
+.verify-badge { position: relative; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--accent); margin-bottom: 10px; }
+.verify-badge.ok { background: var(--online); }
+.verify-badge.bad { background: var(--danger); }
+.verify-badge.wait::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); animation: verify-pulse 1.6s ease-out infinite; }
+@keyframes verify-pulse { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .verify-badge.wait::after { animation: none; opacity: 0.35; } }
+.verify-hero h1 { margin: 0; font-size: calc(21px * var(--text-scale)); font-weight: 700; line-height: 1.5; }
+.verify-hero p { margin: 0; color: var(--muted); font-size: calc(14px * var(--text-scale)); max-width: 280px; line-height: 1.6; }
+.verify-wait { display: grid; justify-items: center; padding: 40px 0; }
+/* ready: our code, then the two ways on */
+.verify-qr { display: grid; justify-items: center; gap: 10px; }
+.verify-qr .qr { width: 240px; max-width: 100%; margin: 0; padding: 14px; border-radius: 20px; box-sizing: border-box; }
+.verify-qr p { margin: 0; color: var(--muted); text-align: center; font-size: calc(14px * var(--text-scale)); }
+.ti-row > .verify-chev { color: var(--muted); }
+/* emoji / number comparison */
+.verify-warn { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, #f5a623 16%, var(--panel)); font-weight: 500; line-height: 1.5; font-size: calc(14px * var(--text-scale)); }
+.verify-warn svg { flex: none; color: #f5a623; }
+.verify-lead { margin: 4px 20px 0 !important; text-align: center; color: var(--muted); font-size: calc(14px * var(--text-scale)); line-height: 1.6; }
+.verify-emo { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; } /* 4 + 3: each card spans two columns, the fifth starts the second row centred */
+.verify-emo > div { grid-column: span 2; display: grid; justify-items: center; gap: 4px; padding: 12px 4px; border-radius: 16px; background: var(--panel); }
+.verify-emo > div:nth-child(5) { grid-column: 2 / span 2; }
+.verify-emo span { font-size: 40px; line-height: 1.1; }
+.verify-emo small { font-size: calc(12px * var(--text-scale)); color: var(--muted); }
+.verify-dec { display: grid; gap: 8px; }
+.verify-dec > div { padding: 16px; border-radius: 16px; background: var(--panel); text-align: center; font-size: 28px; font-weight: 600; letter-spacing: 2px; }
 .keywords { margin-top: 8px; }
 .keywords .chip { padding: 0 10px 0 4px; }
 .keywords .chip button { display: grid; place-items: center; }
@@ -2054,7 +2086,6 @@ img.tint {
 /* link + QR sheet */
 .qr { width: min(240px, 70vw); margin: 8px auto 0; padding: 8px; border-radius: 12px; background: #fff; line-height: 0; }
 .qr svg { width: 100%; height: auto; }
-.verify .qr { margin-bottom: 8px; }
 .qr-scan { position: relative; width: min(320px, 80vw); aspect-ratio: 1; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #000; display: grid; place-items: center; }
 .qr-scan video { width: 100%; height: 100%; object-fit: cover; }
 .qr-scan .error { padding: 16px; text-align: center; color: #fff; }

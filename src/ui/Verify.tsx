@@ -1,13 +1,15 @@
 import { lang, t } from "../i18n.ts";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { renderSVG } from "uqr";
 import { RoomStateEvent, type Room } from "matrix-js-sdk";
 import { CryptoEvent, VerificationPhase, VerificationRequestEvent, VerifierEvent, type ShowQrCodeCallbacks, type ShowSasCallbacks, type UserVerificationStatus, type VerificationRequest } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { applyIsolation, client } from "../matrix.ts";
 import { useTick } from "../hooks.ts";
 import { num } from "../logic.ts";
-import { Icon } from "../icons.tsx";
-import { bdi, errText, Sheet } from "./common.tsx";
+import { Icon, type IconName } from "../icons.tsx";
+import { bdi, errText } from "./common.tsx";
+import { FramePage, FrameStack, Row, Scroll } from "./InfoFrame.tsx";
+import { useDismiss } from "./useDismiss.ts";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { resendAll } from "../sendQueue.ts";
 import { QrScan } from "./QrScan.tsx";
@@ -106,11 +108,18 @@ export function IdentityBanner({ room, onVerify }: { room: Room; onVerify: (user
   return (
     <div key={who.id} className={"banner identity" + (who.verified ? " danger" : " warn") + (leaving === who.id ? " leaving" : "")} role="alert"
       onAnimationEnd={(e) => { if (e.target === e.currentTarget && leaving === who.id) accepted(); }}>
-      <Icon name="shield" size={16} />
-      <button className="what" disabled={busy} onClick={details}>{t("trust.changed", { name })}</button>
-      <button className="info" disabled={busy} onClick={details} aria-label={t("trust.why")}><Icon name="info" size={18} /></button>
-      <button className="verify" disabled={busy} onClick={() => onVerify(who.id)}>{t("trust.verify")}</button>
-      <button disabled={busy} onClick={accept}>{t("common.ok")}</button>
+      <div className="verify-id-top">
+        <span className="verify-id-circ"><Icon name="shield" size={22} /></span>
+        <div className="verify-id-text">
+          <button className="what" disabled={busy} onClick={details}>{t("trust.changed", { name })}</button>
+          <small>{who.verified ? t("trust.violation", { name }) : t("trust.reset", { name })}</small>
+        </div>
+        <button className="info" disabled={busy} onClick={details} aria-label={t("trust.why")}><Icon name="info" size={18} /></button>
+      </div>
+      <div className="verify-id-acts">
+        <button className="verify-btn primary" disabled={busy} onClick={() => onVerify(who.id)}>{t("trust.verify")}</button>
+        <button className="verify-btn secondary" disabled={busy} onClick={accept}>{t("trust.accept")}</button>
+      </div>
     </div>
   );
 }
@@ -181,15 +190,17 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
     case VerificationPhase.Requested:
       body = req.initiatedByMe ? (
         <>
-          <p>{self ? t("verify.openOther") : t("verify.waitAccept", { other })}</p>
-          <span className="spinner inline" />
+          <Hero wait icon="user" title={self ? t("verify.openOther") : t("verify.waitAccept", { other })} sub={self ? undefined : t("verify.subWait")} />
+          <div className="verify-foot">
+            <button className="verify-btn secondary" onClick={close}>{t("common.cancel")}</button>
+          </div>
         </>
       ) : (
         <>
-          <p>{self ? t("verify.incomingSelf") : t("verify.incoming", { other })}</p>
-          <div className="verify-actions">
-            <button onClick={close}>{t("invite.decline")}</button>
-            <button className="primary" disabled={req.accepting} onClick={() => run(() => req.accept())}>{t("verify.accept")}</button>
+          <Hero icon="shield" title={self ? t("verify.incomingSelf") : t("verify.incoming", { other })} />
+          <div className="verify-foot duo">
+            <button className="verify-btn secondary" onClick={close}>{t("invite.decline")}</button>
+            <button className="verify-btn primary" disabled={req.accepting} onClick={() => run(() => req.accept())}>{t("verify.accept")}</button>
           </div>
         </>
       );
@@ -199,52 +210,52 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
         <QrScan onClose={() => setScanning(false)} onCode={(b) => { setScanning(false); setScanned(true); run(() => scanCode(req, b)); }} />
       ) : qr || canScan ? (
         <>
-          {qr && <>
-            <p>{t("verify.scanThis", { other })}</p>
+          {qr && <div className="verify-qr">
             <div className="qr" role="img" aria-label={t("verify.qr")} dangerouslySetInnerHTML={{ __html: qr }} />
-          </>}
-          <div className="verify-methods">
-            {canScan && <button className={qr ? "" : "primary"} onClick={() => setScanning(true)}><Icon name="camera" size={18} /> {t("verify.scanTheirs", { other })}</button>}
-            <button onClick={() => run(() => req.startVerification("m.sas.v1"))}><Icon name="smile" size={18} /> {t("verify.byEmoji")}</button>
+            <p>{t("verify.scanThis", { other })}</p>
+          </div>}
+          <div className="ti-card">
+            {canScan && <Row icon="camera" title={t("verify.scanTheirs", { other })} sub={t("verify.hintCam")} end={<span className="ti-end verify-chev"><Icon name="chevron" size={18} /></span>} onClick={() => setScanning(true)} />}
+            <Row icon="smile" title={t("verify.byEmoji")} sub={t("verify.hintEmoji")} end={<span className="ti-end verify-chev"><Icon name="chevron" size={18} /></span>} onClick={() => run(() => req.startVerification("m.sas.v1"))} />
           </div>
         </>
-      ) : req.initiatedByMe ? <span className="spinner inline" /> : (
+      ) : req.initiatedByMe ? <div className="verify-wait"><span className="spinner inline" /></div> : (
         <>
-          <p>{t("verify.accepted")}</p>
-          <div className="verify-methods">
-            <button className="primary" onClick={() => run(() => req.startVerification("m.sas.v1"))}><Icon name="smile" size={18} /> {t("verify.byEmoji")}</button>
+          <Hero icon="smile" title={t("verify.accepted")} />
+          <div className="verify-foot">
+            <button className="verify-btn primary" onClick={() => run(() => req.startVerification("m.sas.v1"))}><Icon name="smile" size={18} /> {t("verify.byEmoji")}</button>
           </div>
         </>
       );
       break;
     case VerificationPhase.Started:
-      body = reciprocate && !sas ? (confirmed ? <span className="spinner inline" /> : (
+      body = reciprocate && !sas ? (confirmed ? <div className="verify-wait"><span className="spinner inline" /></div> : (
         <>
-          <p>{t("verify.scannedQ", { other: self ? t("verify.otherDeviceCap") : other })}</p>
-          <div className="verify-actions">
-            <button onClick={() => reciprocate.cancel()}>{t("common.no")}</button>
-            <button className="primary" onClick={() => { setConfirmed(true); reciprocate.confirm(); }}>{t("common.yes")}</button>
+          <Hero icon="shield" title={t("verify.scannedQ", { other: self ? t("verify.otherDeviceCap") : other })} />
+          <div className="verify-foot duo">
+            <button className="verify-btn secondary" onClick={() => reciprocate.cancel()}>{t("common.no")}</button>
+            <button className="verify-btn primary" onClick={() => { setConfirmed(true); reciprocate.confirm(); }}>{t("common.yes")}</button>
           </div>
         </>
       )) : !sas && scanned ? (
         <>
-          <p className="card ok"><Icon name="check" size={18} /> {t("verify.scanned")}</p>
-          <p>{t("verify.pressYes", { other })}</p>
-          <span className="spinner inline" />
+          <Hero wait icon="check" title={t("verify.scanned")} sub={t("verify.pressYes", { other })} />
         </>
-      ) : !sas ? <><p>{t("verify.waiting", { other })}</p><span className="spinner inline" /></> : confirmed ? (
-        <><p>{t("verify.waitingConfirm", { other })}</p><span className="spinner inline" /></>
+      ) : !sas ? <Hero wait icon="user" title={t("verify.waiting", { other })} /> : confirmed ? (
+        <Hero wait icon="user" title={t("verify.waitingConfirm", { other })} />
       ) : (
         <>
-          <p>{t("verify.compare", { other })}</p>
+          <div className="verify-warn"><Icon name="shield" size={22} /><span>{t("verify.warn")}</span></div>
+          <p className="verify-lead">{t("verify.compare", { other })}</p>
           {sas.sas.emoji ? (
-            <div className="sas-emoji" dir="ltr">
+            <div className="verify-emo" dir="ltr">
               {sas.sas.emoji.map(([e, name], i) => <div key={i}><span>{e}</span><small>{(lang === "fa" && EMOJI_FA[name.toLowerCase()]) || name}</small></div>)}
             </div>
-          ) : <p className="sas-decimal" dir="ltr">{sas.sas.decimal?.map((n) => num(n)).join("  ")}</p>}
-          <div className="verify-actions">
-            <button onClick={() => sas.mismatch()}>{t("verify.noMatch")}</button>
-            <button className="primary" onClick={() => { setConfirmed(true); run(() => sas.confirm()); }}>{t("verify.match")}</button>
+          ) : <div className="verify-dec" dir="ltr">{sas.sas.decimal?.map((n, i) => <div key={i}>{num(n)}</div>)}</div>}
+          <div className="verify-foot">
+            <button className="verify-btn danger-outline" onClick={() => sas.mismatch()}>{t("verify.noMatch")}</button>
+            <button className="verify-btn primary" onClick={() => { setConfirmed(true); run(() => sas.confirm()); }}>{t("verify.match")}</button>
+            <p className="verify-hint">{t("verify.noHint")}</p>
           </div>
         </>
       );
@@ -252,27 +263,62 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
     case VerificationPhase.Done:
       body = (
         <>
-          <p className="card ok"><Icon name="check" size={18} /> {self ? t("verify.doneSelf") : t("verify.done", { other })}</p>
-          <button className="primary" onClick={close}>{t("common.close")}</button>
+          <Hero done icon="shieldcheck" title={self ? t("verify.doneSelf") : t("verify.done", { other })} sub={self ? undefined : t("verify.subDone")} />
+          <div className="verify-foot">
+            <button className="verify-btn primary" onClick={close}>{t("common.close")}</button>
+          </div>
         </>
       );
       break;
     default:
       body = (
         <>
-          <p className="error">{CANCEL_REASONS[req.cancellationCode ?? ""] ?? t("verify.cancelled")}</p>
-          <button className="primary" onClick={close}>{t("common.close")}</button>
+          <Hero bad icon="shield" title={CANCEL_REASONS[req.cancellationCode ?? ""] ?? t("verify.cancelled")} />
+          <div className="verify-foot">
+            <button className="verify-btn primary" onClick={close}>{t("common.close")}</button>
+          </div>
         </>
       );
   }
 
   return (
-    <Sheet title={self ? t("verify.titleSelf") : t("verify.title")} onClose={close}>
-      <div className="verify">
+    <VerifyFrame title={self ? t("verify.titleSelf") : t("verify.title")} onClose={close}>
+      <div className="verify-page">
         {body}
         {error && <p className="error">{error}</p>}
       </div>
-    </Sheet>
+    </VerifyFrame>
+  );
+}
+
+/** The page the verification lives on: Settings' frame (a full screen on phones, the 420px panel on wide ones); back, Esc and a tap outside close it. */
+function VerifyFrame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const [closing, close] = useDismiss(onClose, 220);
+  return (
+    <FrameStack closing={closing} onOutside={close} className="st verify-frame">
+      <FramePage top first onBack={close}>
+        {(back) => (
+          <>
+            <header className="ti-bar st-bar">
+              <button className="icon-btn" data-back onClick={back} aria-label={t("common.back")}><Icon name="back" /></button>
+              <div className="ti-title"><h2>{title}</h2></div>
+            </header>
+            <Scroll>{children}</Scroll>
+          </>
+        )}
+      </FramePage>
+    </FrameStack>
+  );
+}
+
+/** Status at the top of a step: a round badge (pulsing while waiting, green when done, red when cancelled), a title and a quiet line. */
+function Hero({ icon, title, sub, wait, done, bad }: { icon: IconName; title: string; sub?: string; wait?: boolean; done?: boolean; bad?: boolean }) {
+  return (
+    <div className="verify-hero">
+      <div className={"verify-badge" + (wait ? " wait" : done ? " ok" : bad ? " bad" : "")}><Icon name={icon} size={icon === "shield" || icon === "shieldcheck" ? 36 : 34} /></div>
+      <h1>{title}</h1>
+      {sub && <p>{sub}</p>}
+    </div>
   );
 }
 
