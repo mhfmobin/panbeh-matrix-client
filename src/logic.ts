@@ -133,6 +133,21 @@ export function moveFolder(ids: string[], from: number, to: number): string[] {
   return next;
 }
 
+/** `ids` with `subset[from]` moved to `subset[to]`'s place, the rest staying where they are: a bar that shows only some of the
+ *  folders (the spaces sidebar: its spaces; the tabs beside it: the built-in folders) reorders those within the one saved order.
+ *  `subset` is in `ids`' order. "all" neither moves nor gets displaced. */
+export function moveWithin(ids: string[], subset: string[], from: number, to: number): string[] {
+  if (from === to || from < 0 || to < 0 || from >= subset.length || to >= subset.length || subset[from] === "all" || subset[to] === "all") return ids;
+  const next = subset.slice();
+  next.splice(to, 0, ...next.splice(from, 1));
+  const inSubset = new Set(subset);
+  let k = 0;
+  return ids.map((id) => (inSubset.has(id) ? next[k++] : id));
+}
+
+/** The spaces sidebar: a chat shows when it is in the space picked there ("home": every chat) and in the folder tab picked. */
+export const inSpaceFolder = (r: RoomInfo, space: string, folder: string) => (space === "home" || folder === "archive" || r.spaces.includes(space)) && inFolder(r, folder);
+
 /** Archived chats live in the "archive" pseudo-folder and nowhere else. */
 export function inFolder(r: RoomInfo, folder: string) {
   if ((folder === "archive") !== inArchive(r)) return false;

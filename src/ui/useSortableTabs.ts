@@ -12,8 +12,14 @@ type Drag = {
 
 /** Drag-to-reorder for a row of tabs (`button[data-id]` children of the ref'd element), pointer events only.
  *  Touch picks a tab up after a long press so scrolling and swiping the bar still work; the mouse drags right away.
- *  The first tab is fixed. Alt+←/→ moves the focused tab. Returns props for the bar and the id being dragged. */
-export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[], onMove: (from: number, to: number) => void) {
+ *  The first tab is fixed unless `fixedFirst` is false. Alt+←/→ (Alt+↑/↓ for a column, `axis: "y"`) moves the focused tab.
+ *  Returns props for the bar and the id being dragged. */
+export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[], onMove: (from: number, to: number) => void,
+  { axis = "x", fixedFirst = true }: { axis?: "x" | "y"; fixedFirst?: boolean } = {}) {
+  const y = axis === "y", first = fixedFirst ? 1 : 0;
+  const pos = (e: { clientX: number; clientY: number }) => (y ? e.clientY : e.clientX);
+  const scrollOf = (el: HTMLElement) => (y ? el.scrollTop : el.scrollLeft);
+  const translate = (px: number) => (y ? `translateY(${px}px)` : `translateX(${px}px)`);
   const [dragging, setDragging] = useState<string | null>(null);
   const d = useRef<Drag | null>(null);
   const moved = useRef(false); // a drag just ended: swallow the click that follows it
@@ -21,19 +27,19 @@ export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[
   live.current = { ids, onMove };
 
   const target = (s: Drag) => {
-    const c = s.centers[s.i] + (s.x - s.x0) + (bar.current!.scrollLeft - s.scroll0);
+    const c = s.centers[s.i] + (s.x - s.x0) + (scrollOf(bar.current!) - s.scroll0);
     let best = s.i, dist = Infinity;
-    s.centers.forEach((cx, j) => { if (j > 0 && Math.abs(cx - c) < dist) { dist = Math.abs(cx - c); best = j; } });
+    s.centers.forEach((cx, j) => { if (j >= first && Math.abs(cx - c) < dist) { dist = Math.abs(cx - c); best = j; } });
     return best;
   };
   const layout = (s: Drag) => {
-    const dx = s.x - s.x0 + (bar.current!.scrollLeft - s.scroll0), to = target(s);
-    const w = s.el.getBoundingClientRect().width + GAP;
+    const dx = s.x - s.x0 + (scrollOf(bar.current!) - s.scroll0), to = target(s);
+    const r = s.el.getBoundingClientRect(), w = (y ? r.height : r.width) + GAP;
     s.tabs.forEach((t, j) => {
-      if (j === s.i) { t.style.transform = `translateX(${dx}px)`; return; }
+      if (j === s.i) { t.style.transform = translate(dx); return; }
       const between = s.i < to ? j > s.i && j <= to : j < s.i && j >= to;
       const dir = Math.sign(s.centers[j > s.i ? j - 1 : j + 1] - s.centers[j]); // toward the slot it moves into
-      t.style.transform = between ? `translateX(${dir * w}px)` : "";
+      t.style.transform = between ? translate(dir * w) : "";
     });
   };
   const clear = (s: Drag) => s.tabs.forEach((t) => { t.style.transform = ""; t.style.transition = ""; });
@@ -54,9 +60,9 @@ export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[
     s.el.style.zIndex = "2";
     setDragging(s.id);
     const tick = () => { // autoscroll while held near an edge
-      const r = bar.current!.getBoundingClientRect();
-      const v = s.x < r.left + EDGE ? -10 : s.x > r.right - EDGE ? 10 : 0;
-      if (v) { bar.current!.scrollLeft += v; layout(s); }
+      const r = bar.current!.getBoundingClientRect(), lo = y ? r.top : r.left, hi = y ? r.bottom : r.right;
+      const v = s.x < lo + EDGE ? -10 : s.x > hi - EDGE ? 10 : 0;
+      if (v) { if (y) bar.current!.scrollTop += v; else bar.current!.scrollLeft += v; layout(s); }
       s.raf = requestAnimationFrame(tick);
     };
     tick();
@@ -99,10 +105,10 @@ export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[
         const el = (e.target as HTMLElement).closest<HTMLElement>("button[data-id]");
         const tabs = [...bar.current!.querySelectorAll<HTMLElement>("button[data-id]")];
         const i = el ? tabs.indexOf(el) : -1;
-        if (!el || i < 1) return; // the first tab stays put
+        if (!el || i < first) return; // the first tab stays put (fixedFirst)
         const s: Drag = {
-          i, id: el.dataset.id!, x0: e.clientX, x: e.clientX, scroll0: bar.current!.scrollLeft, started: false, pointer: e.pointerId, el, tabs,
-          centers: tabs.map((t) => { const r = t.getBoundingClientRect(); return r.left + r.width / 2; }),
+          i, id: el.dataset.id!, x0: pos(e), x: pos(e), scroll0: scrollOf(bar.current!), started: false, pointer: e.pointerId, el, tabs,
+          centers: tabs.map((t) => { const r = t.getBoundingClientRect(); return y ? r.top + r.height / 2 : r.left + r.width / 2; }),
         };
         d.current = s;
         if (e.pointerType === "touch") s.timer = window.setTimeout(() => begin(s), HOLD_MS);
@@ -110,9 +116,9 @@ export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[
       onPointerMove: (e: PointerEvent) => {
         const s = d.current;
         if (!s) return;
-        s.x = e.clientX;
+        s.x = pos(e);
         if (!s.started) {
-          if (Math.abs(e.clientX - s.x0) > SLOP) { if (e.pointerType === "touch") stop(); else begin(s); }
+          if (Math.abs(pos(e) - s.x0) > SLOP) { if (e.pointerType === "touch") stop(); else begin(s); }
           return;
         }
         layout(s);
@@ -123,14 +129,15 @@ export function useSortableTabs(bar: RefObject<HTMLElement | null>, ids: string[
       onClickCapture: (e: { stopPropagation(): void; preventDefault(): void }) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); } },
       onContextMenu: (e: { preventDefault(): void }) => { if (d.current?.started) e.preventDefault(); }, // long-press menu on some browsers
       onKeyDown: (e: KeyboardEvent) => {
-        if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+        const keys = y ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+        if (!e.altKey || !keys.includes(e.key)) return;
         const el = (e.target as HTMLElement).closest<HTMLElement>("button[data-id]");
         const i = el ? live.current.ids.indexOf(el.dataset.id!) : -1;
-        if (i < 1) return;
+        if (i < first) return;
         const rtl = getComputedStyle(bar.current!).direction === "rtl";
-        const to = i + ((e.key === "ArrowRight") === rtl ? -1 : 1);
+        const to = i + (y ? (e.key === "ArrowUp" ? -1 : 1) : (e.key === "ArrowRight") === rtl ? -1 : 1);
         e.preventDefault();
-        if (to >= 1 && to < live.current.ids.length) { live.current.onMove(i, to); requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>(`button[data-id="${CSS.escape(el!.dataset.id!)}"]`)?.focus()); }
+        if (to >= first && to < live.current.ids.length) { live.current.onMove(i, to); requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>(`button[data-id="${CSS.escape(el!.dataset.id!)}"]`)?.focus()); }
       },
     },
   };

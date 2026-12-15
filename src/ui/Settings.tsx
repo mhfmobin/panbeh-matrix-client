@@ -26,6 +26,7 @@ import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
 import { matrixToLink } from "../uri.ts";
 import NOTES from "../releaseNotes.json";
+import { prefsChanged, useWide, type SpaceLayout } from "../layoutPref.ts";
 import { AUTO_MAX_MINUTES, ensureVoiceTextPack } from "./VoiceText.tsx";
 import { autoVoiceTextChanged } from "../voiceTextStore.ts";
 import { cancelSpeechDownload, deleteSpeechPack, downloadSpeech, packOf, speechDownloadPercent, speechStatus, watchSpeechDownload, type SpeechPack, type SpeechStatus } from "../speech.ts";
@@ -34,7 +35,7 @@ type Prefs = { theme: "system" | "light" | "dark"; accent: string; wallpaper: st
   camQuality: "360" | "540" | "720" | "1080"; screenQuality: "720" | "1080" | "1080hi"; audioQuality: "low" | "normal" | "high";
   lowData: "off" | "auto" | "on";
   cacheMB: number; autoDl: AutoDl;
-  recordMode: "voice" | "video"; noteQuality: "384" | "480" | "640"; textSize: number }; // the mic button records voice or round video; video message size (px) // media kept on the device (mediaCache.ts reads it from localStorage too) // calls: everyone's video at its lowest layer (auto = while our connection is poor)
+  recordMode: "voice" | "video"; noteQuality: "384" | "480" | "640"; textSize: number; spaceLayout: SpaceLayout }; // the mic button records voice or round video; video message size (px) // media kept on the device (mediaCache.ts reads it from localStorage too) // calls: everyone's video at its lowest layer (auto = while our connection is poor)
 const ACCENTS = ["#007ded", "#8774e1", "#40a7a0", "#e5864a", "#e0578b", "#4fae4e"];
 const WALLPAPERS = { doodle: t("set.wpDoodle"), gradient: t("set.wpGradient"), plain: t("set.wpPlain") };
 const THEMES = { system: t("set.themeSystem"), light: t("set.themeLight"), dark: t("set.themeDark") };
@@ -48,7 +49,7 @@ const CACHE_MB: [number, string][] = [[250, formatSize(250 << 20)], [500, format
 const LOW_DATA: [Prefs["lowData"], string][] = [["off", t("common.off")], ["auto", t("set.lowDataAuto")], ["on", t("packs.tintAlways")]];
 
 // the Android app defaults to notifying: it asks for permission on first start. The desktop app needs no permission.
-export const loadPrefs = (): Prefs => migrate({ theme: "system", accent: ACCENTS[0], wallpaper: "doodle", notify: isNative || isDesktop, notifyDMs: true, notifyGroups: true, notifyPreview: "all", previews: true, previewsEncrypted: false, shareLastSeen: true, strictDevices: false, searchIndex: true, dev: false, legacyCalls: false, enterSends: true, askSave: false, voiceTextAuto: false, camQuality: "720", screenQuality: "1080hi", audioQuality: "high", lowData: "off", cacheMB: CACHE_MB_DEFAULT, recordMode: "voice", noteQuality: "640", textSize: TEXT_SIZE.base, ...JSON.parse(localStorage.getItem("panbeh.prefs") ?? "{}") });
+export const loadPrefs = (): Prefs => migrate({ theme: "system", accent: ACCENTS[0], wallpaper: "doodle", notify: isNative || isDesktop, notifyDMs: true, notifyGroups: true, notifyPreview: "all", previews: true, previewsEncrypted: false, shareLastSeen: true, strictDevices: false, searchIndex: true, dev: false, legacyCalls: false, enterSends: true, askSave: false, voiceTextAuto: false, camQuality: "720", screenQuality: "1080hi", audioQuality: "high", lowData: "off", cacheMB: CACHE_MB_DEFAULT, recordMode: "voice", noteQuality: "640", textSize: TEXT_SIZE.base, spaceLayout: "rail", ...JSON.parse(localStorage.getItem("panbeh.prefs") ?? "{}") });
 const migrate = (p: Prefs): Prefs => ({ ...p, autoDl: mergeAutoDl(p.autoDl), // nested: kinds added later get their defaults
   accent: p.accent === "#3390ec" ? ACCENTS[0] : p.accent }); // the old default blue
 
@@ -163,7 +164,9 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     setPrefs(next);
     localStorage.setItem("panbeh.prefs", JSON.stringify(next));
     applyPrefs(next);
+    prefsChanged();
   };
+  const wide = useWide(); // the chat list's layout: only a wide screen has the spaces sidebar
   const [quick, setQuick] = useState(quickReaction); // synced (account data), not a pref
   const [quickPick, setQuickPick] = useState<DOMRect | null>(null); // the row that opened the picker
   const saveQuick = (q: Quick) => {
@@ -237,6 +240,19 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
           ))}
         </div>
       </Card>
+      {wide && <Card title={t("set.listLayout")} hint={t("set.listLayoutHint")}>
+        <div className="st-themes" role="radiogroup" aria-label={t("set.listLayout")}>
+          {(["rail", "tabs"] as const).map((k) => (
+            <button key={k} role="radio" aria-checked={prefs.spaceLayout === k} className={"st-th" + (prefs.spaceLayout === k ? " on" : "")} onClick={() => set({ spaceLayout: k })}>
+              <span className={"pv lay " + k} aria-hidden>
+                {k === "rail" && <i className="lay-rail"><b /><b /><b /><b /></i>}
+                <i className="lay-list"><s>{Array.from({ length: k === "rail" ? 3 : 6 }, (_, i) => <em key={i} />)}</s><u /><u /><u /><u /></i>
+              </span>
+              {k === "rail" ? t("set.layoutRail") : t("set.layoutTabs")}
+            </button>
+          ))}
+        </div>
+      </Card>}
       <Card title={t("chats")}>
         <SwitchRow title={t("set.previews")} sub={t("set.previewsHint")} checked={prefs.previews} onChange={(on) => set({ previews: on })} />
         <SwitchRow title={t("set.previewsEncrypted")} sub={t("set.previewsEncryptedHint")} disabled={!prefs.previews} checked={prefs.previews && prefs.previewsEncrypted} onChange={(on) => set({ previewsEncrypted: on })} />
@@ -713,9 +729,9 @@ function PushRules() {
   );
 }
 
-type ProfileInfo = { displayname?: string; avatar_url?: string };
+export type ProfileInfo = { displayname?: string; avatar_url?: string };
 const profileKey = (id = me()) => `panbeh.profile:${id}`; // dropped in logout(), like drafts
-const cachedProfile = (id?: string): ProfileInfo => { try { return JSON.parse(localStorage.getItem(profileKey(id)) ?? "{}"); } catch { return {}; } };
+export const cachedProfile = (id?: string): ProfileInfo => { try { return JSON.parse(localStorage.getItem(profileKey(id)) ?? "{}"); } catch { return {}; } };
 
 /** My name + photo, read from the server (client.getUser can be missing or stale); the last copy shows instantly meanwhile. */
 /** The signed-in user's name and photo (cached, refreshed from the server), with the edits. `saveName` is for the Account page. */

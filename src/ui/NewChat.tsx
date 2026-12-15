@@ -18,12 +18,15 @@ const PARENT: Partial<Record<View, View>> = { "group-2": "group", "space-2": "sp
 
 /** The pencil button; it opens the new-chat pages (a stack like Settings').
  *  `onOpen(id, true)` = a space: shown as a folder, not opened as a chat. */
-export function NewChat({ activeSpace, onOpen }: { activeSpace?: string; onOpen: (roomId: string, space: boolean) => void }) {
-  const [open, setOpen] = useState(false);
+export function NewChat({ activeSpace, onOpen, request }: { activeSpace?: string; onOpen: (roomId: string, space: boolean) => void;
+  /** Opened from elsewhere (the spaces sidebar's +) straight at a new space or joining one; `n` counts the asks. */
+  request?: { first: "space" | "join"; n: number } }) {
+  const [open, setOpen] = useState<false | "new" | "space" | "join">(false);
+  useEffect(() => { if (request?.n) setOpen(request.first); }, [request?.n]);
   return (
     <>
-      <button className="fab" onClick={() => setOpen(true)} aria-label={t("new.chat")} title={t("new.chat")}><Icon name="pencil" size={24} /></button>
-      {open && <NewStack activeSpace={activeSpace} onClose={() => setOpen(false)} onOpen={onOpen} />}
+      <button className="fab" onClick={() => setOpen("new")} aria-label={t("new.chat")} title={t("new.chat")}><Icon name="pencil" size={24} /></button>
+      {open && <NewStack activeSpace={activeSpace} first={open === "new" ? undefined : open} onClose={() => setOpen(false)} onOpen={onOpen} />}
     </>
   );
 }
@@ -36,12 +39,12 @@ export type ChatDraft = { kind: "group" | "space"; picked: Person[]; name: strin
 export const newDraft = (kind: ChatDraft["kind"], parent: string): ChatDraft =>
   ({ kind, picked: [], name: "", topic: "", avatar: null, isPublic: false, alias: "", encrypted: true, parent, spaceJoin: true });
 
-function NewStack({ activeSpace, onClose, onOpen }: { activeSpace?: string; onClose: () => void; onOpen: (roomId: string, space: boolean) => void }) {
-  const [view, setView] = useState<View>("new");
+function NewStack({ activeSpace, first, onClose, onOpen }: { activeSpace?: string; first?: "space" | "join"; onClose: () => void; onOpen: (roomId: string, space: boolean) => void }) {
+  const [view, setView] = useState<View>(first ?? "new");
   const [closing, close] = useDismiss(onClose, 300);
   const [handoff, setHandoff] = useState(false);
   // all group/space state lives here, so going 2 → 1 → 2 keeps everything
-  const [draft, setDraft] = useState(() => newDraft("group", ""));
+  const [draft, setDraft] = useState(() => newDraft(first === "space" ? "space" : "group", ""));
   const chain = viewChain(view, PARENT, "new");
   const start = (kind: ChatDraft["kind"]) => {
     // the open folder only if I may add rooms to it: otherwise the picker hides it, yet it would still be used

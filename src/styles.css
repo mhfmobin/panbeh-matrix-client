@@ -188,6 +188,56 @@ button:disabled { opacity: 0.6; cursor: default; }
   .app:not(.room-open) .sidebar, .app.room-open .main { transition-delay: 0s; visibility: visible; }
 }
 
+/* ---------- spaces sidebar (SpacesRail.tsx) ----------
+   wide screens only: a column of space avatars on the outer edge (the right in RTL), before the chat list */
+.app.with-rail { grid-template-columns: 76px minmax(300px, 380px) 1fr; }
+@media (max-width: 700px) { .spaces-rail { display: none; } }
+.spaces-rail {
+  --rail-bg: #eef0f3; --rail-text: #5d6266;
+  margin-top: calc(-1 * env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: center; min-height: 0; box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top) + 10px) 0 12px; background: var(--rail-bg); border-inline-end: 1px solid var(--border);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .spaces-rail { --rail-bg: #181818; --rail-text: #aaaaaa; } }
+:root[data-theme="dark"] .spaces-rail { --rail-bg: #181818; --rail-text: #aaaaaa; }
+.spaces-rail hr { flex: none; width: 32px; margin: 2px 0 8px; border: 0; border-top: 2px solid var(--border); }
+.rail-spaces { flex: 1; min-height: 0; width: 100%; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 8px; }
+.rail-spaces::-webkit-scrollbar { display: none; }
+.rail-spaces.sorting { touch-action: none; user-select: none; -webkit-user-select: none; }
+.rail-item {
+  position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 4px 0;
+  border: 0; background: none; color: var(--rail-text); cursor: pointer; -webkit-touch-callout: none;
+}
+.rail-item.home { margin-bottom: 6px; }
+.rail-ava { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 23px; transition: border-radius var(--dur-fast) var(--ease-out), background var(--dur-fast); }
+.rail-ava > * { border-radius: inherit; overflow: hidden; }
+.rail-item.home .rail-ava, .rail-item.add .rail-ava { background: var(--panel); color: var(--accent); }
+.rail-item.add .rail-ava { color: var(--rail-text); border: 1.5px dashed var(--border); box-sizing: border-box; }
+.rail-item:hover .rail-ava, .rail-item:focus-visible .rail-ava, .rail-item.on .rail-ava { border-radius: 15px; }
+.rail-item.home.on .rail-ava { background: var(--accent); color: #fff; }
+.rail-item.add:hover .rail-ava { color: var(--accent); border-color: var(--accent); }
+/* the selected one's bar on the outer edge */
+.rail-item::before {
+  content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 4px; height: 0; border-start-end-radius: 4px; border-end-end-radius: 4px;
+  background: var(--accent); transform: translateY(-50%); transition: height var(--dur-fast) var(--ease-out);
+}
+.rail-item.on::before { height: 36px; top: 27px; }
+.rail-item:not(.on):hover::before { height: 10px; top: 27px; }
+.rail-item.add::before, .rail-item.me::before { display: none; }
+.rail-label { display: block; max-width: 68px; font-size: calc(11.5px * var(--text-scale)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-item.on .rail-label { color: var(--text); font-weight: 600; }
+.rail-badge {
+  position: absolute; top: -4px; inset-inline-end: -6px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--rail-bg); overflow: visible !important;
+}
+.rail-item.dragging { z-index: 2; transition: none !important; }
+.rail-item.dragging .rail-ava { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+.rail-foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding-top: 8px; border-top: 1px solid var(--border); }
+.rail-foot .rail-item { padding: 0; }
+.rail-item.me > * { border-radius: 50%; }
+.rail-item:focus-visible { outline: none; }
+.rail-item:focus-visible .rail-ava, .rail-item.me:focus-visible > * { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sidebar-head .space-logo { display: grid; place-items: center; }
+
 /* ---------- sidebar ---------- */
 .sidebar { --head-h: 56px; margin-top: calc(-1 * env(safe-area-inset-top)); position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-inline-end: 1px solid var(--border); }
 .sidebar-head { display: flex; align-items: center; gap: 4px; min-height: var(--head-h); padding: 6px 8px; padding-inline-start: 16px; }
@@ -2490,6 +2540,17 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-th .h u:nth-child(1) { top: 16%; inset-inline-start: 8%; background: var(--o); }
 .st-th .h u:nth-child(2) { top: 38%; inset-inline-end: 8%; background: var(--accent); width: 54%; }
 .st-th .h u:nth-child(3) { top: 60%; inset-inline-start: 8%; background: var(--o); width: 48%; }
+/* Settings › Chats: the list layout's previews, spaces sidebar (.rail) or tabs; the column sits on the outer edge, like the app's */
+.st-th .pv.lay { display: flex; gap: 6%; padding: 7%; background: var(--hover); }
+.pv.lay i { display: flex; flex-direction: column; gap: 7%; }
+.pv.lay .lay-rail { flex: none; width: 20%; align-items: center; padding-top: 2%; }
+.pv.lay .lay-rail b { width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--muted); opacity: 0.45; }
+.pv.lay .lay-rail b:first-child { border-radius: 30%; background: var(--accent); opacity: 1; }
+.pv.lay .lay-list { flex: 1; min-width: 0; }
+.pv.lay .lay-list s { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4%; }
+.pv.lay .lay-list em { flex: none; width: calc(33% - 3px); height: 9px; border-radius: 5px; background: var(--muted); opacity: 0.35; }
+.pv.lay .lay-list em:first-child { background: var(--accent); opacity: 1; }
+.pv.lay .lay-list u { height: 11%; border-radius: 6px; background: var(--panel); }
 .st-themes + .swatches { margin: 14px 16px; padding-inline: 4px; justify-content: space-between; } /* the selected ring overhangs the circle by 3px */
 .st-th:focus-visible .pv { outline: 2px solid var(--accent); outline-offset: 2px; }
 .st-wp { padding: 0 16px 12px; }
