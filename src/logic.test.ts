@@ -958,3 +958,19 @@ test("the tab is centred on the picked space: its picture across, picture and na
   const { line } = railNotch(rail, 600, top, bottom, 1);
   assert.ok(line.includes(`A 18 18 0 0 0 ${tabLeft} ${top + 18}`) && line.includes(`${rail - 0.5 - 12} ${top} H ${tabLeft + 18}`));
 });
+
+test("the picked space's bar sits at the vertical middle of the space, in line with its tab", async () => {
+  const css = (await import("node:fs")).readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.:()]/g, "\\$&")} \\{([^}]*)\\}`))![1];
+  const bar = rule(".rail-item::before"), item = rule(".rail-item");
+  assert.match(bar, /top: 50%/);
+  assert.match(bar, /transform: translateY\(-50%\)/); // its own middle on the item's
+  assert.match(rule(".rail-item.on::before"), /translateY\(-50%\) scaleY\(1\)/); // scaled about its middle, so it stays there
+  const pad = +item.match(/padding: (\d+)px 0;/)![1]; // "4px 0": the same above and below
+  for (const nameH of [14, 18, 24]) { // the name's height moves with the text size
+    const itemTop = 300, picTop = itemTop + pad, nameBottom = picTop + 46 + 4 + nameH, itemBottom = nameBottom + pad;
+    const barMid = itemTop + (itemBottom - itemTop) * 0.5;
+    const [top, bottom] = notchSpan(picTop, nameBottom);
+    assert.equal(barMid, (top + bottom) / 2, `name ${nameH}px`);
+  }
+});
