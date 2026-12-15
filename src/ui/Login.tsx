@@ -172,7 +172,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
             <div className="lv-row">
               <label>
                 {t("login.password")}
-                <input dir={fdir(password)} type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={creating ? "new-password" : "current-password"} required />
+                <input dir="ltr" type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={creating ? "new-password" : "current-password"} required />
               </label>
               <button type="button" className="eye" aria-label={t(showPw ? "login.hidePassword" : "login.showPassword")} aria-pressed={showPw} onClick={() => setShowPw(!showPw)}>
                 <Icon name={showPw ? "eyeoff" : "eye"} size={22} />
@@ -182,7 +182,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
               <div className="lv-row">
                 <label>
                   {t("register.confirm")}
-                  <input dir={fdir(password2)} type={showPw ? "text" : "password"} value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" required />
+                  <input dir="ltr" type={showPw ? "text" : "password"} value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" required />
                 </label>
               </div>
               {info?.flow.includes("m.login.registration_token") && <div className="lv-row">
