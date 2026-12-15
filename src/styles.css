@@ -2065,12 +2065,40 @@ img.tint {
 .qr-link { display: block; text-align: center; font-size: calc(13px * var(--text-scale)); color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 
 /* app lock */
-.lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 16px; overflow-y: auto; color: var(--text);
-  padding: max(8vh, 32px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); } /* no fade-in: the app mustn't show through */
-.lock-screen .login-logo { flex: none; }
-.lock-screen .pinpad { flex: 1; }
-.lock-screen .pin-keys { margin-top: auto; } /* title and dots up top, keys down where the thumb is */
-.pinpad { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; text-align: center; }
+.lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; overflow-y: auto; color: var(--text); background: var(--bg); --danger: #e53935;
+  padding: max(24px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); } /* opaque: the app mustn't show through */
+.lock-screen .pinpad { flex: 1; width: 100%; max-width: 400px; max-height: 760px; margin-block: auto; }
+.lock-screen .pin-keys { margin-top: auto; } /* title and cells up top, keys down where the thumb is */
+.lock-screen .modal-actions { grid-auto-flow: row; } /* the sign-out label is long: the buttons stack */
+.lock-screen .modal-actions button { height: auto; padding-block: 12px; line-height: 1.4; }
+.art { display: block; margin: 0 auto; flex: none; }
+.art .halo { fill: var(--accent); fill-opacity: 0.14; }
+.art .body { fill: var(--accent); }
+.art .shade { fill: #fff; fill-opacity: 0.16; }
+.art .shackle { fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.art .hole { fill: #fff; }
+.art .key { fill: none; stroke: color-mix(in srgb, var(--accent) 55%, #fff); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.art .keyedge { fill: none; stroke: var(--bg); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+.art .spark { fill: var(--accent); fill-opacity: 0.5; }
+/* unlocking: the cells are full, a short beat, then it fades and shrinks away over the app (lock.ts waits 340 ms before unmounting) */
+.lock-screen.leaving { pointer-events: none; animation: lock-out 0.22s var(--ease-out) 0.12s forwards; }
+@keyframes lock-out { to { opacity: 0; transform: scale(0.96); } }
+/* locked from the menu: the cover fades and blurs in (the one blurred layer), the pad rises into place */
+.lock-screen.enter-now { animation: lock-in 0.22s var(--ease-out) backwards; }
+@keyframes lock-in { from { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } to { opacity: 1; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); } }
+.lock-screen.enter-now .art { animation: lock-settle 0.22s var(--ease-out) backwards; }
+.lock-screen.enter-now .pin-cells:not(.shake) { animation: lock-rise 0.1s var(--ease-out) 0.04s backwards; }
+.lock-screen.enter-now .pin-keys { animation: lock-rise 0.1s var(--ease-out) 0.08s backwards; }
+@keyframes lock-settle { from { opacity: 0; transform: translateY(14px) scale(0.9); } }
+@keyframes lock-rise { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  .lock-screen.leaving { animation: lock-out-fade 0.22s linear 0.12s forwards; }
+  @keyframes lock-out-fade { to { opacity: 0; } }
+  .lock-screen.enter-now { animation-name: lock-in-fade; }
+  @keyframes lock-in-fade { from { opacity: 0; } }
+  .lock-screen.enter-now .art, .lock-screen.enter-now .pin-cells, .lock-screen.enter-now .pin-keys { animation: none; }
+}
+.pinpad { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; text-align: center; --danger: #e53935; }
 .pin-cells { display: flex; gap: 10px; margin: 18px 0 8px; }
 .pin-cell { width: 50px; height: 50px; box-sizing: border-box; border-radius: 13px; border: 2px solid color-mix(in srgb, var(--text) 22%, transparent); display: grid; place-items: center; font-style: normal; font-size: calc(30px * var(--text-scale)); line-height: 1; color: var(--text); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
 .pin-cell.cur { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -2079,7 +2107,9 @@ img.tint {
 @keyframes pin-shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
 @keyframes pin-bad { 0%, 90% { border-color: var(--danger); box-shadow: none; color: var(--danger); } }
 @media (prefers-reduced-motion: reduce) { .pin-cells.shake { animation: none; } }
-.pin-sub { max-width: 300px; font-size: calc(14px * var(--text-scale)); line-height: 1.6; color: var(--muted); }
+.pin-sub { display: block; min-height: 1.6em; max-width: 300px; font-size: calc(14px * var(--text-scale)); line-height: 1.6; color: var(--muted); }
+.pin-sub.bad { color: var(--danger); }
+.pin-sub.wait { color: var(--text); font-weight: 600; }
 .pin-keys { --key: 60px; width: 100%; max-width: 380px; padding: 0 16px; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pin-keys button { height: var(--key); border-radius: 16px; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; font: inherit; font-size: calc(27px * var(--text-scale)); font-weight: 500; line-height: 1; color: var(--text);
   background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(14px);
@@ -2089,16 +2119,14 @@ img.tint {
 .pin-keys .pin-del, .pin-keys .pin-bio { background: transparent; backdrop-filter: none; color: var(--muted); }
 .pin-keys .pin-bio { color: var(--accent); }
 .pin-keys .pin-del:disabled { opacity: 0; } /* nothing to erase: the key steps aside */
-.pinpad .pin-forgot, .pinpad .lock-forgot.pin-forgot { color: var(--accent); font-weight: 600; margin: 8px 0 12px; min-height: 40px; padding: 0 16px; border-radius: 20px; }
+.pinpad .pin-forgot, .pinpad .lock-forgot.pin-forgot { color: var(--accent); font-size: calc(15px * var(--text-scale)); font-weight: 600; margin: 8px 0 12px; min-height: 40px; padding: 0 16px; border-radius: 20px; }
 .lock-forgot { color: var(--muted); font-size: calc(14px * var(--text-scale)); }
-.lock-forget { width: min(380px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 16px; background: var(--panel); text-align: start; }
-.lock-forget p { margin: 0; line-height: 1.6; }
 .pin-title { font-size: calc(20px * var(--text-scale)); font-weight: 700; }
 .pin-badge { width: 64px; height: 64px; margin-bottom: 6px; display: grid; place-items: center; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .lock-screen .pin-badge { display: none; }
 .sheet:has(> .pinpad) { display: flex; flex-direction: column; }
 .sheet > .pinpad { margin: auto; padding-bottom: 56px; } /* centred in what's left under the header; the padding offsets it so it reads as centred on the screen */
-.sheet .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
+.lock-screen .pin-keys button:not(.pin-del, .pin-bio), .sheet .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
 
 /* ---------- photo editor (always dark: colours read true on black) ---------- */
 

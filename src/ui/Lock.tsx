@@ -4,19 +4,21 @@ import { App } from "@capacitor/app";
 import { biometricAvailable, biometricUnlock } from "../native.ts";
 import { pushBack } from "../back.ts";
 import { logoutAll } from "../matrix.ts";
-import { checkPin, lockConf, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, waitLeft } from "../lock.ts";
+import { checkPin, lockConf, lockEntry, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, waitLeft } from "../lock.ts";
 import { num, pinKey } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { Sheet, toast } from "./common.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
-import logo from "../logo.svg";
 
 /** Digits by tap or keyboard into `len` cells; it ends by itself at that length. `art` sits above the title, `forgot` above the keys.
  *  `shake` bumps on a wrong PIN; `extra` sits at the start of the bottom row (the fingerprint key). */
-function PinPad({ title, sub, len, art, disabled, shake, extra, forgot, onDone }:
-  { title: string; sub?: string; len: number; art?: ReactNode; disabled?: boolean; shake?: number; extra?: ReactNode; forgot?: ReactNode; onDone: (pin: string) => void }) {
+function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, forgot, onDone }:
+  { title: string; sub?: string; subTone?: "bad" | "wait"; len: number; art?: ReactNode; disabled?: boolean; shake?: number; extra?: ReactNode; forgot?: ReactNode; onDone: (pin: string) => void }) {
   const [pin, setPin] = useState("");
+  const [calm, setCalm] = useState(0); // the shake count whose 350 ms is over: red cells while it plays, then the cursor is back
+  const bad = shake > 0 && calm !== shake;
   useEffect(() => { setPin(""); }, [shake, title]);
+  useEffect(() => { if (!shake) return; const id = setTimeout(() => setCalm(shake), 350); return () => clearTimeout(id); }, [shake]);
   const press = (k: string) => {
     if (disabled || pin.length === len) return; // a full PIN is being checked; a wrong one resets it
     if (k === "⌫") return setPin((p) => p.slice(0, -1));
@@ -57,10 +59,10 @@ function PinPad({ title, sub, len, art, disabled, shake, extra, forgot, onDone }
     <div className="pinpad">
       {art ?? <span className="pin-badge"><Icon name="lock" size={28} /></span>}{/* the lock screen shows the logo instead */}
       <b className="pin-title">{title}</b>
-      {sub && <small className="pin-sub">{sub}</small>}
+      {sub !== undefined && <small className={"pin-sub" + (subTone ? " " + subTone : "")}>{sub}</small>}{/* "" keeps the line, so the cells don't jump when a message appears */}
       {/* ltr: digits are entered left to right, like the number itself */}
-      <div className={"pin-cells" + (shake ? " shake" : "")} dir="ltr" key={shake} aria-label={t("lock.digits", { count: pin.length })}>
-        {Array.from({ length: len }, (_, i) => <i key={i} className={"pin-cell" + (i === pin.length && !shake ? " cur" : "")}>{i < pin.length ? "•" : ""}</i>)}
+      <div className={"pin-cells" + (bad ? " shake" : "")} dir="ltr" key={shake} aria-label={t("lock.digits", { count: pin.length })}>
+        {Array.from({ length: len }, (_, i) => <i key={i} className={"pin-cell" + (i === pin.length && !bad ? " cur" : "")}>{i < pin.length ? "•" : ""}</i>)}
       </div>
       {forgot}
       <div className="pin-keys" dir="ltr">
@@ -84,9 +86,54 @@ function useWait() {
   return [Math.ceil(left / 1000), () => setLeft(waitLeft())] as const;
 }
 
-/** Covers the app until the PIN (or a finger) is given. */
-export function LockScreen() {
+/** The padlock pictures: open (create a PIN), key (repeat it), closed (enter it). Accent-tinted, flat. */
+export function LockArt({ kind, size = 120 }: { kind: "open" | "key" | "closed"; size?: number }) {
+  const lock = <>
+    <path className="shackle" d={kind === "open" ? "M42 56V40a18 18 0 0 1 34-8" : "M42 58V46a18 18 0 0 1 36 0v12"} transform={kind === "open" ? "translate(-2 -4)" : undefined} />
+    <rect className="body" x="30" y="56" width="60" height="42" rx="13" />
+    <path className="shade" d="M30 80h60v5a13 13 0 0 1-13 13H43a13 13 0 0 1-13-13z" />
+    <circle className="hole" cx="60" cy="74" r="6" /><rect className="hole" x="57" y="77" width="6" height="11" rx="3" />
+  </>;
+  const key = <g transform="translate(6 12)">
+    <circle className="keyedge" cx="90" cy="86" r="9" /><path className="keyedge" d="M81 90 62 106M69 98l5 5" />
+    <circle className="key" cx="90" cy="86" r="9" /><path className="key" d="M81 90 62 106M69 98l5 5" />
+  </g>;
+  return (
+    <svg className="art" width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+      <circle className="halo" cx="60" cy="60" r="56" />
+      <path className="spark" d="M100 24l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM18 90l1.4 3.4 3.4 1.4-3.4 1.4L18 100l-1.4-3.4-3.4-1.4 3.4-1.4z" />
+      {kind === "key" ? <g transform="translate(-9 -2)">{lock}</g> : lock}
+      {kind === "key" && key}
+    </svg>
+  );
+}
+
+/** "Forgot the PIN": the lock goes and every account is signed out. Sits inside the lock screen (dialogs would hide under it). */
+export function ForgetCard({ onCancel }: { onCancel: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const cancel = () => { if (!busyRef.current) onCancel(); };
+  useEffect(() => pushBack(() => { cancel(); }), []);
+  const forget = () => { setBusy(true); removeLock(true); void logoutAll(); }; // logout reloads
+  return (
+    <div className="modal-backdrop" onClick={cancel}>
+      <div className="modal" role="alertdialog" aria-modal="true" aria-label={t("lock.forgot")} onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); cancel(); } }}>
+        <p dir="auto">{t("lock.forgetBody")}</p>
+        <div className="modal-actions">
+          <button disabled={busy} onClick={cancel}>{t("common.cancel")}</button>
+          <button className="danger" disabled={busy} autoFocus onClick={forget}>{busy ? t("lock.signingOut") : t("lock.signOutAll")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Covers the app until the PIN (or a finger) is given. Stays mounted while `leaving` so it can fade away over the app. */
+export function LockScreen({ leaving }: { leaving: boolean }) {
   const [c] = useState(() => lockConf()!); // kept: forgetting deletes it while this is still on screen
+  const [enter] = useState(() => lockEntry() === "now"); // only the menu button animates the cover in; startup and return never lag
   const [shake, setShake] = useState(0);
   const [wait, rewait] = useWait();
   const [bio, setBio] = useState(false);
@@ -96,27 +143,18 @@ export function LockScreen() {
     if (!c.bio) return;
     biometricAvailable().then((a) => { setBio(a); if (a) tryBio(); });
   }, []);
-  // asked here, not with confirmDialog: dialogs sit under the lock screen, and lifting them would show the app's over it
-  const [forgetting, setForgetting] = useState<"ask" | "busy" | null>(null);
-  const forget = () => { setForgetting("busy"); removeLock(true); void logoutAll(); }; // logout reloads
+  const [forgetting, setForgetting] = useState(false);
+  const [wrong, setWrong] = useState(false); // "wrong PIN" for a moment after a try
+  useEffect(() => { if (!wrong) return; const id = setTimeout(() => setWrong(false), 2000); return () => clearTimeout(id); }, [wrong, shake]);
   return (
-    <div className="lock-screen wallpaper" role="dialog" aria-modal="true" aria-label={t("lock.locked")}>
-      <img className="login-logo" src={logo} alt="" />
-      {forgetting ? (
-        <div className="lock-forget">
-          <p>{t("lock.forgetBody")}</p>
-          <div className="modal-actions">
-            <button disabled={forgetting === "busy"} onClick={() => setForgetting(null)}>{t("common.cancel")}</button>
-            <button className="danger" disabled={forgetting === "busy"} onClick={forget}>{forgetting === "busy" ? t("lock.signingOut") : t("lock.signOutAll")}</button>
-          </div>
-        </div>
-      ) : <>
-      <PinPad title={t("lock.enter")} len={c.len} shake={shake} disabled={wait > 0}
-        sub={wait > 0 ? t("lock.wait", { count: wait }) : undefined}
-        extra={bio ? <button className="pin-bio" onClick={tryBio} aria-label={t("lock.fingerprint")}><Icon name="fingerprint" /></button> : undefined}
-        onDone={(pin) => void unlock(pin).then((ok) => { if (!ok) { setShake((n) => n + 1); rewait(); navigator.vibrate?.(200); } })} />
-      <button className="plain lock-forgot" onClick={() => setForgetting("ask")}>{t("lock.forgot")}</button>
-      </>}
+    <div className={"lock-screen" + (enter ? " enter-now" : "") + (leaving ? " leaving" : "")} role="dialog" aria-modal="true" aria-label={t("lock.locked")}>
+      <PinPad title={t("lock.enter")} len={c.len} shake={shake} disabled={wait > 0 || forgetting || leaving}
+        art={<LockArt kind="closed" />}
+        sub={wait > 0 ? t("lock.wait", { count: wait }) : wrong ? t("lock.wrong") : ""} subTone={wait > 0 ? "wait" : wrong ? "bad" : undefined}
+        forgot={<button className="plain lock-forgot pin-forgot" disabled={leaving} onClick={() => setForgetting(true)}>{t("lock.forgot")}</button>}
+        extra={bio ? <button className="pin-bio" disabled={leaving} onClick={tryBio} aria-label={t("lock.fingerprint")}><Icon name="fingerprint" /></button> : undefined}
+        onDone={(pin) => void unlock(pin).then((ok) => { if (!ok) { setShake((n) => n + 1); setWrong(true); rewait(); navigator.vibrate?.(200); } })} />
+      {forgetting && <ForgetCard onCancel={() => setForgetting(false)} />}
     </div>
   );
 }

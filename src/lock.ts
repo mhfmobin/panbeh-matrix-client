@@ -23,7 +23,7 @@ export const useLockConf = () => useSyncExternalStore(onConfChange, () => conf);
 
 // off: unlocked; on: covering the app; leaving: unlocked, the cover is sliding away
 type Phase = "off" | "on" | "leaving";
-const LEAVE_MS = 260;
+const LEAVE_MS = 340; // 120 ms beat + 220 ms fade, see .lock-screen.leaving
 let phase: Phase = conf ? "on" : "off"; // starting up locks
 // "now": locked by the user from the menu (the cover animates in); "cold": startup or came back after hiding
 let entry: "now" | "cold" = "cold";

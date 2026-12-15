@@ -35,7 +35,7 @@ import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
 import { Icon } from "./icons.tsx";
 import { LockScreen } from "./ui/Lock.tsx";
-import { useLocked } from "./lock.ts";
+import { useLocked, useLockPhase } from "./lock.ts";
 import "@fontsource-variable/vazirmatn";
 import "./styles.css";
 import "./ui/ripple.ts";
@@ -201,6 +201,7 @@ function Shell({ started }: { started: boolean }) {
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
+  const lockPhase = useLockPhase();
   const railUi = useRailUi(); // the spaces sidebar takes a column of its own
   const open = (id?: string) => { location.hash = id ?? ""; };
 
@@ -227,7 +228,7 @@ function Shell({ started }: { started: boolean }) {
       {started && <><VerificationListener onTrustChange={refreshSecurity} />
       <CallLayer /></>}
     </div>
-    {locked && <LockScreen />}
+    {lockPhase !== "off" && <LockScreen leaving={lockPhase === "leaving"} />}
     </>
   );
 }
