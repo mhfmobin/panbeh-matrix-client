@@ -177,6 +177,17 @@ export function dmSpaces(peer: string | undefined, spaces: { id: string; people:
   return out;
 }
 
+/** The spaces sidebar's edge, bent around the picked space so the space sits in a tab of the chat list (Chrome's active tab
+ *  joining the page). Inline coordinates: the list's edge at x = w (CSS mirrors it for right-to-left). `line` is the edge
+ *  itself, `fill` the list's colour inside the bend. Closed, every point lies on the edge: the same commands, so the
+ *  shape can morph between the two (CSS `d` transition). */
+export function railNotch(w: number, h: number, item: { y: number; h: number } | null) {
+  const y = item?.y ?? 0, ih = item?.h ?? 0, open = !!item;
+  const L = w - 0.5, r = Math.max(0, Math.min(10, y)), R = 14, x0 = open ? 5 : L, a = open ? L - r : L, b = open ? x0 + R : L;
+  const mid = `Q ${L} ${y} ${a} ${y} H ${b} Q ${x0} ${y} ${x0} ${y + R} V ${y + ih - R} Q ${x0} ${y + ih} ${b} ${y + ih} H ${a} Q ${L} ${y + ih} ${L} ${y + ih + r}`;
+  return { line: `M ${L} -2 V ${y - r} ${mid} V ${h + 2}`, fill: `M ${w} ${y - r} L ${L} ${y - r} ${mid} L ${w} ${y + ih + r} Z` };
+}
+
 export function normalizeServer(input: string) {
   const s = input.trim().replace(/\/+$/, "");
   return /^https?:\/\//i.test(s) ? s : "https://" + s;

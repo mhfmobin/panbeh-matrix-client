@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
+import { applyFolderOrder, dmSpaces, railNotch, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -929,4 +929,14 @@ test("dmSpaces: a DM joins the spaces its person is in", () => {
   assert.deepEqual(dmSpaces("@bob:x", spaces, ["!a"]), ["!a"]);
   assert.deepEqual(dmSpaces("@dan:x", spaces, []), []);
   assert.deepEqual(dmSpaces(undefined, spaces, ["!b"]), ["!b"]);
+});
+
+test("railNotch: the edge bends around the picked space and lies flat with none", () => {
+  const open = railNotch(76, 600, { y: 100, h: 80 });
+  assert.match(open.line, /^M 75.5 -2 V 90 Q 75.5 100 65.5 100 H 19 Q 5 100 5 114 V 166 Q 5 180 19 180 H 65.5 Q 75.5 180 75.5 190 V 602$/);
+  assert.match(open.fill, /^M 76 90 L 75.5 90 .* L 76 190 Z$/);
+  const shut = railNotch(76, 600, null);
+  assert.equal(shut.line.match(/[A-Z]/g)!.join(""), open.line.match(/[A-Z]/g)!.join("")); // same commands: it can morph
+  assert.ok(![" 5 ", "H 19", "H 65.5"].some((x) => shut.line.includes(x))); // every x on the edge
+  assert.equal(railNotch(76, 600, { y: 4, h: 80 }).line.split(" ")[4], "0"); // the top bend shrinks to fit: never above 0
 });

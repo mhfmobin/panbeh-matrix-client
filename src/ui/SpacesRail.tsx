@@ -1,7 +1,7 @@
 import { t } from "../i18n.ts";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { client } from "../matrix.ts";
-import { num, type Folder } from "../logic.ts";
+import { num, railNotch, type Folder } from "../logic.ts";
 import { setSpaceLayout, type SpaceLayout } from "../layoutPref.ts";
 import { Icon } from "../icons.tsx";
 import { Avatar, ContextMenu, RoomAvatar } from "./common.tsx";
@@ -29,8 +29,44 @@ export function SpacesRail({ shown, spaces, current, unread, onPick, onMove, onA
   const home = unread("all");
 
   const badge = (n: number) => n > 0 && <span className="rail-badge">{num(n)}</span>;
+
+  // The edge bends around the picked space and glides to the next one. Measured from the drawn items (their heights follow
+  // the text size) by layout, not by what's on screen: a drag's or a drop's slide (transforms) moves the item, and the
+  // bend follows once it lands. instant: scrolling or resizing moves it with the item, not after it.
+  const nav = useRef<HTMLElement>(null);
+  const [geo, setGeo] = useState<{ h: number; item: { y: number; h: number } | null; instant: boolean }>({ h: 0, item: null, instant: true });
+  const measure = useCallback((instant: boolean) => {
+    const n = nav.current, box = list.current;
+    if (!n || !box) return;
+    const on = n.querySelector<HTMLElement>(".rail-item.on"), inList = on?.parentElement === box;
+    const y = on ? on.offsetTop - (inList ? box.scrollTop : 0) : 0; // offsetParent: the rail (positioned)
+    // a space scrolled out of the list's view lets the edge straighten, rather than bulging over Home or the buttons below
+    const seen = on && (!inList || (y >= box.offsetTop - 6 && y + on.offsetHeight <= box.offsetTop + box.clientHeight + 6));
+    const item = seen ? { y, h: on.offsetHeight } : null, h = n.clientHeight;
+    setGeo((g) => g.h === h && g.item?.y === item?.y && g.item?.h === item?.h ? g : { h, item, instant: instant || g.h === 0 });
+  }, []);
+  const ids = spaces.map((s) => s.id).join("\n");
+  useLayoutEffect(() => measure(false), [current, ids, shown, measure]);
+  useEffect(() => {
+    const n = nav.current, box = list.current;
+    if (!n || !box) return;
+    const now = () => measure(true);
+    const ro = new ResizeObserver(now);
+    ro.observe(n); ro.observe(box);
+    const home = n.querySelector(".rail-item.home");
+    if (home) ro.observe(home); // the text size changes every item's height
+    box.addEventListener("scroll", now, { passive: true });
+    return () => { ro.disconnect(); box.removeEventListener("scroll", now); };
+  }, [measure]);
+  const notch = railNotch(76, geo.h, geo.item);
+  const d = (p: string) => ({ d: p, style: { d: `path("${p}")` } as CSSProperties });
+
   return (
-    <nav className="spaces-rail" aria-label={t("sidebar.spaces")} inert={!shown} aria-hidden={!shown || undefined} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
+    <nav ref={nav} className="spaces-rail" aria-label={t("sidebar.spaces")} inert={!shown} aria-hidden={!shown || undefined} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
+      <svg className={"rail-notch" + (geo.instant ? " instant" : "")} aria-hidden="true" width="76" height={geo.h || 1}>
+        <path className="rail-notch-fill" {...d(notch.fill)} />
+        <path className="rail-notch-line" {...d(notch.line)} />
+      </svg>
       <button className={"rail-item home" + (current === "home" ? " on" : "")} aria-current={current === "home" || undefined} title={t("sidebar.homeHint")} onClick={() => onPick("home")}>
         <span className="rail-ava"><Icon name="home" size={22} />{badge(home)}</span>
         <span className="rail-label">{t("sidebar.home")}</span>

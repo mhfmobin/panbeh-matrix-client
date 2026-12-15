@@ -203,13 +203,23 @@ button:disabled { opacity: 0.6; cursor: default; }
 .spaces-rail {
   --rail-bg: #eef0f3; --rail-text: #5d6266; --rail-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   margin-top: calc(-1 * env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden;
-  padding: calc(env(safe-area-inset-top) + 10px) 0 12px; background: var(--rail-bg); border-inline-end: 1px solid var(--border);
+  padding: calc(env(safe-area-inset-top) + 10px) 0 12px; background: var(--rail-bg); position: relative;
   transition: opacity var(--dur-slow) var(--ease-out);
 }
-.app:not(.with-rail) > .spaces-rail { opacity: 0; border-inline-end-width: 0; }
-.spaces-rail > * { flex: none; width: 76px; } /* its own width while the column folds: it slides under the list, not squeezes */
+.app:not(.with-rail) > .spaces-rail { opacity: 0; }
+.spaces-rail > :not(.rail-notch) { flex: none; width: 76px; } /* its own width while the column folds: it slides under the list, not squeezes */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .spaces-rail { --rail-bg: #181818; --rail-text: #aaaaaa; } }
 :root[data-theme="dark"] .spaces-rail { --rail-bg: #181818; --rail-text: #aaaaaa; }
+/* the edge toward the list, drawn: it bends around the picked space, which then sits in a tab of the list's own colour.
+   Inline coordinates (the list at the right), so it's mirrored for right-to-left. The items paint over it. */
+.rail-notch { position: absolute; top: 0; inset-inline-start: 0; width: 76px; pointer-events: none; overflow: visible; }
+:root[dir="rtl"] .rail-notch { transform: scaleX(-1); }
+.rail-notch path { transition: d 0.5s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.rail-notch.instant path { transition: none; }
+.rail-notch-fill { fill: var(--panel); }
+.rail-notch-line { fill: none; stroke: var(--border); stroke-width: 1; }
+.rail-item.on .rail-badge { box-shadow: 0 0 0 2px var(--panel); }
+@media (prefers-reduced-motion: reduce) { .rail-notch path { transition: none; } }
 .spaces-rail hr { width: 32px; margin: 2px 22px 8px; border: 0; border-top: 2px solid var(--border); box-sizing: border-box; }
 .rail-spaces { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 8px; }
 .rail-spaces::-webkit-scrollbar { display: none; }
