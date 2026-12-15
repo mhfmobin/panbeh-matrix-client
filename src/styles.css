@@ -143,7 +143,6 @@ button:disabled { opacity: 0.6; cursor: default; }
   display: flex; flex-direction: column; place-items: stretch; position: relative; padding: 0; background: var(--ti-sep);
 }
 :root[data-theme="dark"] .login.lv-a { --ti-sep: var(--bg); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .login.lv-a { --ti-sep: var(--bg); } } /* system dark too: the ground goes darker than the card, as in Settings */
 .lv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; min-height: 60px; /* #root already pads the status bar */ position: relative; z-index: 3; }
 .lv-top .sp { flex: 1; }
 .glass { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
@@ -168,8 +167,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 .lv-row > label { flex: 1; min-width: 0; display: grid; gap: 0; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 .lv-row > label > input { height: 28px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); font-size: max(16px, calc(16px * var(--text-scale))); text-align: start; }
 .lv-row > label > input:focus { outline: none; }
-.lv-row > label:focus-within { color: var(--accent); }
-.lv-row > label > input:focus { box-shadow: 0 1px 0 var(--accent); } /* the row being typed in stands out */
 .lv-row > label > input[dir="rtl"] { direction: rtl; } .lv-row > label > input[dir="ltr"] { direction: ltr; } /* beats the global password rule: the typed text decides */
 .lv-row input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
 .lv-end { flex: none; align-self: flex-end; /* on the typed line, not the row's middle */ display: grid; place-items: center; width: 28px; height: 28px; color: var(--muted); }
