@@ -49,7 +49,7 @@ function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, for
   offRef.current = !!disabled;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (offRef.current || (e.target instanceof Element && e.target.closest("input, textarea, .modal"))) return; // a dialog's own keys (Enter on its focused button) are left alone
+      if (offRef.current || (e.target instanceof Element && e.target.closest("input, textarea, .modal")) || document.querySelector("[role=menu]")) return; // a dialog's or open menu's own keys (Enter on its focused button) are left alone
       const k = pinKey(e);
       if (!k) return;
       if (k !== "ok") pressRef.current(k); // Enter does nothing here (the PIN ends itself), but is not left to click a focused key
@@ -176,19 +176,20 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
   const [bioOk, setBioOk] = useState(false);
   const [forgetting, setForgetting] = useState(false);
   const [menu, menuUi] = useMenu();
-  const prev = useRef<LockStep>(step); // for the slide direction: forward or back
+  const goingBack = useRef(false); // the slide direction of the last move: a back arrow / Back press slides the other way
   const stepRef = useRef(step);
   stepRef.current = step;
-  const move = (s: LockStep) => { prev.current = stepRef.current; setStep(s); }; // reads the ref: the back handler below keeps the first render's copy
+  const move = (s: LockStep, back = false) => { goingBack.current = back; setStep(s); }
   useEffect(() => { biometricAvailable().then(setBioOk); }, []);
   useEffect(() => pushBack(() => { // one step back inside; at the first page the page's own back runs
+    if (document.querySelector("[role=menu]")) return false; // (overlayOpen() would count this page itself, a role=dialog) // the PIN-length menu closes first
     const b = lockStepBack(stepRef.current, !!lockConf());
     if (!b) return false;
-    move(b);
+    move(b, true);
   }), []);
   const wrong = () => { setShake((n) => n + 1); navigator.vibrate?.(200); };
   const art = (kind: "open" | "key" | "closed") => <LockArt kind={kind} />;
-  const back = STEP_ORDER.indexOf(prev.current) > STEP_ORDER.indexOf(step);
+  const back = goingBack.current;
 
   const up = lockStepBack(step, !!conf);
   const more = step === "create" && <button className="icon-btn" aria-label={t("lock.options")} aria-haspopup="menu" onClick={(e) => menu(e, PIN_LENGTHS.map((n) => <Item key={n} label={t(`lock.len${n}`)} check={n === len} onClick={() => { setLen(n); setShake(0); }} />))}><Icon name="more" /></button>;
@@ -230,6 +231,5 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
       <p className="ti-note">{t("lock.about")}</p>
       <Card><button className="ti-row lk-off" onClick={() => { removeLock(); onClose(); toast(t("lock.off")); }}>{t("lock.turnOff")}</button></Card>
     </>}
-  </div>, { end: more || undefined, back: up ? () => move(up) : undefined });
+  </div>, { end: more || undefined, back: up ? () => move(up, true) : undefined });
 }
-const STEP_ORDER: LockStep[] = ["intro", "verify", "create", "repeat", "options"];
