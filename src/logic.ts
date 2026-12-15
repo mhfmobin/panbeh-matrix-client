@@ -181,7 +181,13 @@ export function dmSpaces(peer: string | undefined, spaces: { id: string; people:
  *  Chrome tab joining its page). Inline coordinates, the list's edge at x = w (CSS mirrors it for right-to-left); top and
  *  bottom: the tab's edges; open: 0 (a straight edge) to 1. True circular arcs: concave fillets where the tab leaves the
  *  edge, rounded corners on the far side. `line` is the edge, `fill` the tab. */
-export const NOTCH = { inset: 6, corner: 18, fillet: 12 };
+export const NOTCH = { inset: 8, corner: 18, fillet: 12, pad: 8 };
+/** The picked space's picture and name move this far toward the list, so they sit centred in the tab: it runs from
+ *  NOTCH.inset to the rail's inner edge, the item from 0. */
+export const NOTCH_SHIFT = NOTCH.inset / 2;
+/** The tab's top and bottom: the same room above the picture as below the name, measured from both (not the button's
+ *  box, whose padding and line box aren't even). */
+export const notchSpan = (picTop: number, nameBottom: number): [number, number] => [picTop - NOTCH.pad, nameBottom + NOTCH.pad];
 export function railNotch(w: number, h: number, top: number, bottom: number, open: number) {
   const k = Math.max(0, Math.min(1, open)), f = (n: number) => +n.toFixed(2);
   const L = w - 0.5, x0 = L - k * (L - NOTCH.inset);

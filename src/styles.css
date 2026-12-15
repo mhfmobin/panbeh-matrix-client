@@ -241,15 +241,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 .rail-item.tool .rail-ava { width: 38px; height: 38px; }
 .rail-item.home.on .rail-ava { background: var(--accent); color: #fff; }
 .rail-item.add:hover .rail-ava, .rail-item.tool:hover .rail-ava { color: var(--accent); border-color: var(--accent); }
-/* the picked one's bar on the outer edge, centred on the picture: a nub on hover, grows full when picked */
-.rail-item::before {
-  content: ""; position: absolute; inset-inline-start: 0; top: 27px; width: 4px; height: 36px; border-start-end-radius: 4px; border-end-end-radius: 4px;
-  background: var(--accent); transform: translateY(-50%) scaleY(0); opacity: 0;
-  transition: transform 0.32s var(--ease-spring), opacity 0.18s var(--rail-ease);
-}
-.rail-item:not(.on):hover::before { transform: translateY(-50%) scaleY(0.28); opacity: 1; background: var(--rail-text); }
-.rail-item.on::before { transform: translateY(-50%) scaleY(1); opacity: 1; }
-.rail-item.add::before, .rail-item.me::before, .rail-item.tool::before { display: none; }
+/* the picked one sits in the tab the edge bends into (SpacesRail's notch), its picture and name moved inward so they're
+   centred in it (NOTCH_SHIFT, logic.ts): the tab is the marker, so no bar beside it */
+.rail-item > .rail-label { transition: color 0.2s var(--rail-ease), translate 0.42s var(--ease-spring); }
+.rail-item > .rail-ava { transition: border-radius 0.26s var(--rail-ease), background 0.2s var(--rail-ease), color 0.2s var(--rail-ease), transform 0.2s var(--ease-spring), box-shadow 0.2s var(--rail-ease), translate 0.42s var(--ease-spring); }
+.rail-item.on > .rail-ava, .rail-item.on > .rail-label { translate: calc(4px * var(--fwd)) 0; } /* 4px: NOTCH_SHIFT */
 .rail-label { display: block; max-width: 68px; font-size: calc(11.5px * var(--text-scale)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.2s var(--rail-ease); }
 .rail-item.on .rail-label { color: var(--text); font-weight: 600; }
 .rail-badge {
@@ -266,7 +262,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .rail-item.me:active > .avatar { transform: scale(0.92); }
 .rail-item:focus-visible { outline: none; }
 .rail-item:focus-visible .rail-ava, .rail-item.me:focus-visible > * { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .rail-ava, .rail-item::before, .rail-label { transition: none; } .rail-badge { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rail-item > .rail-ava, .rail-item > .rail-label { transition: none; } .rail-badge { animation: none; } }
 .sidebar-head .space-logo { display: grid; place-items: center; }
 .sidebar-head .space-logo .avatar { border-radius: 9px; }
 

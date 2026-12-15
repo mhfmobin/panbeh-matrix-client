@@ -1,7 +1,7 @@
 import { t } from "../i18n.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { client } from "../matrix.ts";
-import { num, railNotch, springStep, type Folder } from "../logic.ts";
+import { notchSpan, num, railNotch, springStep, type Folder } from "../logic.ts";
 import { reducedMotion } from "./useDismiss.ts";
 import { setSpaceLayout, type SpaceLayout } from "../layoutPref.ts";
 import { Icon } from "../icons.tsx";
@@ -95,7 +95,7 @@ export function LayoutMenu({ x, y, now, target, onClose }: { x: number; y: numbe
   );
 }
 
-const W = 76, PAD = 3, LEAD = [560, 38], TRAIL = [380, 34], OPEN = [420, 34], STEP = 1 / 240;
+const W = 76, LEAD = [560, 38], TRAIL = [380, 34], OPEN = [420, 34], STEP = 1 / 240;
 
 /** The bend's motion. Returns kick(): call it whenever the picked space, the list or the layout may have moved; it tracks
  *  the space for a moment (a drop's slide) and animates there. Scrolling and resizing move it at once, no spring. */
@@ -107,8 +107,9 @@ function useRailNotch(nav: RefObject<HTMLElement | null>, list: RefObject<HTMLEl
     if (!n || !box) return null;
     const nr = n.getBoundingClientRect(), on = n.querySelector<HTMLElement>(".rail-item.on");
     if (!on) return { h: n.clientHeight, top: m.current.top, bot: m.current.bot, k: 0 };
-    const r = on.getBoundingClientRect();
-    let top = r.top - nr.top - PAD, bot = r.bottom - nr.top + PAD;
+    // from the picture and the name themselves: the button's own box has uneven room (padding, the name's line box)
+    const pic = (on.querySelector(".rail-ava") ?? on).getBoundingClientRect(), name = (on.querySelector(".rail-label") ?? on).getBoundingClientRect();
+    let [top, bot] = notchSpan(pic.top - nr.top, Math.max(pic.bottom, name.bottom) - nr.top);
     if (on.parentElement === box) { // scrolled partly under Home or the buttons below: the tab tucks in with it
       const lr = box.getBoundingClientRect(), lo = lr.top - nr.top, hi = lr.bottom - nr.top;
       top = Math.max(top, lo); bot = Math.min(bot, hi);
