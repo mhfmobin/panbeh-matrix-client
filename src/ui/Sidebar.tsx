@@ -14,6 +14,7 @@ import { overlayOpen, pushBack } from "../back.ts";
 import { setBadge } from "../desktop.ts";
 import logo from "../logo.svg";
 import { Icon } from "../icons.tsx";
+import { lockNow, useLockConf } from "../lock.ts";
 import { ContextMenu, errText, RoomAvatar, roomAvatarMxc, SyncLabel } from "./common.tsx";
 import { RoomItem, TOUCH, lastPreview, nameOf, rowSig } from "./ChatRow.tsx";
 import { NewChat } from "./NewChat.tsx";
@@ -77,6 +78,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const archived = listed.filter((r) => inFolder(r, "archive"));
   const inArchiveView = archive && !q && archived.length > 0;
   const inCalls = calls && !q;
+  const conf = useLockConf();
   useEffect(() => { if (!archived.length) setArchive(false); }, [archived.length]); // last one unarchived
   // Telegram: the search moves up with the list and fades, the tabs following it; --fold (0..FOLD_AT px, unitless) is how
   // far it has gone, set straight from the scroll position (state per frame would lag the finger)
@@ -388,6 +390,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
           <button className="icon-btn search-icon" tabIndex={folded ? 0 : -1} aria-hidden={!folded} onClick={() => searchInput.current?.focus()} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
           {room && !railUi && !inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setSpaceLayout("rail")} title={t("sidebar.showAsRail")} aria-label={t("sidebar.showAsRail")}><Icon name="space" /></button>}
           {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
+          {conf && !inCalls && !inArchiveView && <button className="icon-btn lock-now" onClick={lockNow} title={t("lock.lockNow")} aria-label={t("lock.lockNow")}><Icon name="lock" /></button>}
           <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
         </header>
         <label className="search">

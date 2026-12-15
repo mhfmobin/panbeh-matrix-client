@@ -2088,16 +2088,20 @@ img.tint {
 .lock-screen.enter-now { animation: lock-in 0.22s var(--ease-out) backwards; }
 @keyframes lock-in { from { background-color: color-mix(in srgb, var(--bg) 40%, transparent); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } to { background-color: var(--bg); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); } }
 .lock-screen.enter-now .art { animation: lock-settle 0.22s var(--ease-out) backwards; }
-.lock-screen.enter-now .pin-cells:not(.shake) { animation: lock-rise 0.1s var(--ease-out) 0.04s backwards; }
+.lock-screen.enter-now .pin-title, .lock-screen.enter-now .pin-sub, .lock-screen.enter-now .pin-forgot, .lock-screen.enter-now .pin-cells:not(.shake) { animation: lock-rise 0.1s var(--ease-out) 0.04s backwards; }
 .lock-screen.enter-now .pin-keys { animation: lock-rise 0.1s var(--ease-out) 0.08s backwards; }
 @keyframes lock-settle { from { opacity: 0; transform: translateY(14px) scale(0.9); } }
+/* the chat-list padlock: the shackle seems to snap shut as the cover comes in (the icon alone moves, never the button) */
+.lock-now:active svg { animation: lock-snap 0.15s var(--ease-out); }
+@keyframes lock-snap { from { transform: translateY(-2.5px) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .lock-now:active svg { animation: none; } }
 @keyframes lock-rise { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) {
   .lock-screen.leaving { animation: lock-out-fade 0.22s linear 0.12s forwards; }
   @keyframes lock-out-fade { to { opacity: 0; } }
   .lock-screen.enter-now { animation-name: lock-in-fade; }
   @keyframes lock-in-fade { from { opacity: 0; } }
-  .lock-screen.enter-now .art, .lock-screen.enter-now .pin-cells, .lock-screen.enter-now .pin-keys { animation: none; }
+  .lock-screen.enter-now .art, .lock-screen.enter-now .pin-title, .lock-screen.enter-now .pin-sub, .lock-screen.enter-now .pin-forgot, .lock-screen.enter-now .pin-cells, .lock-screen.enter-now .pin-keys { animation: none; }
 }
 .pinpad { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; text-align: center; --danger: #e53935; }
 .pin-cells { display: flex; gap: 10px; margin: 18px 0 8px; }
