@@ -4,11 +4,12 @@ import { App } from "@capacitor/app";
 import { biometricAvailable, biometricUnlock } from "../native.ts";
 import { pushBack } from "../back.ts";
 import { logoutAll } from "../matrix.ts";
-import { checkPin, lockConf, lockEntry, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, waitLeft } from "../lock.ts";
-import { num, pinKey } from "../logic.ts";
+import { checkPin, lockConf, lockEntry, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, useLockConf, waitLeft } from "../lock.ts";
+import { PIN_LENGTHS, lockStepBack, num, pinKey, type LockStep } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { Sheet, toast } from "./common.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
+import { Item, useMenu } from "./InfoFrame.tsx";
 
 /** Digits by tap or keyboard into `len` cells; it ends by itself at that length. `art` sits above the title, `forgot` above the keys.
  *  `shake` bumps on a wrong PIN; `extra` sits at the start of the bottom row (the fingerprint key). */
@@ -163,43 +164,71 @@ export function LockScreen({ leaving }: { leaving: boolean }) {
 
 const AFTER: [number, string][] = [[0, t("lock.now")], [1, t("lock.after", { span: t("span.minutes", { count: 1 }) })], [5, t("lock.after", { span: t("span.minutes", { count: 5 }) })], [60, t("lock.after", { span: t("span.hours", { count: 1 }) })]];
 
-/** Settings › App lock: set a PIN; once there is one, the current PIN first, then timing, fingerprint, change, remove. */
+/** Settings › App lock: intro, create, repeat, then the options; with a PIN already set, its current PIN comes first. */
 export function LockSettings({ onClose, frame = (title, body) => <Sheet title={title} onClose={onClose}>{body}</Sheet> }:
   { onClose: () => void; frame?: (title: string, body: ReactNode) => ReactNode }) {
-  const [conf, setConf] = useState(lockConf);
-  const [step, setStep] = useState<"verify" | "new" | "repeat" | "options">(conf ? "verify" : "new");
+  const conf = useLockConf();
+  const [step, setStep] = useState<LockStep>(conf ? "verify" : "intro");
+  const [len, setLen] = useState<number>(conf?.len ?? PIN_LENGTHS[0]);
   const [first, setFirst] = useState("");
   const [shake, setShake] = useState(0);
   const [wait, rewait] = useWait();
   const [bioOk, setBioOk] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
+  const [menu, menuUi] = useMenu();
+  const prev = useRef<LockStep>(step); // for the slide direction: forward or back
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const move = (s: LockStep) => { prev.current = stepRef.current; setStep(s); }; // reads the ref: the back handler below keeps the first render's copy
   useEffect(() => { biometricAvailable().then(setBioOk); }, []);
-  const refresh = () => setConf(lockConf());
+  useEffect(() => pushBack(() => { // one step back inside; at the first page the page's own back runs
+    const b = lockStepBack(stepRef.current, !!lockConf());
+    if (!b) return false;
+    move(b);
+  }), []);
   const wrong = () => { setShake((n) => n + 1); navigator.vibrate?.(200); };
+  const art = (kind: "open" | "key" | "closed") => <LockArt kind={kind} />;
+  const back = STEP_ORDER.indexOf(prev.current) > STEP_ORDER.indexOf(step);
 
-  return frame(t("lock.title"), <>
-      {step === "verify" && conf && (
-        <PinPad title={t("lock.current")} len={conf.len} shake={shake} disabled={wait > 0}
-          sub={wait > 0 ? t("lock.wait", { count: wait }) : undefined}
-          onDone={(pin) => void checkPin(pin).then((ok) => { if (ok) setStep("options"); else { wrong(); rewait(); } })} />
-      )}
-      {step === "new" && (
-        <PinPad title={t("lock.new")} len={4} shake={shake}
-          onDone={(pin) => { setFirst(pin); setStep("repeat"); }} />
-      )}
-      {step === "repeat" && (
-        <PinPad title={t("lock.again")} len={first.length} shake={shake}
-          onDone={(pin) => {
-            if (pin !== first) { wrong(); setStep("new"); toast(t("lock.mismatch")); return; }
-            void setPin(pin).then(() => { refresh(); setStep("options"); toast(t("lock.on")); });
-          }} />
-      )}
-      {step === "options" && conf && <>
-        <Card hint={t("lock.about")}>
-          <SelectRow icon="clock" title={t("lock.auto")} value={conf.after} options={AFTER} onChange={(v) => { setLockOpts({ after: v }); refresh(); }} />
-          {bioOk && <SwitchRow icon="fingerprint" title={t("lock.bio")} checked={conf.bio} onChange={(on) => { setLockOpts({ bio: on }); refresh(); }} />}
-          <button className="ti-row" onClick={() => setStep("new")}><Icon name="lock" size={22} /><span><b>{t("lock.change")}</b></span></button>
-        </Card>
-        <button className="danger" onClick={() => { removeLock(); onClose(); toast(t("lock.off")); }}>{t("lock.turnOff")}</button>
-      </>}
-  </>);
+  return frame(t("lock.title"), <div className={"lk-step" + (back ? " back" : "")} key={step}>
+    {step === "intro" && <>
+      <div className="lk-intro"><LockArt kind="closed" size={132} /><h2>{t("lock.title")}</h2><p>{t("lock.intro.body")}</p></div>
+      <button className="lk-pill" onClick={() => move("create")}>{t("lock.enable")}</button>
+    </>}
+    {step === "verify" && conf && <>
+      <PinPad title={t("lock.current")} sub={wait > 0 ? t("lock.wait", { count: wait }) : t("lock.verifySub")} subTone={wait > 0 ? "wait" : undefined} len={conf.len} shake={shake} disabled={wait > 0} art={art("closed")}
+        forgot={<button className="plain lock-forgot pin-forgot" onClick={() => setForgetting(true)}>{t("lock.forgot")}</button>}
+        onDone={(pin) => void checkPin(pin).then((ok) => { if (ok) move("options"); else { wrong(); rewait(); } })} />
+      {forgetting && <ForgetCard onCancel={() => setForgetting(false)} />}
+    </>}
+    {step === "create" && <>
+      <button className="icon-btn lk-more" aria-label={t("lock.options")} aria-haspopup="menu" onClick={(e) => menu(e, PIN_LENGTHS.map((n) => <Item key={n} label={t(`lock.len${n}`)} check={n === len} onClick={() => { setLen(n); setShake(0); }} />))}><Icon name="more" /></button>
+      {menuUi}
+      <PinPad key={len} shake={shake} title={t("lock.new")} sub={t("lock.createSub", { count: num(len) })} len={len} art={art("open")}
+        onDone={(pin) => { setFirst(pin); move("repeat"); }} />
+    </>}
+    {step === "repeat" && (
+      <PinPad title={t("lock.again")} sub={t("lock.againSub")} len={first.length} shake={shake} art={art("key")}
+        onDone={(pin) => {
+          if (pin !== first) { wrong(); move("create"); toast(t("lock.mismatch")); return; }
+          const fresh = !lockConf(); // a new lock gets the fingerprint on when the phone has one; a changed PIN keeps its setting
+          void setPin(pin).then(async () => {
+            if (fresh && await biometricAvailable()) setLockOpts({ bio: true });
+            move("options"); toast(t("lock.on"));
+          });
+        }} />
+    )}
+    {step === "options" && conf && <>
+      <div className="lk-hero"><LockArt kind="closed" size={104} /><p>{t("lock.optionsHint")}</p></div>
+      <Card>
+        <button className="ti-row" onClick={() => move("create")}><Icon name="lock" size={22} /><span><b>{t("lock.change")}</b></span></button>
+        {bioOk && <SwitchRow icon="fingerprint" title={t("lock.bio")} checked={conf.bio} onChange={(on) => setLockOpts({ bio: on })} />}
+        <SelectRow icon="clock" title={t("lock.auto")} value={conf.after} options={AFTER} onChange={(v) => setLockOpts({ after: v })} />
+      </Card>
+      <p className="ti-note">{t("lock.autoHint")}</p>
+      <p className="ti-note">{t("lock.about")}</p>
+      <Card><button className="ti-row lk-off" onClick={() => { removeLock(); onClose(); toast(t("lock.off")); }}>{t("lock.turnOff")}</button></Card>
+    </>}
+  </div>);
 }
+const STEP_ORDER: LockStep[] = ["intro", "verify", "create", "repeat", "options"];
