@@ -11,6 +11,9 @@ import { Sheet, toast } from "./common.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import { Item, useMenu } from "./InfoFrame.tsx";
 
+/** The create page's PIN-length menu is open (not leaving): it owns Back and the keyboard. Only this menu, not any other role=menu in the app. */
+const lenMenuOpen = () => !!document.querySelector(".chat-menu-backdrop:not(.closing) .lk-menu");
+
 /** Digits by tap or keyboard into `len` cells; it ends by itself at that length. `art` sits above the title, `forgot` above the keys.
  *  `shake` bumps on a wrong PIN; `extra` sits at the start of the bottom row (the fingerprint key). */
 function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, forgot, onDone }:
@@ -49,7 +52,7 @@ function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, for
   offRef.current = !!disabled;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (offRef.current || (e.target instanceof Element && e.target.closest("input, textarea, .modal")) || document.querySelector("[role=menu]")) return; // a dialog's or open menu's own keys (Enter on its focused button) are left alone
+      if (offRef.current || (e.target instanceof Element && e.target.closest("input, textarea, .modal")) || lenMenuOpen()) return; // a dialog's or open menu's own keys (Enter on its focused button) are left alone
       const k = pinKey(e);
       if (!k) return;
       if (k !== "ok") pressRef.current(k); // Enter does nothing here (the PIN ends itself), but is not left to click a focused key
@@ -182,7 +185,7 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
   const move = (s: LockStep, back = false) => { goingBack.current = back; setStep(s); }
   useEffect(() => { biometricAvailable().then(setBioOk); }, []);
   useEffect(() => pushBack(() => { // one step back inside; at the first page the page's own back runs
-    if (document.querySelector("[role=menu]")) return false; // (overlayOpen() would count this page itself, a role=dialog) // the PIN-length menu closes first
+    if (lenMenuOpen()) return false; // the PIN-length menu closes first (overlayOpen() would count this page itself, a role=dialog) // the PIN-length menu closes first
     const b = lockStepBack(stepRef.current, !!lockConf());
     if (!b) return false;
     move(b, true);
@@ -192,7 +195,7 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
   const back = goingBack.current;
 
   const up = lockStepBack(step, !!conf);
-  const more = step === "create" && <button className="icon-btn" aria-label={t("lock.options")} aria-haspopup="menu" onClick={(e) => menu(e, PIN_LENGTHS.map((n) => <Item key={n} label={t(`lock.len${n}`)} check={n === len} onClick={() => { setLen(n); setShake(0); }} />))}><Icon name="more" /></button>;
+  const more = step === "create" && <button className="icon-btn" aria-label={t("lock.options")} aria-haspopup="menu" onClick={(e) => menu(e, <span className="lk-menu">{PIN_LENGTHS.map((n) => <Item key={n} label={t(`lock.len${n}`)} check={n === len} onClick={() => { setLen(n); setShake(0); }} />)}</span>)}><Icon name="more" /></button>;
   return frame(t("lock.title"), <div className={"lk-step" + (back ? " back" : "")} key={step}>
     {step === "intro" && <>
       <div className="lk-intro"><LockArt kind="closed" size={132} /><p>{t("lock.intro.body")}</p></div>
@@ -212,7 +215,7 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
     {step === "repeat" && (
       <PinPad title={t("lock.again")} sub={t("lock.againSub")} len={first.length} shake={shake} art={art("key")}
         onDone={(pin) => {
-          if (pin !== first) { wrong(); move("create"); toast(t("lock.mismatch")); return; }
+          if (pin !== first) { wrong(); move("create", true); toast(t("lock.mismatch")); return; }
           const fresh = !lockConf(); // a new lock gets the fingerprint on when the phone has one; a changed PIN keeps its setting
           void setPin(pin).then(async () => {
             if (fresh && await biometricAvailable()) setLockOpts({ bio: true });
