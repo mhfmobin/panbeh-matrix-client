@@ -157,10 +157,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .lv-head .login-logo { width: 80px; height: 80px; margin: 0; border-radius: 22px; }
 .lv-head h1 { margin: 0; font-size: calc(22px * var(--text-scale)); }
 
-/* tabs: the info pages' pill tabs, two equal */
+/* tabs: the info pages' pill tabs, as they are (content width, no ripple: ui/ripple.ts SKIP) */
 .lv-tabs.ti-tabs { position: relative; top: 0; display: flex; margin: 0; }
-.lv-tabs button { flex: 1; text-align: center; }
-.lv-tabs button span { position: relative; top: 1px; }
 
 /* card rows: label over value, inset dividers; every input takes the direction of what is typed (dir="auto") */
 .lv-card { margin: 0; padding: 0; }

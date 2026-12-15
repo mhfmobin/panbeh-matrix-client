@@ -143,7 +143,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
         {info && <nav className="ti-tabs lv-tabs" role="tablist" ref={tabs} data-pill>
           {([false, true] as const).map((c) => (
             <button key={String(c)} type="button" role="tab" aria-selected={creating === c} className={creating === c ? "on" : ""} disabled={busy} onClick={() => { setCreating(c); setError(""); }}>
-              <span>{t(c ? "register.submit" : "login.signIn")}</span>
+              {t(c ? "register.submit" : "login.signIn")}
             </button>
           ))}
         </nav>}
