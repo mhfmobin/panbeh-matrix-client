@@ -265,9 +265,10 @@ public class PanbehPlugin extends Plugin {
     public void setSecure(PluginCall call) {
         boolean on = call.getBoolean("on", false);
         getContext().getSharedPreferences("panbeh", Context.MODE_PRIVATE).edit().putBoolean("secure", on).apply();
-        getActivity().runOnUiThread(() -> {
-            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        Activity a = getActivity();
+        if (a != null) a.runOnUiThread(() -> {
+            if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         });
         call.resolve();
     }

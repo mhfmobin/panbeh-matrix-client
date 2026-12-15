@@ -11,7 +11,7 @@ import { startSearchIndex } from "./searchIndex.ts";
 import { startVoiceTextCleanup } from "./voiceTextStore.ts";
 import { startAutoVoiceText } from "./ui/VoiceText.tsx";
 import { startSendQueue } from "./sendQueue.ts";
-import { isHeadless, isNative, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
+import { isHeadless, isNative, setSecure, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
 import { onNativeCall, startCalls } from "./call.ts";
 import { startBackButton } from "./back.ts";
 import { drainLinks, handleIncomingLink } from "./openTarget.ts";
@@ -35,7 +35,9 @@ import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
 import { Icon } from "./icons.tsx";
 import { LockScreen } from "./ui/Lock.tsx";
-import { useLocked, useLockPhase } from "./lock.ts";
+import { lockConf, useLocked, useLockPhase } from "./lock.ts";
+
+void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 import "@fontsource-variable/vazirmatn";
 import "./styles.css";
 import "./ui/ripple.ts";

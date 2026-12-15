@@ -13,7 +13,6 @@ const ITER = 100_000;
 export const lockConf = (): LockConf | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { return null; } };
 // cached so useLockConf's snapshot is the same object until the conf changes (save is the only writer)
 let conf = lockConf();
-void setSecure(conf?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 const confSubs = new Set<() => void>();
 const save = (c: LockConf | null) => {
   if (c) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY);
