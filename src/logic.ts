@@ -177,32 +177,6 @@ export function dmSpaces(peer: string | undefined, spaces: { id: string; people:
   return out;
 }
 
-/** The spaces sidebar's edge, bent around the picked space so the space sits in a tab of the chat list's own colour (a
- *  Chrome tab joining its page). Inline coordinates, the list's edge at x = w (CSS mirrors it for right-to-left); top and
- *  bottom: the tab's edges; open: 0 (a straight edge) to 1. True circular arcs: concave fillets where the tab leaves the
- *  edge, rounded corners on the far side. `line` is the edge, `fill` the tab. */
-export const NOTCH = { inset: 8, corner: 18, fillet: 12, pad: 8 };
-/** The picked space's picture and name move this far toward the list, so they sit centred in the tab: it runs from
- *  NOTCH.inset to the rail's inner edge, the item from 0. */
-export const NOTCH_SHIFT = NOTCH.inset / 2;
-/** The tab's top and bottom: the same room above the picture as below the name, measured from both (not the button's
- *  box, whose padding and line box aren't even). */
-export const notchSpan = (picTop: number, nameBottom: number): [number, number] => [picTop - NOTCH.pad, nameBottom + NOTCH.pad];
-export function railNotch(w: number, h: number, top: number, bottom: number, open: number) {
-  const k = Math.max(0, Math.min(1, open)), f = (n: number) => +n.toFixed(2);
-  const L = w - 0.5, x0 = L - k * (L - NOTCH.inset);
-  const R = Math.min(NOTCH.corner * k, (bottom - top) / 2), r = Math.max(0, Math.min(NOTCH.fillet * k, top, h - bottom));
-  const mid = `A ${f(r)} ${f(r)} 0 0 1 ${f(L - r)} ${f(top)} H ${f(x0 + R)} A ${f(R)} ${f(R)} 0 0 0 ${f(x0)} ${f(top + R)} V ${f(bottom - R)}`
-    + ` A ${f(R)} ${f(R)} 0 0 0 ${f(x0 + R)} ${f(bottom)} H ${f(L - r)} A ${f(r)} ${f(r)} 0 0 1 ${L} ${f(bottom + r)}`;
-  return { line: `M ${L} -1 V ${f(top - r)} ${mid} V ${f(h + 1)}`, fill: `M ${w} ${f(top - r)} H ${L} ${mid} H ${w} Z` };
-}
-
-/** One step of a damped spring (semi-implicit Euler, small dt for stability): position and velocity toward target. */
-export function springStep(x: number, v: number, target: number, stiffness: number, damping: number, dt: number): [number, number] {
-  const nv = v + (stiffness * (target - x) - damping * v) * dt;
-  return [x + nv * dt, nv];
-}
-
 export function normalizeServer(input: string) {
   const s = input.trim().replace(/\/+$/, "");
   return /^https?:\/\//i.test(s) ? s : "https://" + s;

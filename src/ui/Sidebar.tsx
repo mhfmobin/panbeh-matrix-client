@@ -7,7 +7,7 @@ import { setMuted } from "../notify.ts";
 import { isCallStart, useFolderOrder, useFolders, useRooms, useSyncStatus, type RoomRow } from "../hooks.ts";
 import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, unreadCount } from "../chats.ts";
 import { BASE_FOLDERS, inFolder, inSpaceFolder, isUnread, moveFolder, moveWithin, normalize, num, type Folder } from "../logic.ts";
-import { setSpaceLayout, useRailRoom, useRailUi, useWide } from "../layoutPref.ts";
+import { setHasSpaces, setSpaceLayout, useRailRoom, useRailUi, useWide } from "../layoutPref.ts";
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
 import { useSortableTabs } from "./useSortableTabs.ts";
 import { overlayOpen, pushBack } from "../back.ts";
@@ -68,6 +68,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const railUi = useRailUi(), wide = useWide(), room = useRailRoom();
   const [space, setSpace] = useState(() => localStorage.getItem(SPACE_KEY()) ?? "home");
   const spaceFolders = allFolders.filter((f) => !BASE_IDS.has(f.id));
+  useEffect(() => { if (!loading) setHasSpaces(spaceFolders.length > 0); }, [loading, spaceFolders.length]);
   const curSpace = railUi && spaceFolders.some((f) => f.id === space) ? space : "home";
   const folders = railUi ? allFolders.filter((f) => BASE_IDS.has(f.id)) : allFolders;
   const inF = (r: RoomRow | SnapRow, id: string) => (railUi ? inSpaceFolder(r, curSpace, id) : inFolder(r, id));
@@ -373,7 +374,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const inSpace = railUi && curSpace !== "home" && activeSpace;
   return (
     <>
-    {wide && <SpacesRail shown={railUi} spaces={spaceFolders} current={curSpace} unread={unreadAll} onPick={pickSpace} onSettings={onSettings}
+    {wide && <SpacesRail shown={railUi} spaces={spaceFolders} current={curSpace} unread={unreadAll} onPick={pickSpace}
       onMove={(from, to) => setOrder(moveWithin(allIds, spaceFolders.map((f) => f.id), from, to))}
       onAdd={(first) => setNewReq((r) => ({ first, n: (r?.n ?? 0) + 1 }))} />}
     <aside className={"sidebar" + (folded ? " folded" : "") + (typing ? " typing" : "")}>
@@ -381,7 +382,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         <header className="sidebar-head">
           {inArchiveView || inCalls
             ? <button className="icon-btn" onClick={() => inCalls ? setCalls(false) : setArchive(false)} title={t("common.back")} aria-label={t("common.back")}><Icon name="back" /></button>
-            : inSpace ? <span className="logo space-logo"><RoomAvatar room={inSpace} size={30} /></span>
+            : railUi ? null // the sidebar's Home is the logo, and the picked space is lit there
             : <img className="logo" src={logo} alt="" />}
           {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{inSpace ? inSpace.name : t("app.name")}</h1>}
           <button className="icon-btn search-icon" tabIndex={folded ? 0 : -1} aria-hidden={!folded} onClick={() => searchInput.current?.focus()} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>

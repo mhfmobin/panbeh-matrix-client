@@ -36,10 +36,22 @@ const query = (q: string) => {
 };
 export const useWide = query("(min-width: 701px)");
 
-/** Room for the spaces sidebar: its column (76px) and the chat list's widest (380px) still leave the chat 440px. Narrower,
+/** Room for the spaces sidebar: its column (80px) and the chat list's widest (380px) still leave the chat 440px. Narrower,
  *  the sidebar folds away and spaces are tabs, so the chat never gets cramped; keep in step with styles.css' rail width. */
-export const RAIL_MIN = 76 + 380 + 440;
+export const RAIL_MIN = 80 + 380 + 440;
 export const useRailRoom = query(`(min-width: ${RAIL_MIN}px)`);
 
-/** The spaces sidebar is showing: chosen, and the window has room for it. */
-export const useRailUi = () => { const layout = useSpaceLayout(), room = useRailRoom(); return layout === "rail" && room; };
+/** Whether the account has any spaces, remembered between visits so the column doesn't pop in after the start (the chat list
+ *  reports it once synced). With none, the sidebar would hold only Home: it stays folded and the tabs are all there is. */
+const HAS = "panbeh.hasSpaces", hasListeners = new Set<() => void>();
+let hasSpaces = (() => { try { return localStorage.getItem(HAS) !== "0"; } catch { return true; } })();
+export function setHasSpaces(v: boolean) {
+  if (v === hasSpaces) return;
+  hasSpaces = v;
+  try { localStorage.setItem(HAS, v ? "1" : "0"); } catch { /* this session only */ }
+  hasListeners.forEach((f) => f());
+}
+const useHasSpaces = () => useSyncExternalStore((f) => { hasListeners.add(f); return () => { hasListeners.delete(f); }; }, () => hasSpaces);
+
+/** The spaces sidebar is showing: chosen, the window has room for it, and there are spaces to show. */
+export const useRailUi = () => { const layout = useSpaceLayout(), room = useRailRoom(), has = useHasSpaces(); return layout === "rail" && room && has; };

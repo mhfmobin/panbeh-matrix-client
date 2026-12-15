@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, dmSpaces, railNotch, springStep, NOTCH, NOTCH_SHIFT, notchSpan, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
+import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -931,56 +931,3 @@ test("dmSpaces: a DM joins the spaces its person is in", () => {
   assert.deepEqual(dmSpaces(undefined, spaces, ["!b"]), ["!b"]);
 });
 
-test("railNotch: true arcs around the tab, a straight edge when shut", () => {
-  const { line, fill } = railNotch(76, 600, 100, 180, 1);
-  assert.equal(line, "M 75.5 -1 V 88 A 12 12 0 0 1 63.5 100 H 26 A 18 18 0 0 0 8 118 V 162 A 18 18 0 0 0 26 180 H 63.5 A 12 12 0 0 1 75.5 192 V 601");
-  assert.ok(fill.startsWith("M 76 88 H 75.5 A 12 12") && fill.endsWith("H 76 Z"));
-  const shut = railNotch(76, 600, 100, 180, 0);
-  assert.equal(shut.line.match(/[A-Z]/g)!.join(""), line.match(/[A-Z]/g)!.join(""));
-  assert.ok(shut.line.split(" ").filter((t) => /^\d/.test(t)).every((n, i, all) => !/^(A|H)$/.test(all[i - 1] ?? "") || n === "0" || n === "75.5"));
-  assert.match(shut.line, /H 75.5 A 0 0 0 0 0 75.5/); // corners shrink to nothing on the edge
-  assert.match(railNotch(76, 600, 5, 80, 1).line, /V 0 A 5 5 /); // the top fillet fits above the tab, never past the rail
-  assert.match(railNotch(76, 600, 100, 120, 1).line, /A 10 10 0 0 0 8 110/); // a squeezed tab keeps round ends
-});
-
-test("springStep: settles on the target, a lead spring sooner than a trailing one", () => {
-  const run = (k: number, c: number) => { let x = 0, v = 0, t = 0; for (; t < 2 && (Math.abs(x - 100) > 0.5 || Math.abs(v) > 5); t += 1 / 240) [x, v] = springStep(x, v, 100, k, c, 1 / 240); return t; };
-  const lead = run(520, 36), trail = run(260, 30);
-  assert.ok(lead < trail && trail < 1, `${lead} ${trail}`);
-});
-
-test("the tab is centred on the picked space: its picture across, picture and name up and down", () => {
-  const rail = 76, pic = 46, picLeft = (rail - pic) / 2 + NOTCH_SHIFT; // the item centres the picture; picked, it shifts inward
-  const tabLeft = NOTCH.inset, tabRight = rail; // the tab opens into the list at the rail's inner edge
-  assert.equal(picLeft - tabLeft, tabRight - (picLeft + pic)); // equal room on both sides
-  const [top, bottom] = notchSpan(110, 182); // picture's top, name's bottom
-  assert.equal(110 - top, bottom - 182);
-  const { line } = railNotch(rail, 600, top, bottom, 1);
-  assert.ok(line.includes(`A 18 18 0 0 0 ${tabLeft} ${top + 18}`) && line.includes(`${rail - 0.5 - 12} ${top} H ${tabLeft + 18}`));
-});
-
-test("the picked space's bar sits at the vertical middle of the space, in line with its tab", async () => {
-  const css = (await import("node:fs")).readFileSync(new URL("./styles.css", import.meta.url), "utf8");
-  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.:()]/g, "\\$&")} \\{([^}]*)\\}`))![1];
-  const bar = rule(".rail-item::before"), item = rule(".rail-item");
-  assert.match(bar, /top: 50%/);
-  assert.match(bar, /transform: translateY\(-50%\)/); // its own middle on the item's
-  assert.match(rule(".rail-item.on::before"), /translateY\(-50%\) scaleY\(1\)/); // scaled about its middle, so it stays there
-  const pad = +item.match(/padding: (\d+)px 0;/)![1]; // "4px 0": the same above and below
-  for (const nameH of [14, 18, 24]) { // the name's height moves with the text size
-    const itemTop = 300, picTop = itemTop + pad, nameBottom = picTop + 46 + 4 + nameH, itemBottom = nameBottom + pad;
-    const barMid = itemTop + (itemBottom - itemTop) * 0.5;
-    const [top, bottom] = notchSpan(picTop, nameBottom);
-    assert.equal(barMid, (top + bottom) / 2, `name ${nameH}px`);
-  }
-});
-
-test("clicking Home or a space in the spaces sidebar shows no tap overlay: the curved tab is the feedback", async () => {
-  const fs = await import("node:fs");
-  const skip = fs.readFileSync(new URL("./ui/ripple.ts", import.meta.url), "utf8").match(/const SKIP = "([^"]*)"/)![1].split(/,\s*/);
-  assert.ok(skip.includes(".rail-item.home") && skip.includes(".rail-spaces > .rail-item"));
-  assert.ok(!skip.some((s) => /rail-item\.(add|tool|me)\b/.test(s))); // the + , tabs and profile buttons keep theirs
-  const css = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.rail-item\.home:active, \.rail-spaces > \.rail-item:active \{ filter: none; \}/); // nor the reduced-motion shade
-  assert.match(css, /\.rail-item:focus-visible \.rail-ava[^{]*\{ outline: 2px solid var\(--accent\)/); // keyboard focus still shows
-});
