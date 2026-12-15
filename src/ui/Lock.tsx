@@ -166,7 +166,7 @@ const AFTER: [number, string][] = [[0, t("lock.now")], [1, t("lock.after", { spa
 
 /** Settings › App lock: intro, create, repeat, then the options; with a PIN already set, its current PIN comes first. */
 export function LockSettings({ onClose, frame = (title, body) => <Sheet title={title} onClose={onClose}>{body}</Sheet> }:
-  { onClose: () => void; frame?: (title: string, body: ReactNode) => ReactNode }) {
+  { onClose: () => void; frame?: (title: string, body: ReactNode, o?: { end?: ReactNode; back?: () => void }) => ReactNode }) {
   const conf = useLockConf();
   const [step, setStep] = useState<LockStep>(conf ? "verify" : "intro");
   const [len, setLen] = useState<number>(conf?.len ?? PIN_LENGTHS[0]);
@@ -190,9 +190,11 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
   const art = (kind: "open" | "key" | "closed") => <LockArt kind={kind} />;
   const back = STEP_ORDER.indexOf(prev.current) > STEP_ORDER.indexOf(step);
 
+  const up = lockStepBack(step, !!conf);
+  const more = step === "create" && <button className="icon-btn" aria-label={t("lock.options")} aria-haspopup="menu" onClick={(e) => menu(e, PIN_LENGTHS.map((n) => <Item key={n} label={t(`lock.len${n}`)} check={n === len} onClick={() => { setLen(n); setShake(0); }} />))}><Icon name="more" /></button>;
   return frame(t("lock.title"), <div className={"lk-step" + (back ? " back" : "")} key={step}>
     {step === "intro" && <>
-      <div className="lk-intro"><LockArt kind="closed" size={132} /><h2>{t("lock.title")}</h2><p>{t("lock.intro.body")}</p></div>
+      <div className="lk-intro"><LockArt kind="closed" size={132} /><p>{t("lock.intro.body")}</p></div>
       <button className="lk-pill" onClick={() => move("create")}>{t("lock.enable")}</button>
     </>}
     {step === "verify" && conf && <>
@@ -202,7 +204,6 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
       {forgetting && <ForgetCard onCancel={() => setForgetting(false)} />}
     </>}
     {step === "create" && <>
-      <button className="icon-btn lk-more" aria-label={t("lock.options")} aria-haspopup="menu" onClick={(e) => menu(e, PIN_LENGTHS.map((n) => <Item key={n} label={t(`lock.len${n}`)} check={n === len} onClick={() => { setLen(n); setShake(0); }} />))}><Icon name="more" /></button>
       {menuUi}
       <PinPad key={len} shake={shake} title={t("lock.new")} sub={t("lock.createSub", { count: num(len) })} len={len} art={art("open")}
         onDone={(pin) => { setFirst(pin); move("repeat"); }} />
@@ -229,6 +230,6 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
       <p className="ti-note">{t("lock.about")}</p>
       <Card><button className="ti-row lk-off" onClick={() => { removeLock(); onClose(); toast(t("lock.off")); }}>{t("lock.turnOff")}</button></Card>
     </>}
-  </div>);
+  </div>, { end: more || undefined, back: up ? () => move(up) : undefined });
 }
 const STEP_ORDER: LockStep[] = ["intro", "verify", "create", "repeat", "options"];
