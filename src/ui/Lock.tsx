@@ -5,27 +5,25 @@ import { biometricAvailable, biometricUnlock } from "../native.ts";
 import { pushBack } from "../back.ts";
 import { logoutAll } from "../matrix.ts";
 import { checkPin, lockConf, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, waitLeft } from "../lock.ts";
-import { num } from "../logic.ts";
+import { num, pinKey } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { Sheet, toast } from "./common.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import logo from "../logo.svg";
 
-const MIN = 4, MAX = 8;
-
-/** Digits by tap or keyboard. With `len` it ends by itself at that length; otherwise a confirm key once there are MIN.
- *  `shake` bumps on a wrong PIN; `extra` sits left of 0 (the fingerprint key). */
-function PinPad({ title, sub, len, disabled, shake, extra, onDone }:
-  { title: string; sub?: string; len?: number; disabled?: boolean; shake?: number; extra?: ReactNode; onDone: (pin: string) => void }) {
+/** Digits by tap or keyboard into `len` cells; it ends by itself at that length. `art` sits above the title, `forgot` above the keys.
+ *  `shake` bumps on a wrong PIN; `extra` sits at the start of the bottom row (the fingerprint key). */
+function PinPad({ title, sub, len, art, disabled, shake, extra, forgot, onDone }:
+  { title: string; sub?: string; len: number; art?: ReactNode; disabled?: boolean; shake?: number; extra?: ReactNode; forgot?: ReactNode; onDone: (pin: string) => void }) {
   const [pin, setPin] = useState("");
   useEffect(() => { setPin(""); }, [shake, title]);
   const press = (k: string) => {
-    if (disabled || (len && pin.length === len)) return; // a full PIN is being checked; a wrong one resets it
+    if (disabled || pin.length === len) return; // a full PIN is being checked; a wrong one resets it
     if (k === "⌫") return setPin((p) => p.slice(0, -1));
-    if (k === "ok") { if (pin.length >= MIN) onDone(pin); return; }
-    const next = (pin + k).slice(0, len ?? MAX);
+    if (k === "ok") return;
+    const next = (pin + k).slice(0, len);
     setPin(next);
-    if (len && next.length === len) onDone(next);
+    if (next.length === len) onDone(next);
   };
   // touch: the key acts as the finger lands, not on lift; the click that follows is eaten wherever it lands (the last digit
   // can swap the pad for another screen, and the click would hit the button now under the finger, e.g. "turn the lock off")
@@ -48,11 +46,9 @@ function PinPad({ title, sub, len, disabled, shake, extra, onDone }:
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest("input, textarea")) return;
-      const d = "۰۱۲۳۴۵۶۷۸۹".indexOf(e.key); // Persian keyboard digits too
-      if (/^[0-9]$/.test(e.key) || d >= 0) pressRef.current(String(d >= 0 ? d : e.key));
-      else if (e.key === "Backspace") pressRef.current("⌫");
-      else if (e.key === "Enter") pressRef.current("ok");
-      else return;
+      const k = pinKey(e);
+      if (!k) return;
+      pressRef.current(k);
       e.preventDefault();
     };
     addEventListener("keydown", onKey);
@@ -60,16 +56,17 @@ function PinPad({ title, sub, len, disabled, shake, extra, onDone }:
   }, []);
   return (
     <div className="pinpad">
-      <span className="pin-badge"><Icon name="lock" size={28} /></span>{/* the lock screen shows the logo instead */}
+      {art ?? <span className="pin-badge"><Icon name="lock" size={28} /></span>}{/* the lock screen shows the logo instead */}
       <b className="pin-title">{title}</b>
-      {sub && <small className="muted">{sub}</small>}
+      {sub && <small className="pin-sub">{sub}</small>}
       {/* ltr: digits are entered left to right, like the number itself */}
-      <div className={"pin-dots" + (shake ? " shake" : "")} dir="ltr" key={shake} aria-label={t("lock.digits", { count: pin.length })}>
-        {Array.from({ length: len ?? Math.max(MIN, pin.length) }, (_, i) => <i key={i} className={i < pin.length ? "on" : ""} />)}
+      <div className={"pin-cells" + (shake ? " shake" : "")} dir="ltr" key={shake} aria-label={t("lock.digits", { count: pin.length })}>
+        {Array.from({ length: len }, (_, i) => <i key={i} className={"pin-cell" + (i === pin.length && !shake ? " cur" : "")}>{i < pin.length ? "•" : ""}</i>)}
       </div>
+      {forgot}
       <div className="pin-keys" dir="ltr">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((k) => <button key={k} disabled={disabled} {...tap(k)}>{num(+k)}</button>)}
-        {len ? (extra ?? <span />) : <button className="pin-ok" disabled={disabled || pin.length < MIN} {...tap("ok")} aria-label={t("common.confirm")}><Icon name="check" /></button>}
+        {extra ?? <span />}
         <button disabled={disabled} {...tap("0")}>{num(0)}</button>
         <button className="pin-del" disabled={disabled || !pin} {...tap("⌫")} aria-label={t("common.backspace")}><Icon name="backspace" /></button>
       </div>
@@ -147,7 +144,7 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
           onDone={(pin) => void checkPin(pin).then((ok) => { if (ok) setStep("options"); else { wrong(); rewait(); } })} />
       )}
       {step === "new" && (
-        <PinPad title={t("lock.new")} sub={t("lock.range", { min: MIN, max: MAX })} shake={shake}
+        <PinPad title={t("lock.new")} len={4} shake={shake}
           onDone={(pin) => { setFirst(pin); setStep("repeat"); }} />
       )}
       {step === "repeat" && (
