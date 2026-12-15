@@ -166,7 +166,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
             <div className="lv-row">
               <label>
                 {t("login.user")}
-                <input dir={fdir(user)} value={user} onChange={(e) => setUser(e.target.value)} placeholder="ali" autoComplete="username" required autoFocus />
+                <input dir="ltr" value={user} onChange={(e) => setUser(e.target.value)} placeholder="ali" autoComplete="username" required autoFocus />
               </label>
             </div>
             <div className="lv-row">
