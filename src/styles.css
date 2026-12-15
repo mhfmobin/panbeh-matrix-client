@@ -161,7 +161,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .lv-tabs.ti-tabs { position: relative; top: 0; display: flex; margin: 0; }
 
 /* card rows: label over value, inset dividers; every input takes the direction of what is typed (dir="auto") */
-.lv-card { margin: 0; padding: 0; }
+.lv-scroll > .lv-card { margin: 0; padding: 0; } /* .ti-card (later) would inset it 12px, narrower than the tabs and the button */
 .lv-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 20px; }
 .lv-row + .lv-row::before { content: ""; position: absolute; top: 0; inset-inline: 20px 0; height: 1px; background: var(--border); }
 .lv-row > label { flex: 1; min-width: 0; display: grid; gap: 0; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
