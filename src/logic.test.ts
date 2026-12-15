@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, dmSpaces, railNotch, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
+import { applyFolderOrder, dmSpaces, railNotch, springStep, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -931,12 +931,20 @@ test("dmSpaces: a DM joins the spaces its person is in", () => {
   assert.deepEqual(dmSpaces(undefined, spaces, ["!b"]), ["!b"]);
 });
 
-test("railNotch: the edge bends around the picked space and lies flat with none", () => {
-  const open = railNotch(76, 600, { y: 100, h: 80 });
-  assert.match(open.line, /^M 75.5 -2 V 90 Q 75.5 100 65.5 100 H 19 Q 5 100 5 114 V 166 Q 5 180 19 180 H 65.5 Q 75.5 180 75.5 190 V 602$/);
-  assert.match(open.fill, /^M 76 90 L 75.5 90 .* L 76 190 Z$/);
-  const shut = railNotch(76, 600, null);
-  assert.equal(shut.line.match(/[A-Z]/g)!.join(""), open.line.match(/[A-Z]/g)!.join("")); // same commands: it can morph
-  assert.ok(![" 5 ", "H 19", "H 65.5"].some((x) => shut.line.includes(x))); // every x on the edge
-  assert.equal(railNotch(76, 600, { y: 4, h: 80 }).line.split(" ")[4], "0"); // the top bend shrinks to fit: never above 0
+test("railNotch: true arcs around the tab, a straight edge when shut", () => {
+  const { line, fill } = railNotch(76, 600, 100, 180, 1);
+  assert.equal(line, "M 75.5 -1 V 88 A 12 12 0 0 1 63.5 100 H 24 A 18 18 0 0 0 6 118 V 162 A 18 18 0 0 0 24 180 H 63.5 A 12 12 0 0 1 75.5 192 V 601");
+  assert.ok(fill.startsWith("M 76 88 H 75.5 A 12 12") && fill.endsWith("H 76 Z"));
+  const shut = railNotch(76, 600, 100, 180, 0);
+  assert.equal(shut.line.match(/[A-Z]/g)!.join(""), line.match(/[A-Z]/g)!.join(""));
+  assert.ok(shut.line.split(" ").filter((t) => /^\d/.test(t)).every((n, i, all) => !/^(A|H)$/.test(all[i - 1] ?? "") || n === "0" || n === "75.5"));
+  assert.match(shut.line, /H 75.5 A 0 0 0 0 0 75.5/); // corners shrink to nothing on the edge
+  assert.match(railNotch(76, 600, 5, 80, 1).line, /V 0 A 5 5 /); // the top fillet fits above the tab, never past the rail
+  assert.match(railNotch(76, 600, 100, 120, 1).line, /A 10 10 0 0 0 6 110/); // a squeezed tab keeps round ends
+});
+
+test("springStep: settles on the target, a lead spring sooner than a trailing one", () => {
+  const run = (k: number, c: number) => { let x = 0, v = 0, t = 0; for (; t < 2 && (Math.abs(x - 100) > 0.5 || Math.abs(v) > 5); t += 1 / 240) [x, v] = springStep(x, v, 100, k, c, 1 / 240); return t; };
+  const lead = run(520, 36), trail = run(260, 30);
+  assert.ok(lead < trail && trail < 1, `${lead} ${trail}`);
 });

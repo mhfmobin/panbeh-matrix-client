@@ -177,15 +177,24 @@ export function dmSpaces(peer: string | undefined, spaces: { id: string; people:
   return out;
 }
 
-/** The spaces sidebar's edge, bent around the picked space so the space sits in a tab of the chat list (Chrome's active tab
- *  joining the page). Inline coordinates: the list's edge at x = w (CSS mirrors it for right-to-left). `line` is the edge
- *  itself, `fill` the list's colour inside the bend. Closed, every point lies on the edge: the same commands, so the
- *  shape can morph between the two (CSS `d` transition). */
-export function railNotch(w: number, h: number, item: { y: number; h: number } | null) {
-  const y = item?.y ?? 0, ih = item?.h ?? 0, open = !!item;
-  const L = w - 0.5, r = Math.max(0, Math.min(10, y)), R = 14, x0 = open ? 5 : L, a = open ? L - r : L, b = open ? x0 + R : L;
-  const mid = `Q ${L} ${y} ${a} ${y} H ${b} Q ${x0} ${y} ${x0} ${y + R} V ${y + ih - R} Q ${x0} ${y + ih} ${b} ${y + ih} H ${a} Q ${L} ${y + ih} ${L} ${y + ih + r}`;
-  return { line: `M ${L} -2 V ${y - r} ${mid} V ${h + 2}`, fill: `M ${w} ${y - r} L ${L} ${y - r} ${mid} L ${w} ${y + ih + r} Z` };
+/** The spaces sidebar's edge, bent around the picked space so the space sits in a tab of the chat list's own colour (a
+ *  Chrome tab joining its page). Inline coordinates, the list's edge at x = w (CSS mirrors it for right-to-left); top and
+ *  bottom: the tab's edges; open: 0 (a straight edge) to 1. True circular arcs: concave fillets where the tab leaves the
+ *  edge, rounded corners on the far side. `line` is the edge, `fill` the tab. */
+export const NOTCH = { inset: 6, corner: 18, fillet: 12 };
+export function railNotch(w: number, h: number, top: number, bottom: number, open: number) {
+  const k = Math.max(0, Math.min(1, open)), f = (n: number) => +n.toFixed(2);
+  const L = w - 0.5, x0 = L - k * (L - NOTCH.inset);
+  const R = Math.min(NOTCH.corner * k, (bottom - top) / 2), r = Math.max(0, Math.min(NOTCH.fillet * k, top, h - bottom));
+  const mid = `A ${f(r)} ${f(r)} 0 0 1 ${f(L - r)} ${f(top)} H ${f(x0 + R)} A ${f(R)} ${f(R)} 0 0 0 ${f(x0)} ${f(top + R)} V ${f(bottom - R)}`
+    + ` A ${f(R)} ${f(R)} 0 0 0 ${f(x0 + R)} ${f(bottom)} H ${f(L - r)} A ${f(r)} ${f(r)} 0 0 1 ${L} ${f(bottom + r)}`;
+  return { line: `M ${L} -1 V ${f(top - r)} ${mid} V ${f(h + 1)}`, fill: `M ${w} ${f(top - r)} H ${L} ${mid} H ${w} Z` };
+}
+
+/** One step of a damped spring (semi-implicit Euler, small dt for stability): position and velocity toward target. */
+export function springStep(x: number, v: number, target: number, stiffness: number, damping: number, dt: number): [number, number] {
+  const nv = v + (stiffness * (target - x) - damping * v) * dt;
+  return [x + nv * dt, nv];
 }
 
 export function normalizeServer(input: string) {
