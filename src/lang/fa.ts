@@ -205,6 +205,8 @@ export default {
   "register.busy": "در حال ساختن حساب…",
   "register.confirm": "تکرار رمز عبور",
   "register.mismatch": "دو رمز عبور یکی نیستند.",
+  "login.required": "همهٔ فیلدها را پر کنید.",
+  "register.agree": "برای ادامه باید شرایط سرور را بپذیرید.",
   "register.token": "کد دعوت",
   "register.badToken": "کد دعوت درست نیست.",
   "register.terms": "شرایط سرور را می‌پذیرم:",

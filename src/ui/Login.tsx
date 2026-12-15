@@ -92,6 +92,9 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (mode === "") return check(server); // Enter before the check ran, or retry after an error
+    // the browser's own "Please fill out this field" bubble is off (noValidate): the error pill says it, in the app's language
+    const bad = [...e.currentTarget.querySelectorAll<HTMLInputElement>("input[required]")].find((i) => (i.type === "checkbox" ? !i.checked : !i.value.trim()));
+    if (bad) { if (bad.type !== "checkbox") bad.focus(); return setError(t(bad.type === "checkbox" ? "register.agree" : "login.required")); }
     if (creating && mode === "password" && password !== password2) return setError(t("register.mismatch"));
     setBusy(true);
     setError("");
@@ -135,7 +138,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
           ))}
         </div>
       </>}
-      <form className="lv-scroll" onSubmit={submit}>
+      <form className="lv-scroll" onSubmit={submit} noValidate>
         <div className="lv-head">
           <img className="login-logo" src={logo} alt="" />
           <h1>{t(creating ? "register.title" : "login.title")}</h1>
