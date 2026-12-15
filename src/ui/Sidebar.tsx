@@ -7,7 +7,7 @@ import { setMuted } from "../notify.ts";
 import { isCallStart, useFolderOrder, useFolders, useRooms, useSyncStatus, type RoomRow } from "../hooks.ts";
 import { ARCHIVED, leaveAndForget, markRead, PINNED, setMarkedUnread, setTag, unreadCount } from "../chats.ts";
 import { BASE_FOLDERS, inFolder, inSpaceFolder, isUnread, moveFolder, moveWithin, normalize, num, type Folder } from "../logic.ts";
-import { setSpaceLayout, useRailUi, useWide } from "../layoutPref.ts";
+import { setSpaceLayout, useRailRoom, useRailUi, useWide } from "../layoutPref.ts";
 import { loadSnapshot, saveSnapshot, snapRow, type SnapRow } from "../listSnapshot.ts";
 import { useSortableTabs } from "./useSortableTabs.ts";
 import { overlayOpen, pushBack } from "../back.ts";
@@ -63,7 +63,9 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const listed: (RoomRow | SnapRow)[] = snap?.rows ?? rows;
   // Spaces sidebar (wide screens, the default there): the spaces leave the tabs for a column of their own, and the tabs
   // (All, Unread, DMs, Groups) show the picked space's chats. Phones, and "tabs" in settings, keep one tab per space.
-  const railUi = useRailUi(), wide = useWide();
+  // wide: list and chat side by side, where the column is drawn (folded when not shown, so it can slide); room: wide enough
+  // for the column beside a roomy chat (layoutPref.ts RAIL_MIN), where it shows if chosen and the switch is offered
+  const railUi = useRailUi(), wide = useWide(), room = useRailRoom();
   const [space, setSpace] = useState(() => localStorage.getItem(SPACE_KEY()) ?? "home");
   const spaceFolders = allFolders.filter((f) => !BASE_IDS.has(f.id));
   const curSpace = railUi && spaceFolders.some((f) => f.id === space) ? space : "home";
@@ -383,7 +385,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
             : <img className="logo" src={logo} alt="" />}
           {status ? <SyncLabel status={status} /> : <h1 className="sidebar-title">{inSpace ? inSpace.name : t("app.name")}</h1>}
           <button className="icon-btn search-icon" tabIndex={folded ? 0 : -1} aria-hidden={!folded} onClick={() => searchInput.current?.focus()} title={t("common.search")} aria-label={t("sidebar.searchChats")}><Icon name="search" /></button>
-          {wide && !railUi && !inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setSpaceLayout("rail")} title={t("sidebar.showAsRail")} aria-label={t("sidebar.showAsRail")}><Icon name="space" /></button>}
+          {room && !railUi && !inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setSpaceLayout("rail")} title={t("sidebar.showAsRail")} aria-label={t("sidebar.showAsRail")}><Icon name="space" /></button>}
           {!inCalls && !inArchiveView && <button className="icon-btn" onClick={() => setCalls(true)} title={t("calls.title")} aria-label={t("calls.title")}><Icon name="phone" /></button>}
           <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
         </header>
@@ -400,7 +402,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
         {!inCalls && <>
           {!q && !inArchiveView && (
             <nav className={"folders" + (dragging ? " sorting" : "")} role="tablist" ref={nav} {...barProps}
-              onContextMenu={wide ? (e) => { e.preventDefault(); setLayoutMenu({ x: e.clientX, y: e.clientY }); } : undefined}
+              onContextMenu={room ? (e) => { e.preventDefault(); setLayoutMenu({ x: e.clientX, y: e.clientY }); } : undefined}
               // mouse wheel scrolls the tabs sideways: "down" moves toward the end (the left in RTL)
               onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollBy({ left: rtl ? -e.deltaY : e.deltaY }); }}>
               {folders.map((f) => {

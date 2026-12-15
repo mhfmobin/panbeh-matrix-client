@@ -1101,7 +1101,7 @@ export default {
   "set.chats": "Chats & appearance",
   "set.appearance": "Appearance",
   "set.listLayout": "Spaces",
-  "set.listLayoutHint": "Show your spaces in a column beside the chat list, or as tabs above it. The column needs a window wider than a phone, so phones always use tabs. This choice is for this device only. You can also right-click the column or the tabs to switch.",
+  "set.listLayoutHint": "Show your spaces in a column beside the chat list, or as tabs above it. The column shows only when the window is wide enough to keep the chat roomy beside it; narrower windows and phones use tabs. This choice is for this device only. You can also right-click the column or the tabs to switch.",
   "set.layoutRail": "Spaces sidebar",
   "set.layoutTabs": "Tabs",
   "set.textSize": "Text size",

@@ -29,10 +29,17 @@ export function useSpaceLayout(): SpaceLayout {
   return v;
 }
 
-/** Wider than a phone: the list and the chat side by side (styles.css' 700px breakpoint), where the sidebar can show. */
-const WIDE = "(min-width: 701px)";
-const subscribe = (f: () => void) => { const m = matchMedia(WIDE); m.addEventListener("change", f); return () => m.removeEventListener("change", f); };
-export const useWide = () => useSyncExternalStore(subscribe, () => matchMedia(WIDE).matches);
+/** Wider than a phone: the list and the chat side by side (styles.css' 700px breakpoint). */
+const query = (q: string) => {
+  const subscribe = (f: () => void) => { const m = matchMedia(q); m.addEventListener("change", f); return () => m.removeEventListener("change", f); };
+  return () => useSyncExternalStore(subscribe, () => matchMedia(q).matches);
+};
+export const useWide = query("(min-width: 701px)");
 
-/** The spaces sidebar is showing: chosen, and the window is wide enough for it. */
-export const useRailUi = () => { const layout = useSpaceLayout(), wide = useWide(); return layout === "rail" && wide; };
+/** Room for the spaces sidebar: its column (76px) and the chat list's widest (380px) still leave the chat 440px. Narrower,
+ *  the sidebar folds away and spaces are tabs, so the chat never gets cramped; keep in step with styles.css' rail width. */
+export const RAIL_MIN = 76 + 380 + 440;
+export const useRailRoom = query(`(min-width: ${RAIL_MIN}px)`);
+
+/** The spaces sidebar is showing: chosen, and the window has room for it. */
+export const useRailUi = () => { const layout = useSpaceLayout(), room = useRailRoom(); return layout === "rail" && room; };
