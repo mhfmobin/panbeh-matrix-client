@@ -4,7 +4,7 @@ import { App } from "@capacitor/app";
 import { biometricAvailable, biometricUnlock, isNative, isHeadless } from "../native.ts";
 import { pushBack } from "../back.ts";
 import { logoutAll } from "../matrix.ts";
-import { checkPin, lockConf, lockEntry, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, useLockConf, waitLeft } from "../lock.ts";
+import { checkPin, isLocked, lockConf, lockEntry, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, useLockConf, waitLeft } from "../lock.ts";
 import { PIN_LENGTHS, lockStepBack, num, pinKey, type LockStep } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { toast } from "./common.tsx";
@@ -53,7 +53,7 @@ function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, for
   offRef.current = !!disabled;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (offRef.current || root.current?.closest("[inert]") || (e.target instanceof Element && e.target.closest("input, textarea, .modal")) || lenMenuOpen()) return; // a dialog's or open menu's own keys (Enter on its focused button) are left alone
+      if (offRef.current || (isLocked() && !root.current?.closest(".lock-screen")) || (e.target instanceof Element && e.target.closest("input, textarea, .modal")) || lenMenuOpen()) return; // a dialog's or open menu's own keys (Enter on its focused button) are left alone
       const k = pinKey(e);
       if (!k) return;
       if (k !== "ok") pressRef.current(k); // Enter does nothing here (the PIN ends itself), but is not left to click a focused key
@@ -146,6 +146,14 @@ export function LockScreen({ leaving }: { leaving: boolean }) {
   const [bio, setBio] = useState(false);
   const tryBio = () => void biometricUnlock().then((ok) => { if (ok) unlockedByBiometric(); });
   useEffect(() => pushBack(() => { void App.minimizeApp(); }), []); // Android back leaves the app, it doesn't reach what's underneath
+  useEffect(() => { // nor does the keyboard: side panels live in document.body, outside the inert .app, so Tab would find their buttons
+    if (leaving) return;
+    const drop = (el: unknown) => { if (el instanceof HTMLElement && !el.closest(".lock-screen")) el.blur(); };
+    const onFocus = (e: FocusEvent) => drop(e.target);
+    drop(document.activeElement);
+    addEventListener("focusin", onFocus, true);
+    return () => removeEventListener("focusin", onFocus, true);
+  }, [leaving]);
   useEffect(() => {
     if (!c.bio) return;
     biometricAvailable().then((a) => { setBio(a); if (a) tryBio(); });
