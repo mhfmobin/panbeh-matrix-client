@@ -1,14 +1,19 @@
 // Voice messages' text, kept on this device so it isn't worked out again and can be searched. Like the search index
 // (searchIndex.ts) it keeps the words in plain form on the device, encrypted chats' too; it's never sent anywhere.
-// Kept whether or not the search index is on; it goes on sign-out (matrix.ts) and when its message is deleted.
+// Kept whether or not the search index is on; it goes on sign-out (matrix.ts) and when its message is deleted. When
+// each word was said is kept with it, the same way (on this device only).
 // Also here: which chats turn incoming voice messages into text by themselves (each device decides for itself).
 import { MatrixEventEvent, RoomEvent, type MatrixEvent } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { autoVoiceTextIn, normalize } from "./logic.ts";
+import type { TimedWord } from "./followAlong.ts";
 
 /** text: what was said ("" when no speech was heard); lang: the language it was heard in; auto: worked out by itself,
- *  not on a tap. sender and root (a thread reply's thread) let search show and open it without the message loaded. */
-export type VoiceText = { id: string; roomId: string; ts: number; sender: string; root?: string; text: string; lang: string | null; auto?: boolean };
+ *  not on a tap. sender and root (a thread reply's thread) let search show and open it without the message loaded.
+ *  words: when each word of the text is said, for following along as it plays (followAlong.ts); src: the audio they
+ *  were heard in (its mxc), as an edit could change it. Texts saved before follow-along came have neither. */
+export type VoiceText = { id: string; roomId: string; ts: number; sender: string; root?: string; text: string; lang: string | null; auto?: boolean;
+  words?: TimedWord[]; src?: string };
 
 export const voiceTextName = (userId: string) => `panbeh-voicetext:${userId}`;
 

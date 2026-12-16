@@ -20,6 +20,7 @@ import { NewChat } from "./NewChat.tsx";
 import { LayoutMenu, SpacesRail } from "./SpacesRail.tsx";
 import { RoomInfo } from "./ChatInfo.tsx";
 import { MessageResults, requestJump } from "./Search.tsx";
+import { findInVoiceText } from "./VoiceText.tsx"; // a voice message found by its text opens where the words are said
 import { addRecent, clearRecent, frequentChats, recentChats } from "../searchRecent.ts";
 import { QuickSwitch } from "./QuickSwitch.tsx";
 import { CallsList } from "./Calls.tsx";
@@ -423,7 +424,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       {q.length >= 2 ? (
         <div className="room-list scroll" onScroll={onList}>
           {shown.length === 0 ? null : <><h3 className="band">{t("search.chats")}</h3>{shown.map((r) => <div key={r.id}>{item(r, true)}</div>)}</>}
-          <MessageResults term={query} onPick={(roomId, eventId) => { requestJump(roomId, eventId); addRecent(roomId); onSelect(roomId); setQuery(""); }} />
+          <MessageResults term={query} onPick={(roomId, eventId) => { void findInVoiceText(roomId, eventId, query); requestJump(roomId, eventId); addRecent(roomId); onSelect(roomId); setQuery(""); }} />
         </div>
       ) : typing && !inArchiveView ? (
         <div className="room-list scroll" onScroll={onList}><SearchStart rows={rows} onPick={(id) => { addRecent(id); onSelect(id); setQuery(""); searchInput.current?.blur(); }} /></div>

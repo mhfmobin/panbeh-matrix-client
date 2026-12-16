@@ -56,3 +56,23 @@ test("detecting lasts from its start until detection decides, switches or gives 
   t.apply(JSON.stringify([{ type: "detecting", on: true }, { type: "detecting", on: false }]));
   assert.equal(t.detecting, false);
 });
+
+test("final words keep their times; a restart that keeps the text loses them", () => {
+  const t = new Transcript();
+  const tw = (text: string, start: number) => ({ text, start, end: start + 0.3 });
+  t.apply(JSON.stringify([{ type: "commit", words: [tw("سلام", 0.5)] }, { type: "partial", open: [tw("خوب", 1)], tail: [] }]));
+  assert.deepEqual(t.words, [tw("سلام", 0.5)]); // not the partial ones
+  t.apply(JSON.stringify([{ type: "commit", words: [tw("خوب", 1), tw("هستی؟", 1.4)] }]));
+  assert.equal(t.words!.map((x) => x.text).join(" "), t.final);
+  // recognized again from the start in the other language: its times count from 0 again, still right
+  t.apply(JSON.stringify([{ type: "restart", lang: "en", keep: false }, { type: "commit", words: [tw("Hello", 0.5)] }]));
+  assert.deepEqual(t.words, [tw("Hello", 0.5)]);
+  t.apply(JSON.stringify([{ type: "replace", words: [tw("Hello.", 0.5)] }]));
+  assert.deepEqual(t.words, [tw("Hello.", 0.5)]);
+  // the recording was too long to recognize again: the new session's times don't say where in the recording it is
+  t.apply(JSON.stringify([{ type: "restart", lang: "fa", keep: true }, { type: "commit", words: [tw("سلام", 0.1)] }]));
+  assert.equal(t.text, "Hello. سلام");
+  assert.equal(t.words, null);
+  t.apply(JSON.stringify([{ type: "restart", lang: "en", keep: false }]));
+  assert.deepEqual(t.words, []);
+});
