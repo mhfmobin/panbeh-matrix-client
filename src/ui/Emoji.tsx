@@ -75,12 +75,14 @@ function savedTone() {
 /** `custom`: a custom emoji was picked; `e` is then its ":code:". `room`: whose packs are offered besides mine. */
 /** `onBackspace`: a ⌫ beside the tabs, for the composer. */
 type Props = { onEmoji: (e: string, custom?: Emote) => void; onClose: () => void; room?: Room; onBackspace?: () => void;
-  gifs?: { onPick: (g: Gif) => void }; stickers?: { onPick: (s: StickerRef) => void }; onTab?: (t: "emoji" | "sticker" | "gif") => void };
+  gifs?: { onPick: (g: Gif) => void }; stickers?: { onPick: (s: StickerRef) => void }; onTab?: (t: "emoji" | "sticker" | "gif") => void;
+  /** the tab it opens on (the image editor's Sticker tool opens on stickers) */
+  start?: "emoji" | "sticker" | "gif" };
 
 /** Emoji (+ optional stickers and saved gifs) popover; closes on outside click / Esc. Picking doesn't close it. */
 /** docked: in the keyboard's place (Composer) — no backdrop, the chat stays scrollable and the composer closes it. */
-export function EmojiPanel({ onEmoji, onClose, room, gifs, stickers, onBackspace, closing, docked, onTab }: Props & { closing?: boolean; docked?: boolean }) {
-  const [tab, setTabState] = useState<"emoji" | "sticker" | "gif">("emoji");
+export function EmojiPanel({ onEmoji, onClose, room, gifs, stickers, onBackspace, closing, docked, onTab, start }: Props & { closing?: boolean; docked?: boolean }) {
+  const [tab, setTabState] = useState<"emoji" | "sticker" | "gif">(() => (start === "sticker" && stickers ? "sticker" : start === "gif" && gifs ? "gif" : "emoji"));
   const pill = useSlider<HTMLDivElement>();
   // the floating tabs make way while scrolling down the grid, and come back on the way up (Telegram's)
   const [away, setAway] = useState(false);
