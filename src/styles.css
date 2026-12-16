@@ -136,31 +136,79 @@ button:disabled { opacity: 0.6; cursor: default; }
 .login, .splash { height: 100%; display: grid; place-items: center; padding: 16px; }
 .splash { place-content: center; gap: 12px; color: var(--muted); text-align: center; }
 .boot-error { max-width: min(480px, 90vw); overflow-wrap: anywhere; }
-.login-card {
-  width: min(380px, 100%); display: grid; gap: 14px; padding: 32px 28px;
-  background: var(--panel); border-radius: 24px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.12);
-  animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.login-card h1 { margin: 0 0 6px; font-size: calc(22px * var(--text-scale)); text-align: center; }
 .login-logo { width: 72px; height: 72px; margin: 0 auto; display: block; }
-.login-card label, .card { display: grid; gap: 6px; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
-.login-card input, .card input, .form input, .modal input:not([role]) {
-  height: 48px; padding: 0 14px; border-radius: 12px; font-size: max(16px, calc(16px * var(--text-scale))); color: var(--text);
-  background: var(--bg); border: 1.5px solid var(--border); transition: border-color 0.15s;
+/* Login + LangPick (Login.tsx): Settings' ground with one rounded card of rows; the pills are the frosted glass of the header pills */
+.login.lv-a {
+  --ti-sep: color-mix(in srgb, var(--text) 6%, var(--bg)); --danger: #e53935; --online: #2fb35a;
+  display: flex; flex-direction: column; place-items: stretch; position: relative; padding: 0; background: var(--ti-sep);
 }
-.login-card input:focus, .card input:focus, .form input:focus { outline: none; border-color: var(--accent); }
-.login-card button { margin-top: 6px; }
-.login-card .login-lang {
-  justify-self: center; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 8px 16px; border-radius: 999px;
-  color: var(--accent); font-size: calc(14px * var(--text-scale)); font-weight: 500; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); transition: background 0.15s;
-}
-.login-card .login-switch { justify-self: center; margin-top: 0; padding: 6px 12px; color: var(--accent); font-size: calc(14px * var(--text-scale)); }
-.login-card .login-terms { display: flex; align-items: flex-start; gap: 10px; color: var(--text); font-size: calc(14px * var(--text-scale)); line-height: 1.6; cursor: pointer; }
-.login-card .login-terms input { height: auto; width: 18px; flex: none; margin-top: 3px; accent-color: var(--accent); }
-.login-card .login-lang:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.lang-pick .lang-hint { margin: -6px 0 4px; text-align: center; font-size: calc(14px * var(--text-scale)); color: var(--muted); }
-.lang-pick button.primary { min-height: 52px; margin-top: 0; font-size: calc(17px * var(--text-scale)); }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+:root[data-theme="dark"] .login.lv-a { --ti-sep: var(--bg); }
+.lv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; min-height: 60px; /* #root already pads the status bar */ position: relative; z-index: 3; }
+.lv-top .sp { flex: 1; }
+.glass { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.lv-circ { width: 48px; height: 48px; border-radius: 50%; display: inline-grid; place-items: center; color: var(--text); flex: none; }
+.lv-pill { height: 40px; padding: 0 14px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: calc(14px * var(--text-scale)); font-weight: 500; flex: none; }
+.lv-pill span { position: relative; top: 1px; } /* Vazirmatn's line box sits a little low */
+.lv-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; width: 100%; max-width: 440px; margin: 0 auto; padding: 0 12px 24px; gap: 12px; }
+.lv-scroll::-webkit-scrollbar { display: none; }
+.lv-scroll > * { flex: none; }
+.lv-head { display: grid; justify-items: center; gap: 8px; padding: 4px 0 6px; text-align: center; }
+.lv-head .login-logo { width: 80px; height: 80px; margin: 0; border-radius: 22px; }
+.lv-head h1 { margin: 0; font-size: calc(22px * var(--text-scale)); }
+
+/* tabs: the info pages' pill tabs, as they are (content width, no ripple: ui/ripple.ts SKIP) */
+.lv-tabs.ti-tabs { position: relative; top: 0; display: flex; margin: 0; }
+
+/* card rows: label over value, inset dividers; every input takes the direction of what is typed (dir="auto") */
+.lv-scroll > .lv-card { margin: 0; padding: 0; } /* .ti-card (later) would inset it 12px, narrower than the tabs and the button */
+.lv-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 20px; }
+.lv-row + .lv-row::before { content: ""; position: absolute; top: 0; inset-inline: 20px 0; height: 1px; background: var(--border); }
+.lv-row > label { flex: 1; min-width: 0; display: grid; gap: 0; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.lv-row > label > input { height: 28px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); font-size: max(16px, calc(16px * var(--text-scale))); text-align: start; }
+.lv-row > label > input:focus { outline: none; }
+.lv-row > label > input[dir="rtl"] { direction: rtl; } .lv-row > label > input[dir="ltr"] { direction: ltr; } /* beats the global password rule: the typed text decides */
+.lv-row input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.lv-end { flex: none; align-self: flex-end; /* on the typed line, not the row's middle */ display: grid; place-items: center; width: 28px; height: 28px; color: var(--muted); }
+.lv-end.ok { color: var(--online); }
+.lv-end .spinner.inline { margin: 0; vertical-align: 0; }
+.lv-row .eye { width: 36px; height: 36px; margin-inline-end: -8px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
+.lv-terms { cursor: pointer; }
+.lv-terms > span { flex: 1; font-size: calc(14px * var(--text-scale)); line-height: 1.6; }
+.lv-terms a { color: var(--accent); }
+.lv-cb { position: absolute; inset-inline-end: 20px; width: 24px; height: 24px; margin: 0; opacity: 0; cursor: pointer; } /* the real checkbox sits over the round one */
+.lv-ck { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--muted); color: #fff; }
+.lv-ck svg { visibility: hidden; }
+.lv-cb:checked + .lv-ck { background: var(--accent); border-color: var(--accent); }
+.lv-cb:checked + .lv-ck svg { visibility: visible; }
+.lv-cb:focus-visible + .lv-ck { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lv-note { margin: 0; text-align: center; font-size: calc(14px * var(--text-scale)); }
+
+/* chip: the server is recognised; tap to change it */
+.lv-chip { align-self: center; height: 40px; padding: 0 14px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; font-size: calc(14px * var(--text-scale)); max-width: 100%; }
+.lv-chip bdi { direction: ltr; position: relative; top: 1px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-chip svg { flex: none; color: var(--muted); }
+.lv-chip svg:first-child { color: var(--online); }
+
+/* error: tinted pill */
+.lv-err { padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--danger) 12%, transparent); text-align: center; line-height: 1.5; }
+
+/* the one button */
+.lv-btn { width: 100%; height: 52px; border-radius: 26px; font-size: calc(16px * var(--text-scale)); display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.lv-btn span { position: relative; top: 1px; }
+.lv-btn .spinner { position: static; margin: 0; width: 18px; height: 18px; border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+
+/* the globe pill's menu */
+.lv-menu-bg { position: fixed; inset: 0; z-index: 4; }
+.lv-menu { position: absolute; top: 60px; inset-inline-end: 12px; z-index: 5; width: 190px; padding: 6px; border-radius: 18px; box-shadow: 0 4px 20px rgba(0,0,0,.25); }
+.lv-menu .ti-row { min-height: 48px; padding: 6px 12px; border-radius: 12px; gap: 10px; }
+.lv-menu .ti-row b { font-weight: 500; }
+
+/* LangPick */
+.lv-s0 { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 440px; margin: 0 auto; gap: 14px; padding: 0 12px 24px; }
+.lv-s0 .lv-head { padding-bottom: 14px; }
+.lv-s0 .hint { margin: 0; text-align: center; color: var(--muted); font-size: calc(14px * var(--text-scale)); }
+.lv-s0 .ti-row { min-height: 60px; }
 
 /* ---------- app layout ---------- */
 /* overflow: hidden clips at the padding edge: the app's own top padding (the status bar's height, taken back from #root's) lets
@@ -301,14 +349,18 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .banner.warn { background: color-mix(in srgb, #f5a623 18%, transparent); color: #c77700; }
 .banner.danger { background: color-mix(in srgb, #e53935 15%, transparent); color: #d32f2f; }
-.banner.identity button { color: inherit; font-weight: 600; white-space: nowrap; }
-.banner.identity { animation: pop 0.2s ease-out; }
+/* their identity changed: an inset card in the chat's top stack (shield circle, what and why, then both buttons) */
+.banner.identity { display: grid; gap: 12px; padding: 14px; border-radius: 16px; color: var(--text); animation: pop 0.2s ease-out; }
 .banner.identity.leaving { animation: pop-out 0.2s ease-in forwards; pointer-events: none; }
-.banner.identity button:not(.info) { padding-top: 2px; } /* Vazirmatn's tall descent space sits the letters high in their line */
-.banner.identity .info { display: flex; padding: 2px; margin-inline-end: auto; } /* right after the text; the buttons keep the far end */
-.banner.identity .verify { display: none; } /* phones: no room, it's in the info popup */
-@media (min-width: 520px) { .banner.identity .verify { display: block; } }
-.banner.identity .what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; text-align: start; }
+.verify-id-top { display: flex; gap: 12px; align-items: flex-start; }
+.verify-id-circ { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #f5a623; }
+.banner.danger .verify-id-circ { background: var(--danger, #e53935); }
+.verify-id-text { flex: 1; min-width: 0; display: grid; }
+.banner.identity .what { justify-self: start; max-width: 100%; text-align: start; font-size: calc(15px * var(--text-scale)); font-weight: 600; color: inherit; }
+.verify-id-text small { margin-top: 2px; color: var(--muted); font-size: calc(13px * var(--text-scale)); line-height: 1.55; font-weight: 400; }
+.banner.identity .info { display: none; } /* the why is on the card; the popup stays on the title */
+.verify-id-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.verify-id-acts .verify-btn { padding: 0 10px; font-size: calc(14px * var(--text-scale)); }
 .banner.live-loc span { flex: 1; }
 .banner.live-loc button { color: inherit; font-weight: 600; }
 .banner.update { position: relative; overflow: hidden; }
@@ -473,8 +525,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }
 .room-top :is(.banner, .call-bar, .now-playing, .predecessor) { margin: 0; border: 0; border-radius: 18px; }
 .room-top .banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 1px 6px rgb(0 0 0 / 0.12); }
-.room-top .banner.warn { background: color-mix(in srgb, #f5a623 18%, var(--panel)); }
-.room-top .banner.danger { background: color-mix(in srgb, #e53935 15%, var(--panel)); }
+.room-top .banner.identity { background: var(--panel); width: 100%; max-width: 440px; margin-inline: auto; box-sizing: border-box; } /* a card, not a full-width bar: on desktop it stays phone-sized, centered */
 @media (prefers-reduced-transparency: reduce) {
   .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor, .folders), .search-bar-pill, .search-step, .search-strip {
     background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -1671,21 +1722,49 @@ img.tint {
 .row-btn:hover { background: var(--hover); }
 .sheet > button.secondary { width: 100%; min-height: 44px; margin-top: 8px; border-radius: 12px; font-weight: 600; color: var(--accent); background: var(--hover); }
 .card button + button { margin-top: 0; }
-.verify { display: grid; gap: 14px; text-align: center; }
-.verify p { margin: 0; }
-.verify > .spinner.inline { justify-self: center; margin: 8px 0; }
-.verify-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.verify-actions button { min-height: 44px; border-radius: 12px; font-weight: 600; background: var(--hover); }
-.verify-actions button.primary { background: var(--accent); color: #fff; }
-.verify-methods { display: grid; gap: 10px; }
-.verify-methods button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 14px; border-radius: 12px; font-weight: 600; background: var(--hover); }
-.verify-methods button:not(.primary) svg { color: var(--accent); }
-.verify-methods button.primary { background: var(--accent); color: #fff; }
-.sas-emoji { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 6px; padding: 12px 4px; border-radius: 14px; background: var(--hover); }
-.sas-emoji div { display: grid; justify-items: center; gap: 4px; width: 64px; }
-.sas-emoji span { font-size: 34px; line-height: 1; }
-.sas-emoji small { font-size: calc(12px * var(--text-scale)); color: var(--muted); }
-.sas-decimal { font-size: 26px; font-weight: 600; letter-spacing: 2px; }
+/* ---------- verification (Verify.tsx): Settings' frame; cards on the ground, buttons pinned in a frosted bar ---------- */
+.verify-frame .ti-title { justify-content: center; }
+.verify-page { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 72px 0 0; }
+.verify-page:not(:has(.verify-foot)) { padding-bottom: 24px; }
+.verify-page > * { margin: 0 12px; }
+.verify-page > .ti-card { margin-top: 0; }
+.verify-page > .error { text-align: center; }
+/* buttons: Settings' own (button.primary / .st-sub > button.secondary): 44px, radius 12, weight 600; only the fill differs */
+.verify-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 12px; font-weight: 600; background: var(--hover); color: var(--accent); }
+.verify-btn.primary { background: var(--accent); color: #fff; }
+.verify-btn.danger-outline { background: transparent; color: var(--danger); box-shadow: inset 0 0 0 2px var(--danger); }
+.verify-foot { position: sticky; bottom: 0; z-index: 3; margin: auto 0 0 !important; display: grid; gap: 10px; padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
+.verify-foot.duo { grid-auto-flow: column; grid-auto-columns: 1fr; }
+.verify-hint { margin: 0; text-align: center; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+@media (prefers-reduced-transparency: reduce) { .verify-foot { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+/* status hero */
+.verify-hero { display: grid; justify-items: center; gap: 8px; padding: 40px 24px 8px; text-align: center; }
+.verify-badge { position: relative; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--accent); margin-bottom: 10px; }
+.verify-badge.ok { background: var(--online); }
+.verify-badge.bad { background: var(--danger); }
+.verify-badge.wait::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); animation: verify-pulse 1.6s ease-out infinite; }
+@keyframes verify-pulse { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .verify-badge.wait::after { animation: none; opacity: 0.35; } }
+.verify-hero h1 { margin: 0; font-size: calc(21px * var(--text-scale)); font-weight: 700; line-height: 1.5; }
+.verify-hero p { margin: 0; color: var(--muted); font-size: calc(14px * var(--text-scale)); max-width: 280px; line-height: 1.6; }
+.verify-wait { display: grid; justify-items: center; padding: 40px 0; }
+/* ready: our code, then the two ways on */
+.verify-qr { display: grid; justify-items: center; gap: 10px; }
+.verify-qr .qr { width: 240px; max-width: 100%; margin: 0; padding: 14px; border-radius: 20px; box-sizing: border-box; }
+.verify-qr p { margin: 0; color: var(--muted); text-align: center; font-size: calc(14px * var(--text-scale)); }
+.ti-row > .verify-chev { color: var(--muted); }
+/* emoji / number comparison */
+.verify-warn { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, #f5a623 16%, var(--panel)); font-weight: 500; line-height: 1.5; font-size: calc(14px * var(--text-scale)); }
+.verify-warn svg { flex: none; color: #f5a623; }
+.verify-lead { margin: 4px 20px 0 !important; text-align: center; color: var(--muted); font-size: calc(14px * var(--text-scale)); line-height: 1.6; }
+.verify-emo { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; } /* 4 + 3: each card spans two columns, the fifth starts the second row centred */
+.verify-emo > div { grid-column: span 2; display: grid; justify-items: center; gap: 4px; padding: 12px 4px; border-radius: 16px; background: var(--panel); }
+.verify-emo > div:nth-child(5) { grid-column: 2 / span 2; }
+.verify-emo span { font-size: 40px; line-height: 1.1; }
+.verify-emo small { font-size: calc(12px * var(--text-scale)); color: var(--muted); }
+.verify-dec { display: grid; gap: 8px; }
+.verify-dec > div { padding: 16px; border-radius: 16px; background: var(--panel); text-align: center; font-size: 28px; font-weight: 600; letter-spacing: 2px; }
 .keywords { margin-top: 8px; }
 .keywords .chip { padding: 0 10px 0 4px; }
 .keywords .chip button { display: grid; place-items: center; }
@@ -2056,7 +2135,6 @@ img.tint {
 /* link + QR sheet */
 .qr { width: min(240px, 70vw); margin: 8px auto 0; padding: 8px; border-radius: 12px; background: #fff; line-height: 0; }
 .qr svg { width: 100%; height: auto; }
-.verify .qr { margin-bottom: 8px; }
 .qr-scan { position: relative; width: min(320px, 80vw); aspect-ratio: 1; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #000; display: grid; place-items: center; }
 .qr-scan video { width: 100%; height: 100%; object-fit: cover; }
 .qr-scan .error { padding: 16px; text-align: center; color: #fff; }
