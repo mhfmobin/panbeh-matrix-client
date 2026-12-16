@@ -136,31 +136,79 @@ button:disabled { opacity: 0.6; cursor: default; }
 .login, .splash { height: 100%; display: grid; place-items: center; padding: 16px; }
 .splash { place-content: center; gap: 12px; color: var(--muted); text-align: center; }
 .boot-error { max-width: min(480px, 90vw); overflow-wrap: anywhere; }
-.login-card {
-  width: min(380px, 100%); display: grid; gap: 14px; padding: 32px 28px;
-  background: var(--panel); border-radius: 24px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.12);
-  animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.login-card h1 { margin: 0 0 6px; font-size: calc(22px * var(--text-scale)); text-align: center; }
 .login-logo { width: 72px; height: 72px; margin: 0 auto; display: block; }
-.login-card label, .card { display: grid; gap: 6px; font-size: calc(13px * var(--text-scale)); color: var(--muted); }
-.login-card input, .card input, .form input, .modal input:not([role]) {
-  height: 48px; padding: 0 14px; border-radius: 12px; font-size: max(16px, calc(16px * var(--text-scale))); color: var(--text);
-  background: var(--bg); border: 1.5px solid var(--border); transition: border-color 0.15s;
+/* Login + LangPick (Login.tsx): Settings' ground with one rounded card of rows; the pills are the frosted glass of the header pills */
+.login.lv-a {
+  --ti-sep: color-mix(in srgb, var(--text) 6%, var(--bg)); --danger: #e53935; --online: #2fb35a;
+  display: flex; flex-direction: column; place-items: stretch; position: relative; padding: 0; background: var(--ti-sep);
 }
-.login-card input:focus, .card input:focus, .form input:focus { outline: none; border-color: var(--accent); }
-.login-card button { margin-top: 6px; }
-.login-card .login-lang {
-  justify-self: center; display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 8px 16px; border-radius: 999px;
-  color: var(--accent); font-size: calc(14px * var(--text-scale)); font-weight: 500; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); transition: background 0.15s;
-}
-.login-card .login-switch { justify-self: center; margin-top: 0; padding: 6px 12px; color: var(--accent); font-size: calc(14px * var(--text-scale)); }
-.login-card .login-terms { display: flex; align-items: flex-start; gap: 10px; color: var(--text); font-size: calc(14px * var(--text-scale)); line-height: 1.6; cursor: pointer; }
-.login-card .login-terms input { height: auto; width: 18px; flex: none; margin-top: 3px; accent-color: var(--accent); }
-.login-card .login-lang:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.lang-pick .lang-hint { margin: -6px 0 4px; text-align: center; font-size: calc(14px * var(--text-scale)); color: var(--muted); }
-.lang-pick button.primary { min-height: 52px; margin-top: 0; font-size: calc(17px * var(--text-scale)); }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+:root[data-theme="dark"] .login.lv-a { --ti-sep: var(--bg); }
+.lv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; min-height: 60px; /* #root already pads the status bar */ position: relative; z-index: 3; }
+.lv-top .sp { flex: 1; }
+.glass { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.lv-circ { width: 48px; height: 48px; border-radius: 50%; display: inline-grid; place-items: center; color: var(--text); flex: none; }
+.lv-pill { height: 40px; padding: 0 14px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: calc(14px * var(--text-scale)); font-weight: 500; flex: none; }
+.lv-pill span { position: relative; top: 1px; } /* Vazirmatn's line box sits a little low */
+.lv-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; width: 100%; max-width: 440px; margin: 0 auto; padding: 0 12px 24px; gap: 12px; }
+.lv-scroll::-webkit-scrollbar { display: none; }
+.lv-scroll > * { flex: none; }
+.lv-head { display: grid; justify-items: center; gap: 8px; padding: 4px 0 6px; text-align: center; }
+.lv-head .login-logo { width: 80px; height: 80px; margin: 0; border-radius: 22px; }
+.lv-head h1 { margin: 0; font-size: calc(22px * var(--text-scale)); }
+
+/* tabs: the info pages' pill tabs, as they are (content width, no ripple: ui/ripple.ts SKIP) */
+.lv-tabs.ti-tabs { position: relative; top: 0; display: flex; margin: 0; }
+
+/* card rows: label over value, inset dividers; every input takes the direction of what is typed (dir="auto") */
+.lv-scroll > .lv-card { margin: 0; padding: 0; } /* .ti-card (later) would inset it 12px, narrower than the tabs and the button */
+.lv-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 20px; }
+.lv-row + .lv-row::before { content: ""; position: absolute; top: 0; inset-inline: 20px 0; height: 1px; background: var(--border); }
+.lv-row > label { flex: 1; min-width: 0; display: grid; gap: 0; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+.lv-row > label > input { height: 28px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); font-size: max(16px, calc(16px * var(--text-scale))); text-align: start; }
+.lv-row > label > input:focus { outline: none; }
+.lv-row > label > input[dir="rtl"] { direction: rtl; } .lv-row > label > input[dir="ltr"] { direction: ltr; } /* beats the global password rule: the typed text decides */
+.lv-row input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.lv-end { flex: none; align-self: flex-end; /* on the typed line, not the row's middle */ display: grid; place-items: center; width: 28px; height: 28px; color: var(--muted); }
+.lv-end.ok { color: var(--online); }
+.lv-end .spinner.inline { margin: 0; vertical-align: 0; }
+.lv-row .eye { width: 36px; height: 36px; margin-inline-end: -8px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
+.lv-terms { cursor: pointer; }
+.lv-terms > span { flex: 1; font-size: calc(14px * var(--text-scale)); line-height: 1.6; }
+.lv-terms a { color: var(--accent); }
+.lv-cb { position: absolute; inset-inline-end: 20px; width: 24px; height: 24px; margin: 0; opacity: 0; cursor: pointer; } /* the real checkbox sits over the round one */
+.lv-ck { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--muted); color: #fff; }
+.lv-ck svg { visibility: hidden; }
+.lv-cb:checked + .lv-ck { background: var(--accent); border-color: var(--accent); }
+.lv-cb:checked + .lv-ck svg { visibility: visible; }
+.lv-cb:focus-visible + .lv-ck { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lv-note { margin: 0; text-align: center; font-size: calc(14px * var(--text-scale)); }
+
+/* chip: the server is recognised; tap to change it */
+.lv-chip { align-self: center; height: 40px; padding: 0 14px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; font-size: calc(14px * var(--text-scale)); max-width: 100%; }
+.lv-chip bdi { direction: ltr; position: relative; top: 1px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-chip svg { flex: none; color: var(--muted); }
+.lv-chip svg:first-child { color: var(--online); }
+
+/* error: tinted pill */
+.lv-err { padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--danger) 12%, transparent); text-align: center; line-height: 1.5; }
+
+/* the one button */
+.lv-btn { width: 100%; height: 52px; border-radius: 26px; font-size: calc(16px * var(--text-scale)); display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.lv-btn span { position: relative; top: 1px; }
+.lv-btn .spinner { position: static; margin: 0; width: 18px; height: 18px; border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+
+/* the globe pill's menu */
+.lv-menu-bg { position: fixed; inset: 0; z-index: 4; }
+.lv-menu { position: absolute; top: 60px; inset-inline-end: 12px; z-index: 5; width: 190px; padding: 6px; border-radius: 18px; box-shadow: 0 4px 20px rgba(0,0,0,.25); }
+.lv-menu .ti-row { min-height: 48px; padding: 6px 12px; border-radius: 12px; gap: 10px; }
+.lv-menu .ti-row b { font-weight: 500; }
+
+/* LangPick */
+.lv-s0 { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 440px; margin: 0 auto; gap: 14px; padding: 0 12px 24px; }
+.lv-s0 .lv-head { padding-bottom: 14px; }
+.lv-s0 .hint { margin: 0; text-align: center; color: var(--muted); font-size: calc(14px * var(--text-scale)); }
+.lv-s0 .ti-row { min-height: 60px; }
 
 /* ---------- app layout ---------- */
 /* overflow: hidden clips at the padding edge: the app's own top padding (the status bar's height, taken back from #root's) lets
@@ -1012,17 +1060,19 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .msg.mine .bubble.media .msg-text.caption { background: var(--bubble-out); color: var(--out-text); }
 .bubble.media:has(.caption) .msg-meta { background: none; color: var(--muted); }
 .msg.mine .bubble.media:has(.caption) .msg-meta { color: var(--out-meta); }
-.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.45); animation: fade 0.18s; }
-.modal { width: min(420px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: var(--panel); color: var(--text); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3); }
-.modal h2 { margin: 0; font-size: calc(18px * var(--text-scale)); }
-.modal p { margin: 0; line-height: 1.5; white-space: pre-line; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 0.35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: fade 0.18s; }
+.modal { width: min(420px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 20px; background: var(--panel); color: var(--text); box-shadow: 0 4px 28px rgba(0, 0, 0, 0.16); }
+.modal h2 { margin: 0; font-size: calc(17px * var(--text-scale)); font-weight: 700; line-height: 1.35; }
+.modal p { margin: 0; line-height: 1.55; white-space: pre-line; font-size: calc(15.5px * var(--text-scale)); }
+.modal p:has(+ input) { font-weight: 700; }
 .notes ul { margin: 6px 0 0; padding-inline-start: 20px; line-height: 1.5; }
 .notes li + li { margin-top: 4px; }
-.modal-actions { position: sticky; bottom: -16px; display: flex; justify-content: flex-end; gap: 8px; margin: 0 -16px -16px; padding: 8px 16px 16px; background: var(--panel); }
-.modal-actions button { padding: 8px 16px; border-radius: 10px; color: var(--accent); font-weight: 600; }
-.modal-actions button:hover { background: var(--hover); }
+.modal-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 8px; }
+.modal-actions button { min-height: 46px; padding: 0 16px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 600; }
 .modal-actions button.primary { background: var(--accent); color: #fff; }
 .modal-actions button.danger { width: auto; margin: 0; background: #e53935; color: #fff; }
+.modal input:not([role]) { height: 48px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); }
+.modal input:not([role]):focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
 
 /* ---------- attach menu / mention list ---------- */
 .attach { position: relative; flex: none; display: flex; width: 40px; margin-bottom: 7px; transition: width var(--dur) var(--ease-out), opacity var(--dur), transform var(--dur) var(--ease-out); }
@@ -1521,7 +1571,7 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .chat-menu .danger-item, .chat-menu .danger-item svg { color: #e53935; }
 .chat-menu .menu-check { display: inline-flex; width: 20px; height: 20px; flex: none; }
 .quick-list { display: grid; gap: 2px; margin-top: 6px; }
-.quick-list .user-row.on { background: var(--hover); }
+.quick-opt.on { background: var(--hover); border-radius: 14px; }
 .kbd-hint { color: var(--muted); font-size: calc(12px * var(--text-scale)); text-align: center; margin: 10px 0 0; }
 /* ---------- emoji / gifs ---------- */
 .emoji-toggle, .dictate-btn { margin-bottom: 7px; }

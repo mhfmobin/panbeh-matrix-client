@@ -449,7 +449,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
       {layoutMenu && <LayoutMenu {...layoutMenu} now={railUi ? "rail" : "tabs"} target=".folders" onClose={() => setLayoutMenu(null)} />}
       {spaceInfo && activeSpace && <RoomInfo room={activeSpace} onClose={() => setSpaceInfo(false)} />}
       {menu && <ChatMenu {...menu} onClose={() => setMenu(null)} />}
-      {quick && <QuickSwitch rows={rows} onPick={(id) => { setQuick(false); onSelect(id); }} onClose={() => setQuick(false)} />}
+      {quick && <QuickSwitch rows={rows} onPick={onSelect} onClose={() => setQuick(false)} />}
     </aside>
     </>
   );
