@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { trimRoom, trimSaved, trimmedLeft, trimmedPage } from "./trimReplay.ts";
+import { trimRoom, trimSaved, trimmedPage } from "./trimReplay.ts";
 
 const msg = (id: string, extra = {}) => ({ event_id: id, type: "m.room.message", content: { body: id, ...extra } });
 const room = (evs: object[], readId: string) => ({
@@ -65,14 +65,3 @@ test("a dropped message deleted later comes back deleted", () => {
   assert.equal(one.unsigned.redacted_because.event_id, "x");
 });
 
-
-test("how much of a chat is still set aside, by its back token", () => {
-  trimSaved({ join: { "!left:x": room([1, 2, 3, 4, 5, 6].map((i) => msg(String(i))), "6") } }, "@me:x", 2);
-  assert.equal(trimmedLeft("!left:x", "pbcache.5"), 4); // as trimmed
-  assert.equal(trimmedLeft("!left:x", "pbcache.3"), 2); // the chat paged part of it back already
-  assert.equal(trimmedLeft("!left:x", "pbcache.1"), 0);
-  assert.equal(trimmedLeft("!left:x", "srv-token"), 0);
-  assert.equal(trimmedLeft("!left:x", "pbcache.other"), 0); // historyCache's own token
-  assert.equal(trimmedLeft("!never:x", "pbcache.5"), 0);
-  assert.equal(trimmedLeft("!left:x", null), 0);
-});

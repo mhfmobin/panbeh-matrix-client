@@ -418,7 +418,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
           </nav>
         )}
       </div>
-      {calls && <CallsPage rooms={rows.filter((r) => !r.invite).map((r) => r.room)} onSelect={onSelect} onClose={() => setCalls(false)} />}
+      {calls && <CallsPage onSelect={onSelect} onClose={() => setCalls(false)} />}
       {q.length >= 2 ? (
         <div className="room-list scroll" onScroll={onList}>
           {shown.length === 0 ? null : <><h3 className="band">{t("search.chats")}</h3>{shown.map((r) => <div key={r.id}>{item(r, true)}</div>)}</>}

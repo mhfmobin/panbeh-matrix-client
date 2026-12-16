@@ -2519,6 +2519,7 @@ img.tint {
 .call-dir.in { transform: rotate(180deg); }
 .call-dir.red { color: #e53935; }
 .call-row > .icon-btn { flex: none; width: 48px; height: 48px; color: var(--accent); }
+.call-row > .call-kind { flex: none; display: grid; place-items: center; width: 48px; height: 48px; color: var(--muted); } /* no call server: the kind, not a button */
 .calls-empty { padding-top: 120px; }
 .ti-panel { min-height: calc(100vh - 124px - env(safe-area-inset-top)); padding-block: 8px 24px; touch-action: pan-y; }
 .ti-panel.slide-l { animation: ti-from-l var(--dur) var(--ease-out); }

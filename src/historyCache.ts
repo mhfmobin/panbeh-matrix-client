@@ -162,6 +162,18 @@ export function startHistoryCache() {
   });
 }
 
+/** Every kept event, n at a time, each run in order (oldest first): what the call log fills itself from once (callLog.ts).
+ *  A read of its own each time, so nothing waits on the caller. */
+export async function* keptEvents(n = 200): AsyncGenerator<{ run: string; roomId: string; raw: Partial<IEvent> }[]> {
+  let after: [string, number] | null = null;
+  for (;;) {
+    const page = await rows(after ? IDBKeyRange.lowerBound(after, true) : IDBKeyRange.lowerBound([""], false), n, "next");
+    if (!page.length) return;
+    after = [page.at(-1)!.run, page.at(-1)!.seq];
+    yield page.map(({ run, roomId, raw }) => ({ run, roomId, raw }));
+  }
+}
+
 // ---------- serving ----------
 
 /** One event by id, as the server would answer; null: not kept. The SDK asks for the target of every reaction and edit
