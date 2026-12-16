@@ -27,6 +27,26 @@ const set = (p: Partial<Snap>) => { snap = { ...snap, ...p }; subs.forEach((f) =
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 const usePlayer = () => useSyncExternalStore(subscribe, () => snap);
 
+/** The player's state for one track, without the time: what a voice message's text follows along with (VoiceText.tsx),
+ *  changing a few times a play rather than a few times a second. */
+export const usePlayState = (id: string) => useSyncExternalStore(subscribe, () => (snap.track?.id === id ? snap.state : "idle"));
+/** Calls `f` on every change of the player (its time too, a few times a second, and on seeking). Returns an unsubscribe. */
+export const watchPlayer = subscribe;
+/** Where the player is in what it plays (s), read fresh, for drawing every frame. While a track loads, where it will
+ *  begin (the audio still holds the previous one). */
+export const playerTime = () => (snap.state === "loading" ? startAt : audio.currentTime);
+let startAt = 0;
+
+/** Where a track will start when played (s), set by search for the words it found (VoiceText.tsx), until it's played. */
+const cues = new Map<string, number>();
+export const cueOf = (id: string) => cues.get(id);
+/** Sets (or, with null, clears) where the track starts the next time it's played. */
+export function cueTrack(id: string, at: number | null) {
+  if ((at ?? undefined) === cues.get(id)) return;
+  if (at === null) cues.delete(id); else cues.set(id, at);
+  set({});
+}
+
 export function trackFor(ev: MatrixEvent): Track {
   const c = ev.getContent();
   return {
@@ -41,8 +61,11 @@ export function stopPlayer() {
   set({ track: null, state: "idle", pos: 0, dur: 0 });
 }
 
-async function start(tr: Track) {
-  set({ track: tr, state: "loading", pos: 0, dur: tr.duration / 1000 });
+/** Plays the track from its start, or from `at` (s): its cue, when it has one. */
+async function start(tr: Track, at = cues.get(tr.id) ?? 0) {
+  cues.delete(tr.id);
+  startAt = at;
+  set({ track: tr, state: "loading", pos: at, dur: tr.duration / 1000 });
   audio.pause(); // the previous one stops while this one loads
   try {
     const url = await tr.load();
@@ -50,6 +73,7 @@ async function start(tr: Track) {
     if (snap.track !== tr) return; // user picked something else meanwhile
     audio.src = url;
     audio.playbackRate = speed;
+    if (at > 0) audio.currentTime = at; // before it has loaded: where it begins once it has
     await audio.play();
   } catch (e) {
     if (snap.track === tr) set({ state: "idle" });
@@ -61,7 +85,7 @@ function playNext(ev: MatrixEvent) {
   const room = client.getRoom(ev.getRoomId());
   const evs = room ? eventsAround(room, ev) : [];
   const next = evs.slice(evs.findIndex((e) => e.getId() === ev.getId()) + 1).find((e) => e.getContent().msgtype === "m.audio" && !e.isRedacted());
-  if (evs.some((e) => e.getId() === ev.getId()) && next) return void start(trackFor(next));
+  if (evs.some((e) => e.getId() === ev.getId()) && next) return void start(trackFor(next), 0); // from its start, even if search set it elsewhere
   stopPlayer(); // the last one: the bar above the chat closes
 }
 
@@ -77,6 +101,14 @@ function toggle(t: Track) {
   else if (snap.state === "paused") audio.play().catch((e) => alertDialog(errText(e)));
 }
 
+/** Plays the track from `at` (s): moves the one already in the player there (resuming it if paused), or starts it there. */
+export function playFrom(tr: Track, at: number) {
+  if (snap.track?.id !== tr.id || snap.state === "idle" || snap.state === "loading") return void start(tr, at);
+  audio.currentTime = at;
+  set({ pos: at });
+  if (snap.state === "paused") audio.play().catch((e) => alertDialog(errText(e)));
+}
+
 function cycleSpeed() {
   speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
   localStorage.setItem("panbeh.voiceSpeed", String(speed));
@@ -89,7 +121,8 @@ function cycleSpeed() {
 export function AudioPlayer({ track, lead, end }: { track: Track; lead?: ReactNode; end?: ReactNode }) {
   const s = usePlayer();
   const cur = s.track?.id === track.id;
-  const state = cur ? s.state : "idle", pos = cur ? s.pos : 0, dur = cur ? s.dur : track.duration / 1000;
+  const state = cur ? s.state : "idle", dur = cur ? s.dur : track.duration / 1000;
+  const pos = cur ? s.pos : cues.get(track.id) ?? 0; // not played yet: where it will start (a search's find), shown on the wave
   const wave = Array.isArray(track.waveform) ? track.waveform.filter((n): n is number => typeof n === "number") : [];
   const bars = wave.length ? downsample(wave, BARS) : Array<number>(BARS).fill(320);
   const progress = dur ? pos / dur : 0;

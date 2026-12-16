@@ -15,6 +15,8 @@
   --out-text: var(--text);
   --out-meta: color-mix(in srgb, var(--accent) 80%, #000);
   --out-ink: var(--accent); /* controls on a sent bubble (voice player): accent on the light tint, white on dark's accent bubble */
+  --follow-in: color-mix(in srgb, var(--accent) 20%, transparent); /* the word being said in a voice message's text (VoiceText.tsx) */
+  --follow-out: color-mix(in srgb, var(--accent) 26%, transparent); /* the same on a sent bubble: deeper than its tint */
   --pill: color-mix(in srgb, var(--accent) 45%, #506070);
   --chat-bg: color-mix(in srgb, var(--accent) 12%, #e8efe0);
   --doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' fill='none' stroke='%23000' stroke-opacity='.07' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 30c0-6 8-8 10-2 2-6 10-4 10 2 0 7-10 12-10 12s-10-5-10-12z'/%3E%3Ccircle cx='120' cy='30' r='9'/%3E%3Cpath d='M70 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/%3E%3Cpath d='M20 110h24v18H20zM20 110l12 10 12-10'/%3E%3Cpath d='M110 100c10-10 26 6 16 16l-10 10'/%3E%3Cpath d='M130 70q5-10 10 0t10 0'/%3E%3Cpath d='M70 140a8 8 0 1 0 16 0'/%3E%3C/svg%3E");
@@ -37,6 +39,7 @@
     --bubble-in: #212121;
     --bubble-out: color-mix(in srgb, var(--accent) 70%, #212121);
     --out-text: #ffffff; --out-meta: rgba(255, 255, 255, 0.7); --out-ink: #ffffff;
+    --follow-in: color-mix(in srgb, var(--accent) 32%, transparent); --follow-out: rgba(0, 0, 0, 0.26); /* darker on the accent bubble: white words stay clear */
     --pill: rgba(0, 0, 0, 0.35);
     --chat-bg: color-mix(in srgb, var(--accent) 18%, #0f0f0f);
     --doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' fill='none' stroke='%23fff' stroke-opacity='.05' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 30c0-6 8-8 10-2 2-6 10-4 10 2 0 7-10 12-10 12s-10-5-10-12z'/%3E%3Ccircle cx='120' cy='30' r='9'/%3E%3Cpath d='M70 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/%3E%3Cpath d='M20 110h24v18H20zM20 110l12 10 12-10'/%3E%3Cpath d='M110 100c10-10 26 6 16 16l-10 10'/%3E%3Cpath d='M130 70q5-10 10 0t10 0'/%3E%3Cpath d='M70 140a8 8 0 1 0 16 0'/%3E%3C/svg%3E");
@@ -49,6 +52,7 @@
   --bubble-in: #212121;
   --bubble-out: color-mix(in srgb, var(--accent) 70%, #212121);
   --out-text: #ffffff; --out-meta: rgba(255, 255, 255, 0.7); --out-ink: #ffffff;
+  --follow-in: color-mix(in srgb, var(--accent) 32%, transparent); --follow-out: rgba(0, 0, 0, 0.26); /* darker on the accent bubble: white words stay clear */
   --pill: rgba(0, 0, 0, 0.35);
   --chat-bg: color-mix(in srgb, var(--accent) 18%, #0f0f0f);
   --doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' fill='none' stroke='%23fff' stroke-opacity='.05' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 30c0-6 8-8 10-2 2-6 10-4 10 2 0 7-10 12-10 12s-10-5-10-12z'/%3E%3Ccircle cx='120' cy='30' r='9'/%3E%3Cpath d='M70 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/%3E%3Cpath d='M20 110h24v18H20zM20 110l12 10 12-10'/%3E%3Cpath d='M110 100c10-10 26 6 16 16l-10 10'/%3E%3Cpath d='M130 70q5-10 10 0t10 0'/%3E%3Cpath d='M70 140a8 8 0 1 0 16 0'/%3E%3C/svg%3E");
@@ -1267,6 +1271,14 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .voice-more::after { content: ""; display: inline-block; width: calc(52px * var(--text-scale)); } /* the time's room, as .msg-text's */
 .msg.mine .voice-more::after { width: calc(70px * var(--text-scale)); }
 .voice-text:has(+ .voice-more)::after { display: none; } /* the time sits by "more" then */
+/* follow-along (VoiceText.tsx): the word being said gets a soft pill that doesn't move the text (box-shadow, not padding);
+   with times, a word is a place to play from */
+.voice-text .vw { border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .14s ease, box-shadow .14s ease; }
+.voice-text .vw.now { background: var(--follow-in); box-shadow: 0 0 0 2px var(--follow-in); }
+.msg.mine .voice-text .vw.now { background: var(--follow-out); box-shadow: 0 0 0 2px var(--follow-out); }
+.voice-text.timed .vw { cursor: pointer; }
+@media (hover: hover) { .voice-text.timed .vw:hover:not(.now) { background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 9%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .voice-text .vw { transition: none; } }
 /* while it works: placeholder lines that shimmer (Telegram's) */
 .voice-shim { display: grid; gap: 7px; margin-top: 10px; padding-bottom: 20px; }
 .voice-shim i { display: block; height: 9px; border-radius: 5px; background-size: 200% 100%; animation: voice-shim 1.3s linear infinite;
