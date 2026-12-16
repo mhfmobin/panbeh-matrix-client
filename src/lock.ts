@@ -46,6 +46,15 @@ export const onLockChange = (f: () => void) => { subs.add(f); return () => { sub
 export const useLocked = () => useSyncExternalStore(onLockChange, isLocked);
 export const useLockPhase = () => useSyncExternalStore(onLockChange, () => phase);
 export const lockEntry = () => entry;
+// The app's shortcuts (Ctrl+K, Enter in the photo editor…) don't run behind the cover: while locked a key goes to the lock
+// screen's pad and nowhere else. Escape from inside the cover passes, so the forgot card can close.
+let padKeys: ((e: KeyboardEvent) => void) | null = null;
+export const setPadKeys = (f: (e: KeyboardEvent) => void) => { padKeys = f; return () => { if (padKeys === f) padKeys = null; }; };
+addEventListener("keydown", (e) => {
+  if (!isLocked() || (e.key === "Escape" && (e.target as Element).closest?.(".lock-screen"))) return;
+  e.stopImmediatePropagation(); // the key's own default (Tab, Space on a focused button) still happens
+  padKeys?.(e);
+}, true);
 /** Locks right away (menu button); nothing to lock without a PIN. */
 export function lockNow() { if (!conf) return; entry = "now"; setLocked(true); }
 
