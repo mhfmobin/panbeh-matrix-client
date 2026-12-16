@@ -103,6 +103,29 @@ export function listTime(ts: number, now = Date.now()) {
 
 export const clock = (ts: number) => TIME.format(ts);
 
+export type CallEntry = { roomId: string; ts: number; video: boolean; out: boolean; missed: boolean };
+
+/** Calls list, newest first: back-to-back calls that look alike on the same day become one row. */
+export function groupCalls<T extends CallEntry>(calls: T[]): (T & { count: number })[] {
+  const groups: (T & { count: number })[] = [];
+  for (const c of calls) {
+    const g = groups.at(-1);
+    if (g && g.roomId === c.roomId && g.video === c.video && g.out === c.out && g.missed === c.missed && day(g.ts) === day(c.ts)) g.count++;
+    else groups.push({ ...c, count: 1 });
+  }
+  return groups;
+}
+
+/** A call row's "today at 14:05" / "yesterday at …" / "12 Mar at …". */
+export function callWhen(ts: number, now = Date.now()) {
+  if (!(ts > 0)) return "";
+  const d = new Date(ts), n = new Date(now), time = TIME.format(d);
+  const diff = Math.round((new Date(n.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
+  if (diff === 0) return t("calls.today", { time });
+  if (diff === 1) return t("calls.yesterday", { time });
+  return t("calls.on", { date: (YEAR.format(d) === YEAR.format(n) ? SHORT_DATE : DAY_MONTH_YEAR).format(d), time });
+}
+
 export type RoomInfo = {
   id: string; isDM: boolean; unread: number; spaces: string[];
   marked?: boolean; archived?: boolean; muted?: boolean; // marked = "mark as unread"

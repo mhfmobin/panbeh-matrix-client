@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
-import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
+import { groupCalls, callWhen, POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -948,4 +948,22 @@ test("lock steps go back one page; first pages have no back", () => {
   assert.equal(lockStepBack("intro", false), null);
   assert.equal(lockStepBack("options", true), null);
   assert.equal(lockStepBack("verify", true), null);
+});
+
+test("calls merge only when adjacent and alike", () => {
+  const c = (min: number, over = {}) => ({ roomId: "!a", ts: T - min * 60_000, video: false, out: false, missed: true, ...over });
+  const count = (list: ReturnType<typeof c>[]) => groupCalls(list).map((g) => g.count);
+  assert.deepEqual(count([c(0), c(1), c(2)]), [3]);
+  assert.equal(groupCalls([c(0), c(1)])[0].ts, T); // the newest stands for the group
+  for (const other of [{ roomId: "!b" }, { video: true }, { out: true }, { missed: false }]) assert.deepEqual(count([c(0), c(1, other)]), [1, 1]);
+  assert.deepEqual(count([c(0), c(1, { roomId: "!b" }), c(2)]), [1, 1, 1]);
+  assert.deepEqual(count([c(0), c(24 * 60)]), [1, 1]); // another day
+});
+
+test("call time names today, yesterday, else the date", () => {
+  assert.match(callWhen(T, T), /امروز|today/);
+  assert.match(callWhen(T - 86_400_000, T), /دیروز|yesterday/);
+  assert.doesNotMatch(callWhen(T - 30 * 86_400_000, T), /۱۴۰۵|2026/);
+  assert.match(callWhen(T - 400 * 86_400_000, T), /۱۴۰۴|2025/);
+  assert.equal(callWhen(0, T), "");
 });
