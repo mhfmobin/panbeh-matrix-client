@@ -872,7 +872,7 @@ export default {
   "edit.toFront": "Bring to front",
   "edit.editText": "Edit text",
   "edit.dropToDelete": "Drop here to delete",
-  "edit.compare": "Hold to see the original",
+  "edit.compareHint": "Press and hold the photo to see the original",
   "edit.blurHint": "Drag over faces or text",
   "edit.binHint": "Drag a sticker to the bin to delete it",
   "edit.fontRegular": "Regular",

@@ -109,7 +109,6 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
   const [closing, setClosing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [straightening, setStraightening] = useState(false);
-  const [held, setHeld] = useState(false); // the compare button is down
   const [fontMenu, setFontMenu] = useState<{ r: DOMRect; font: Font; set: (f: Font) => void } | null>(null);
 
   const root = useRef<HTMLDivElement>(null);
@@ -448,6 +447,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
 
   function move(e: RPE<HTMLDivElement>) {
     if (!P.current.has(e.pointerId)) return;
+    if (G.current && G.current.kind !== "none" && stage.current && !("busy" in stage.current.dataset)) stage.current.dataset.busy = ""; // fades the size slider while drawing
     const p = ptOf(e);
     P.current.set(e.pointerId, p);
     const g = G.current, s = S(), M = shown.current;
@@ -584,6 +584,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
 
   function up(e: RPE<HTMLDivElement>) {
     if (!P.current.delete(e.pointerId)) return;
+    if (!P.current.size) delete stage.current?.dataset.busy;
     const g = G.current;
     if (g?.kind === "stroke" && e.pointerId !== g.id) return; // a resting palm lifted
     G.current = P.current.size ? { kind: "none" } : null; // a pinch ends with its first finger
@@ -837,7 +838,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
               onMouseDown={(e) => e.preventDefault()} onClick={() => set({ style: k })}><span>{lang === "fa" ? "ا" : "A"}</span></button>
           ))}
         </div>
-        <button className="ie-ib ie-sm" aria-label={t("edit.align")} title={t("edit.align")} onMouseDown={(e) => e.preventDefault()} onClick={() => set({ align: next(ALIGNS, o.align) })}><Icon name={alignIcon} /></button>
+        <button className="ie-ib filled" aria-label={t("edit.align")} title={t("edit.align")} onMouseDown={(e) => e.preventDefault()} onClick={() => set({ align: next(ALIGNS, o.align) })}><Icon name={alignIcon} /></button>
       </>
     );
   };
@@ -901,7 +902,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
     const o = selected?.kind === "text" ? selected : null, cur = o ?? { font: prefs.font, style: prefs.style, align: prefs.align, text: "" };
     options = (
       <>
-        <div className="ie-row">
+        <div className="ie-row tight">
           <button className="ie-chip ie-primary" aria-label={t("edit.addText")} title={t("edit.addText")} onClick={() => newText()}><Icon name="plus" size={18} />{t("edit.text")}</button>
           {textTools(cur, (pt) => restyle("text", (p) => ({ ...p, ...pt }), (x) => ({ ...x, ...pt }) as Obj))}
         </div>
@@ -949,7 +950,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
           <span className="ie-adj-name">{t(`edit.${adj}` as Key)}</span>
           {slider(v, setV, t(`edit.${adj}` as Key), { min: uni ? 0 : -100, max: 100, zero: 0, ltr: true, onEnd: () => { if (hist.current.before) commit(); }, reset: () => { setV(0); commit(); } })}
           <span className="ie-value"><bdi dir="ltr">{say(v)}</bdi></span>
-          {ib("rotate", t("edit.reset"), () => { setV(0); commit(); }, { className: "filled ie-sm round", disabled: !v })}
+          {ib("reset", t("edit.reset"), () => { setV(0); commit(); }, { className: "filled round", disabled: !v })}
         </div>
         <Fading className="ie-chips" role="radiogroup" aria-label={t("edit.adjust")}>
           {ADJUST.filter((k) => k === "vignette" || glMax()).map((k) => (
@@ -962,7 +963,6 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
     );
   }
   if (picking || textEdit) sizer = null;
-  const hold = (on: boolean) => { setHeld(on); if (comparing.current !== on) { comparing.current = on; invalidate(); } };
 
   return (
     <div ref={root} className={"img-editor" + (closing ? " closing" : "") + (textEdit ? " texting" : "")} role="dialog" aria-modal="true" aria-label={t("edit.title")}>
@@ -971,12 +971,6 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
         <span className="ie-grow" />
         <button className="ie-ib round" aria-label={t("edit.undo")} title={t("edit.undo")} disabled={!h0.past.length && !h0.before} onClick={() => step(true)}><Icon name="undo" size={22} /></button>
         <button className="ie-ib round" aria-label={t("edit.redo")} title={t("edit.redo")} disabled={!h0.future.length} onClick={() => step(false)}><Icon name="redo" size={22} /></button>
-        {/* hold to see the photo as it came; holding the photo itself still does this in Adjust */}
-        <button className={"ie-ib round" + (held ? " on" : "")} aria-label={t("edit.compare")} title={t("edit.compare")} aria-pressed={held} disabled={!ready || s === h0.first}
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); hold(true); }} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)}
-          onLostPointerCapture={() => hold(false)} onContextMenu={(e) => e.preventDefault()}
-          onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) hold(true); } }}
-          onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") hold(false); }} onBlur={() => hold(false)}><Icon name="compare" size={22} /></button>
         <span className="ie-grow" />
         <button className="ie-done labelled" disabled={!ready || busy} onClick={() => void finish()}>
           {busy ? <span className="spinner inline" /> : <Icon name="check" size={18} />}<span>{t("edit.done")}</span>
@@ -996,6 +990,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
         {picking && <div className="ie-loupe" hidden><canvas ref={loupe} /></div>}
         {picking && <div className="ie-pill">{t("edit.pickHint")}</div>}
         {ready && tool === "shapes" && !selected && !picking && <div className="ie-pill ie-tip">{t("edit.shapeHint")}</div>}
+        {ready && tool === "adjust" && Object.keys(s.adjust).length > 0 && <div className="ie-pill ie-tip">{t("edit.compareHint")}</div>}
         {ready && sizer && <SideSize key={tool} value={sizer.value} color={sizer.color} label={t("edit.size")} onChange={sizer.set} onEnd={sizer.end} />}
       </div>
       <div className="ie-options" key={tool}>{ready && options}</div>
@@ -1036,10 +1031,13 @@ function Colors({ value, onChange, onMore, disabled }: { value: string; onChange
   return (
     <div className={"ie-colors ie-palette" + (disabled ? " off" : "")} role="radiogroup" aria-label={t("edit.color")}>
       {SWATCHES.map((c) => (
-        <button key={c} role="radio" aria-checked={!disabled && c === value} className={"ie-swatch" + (!disabled && c === value ? " on" : "")} style={{ background: c }} aria-label={c} onClick={() => onChange(c)} />
+        <button key={c} role="radio" aria-checked={!disabled && c === value} className="ie-sw" aria-label={c} onClick={() => onChange(c)}>
+          <span className={"ie-swatch" + (!disabled && c === value ? " on" : "")} style={{ background: c }} />
+        </button>
       ))}
-      <button className={"ie-swatch ie-more" + (!disabled && custom ? " on" : "")} style={custom ? ({ "--c": value } as CSSProperties) : undefined}
-        aria-label={t("edit.moreColors")} title={t("edit.moreColors")} onClick={onMore} />
+      <button className="ie-sw" aria-label={t("edit.moreColors")} title={t("edit.moreColors")} onClick={onMore}>
+        <span className={"ie-swatch ie-more" + (!disabled && custom ? " on" : "")} style={custom ? ({ "--c": value } as CSSProperties) : undefined} />
+      </button>
     </div>
   );
 }
@@ -1064,18 +1062,31 @@ function Fading({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>
   return <div ref={el} className={className + " ie-fade"} onScroll={edges} {...rest}>{children}</div>;
 }
 
-/** The size of the pen, blur or line, standing on the photo's start edge (bigger at the top); while it's dragged,
- *  a dot in the middle of the photo shows the size as it will draw. */
+/** The size of the pen, blur or line, standing on the photo's start edge (bigger at the top). Only its knob takes a touch:
+ *  the rest of the strip lets drawing through to the photo. While it's dragged, a dot in the middle of the photo shows the size as it will draw. */
 function SideSize({ value, color, label, onChange, onEnd }: { value: number; color: string; label: string; onChange: (v: number) => void; onEnd?: () => void }) {
   const [on, setOn] = useState(false);
-  const end = () => { setOn(false); onEnd?.(); };
-  const d = brushPx(value);
+  const track = useRef<HTMLSpanElement>(null);
+  const at = (y: number) => { const r = track.current!.getBoundingClientRect(); return Math.round(clamp(1 + (1 - (y - r.top) / r.height) * 99, 1, 100)); };
+  const p = ((value - 1) / 99) * 100, d = brushPx(value);
+  const stop = () => { if (on) { setOn(false); onEnd?.(); } };
   return (
     <>
-      <div className={"ie-side" + (on ? " on" : "")} onPointerDown={(e) => e.stopPropagation()}>
+      <div className={"ie-side" + (on ? " on" : "")}>
         <span className="ie-side-dot big" style={{ background: color }} aria-hidden />
-        <input type="range" min={1} max={100} value={value} aria-label={label} title={label} style={{ "--p": ((value - 1) / 99) * 100 + "%" } as CSSProperties}
-          onChange={(e) => onChange(+e.target.value)} onPointerDown={() => setOn(true)} onPointerUp={end} onPointerCancel={end} onKeyUp={onEnd} onBlur={() => setOn(false)} />
+        <span ref={track} className="ie-side-track" style={{ "--p": p + "%" } as CSSProperties}>
+          <span className="ie-side-knob" role="slider" tabIndex={0} aria-label={label} title={label} aria-orientation="vertical" aria-valuemin={1} aria-valuemax={100} aria-valuenow={value}
+            onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setOn(true); }}
+            onPointerMove={(e) => { if (on) onChange(at(e.clientY)); }} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
+            onKeyDown={(e) => {
+              const k = e.key, v = k === "ArrowUp" || k === "ArrowRight" ? value + 1 : k === "ArrowDown" || k === "ArrowLeft" ? value - 1 : k === "PageUp" ? value + 10
+                : k === "PageDown" ? value - 10 : k === "Home" ? 1 : k === "End" ? 100 : null;
+              if (v == null) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onChange(clamp(v, 1, 100));
+            }} onKeyUp={() => onEnd?.()} />
+        </span>
         <span className="ie-side-dot" style={{ background: color }} aria-hidden />
       </div>
       {on && <span className="ie-size-preview" style={{ width: d, height: d, background: color }} aria-hidden />}
@@ -1215,7 +1226,7 @@ function ColorSheet({ color, recent, onPick, onDropper, onClose }: { color: stri
           {onDropper && <button className="icon-btn" aria-label={t("edit.eyedropper")} title={t("edit.eyedropper")} onClick={onDropper}><Icon name="eyedropper" /></button>}
           {recent.length > 0 && (
             <div className="ie-colors" role="group" aria-label={t("edit.recent")}>
-              {recent.map((c) => <button key={c} className="ie-swatch" style={{ background: c }} aria-label={c} onClick={() => onPick(c)} />)}
+              {recent.map((c) => <button key={c} className="ie-sw" aria-label={c} onClick={() => onPick(c)}><span className="ie-swatch" style={{ background: c }} /></button>)}
             </div>
           )}
           <span className="ie-grow" />

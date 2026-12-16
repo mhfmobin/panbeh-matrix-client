@@ -2228,15 +2228,18 @@ img.tint {
   animation: fade 0.18s var(--ease-out); user-select: none; -webkit-user-select: none;
 }
 .img-editor.closing { animation: fade-out 0.16s ease-in forwards; pointer-events: none; }
-.img-editor .icon-btn { color: rgba(255, 255, 255, 0.85); }
+.img-editor .icon-btn { width: 44px; height: 44px; color: rgba(255, 255, 255, 0.85); }
 .img-editor .icon-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
 .img-editor .icon-btn.on { color: var(--ie-accent); background: var(--ie-tint); }
 .img-editor .icon-btn:disabled { opacity: 0.35; }
 .ie-top { display: flex; align-items: center; gap: 4px; padding: 6px 10px; }
 /* the done button: a labelled pill (drop .labelled and its span for the round one) */
-.ie-done { height: 40px; min-width: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 20px; background: var(--accent); color: #fff;
+.ie-done { position: relative; height: 40px; min-width: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 20px; background: var(--accent); color: #fff;
   font-weight: 700; font-size: 15px; transition: opacity 0.15s, background 0.15s; }
 .ie-done.labelled { padding-inline: 13px 16px; }
+/* 44px to the touch where a control is drawn smaller: the editor's own rule for every button */
+:is(.ie-done, .ie-chip)::before { content: ""; position: absolute; inset: -4px 0; }
+.ie-done::before { inset: -2px 0; }
 .ie-done:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #fff); }
 .ie-done:disabled { opacity: 0.5; }
 .ie-done .spinner.inline { margin: 0; width: 18px; height: 18px; border-color: rgba(255, 255, 255, 0.3); border-top-color: #fff; }
@@ -2259,19 +2262,21 @@ img.tint {
 .ie-tip { animation: fade 0.2s; }
 
 /* the size slider on the photo's start edge: draw, blur and shapes */
+/* only the knob takes a touch, so drawing reaches the photo all along the edge; it fades while you draw */
 .ie-side { position: absolute; inset-inline-start: 12px; top: 50%; z-index: 2; transform: translateY(-50%); width: 36px; height: min(220px, calc(100% - 24px));
-  display: flex; flex-direction: column; align-items: center; padding: 10px 0; border-radius: 18px; background: rgba(0, 0, 0, 0.4);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: fade 0.2s; transition: background 0.2s; }
-.ie-side.on { background: rgba(0, 0, 0, 0.6); }
+  display: flex; flex-direction: column; align-items: center; padding: 10px 0; border-radius: 18px; background: rgba(0, 0, 0, 0.3); pointer-events: none;
+  animation: fade 0.2s; transition: background 0.2s, opacity 0.2s; }
+.ie-side.on { background: rgba(0, 0, 0, 0.5); }
+.ie-stage[data-busy] .ie-side:not(.on) { opacity: 0.15; }
 .ie-side-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.5); }
 .ie-side-dot.big { width: 16px; height: 16px; }
-/* bottom is the smallest: writing-mode turns it, direction puts the start at the bottom */
-.ie-side input { flex: 1; min-height: 0; width: 36px; margin: 8px 0; writing-mode: vertical-lr; direction: rtl; appearance: none; -webkit-appearance: none; cursor: pointer; outline: none;
-  background: linear-gradient(to top, #fff var(--p), rgba(255, 255, 255, 0.25) var(--p)) center / 4px 100% no-repeat; }
-.ie-side input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); transition: transform 0.15s var(--ease-spring); }
-.ie-side input::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
-.ie-side.on input::-webkit-slider-thumb { transform: scale(1.12); }
-.ie-side input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--ie-accent); }
+.ie-side-track { position: relative; flex: 1; width: 4px; margin: 10px 0; border-radius: 2px; background: linear-gradient(to top, #fff var(--p), rgba(255, 255, 255, 0.25) var(--p)); }
+.ie-side-knob { position: absolute; left: 50%; bottom: var(--p); width: 44px; height: 44px; margin: 0 0 -22px -22px; display: grid; place-items: center; border-radius: 50%;
+  pointer-events: auto; touch-action: none; cursor: grab; outline: none; }
+.ie-side-knob::after { content: ""; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); transition: transform 0.15s var(--ease-spring), box-shadow 0.15s; }
+.ie-side.on .ie-side-knob { cursor: grabbing; }
+.ie-side.on .ie-side-knob::after { transform: scale(1.15); }
+.ie-side-knob:focus-visible::after { box-shadow: 0 0 0 3px var(--ie-accent); }
 .ie-size-preview { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
   box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px rgba(0, 0, 0, 0.35); animation: fade 0.12s; }
 
@@ -2282,6 +2287,7 @@ img.tint {
 .ie-text-bar { align-items: center; }
 .ie-row { display: flex; align-items: center; gap: 6px; min-height: 40px; min-width: 0; }
 .ie-row.center { justify-content: center; gap: 8px; }
+.ie-row.tight { gap: 4px; }
 .ie-grow { flex: 1; }
 .ie-hint { color: var(--muted); font-size: 12.5px; text-align: center; }
 .ie-ib { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: rgba(255, 255, 255, 0.88);
@@ -2290,17 +2296,15 @@ img.tint {
 .ie-ib.filled { background: rgba(255, 255, 255, 0.08); }
 .ie-ib.on, .ie-ib.on:hover { background: var(--ie-tint); color: var(--ie-accent); }
 .ie-ib.round { border-radius: 50%; }
-.ie-ib.ie-sm { width: 36px; height: 36px; border-radius: 12px; }
-.ie-ib.ie-sm.round { border-radius: 50%; }
 .ie-ib:disabled { opacity: 0.35; cursor: default; }
 .ie-seg { flex: none; display: flex; gap: 2px; padding: 3px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); }
 .ie-seg .ie-ib, .ie-seg .ie-chip { border-radius: 13px; }
-.ie-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.ie-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px 0; } /* room for the chips' 44px touch */
 .ie-row > .ie-chips { flex: 1; }
 .ie-chips::-webkit-scrollbar { display: none; }
 .ie-fade { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent);
   mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent); }
-.ie-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); font-size: 14px; white-space: nowrap;
+.ie-chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); font-size: 14px; white-space: nowrap;
   transition: background 0.2s, color 0.2s, opacity 0.2s; }
 .ie-chip:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
 .ie-chip.on, .ie-chip.on:hover { background: var(--ie-tint); color: var(--ie-accent); font-weight: 700; }
@@ -2324,14 +2328,16 @@ img.tint {
 .ie-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .ie-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 
-.ie-colors { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px 2px; transition: opacity 0.15s; }
+.ie-colors { display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; transition: opacity 0.15s; }
 .ie-colors::-webkit-scrollbar { display: none; }
-.ie-colors.off { opacity: 0.3; }
+.ie-colors.off { opacity: 0.3; } /* the eraser: greyed, a tap still picks one and goes back to the pen */
+/* each colour is a 44px-tall button around its dot (44px square in a scrolling row) */
+.ie-sw { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; }
 /* the ten colours and "more" always fit: one row of 11, whatever the width */
-.ie-palette { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); justify-items: center; height: 40px; gap: 0; padding: 0; overflow: visible; }
-.ie-swatch { flex: none; position: relative; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.3); transition: transform 0.15s var(--ease-spring), box-shadow 0.15s; }
+.ie-palette { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); height: 44px; overflow: visible; }
+.ie-palette .ie-sw { width: 100%; min-width: 0; }
+.ie-swatch { display: block; flex: none; position: relative; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.3); transition: transform 0.15s var(--ease-spring), box-shadow 0.15s; }
 .ie-palette .ie-swatch { width: 26px; height: 26px; }
-.ie-palette .ie-swatch::before { content: ""; position: absolute; inset: -7px -2px; } /* a taller target than the dot */
 .ie-swatch.on { box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff; transform: scale(0.86); }
 .ie-more { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
 .ie-more[style]::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #000; }
@@ -2355,12 +2361,13 @@ img.tint {
 .ie-tab span { white-space: nowrap; }
 
 /* text: the font by name, the three looks side by side, the alignment */
-.ie-font { padding: 0 10px; font-weight: 700; }
+.ie-font { flex-shrink: 1; min-width: 44px; gap: 4px; padding-inline: 10px 8px; font-weight: 700; }
+.ie-font > span { min-width: 0; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 .ie-font svg { opacity: 0.7; }
 .ie-font.open { background: var(--ie-tint); color: var(--ie-accent); }
-.ie-styles { padding: 2px; border-radius: 12px; }
-.ie-style { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; font-weight: 800; font-size: 16px; transition: background 0.2s; }
-.ie-styles .ie-style { border-radius: 10px; }
+.ie-styles { padding: 0; gap: 0; border-radius: 14px; }
+.ie-style { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; font-weight: 800; font-size: 16px; transition: background 0.2s; }
+.ie-styles .ie-style { border-radius: 14px; }
 .ie-style.on { background: var(--ie-tint); }
 .ie-style span { display: grid; place-items: center; min-width: 20px; height: 22px; padding: 0 4px; border-radius: 5px; }
 .ie-style.box span { background: #fff; color: #000; }
@@ -2376,14 +2383,14 @@ img.tint {
 
 .ie-text { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: rgba(0, 0, 0, 0.6); animation: fade 0.15s;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-:root[dir="rtl"] .ie-vsize { left: auto; right: 14px; }
+:root[dir="rtl"] .ie-vsize { left: auto; right: 6px; }
 .img-editor.texting > :is(.ie-top, .ie-options, .ie-tabs) { visibility: hidden; }
 .ie-text-top { display: flex; justify-content: flex-end; padding: 6px 8px; }
 .ie-text-mid { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px 56px; }
 .ie-text-mid textarea { width: auto; min-width: 2ch; max-width: 100%; max-height: 100%; field-sizing: content; resize: none; border: 0; outline: none; background: transparent; padding: 0.2em 0.35em; overflow: hidden; caret-color: #fff; unicode-bidi: plaintext; }
 .ie-text-mid textarea::placeholder { color: rgba(255, 255, 255, 0.5); -webkit-text-stroke: 0; }
 /* physical sides: logical ones would follow the slider's own vertical writing mode */
-.ie-vsize { position: absolute; left: 14px; top: 50%; height: min(240px, 60%); transform: translateY(-50%); width: 28px; writing-mode: vertical-lr; direction: rtl; accent-color: #fff; }
+.ie-vsize { position: absolute; left: 6px; top: 50%; height: min(240px, 60%); transform: translateY(-50%); width: 44px; writing-mode: vertical-lr; direction: rtl; accent-color: #fff; }
 .ie-text-bar { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; background: rgba(0, 0, 0, 0.5); }
 
 .ie-sheet-bg { position: absolute; inset: 0; z-index: 6; background: rgba(0, 0, 0, 0.35); animation: fade 0.15s; }

@@ -833,7 +833,7 @@ export default {
   "edit.toFront": "بردن به رو",
   "edit.editText": "ویرایش متن",
   "edit.dropToDelete": "برای حذف، اینجا رها کنید",
-  "edit.compare": "نگه دارید تا عکس اصلی دیده شود",
+  "edit.compareHint": "برای دیدن عکس اصلی، روی آن نگه دارید",
   "edit.blurHint": "روی چهره‌ها یا نوشته‌ها بکشید",
   "edit.binHint": "برای حذف، استیکر را روی سطل بکشید",
   "edit.fontRegular": "معمولی",
