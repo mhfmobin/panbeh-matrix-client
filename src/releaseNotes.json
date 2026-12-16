@@ -29,7 +29,8 @@
       "قفل برنامه ظاهری تازه گرفت: صفحهٔ معرفی، خانه‌های مربع برای رمز ۴ یا ۶ رقمی، دکمه‌های عددی پهن، و تصویری برای هر گام",
       "دکمهٔ قفل در نوار بالای فهرست گفتگوها: با زدن آن برنامه بلافاصله قفل می‌شود، با پوششی متحرک که هنگام باز کردن قفل کنار می‌رود",
       "اثر انگشت حالا برای قفل تازه به‌طور پیش‌فرض روشن است (اگر گوشی داشته باشد)",
-      "در اندروید، با کلید «نمایش محتوا در برنامه‌های اخیر» می‌توانید محتوای پنبه را از فهرست برنامه‌های اخیر پنهان کنید"
+      "در اندروید، با کلید «نمایش محتوا در برنامه‌های اخیر» می‌توانید محتوای پنبه را از فهرست برنامه‌های اخیر پنهان کنید",
+      "فهرست تماس‌ها ظاهری تازه گرفت: صفحه‌ای جدا با کارت گرد، تماس‌های پشت‌سرهم در یک ردیف"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -60,7 +61,8 @@
       "The app lock has a new look: an intro page, square cells for a 4 or 6 digit PIN, wide number keys, and a picture for each step",
       "A lock button in the chat list's top bar locks the app right away, with an animated cover that lifts away when you unlock",
       "The fingerprint is now on by default for a new lock (when the phone has one)",
-      "On Android, a \"Show content in recent apps\" switch lets you hide Panbeh's content from the recent apps list"
+      "On Android, a \"Show content in recent apps\" switch lets you hide Panbeh's content from the recent apps list",
+      "The calls list has a new look: its own page, a rounded card, and back-to-back calls on one row"
     ]
   },
   "0.12.2": {

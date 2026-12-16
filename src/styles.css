@@ -397,7 +397,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 @media (hover: none), (pointer: coarse) { .sidebar [data-viewport-type="element"] > :last-child { min-height: calc(100% + 44px - var(--top-h, 0px)); }
   .empty-scroll > div { min-height: calc(100% + 44px); } }
 .list-swipe .empty-scroll { padding-top: var(--top-h, 0px); }
-.calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {
   position: relative; z-index: 1; padding: 6px 9px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
@@ -415,7 +414,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 .folders:has(> .on.dragging) .folder-indicator { visibility: hidden; }
 .folders { position: relative; }
 .folder-indicator { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 0; pointer-events: none; }
-.calls-tabs button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); } /* no sliding pill there */
 .folder-indicator.ready { transition: transform var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folder-badge, .badge {
   display: inline-grid; place-items: center; min-width: calc(20px * var(--text-scale)); height: calc(20px * var(--text-scale)); padding: 0 6px; border-radius: calc(10px * var(--text-scale));
@@ -1564,11 +1562,6 @@ body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover
 .archive-row .badge { margin-inline-start: auto; }
 .archive-title { margin: 4px 20px 6px; font-size: calc(17px * var(--text-scale)); }
 /* calls list (sidebar): a chat row plus a call-back button */
-.calls-tabs { flex: none; }
-.call-row { display: flex; align-items: center; padding-inline-end: 8px; }
-.call-row .room-item { flex: 1; min-width: 0; width: auto; margin-inline-end: 0; }
-.call-missed { color: #e53935; }
-.call-dir { font-size: calc(13px * var(--text-scale)); }
 .chat-menu-backdrop { position: fixed; inset: 0; z-index: 45; touch-action: none; }
 .chat-menu-backdrop, .chat-menu-backdrop * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .chat-menu {
@@ -2512,6 +2505,21 @@ img.tint {
 .ti-tabs button.on { color: var(--accent); }
 .ti-tabs::after { content: ""; position: absolute; top: 4px; bottom: 4px; left: 0; width: var(--pw, 0px); border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); transform: translateX(var(--px, 0px)); }
 .ti-tabs.ready::after { transition: transform var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out); }
+/* calls page: the chat list's rows in one card (Calls.tsx) */
+.calls-body { padding-top: 64px; }
+.calls-body > .ti-tabs { margin-top: 8px; }
+.calls-body > .ti-tabs button { flex: 1; }
+.calls-body > .calls-card { margin-top: 8px; padding: 4px 0; }
+.call-row { position: relative; display: flex; align-items: center; padding-inline-end: 8px; }
+.call-row + .call-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); pointer-events: none; z-index: 1; }
+.call-row .room-item { flex: 1; min-width: 0; width: auto; margin: 0; border-radius: 0; padding: 7px 14px; }
+.call-row .room-preview { display: flex; align-items: center; gap: 5px; }
+.call-row .room-preview > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.call-dir { flex: none; display: flex; margin-top: -2px; /* Vazirmatn sits low */ }
+.call-dir.in { transform: rotate(180deg); }
+.call-dir.red { color: #e53935; }
+.call-row > .icon-btn { flex: none; width: 48px; height: 48px; color: var(--accent); }
+.calls-empty { padding-top: 120px; }
 .ti-panel { min-height: calc(100vh - 124px - env(safe-area-inset-top)); padding-block: 8px 24px; touch-action: pan-y; }
 .ti-panel.slide-l { animation: ti-from-l var(--dur) var(--ease-out); }
 .ti-panel.slide-r { animation: ti-from-r var(--dur) var(--ease-out); }
