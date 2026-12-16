@@ -2147,9 +2147,9 @@ img.tint {
   padding: max(24px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); } /* opaque: the app mustn't show through */
 .lock-screen .pinpad { flex: 1; width: 100%; max-width: 400px; max-height: 760px; margin-block: auto; }
 .lock-screen .pin-keys { margin-top: auto; } /* title and cells up top, keys down where the thumb is */
-.lock-screen .modal-backdrop , .lk-step .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; } /* plain dim: the cover is the one blurred layer */
-.lock-screen .modal-actions , .lk-step .modal-actions { grid-auto-flow: row; } /* the sign-out label is long: the buttons stack */
-.lock-screen .modal-actions button , .lk-step .modal-actions button { height: auto; padding-block: 12px; line-height: 1.4; }
+.lock-screen .modal-backdrop, .lk-step ~ .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; } /* plain dim: the cover is the one blurred layer */
+.lock-screen .modal-actions, .lk-step ~ .modal-backdrop .modal-actions { grid-auto-flow: row; } /* the sign-out label is long: the buttons stack */
+.lock-screen .modal-actions button, .lk-step ~ .modal-backdrop .modal-actions button { height: auto; padding-block: 12px; line-height: 1.4; }
 .art { display: block; margin: 0 auto; flex: none; }
 .art .halo { fill: var(--accent); fill-opacity: 0.14; }
 .art .body { fill: var(--accent); }
@@ -2882,13 +2882,15 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 
 /* ---------- Settings › App lock pages ---------- */
 .st-sub:has(> .lk-step) { min-height: calc(100% - 38px); display: flex; flex-direction: column; }
-.lk-step { flex: 1; display: flex; flex-direction: column; position: relative; animation: lk-in 0.22s ease-out; --lk-x: 28px; }
+.lk-step { flex: 1; display: flex; flex-direction: column; position: relative; animation: lk-in 0.22s ease-out; --lk-x: 28px;
+  will-change: transform, opacity; } /* keeps its layer after sliding in: dropping it flashed the page on Android */
 :root[dir=rtl] .lk-step { --lk-x: -28px; }
 .lk-step.back { --lk-x: -28px; }
 :root[dir=rtl] .lk-step.back { --lk-x: 28px; }
 @keyframes lk-in { from { opacity: 0; transform: translateX(var(--lk-x)); } }
 @media (prefers-reduced-motion: reduce) { .lk-step { animation-name: lk-fade; } @keyframes lk-fade { from { opacity: 0; } } }
 .lk-step > .pinpad { margin: auto; padding-bottom: 24px; }
+.lk-step .pin-cells { will-change: transform; } /* same for the wrong-PIN shake */
 .lk-step .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
 .lk-intro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 0 32px 24px; }
 .lk-intro p { margin: 0; color: var(--muted); line-height: 1.75; font-size: calc(15px * var(--text-scale)); }

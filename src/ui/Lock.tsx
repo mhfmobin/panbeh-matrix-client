@@ -206,7 +206,8 @@ export function LockSettings({ onClose, frame }:
 
   const up = lockStepBack(step, !!conf);
   const more = step === "create" && <button className="icon-btn" aria-label={t("lock.options")} aria-haspopup="menu" onClick={(e) => menu(e, <span className="lk-menu">{PIN_LENGTHS.map((n) => <Item key={n} label={t(`lock.len${n}`)} check={n === len} onClick={() => { setLen(n); setShake(0); }} />)}</span>)}><Icon name="more" /></button>;
-  return frame(t("lock.title"), <div className={"lk-step" + (back ? " back" : "")} key={step}>
+  return frame(t("lock.title"), <>
+    <div className={"lk-step" + (back ? " back" : "")} key={step}>
     {step === "intro" && <>
       <div className="lk-intro"><LockArt kind="closed" size={132} /><p>{t("lock.intro.body")}</p></div>
       <button className="lk-pill" onClick={() => move("create")}>{t("lock.enable")}</button>
@@ -215,7 +216,6 @@ export function LockSettings({ onClose, frame }:
       {conf && <PinPad title={t("lock.current")} sub={wait > 0 ? t("lock.wait", { count: wait }) : t("lock.verifySub")} subTone={wait > 0 ? "wait" : undefined} len={conf.len} shake={shake} disabled={wait > 0} art={art("closed")}
         forgot={<button className="plain lock-forgot pin-forgot" onClick={() => setForgetting(true)}>{t("lock.forgot")}</button>}
         onDone={(pin) => void checkPin(pin).then((ok) => { if (ok) move("options"); else { wrong(); rewait(); } })} />}
-      {forgetting && <ForgetCard onCancel={() => setForgetting(false)} />}
     </>}
     {step === "create" && <>
       {menuUi}
@@ -245,5 +245,8 @@ export function LockSettings({ onClose, frame }:
       <p className="ti-note">{t("lock.about")}</p>
       <Card><button className="ti-row lk-off" onClick={() => { removeLock(); onClose(); toast(t("lock.off")); }}>{t("lock.turnOff")}</button></Card>
     </>}
-  </div>, { end: more || undefined, back: up ? () => move(up, true) : undefined });
+    </div>
+    {/* outside .lk-step: it keeps its own layer, which would box this fixed overlay in */}
+    {step === "verify" && forgetting && <ForgetCard onCancel={() => setForgetting(false)} />}
+  </>, { end: more || undefined, back: up ? () => move(up, true) : undefined });
 }
