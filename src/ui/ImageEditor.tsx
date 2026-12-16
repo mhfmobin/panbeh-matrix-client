@@ -1,5 +1,5 @@
 import { lang, rtl, t, type Key } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as RPE, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent as RPE, type ReactNode } from "react";
 import type { Room } from "matrix-js-sdk";
 import { Icon, type IconName } from "../icons.tsx";
 import { pushBack } from "../back.ts";
@@ -44,6 +44,7 @@ const PENS: [Pen, IconName, Key][] = [["pen", "pencil", "edit.pen"], ["marker", 
 const SHAPES: [ShapeKind, IconName, Key][] = [["rect", "rect", "edit.rect"], ["ellipse", "ellipse", "edit.ellipse"], ["line", "line", "edit.line"], ["arrow", "arrow", "edit.arrow"]];
 const SWATCHES = ["#ffffff", "#000000", "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#32ade6", "#007aff", "#af52de", "#ff2d55"];
 const FONT_ORDER: Font[] = ["bold", "regular", "black", "serif", "mono"];
+const FONT_NAME: Record<Font, Key> = { regular: "edit.fontRegular", bold: "edit.fontBold", black: "edit.fontBlack", serif: "edit.fontSerif", mono: "edit.fontMono" };
 const STYLES: [TextStyle, Key][] = [["outline", "edit.styleOutline"], ["box", "edit.styleBox"], ["plain", "edit.stylePlain"]];
 const ALIGNS: Align[] = ["center", "start", "end"];
 const next = <T,>(list: T[], v: T) => list[(list.indexOf(v) + 1) % list.length];
@@ -108,6 +109,8 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
   const [closing, setClosing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [straightening, setStraightening] = useState(false);
+  const [held, setHeld] = useState(false); // the compare button is down
+  const [fontMenu, setFontMenu] = useState<{ r: DOMRect; font: Font; set: (f: Font) => void } | null>(null);
 
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -772,7 +775,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    if (textEdit || sheet || panel || busy) return;
+    if (textEdit || sheet || panel || fontMenu || busy) return;
     if (e.target !== document.body && !root.current?.contains(e.target as Node)) return; // a dialog over us
     const typing = !!(e.target as HTMLElement).closest?.("input, textarea"), mod = e.ctrlKey || e.metaKey;
     if (mod && e.code === "KeyZ") { e.preventDefault(); step(!e.shiftKey); }
@@ -793,148 +796,190 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
   const s = S(), selected = objOf(sel), { ow, oh } = turned(s, W, H);
   const px = scaleOf(shown.current);
   const h0 = hist.current;
-  /** ltr: a −…+ scale reads left to right like a number line, in Persian too; sizes run from the page's start. */
+  /** ltr: a −…+ scale reads left to right like a number line, in Persian too. zero: a tick where the value means "no change". */
   const slider = (value: number, onChange: (v: number) => void, label: string, o: { min?: number; max?: number; zero?: number; onEnd?: () => void; reset?: () => void; ltr?: boolean } = {}) => {
     const min = o.min ?? 1, max = o.max ?? 100, pc = (v: number) => ((v - min) / (max - min)) * 100, z = o.zero ?? min, back = rtl && !o.ltr;
     return (
-      <input type="range" dir={back ? "rtl" : "ltr"} className="ie-range" min={min} max={max} value={value} aria-label={label} title={label}
-        style={{ "--a": Math.min(pc(z), pc(value)) + "%", "--b": Math.max(pc(z), pc(value)) + "%", "--to": back ? "to left" : "to right" } as CSSProperties}
+      <input type="range" dir={back ? "rtl" : "ltr"} className={"ie-range" + (z > min ? " ticked" : "")} min={min} max={max} value={value} aria-label={label} title={label}
+        style={{ "--a": Math.min(pc(z), pc(value)) + "%", "--b": Math.max(pc(z), pc(value)) + "%", "--z": pc(z) + "%", "--to": back ? "to left" : "to right" } as CSSProperties}
         onChange={(e) => onChange(+e.target.value)} onPointerUp={o.onEnd} onKeyUp={o.onEnd} onBlur={o.onEnd} onDoubleClick={o.reset} />
     );
   };
-  const dot = (v: number, color: string) => <span className="ie-dot" style={{ width: Math.min(40, brushPx(v)), height: Math.min(40, brushPx(v)), background: color }} aria-hidden />;
-  const kinds = <K extends string>(list: [K, IconName, Key][], on: K, pick: (k: K) => void) => list.map(([k, icon, label]) => (
-    <button key={k} className={"icon-btn" + (on === k ? " on" : "")} aria-pressed={on === k} aria-label={t(label)} title={t(label)} onClick={() => pick(k)}><Icon name={icon} /></button>
-  ));
+  /** One look for every pick in the strip: a 44px button, tinted when it's the one in use. */
+  const ib = (icon: IconName, label: string, onClick: () => void, o: { on?: boolean; disabled?: boolean; radio?: boolean; className?: string } = {}) => (
+    <button className={"ie-ib" + (o.on ? " on" : "") + (o.className ? " " + o.className : "")} role={o.radio ? "radio" : undefined}
+      aria-checked={o.radio ? !!o.on : undefined} aria-pressed={!o.radio && o.on !== undefined ? o.on : undefined}
+      aria-label={label} title={label} disabled={o.disabled} onClick={onClick}><Icon name={icon} size={22} /></button>
+  );
+  const kinds = <K extends string>(list: [K, IconName, Key][], on: K, pick: (k: K) => void) => (
+    <div className="ie-seg" role="radiogroup">
+      {list.map(([k, icon, label]) => <Fragment key={k}>{ib(icon, t(label), () => pick(k), { on: on === k, radio: true })}</Fragment>)}
+    </div>
+  );
   const colors = (value: string, onChange: (c: string) => void, disabled = false) => (
     <Colors value={value} onChange={onChange} onMore={() => moreColors(value, onChange)} disabled={disabled} />
   );
+  const hint = (text: string) => <small className="ie-hint">{text}</small>;
   type Look = Pick<TextObj, "font" | "style" | "align">;
   const textTools = (o: Look & { text?: string }, set: (p: Partial<Look>) => void) => {
     const dir = textDir(o.text || (lang === "fa" ? "ا" : "a"));
     const alignIcon: IconName = o.align === "center" ? "alignCenter" : (o.align === "start") === (dir === "ltr") ? "alignLeft" : "alignRight";
-    const styleName = t(STYLES.find(([k]) => k === o.style)![1]);
     return (
       <>
-        <button className="ie-font" style={{ font: FONTS[o.font].replace("{s}", "17") }} aria-label={t("edit.font")} title={t("edit.font")} onClick={() => set({ font: next(FONT_ORDER, o.font) })}>{lang === "fa" ? "اب" : "Aa"}</button>
-        <button className={"ie-style " + o.style} aria-label={`${t("edit.style")}: ${styleName}`} title={styleName} onClick={() => set({ style: next(STYLES.map(([k]) => k), o.style) })}><span>{lang === "fa" ? "ا" : "A"}</span></button>
-        <button className="icon-btn" aria-label={t("edit.align")} title={t("edit.align")} onClick={() => set({ align: next(ALIGNS, o.align) })}><Icon name={alignIcon} /></button>
+        <button className={"ie-chip ie-font" + (fontMenu ? " open" : "")} aria-label={`${t("edit.font")}: ${t(FONT_NAME[o.font])}`} title={t("edit.font")} aria-haspopup="menu" aria-expanded={!!fontMenu}
+          onMouseDown={(e) => e.preventDefault()} onClick={(e) => setFontMenu({ r: e.currentTarget.getBoundingClientRect(), font: o.font, set: (font) => set({ font }) })}>
+          <span style={{ font: FONTS[o.font].replace("{s}", "15") }}>{t(FONT_NAME[o.font])}</span><Icon name="down" size={14} />
+        </button>
+        <span className="ie-grow" />
+        <div className="ie-seg ie-styles" role="radiogroup" aria-label={t("edit.style")}>
+          {STYLES.map(([k, label]) => (
+            <button key={k} role="radio" aria-checked={o.style === k} className={"ie-style " + k + (o.style === k ? " on" : "")} aria-label={t(label)} title={t(label)}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => set({ style: k })}><span>{lang === "fa" ? "ا" : "A"}</span></button>
+          ))}
+        </div>
+        <button className="ie-ib ie-sm" aria-label={t("edit.align")} title={t("edit.align")} onMouseDown={(e) => e.preventDefault()} onClick={() => set({ align: next(ALIGNS, o.align) })}><Icon name={alignIcon} /></button>
       </>
     );
   };
 
+  // the size of the pen, the blur brush or the shape's line: a slider down the photo's start edge
+  let sizer: { value: number; set: (v: number) => void; end?: () => void; color: string } | null = null;
   let options;
   if (tool === "crop") {
+    const b = blank(W, H), c0 = avatar ? cropToRatio(b.crop, 1, W, H, 0) : b.crop, near = (a: number, z: number) => Math.abs(a - z) < 0.5;
+    const changed = s.rot !== 0 || s.flip || s.angle !== 0 || s.aspect !== (avatar ? "1:1" : "free") || !(near(s.crop.x, c0.x) && near(s.crop.y, c0.y) && near(s.crop.w, c0.w) && near(s.crop.h, c0.h));
     options = (
       <>
-        <Dial angle={s.angle} label={t("edit.straighten")}
-          onStart={() => { hist.current.before = S(); setStraightening(true); }}
-          onChange={(a) => { const b = hist.current.before ?? S(); live({ ...S(), angle: a, crop: fitCrop(b.crop, ow, oh, a) }); }}
-          onEnd={() => { setStraightening(false); commit(); }} />
         <div className="ie-row">
-          <button className="icon-btn" aria-label={t("edit.rotate")} title={t("edit.rotate")} onClick={turn}><Icon name="rotate" /></button>
-          <button className="icon-btn" aria-label={t("edit.mirror")} title={t("edit.mirror")} onClick={flip}><Icon name="mirror" /></button>
-          {!avatar && (
-            <div className="ie-chips" role="radiogroup" aria-label={t("edit.aspect")}>
+          {ib("rotate", t("edit.rotate"), turn, { className: "filled" })}
+          <Dial angle={s.angle} label={t("edit.straighten")}
+            onStart={() => { hist.current.before = S(); setStraightening(true); }}
+            onChange={(a) => { const b = hist.current.before ?? S(); live({ ...S(), angle: a, crop: fitCrop(b.crop, ow, oh, a) }); }}
+            onEnd={() => { setStraightening(false); commit(); }} />
+          {ib("mirror", t("edit.mirror"), flip, { className: "filled" })}
+        </div>
+        <div className="ie-row">
+          {avatar ? <span className="ie-grow" /> : (
+            <Fading className="ie-chips" role="radiogroup" aria-label={t("edit.aspect")}>
               {ASPECTS.map((a) => (
                 <button key={a} role="radio" aria-checked={s.aspect === a} className={"ie-chip" + (s.aspect === a ? " on" : "")} onClick={() => aspect(a)}>
                   {a === "free" ? t("edit.free") : a === "orig" ? t("edit.original") : a === "1:1" ? t("edit.square") : <bdi dir="ltr">{a.split(":").map(Number).map(num).join(":")}</bdi>}
                 </button>
               ))}
-            </div>
+            </Fading>
           )}
-          <span className="ie-grow" />
-          <button className="ie-chip" onClick={resetCrop}>{t("edit.reset")}</button>
+          <button className="ie-chip ie-quiet" disabled={!changed} onClick={resetCrop}>{t("edit.reset")}</button>
+          {avatar && <span className="ie-grow" />}
         </div>
       </>
     );
   } else if (tool === "draw") {
+    sizer = { value: prefs.size[prefs.pen], set: (v) => setPrefs((p) => ({ ...p, size: { ...p.size, [p.pen]: v } })), color: prefs.pen === "eraser" ? "#fff" : prefs.color.draw };
     options = (
       <>
-        <div className="ie-row">
-          {kinds(PENS, prefs.pen, (k) => setPrefs((p) => ({ ...p, pen: k })))}
-          {dot(prefs.size[prefs.pen], prefs.pen === "eraser" ? "#fff" : prefs.color.draw)}
-          {slider(prefs.size[prefs.pen], (v) => setPrefs((p) => ({ ...p, size: { ...p.size, [p.pen]: v } })), t("edit.size"))}
-        </div>
+        <div className="ie-row center">{kinds(PENS, prefs.pen, (k) => setPrefs((p) => ({ ...p, pen: k })))}</div>
         {colors(prefs.color.draw, (c) => setPrefs((p) => ({ ...p, color: { ...p.color, draw: c }, pen: p.pen === "eraser" ? "pen" : p.pen })), prefs.pen === "eraser")}
       </>
     );
   } else if (tool === "blur") {
+    sizer = { value: prefs.size.blur, set: (v) => setPrefs((p) => ({ ...p, size: { ...p.size, blur: v } })), color: "rgba(255,255,255,0.6)" };
     options = (
-      <div className="ie-row">
-        {kinds([["blur", "blur", "edit.blurBrush"], ["pixelate", "pixel", "edit.pixelate"]], prefs.blur, (k) => setPrefs((p) => ({ ...p, blur: k })))}
-        {dot(prefs.size.blur, "rgba(255,255,255,0.6)")}
-        {slider(prefs.size.blur, (v) => setPrefs((p) => ({ ...p, size: { ...p.size, blur: v } })), t("edit.size"))}
-      </div>
+      <>
+        <div className="ie-row center">
+          <div className="ie-seg" role="radiogroup">
+            {([["blur", "blur", "edit.blurBrush"], ["pixelate", "pixel", "edit.pixelate"]] as const).map(([k, icon, label]) => (
+              <button key={k} role="radio" aria-checked={prefs.blur === k} className={"ie-chip ie-tall" + (prefs.blur === k ? " on" : "")} onClick={() => setPrefs((p) => ({ ...p, blur: k }))}>
+                <Icon name={icon} />{t(label)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {hint(t("edit.blurHint"))}
+      </>
     );
   } else if (tool === "text") {
     const o = selected?.kind === "text" ? selected : null, cur = o ?? { font: prefs.font, style: prefs.style, align: prefs.align, text: "" };
     options = (
       <>
         <div className="ie-row">
-          <button className="ie-chip ie-add" onClick={() => newText()}><Icon name="plus" size={18} /> {t("edit.addText")}</button>
-          <span className="ie-grow" />
+          <button className="ie-chip ie-primary" aria-label={t("edit.addText")} title={t("edit.addText")} onClick={() => newText()}><Icon name="plus" size={18} />{t("edit.text")}</button>
           {textTools(cur, (pt) => restyle("text", (p) => ({ ...p, ...pt }), (x) => ({ ...x, ...pt }) as Obj))}
         </div>
         {colors(o?.color ?? prefs.color.text, (c) => restyle("text", (p) => ({ ...p, color: { ...p.color, text: c } }), (x) => ({ ...x, color: c }) as Obj))}
       </>
     );
   } else if (tool === "sticker") {
-    options = (
-      <div className="ie-row">
-        <button className="ie-chip ie-add" onClick={() => setPanel(true)}><Icon name="plus" size={18} /> {t("edit.addSticker")}</button>
-        <span className="ie-grow" />
-        {selected?.kind === "sticker" && <button className="icon-btn" aria-label={t("edit.mirror")} title={t("edit.mirror")} onClick={() => commit(withObj({ ...selected, mirror: !selected.mirror }))}><Icon name="mirror" /></button>}
-      </div>
-    );
-  } else if (tool === "shapes") {
-    const o = selected?.kind === "shape" ? selected : null, kind = o?.shape ?? prefs.shape, line = kind === "line" || kind === "arrow";
-    const width = o ? clamp(Math.round(((o.width * o.scale * px) - 2) / 0.38), 1, 100) : prefs.size.shape;
+    const o = selected?.kind === "sticker" ? selected : null;
     options = (
       <>
         <div className="ie-row">
+          <button className="ie-chip ie-primary ie-wide" onClick={() => setPanel(true)}><Icon name="plus" />{t("edit.addSticker")}</button>
+          {ib("mirror", t("edit.mirror"), () => { if (o) commit(withObj({ ...o, mirror: !o.mirror })); }, { className: "filled", disabled: !o })}
+        </div>
+        {hint(t("edit.binHint"))}
+      </>
+    );
+  } else if (tool === "shapes") {
+    const o = selected?.kind === "shape" ? selected : null, kind = o?.shape ?? prefs.shape, line = kind === "line" || kind === "arrow", filled = (o ? o.fill : prefs.fill) && !line;
+    const width = o ? clamp(Math.round(((o.width * o.scale * px) - 2) / 0.38), 1, 100) : prefs.size.shape;
+    sizer = {
+      value: width, color: o?.color ?? prefs.color.shape,
+      set: (v) => { setPrefs((p) => ({ ...p, size: { ...p.size, shape: v } })); if (o) live(withObj({ ...o, width: brushPx(v) / px / o.scale }), true); },
+      end: () => { if (hist.current.before) commit(); },
+    };
+    options = (
+      <>
+        <div className="ie-row center">
           {kinds(SHAPES, kind, (k) => restyle("shape", (p) => ({ ...p, shape: k }),
             (x) => ((k === "line" || k === "arrow") === open(x) ? { ...x, shape: k } as Obj : x)))}
-          <button className={"ie-chip" + ((o ? o.fill : prefs.fill) && !line ? " on" : "")} disabled={line} aria-pressed={(o ? o.fill : prefs.fill) && !line}
-            onClick={() => restyle("shape", (p) => ({ ...p, fill: !(o ? o.fill : p.fill) }), (x) => ({ ...x, fill: !(x as ShapeObj).fill }) as Obj)}>{t("edit.fill")}</button>
-          {dot(width, o?.color ?? prefs.color.shape)}
-          {slider(width, (v) => {
-            setPrefs((p) => ({ ...p, size: { ...p.size, shape: v } }));
-            if (o) live(withObj({ ...o, width: brushPx(v) / px / o.scale }), true);
-          }, t("edit.size"), { onEnd: () => { if (hist.current.before) commit(); } })}
+          <button className={"ie-chip ie-tall ie-fill" + (filled ? " on" : "")} disabled={line} aria-pressed={filled}
+            onClick={() => restyle("shape", (p) => ({ ...p, fill: !(o ? o.fill : p.fill) }), (x) => ({ ...x, fill: !(x as ShapeObj).fill }) as Obj)}>
+            <span className="ie-fill-box" aria-hidden />{t("edit.fill")}
+          </button>
         </div>
         {colors(o?.color ?? prefs.color.shape, (c) => restyle("shape", (p) => ({ ...p, color: { ...p.color, shape: c } }), (x) => ({ ...x, color: c }) as Obj))}
       </>
     );
   } else {
-    const v = s.adjust[adj] ?? 0, uni = UNIPOLAR.has(adj);
+    const v = s.adjust[adj] ?? 0, uni = UNIPOLAR.has(adj), say = (n: number) => (uni ? num(n) : signed(n));
     const setV = (n: number) => { const a = { ...S().adjust }; if (n) a[adj] = n; else delete a[adj]; live({ ...S(), adjust: a }); };
     options = (
       <>
         <div className="ie-row">
-          <span className="ie-value"><bdi dir="ltr">{uni ? num(v) : signed(v)}</bdi></span>
+          <span className="ie-adj-name">{t(`edit.${adj}` as Key)}</span>
           {slider(v, setV, t(`edit.${adj}` as Key), { min: uni ? 0 : -100, max: 100, zero: 0, ltr: true, onEnd: () => { if (hist.current.before) commit(); }, reset: () => { setV(0); commit(); } })}
+          <span className="ie-value"><bdi dir="ltr">{say(v)}</bdi></span>
+          {ib("rotate", t("edit.reset"), () => { setV(0); commit(); }, { className: "filled ie-sm round", disabled: !v })}
         </div>
-        <div className="ie-chips" role="radiogroup" aria-label={t("edit.adjust")}>
+        <Fading className="ie-chips" role="radiogroup" aria-label={t("edit.adjust")}>
           {ADJUST.filter((k) => k === "vignette" || glMax()).map((k) => (
-            <button key={k} role="radio" aria-checked={adj === k} className={"ie-chip" + (adj === k ? " on" : "") + (s.adjust[k] ? " set" : "")} onClick={() => setAdj(k)}>{t(`edit.${k}` as Key)}</button>
+            <button key={k} role="radio" aria-checked={adj === k} className={"ie-chip" + (adj === k ? " on" : "")} onClick={() => setAdj(k)}>
+              {t(`edit.${k}` as Key)}{!!s.adjust[k] && <bdi dir="ltr" className="ie-badge">{(UNIPOLAR.has(k) ? num : signed)(s.adjust[k]!)}</bdi>}
+            </button>
           ))}
-        </div>
-        <small className="ie-hint">{t("edit.compareHint")}</small>
+        </Fading>
       </>
     );
   }
+  if (picking || textEdit) sizer = null;
+  const hold = (on: boolean) => { setHeld(on); if (comparing.current !== on) { comparing.current = on; invalidate(); } };
 
   return (
     <div ref={root} className={"img-editor" + (closing ? " closing" : "") + (textEdit ? " texting" : "")} role="dialog" aria-modal="true" aria-label={t("edit.title")}>
       <div className="ie-top">
-        <button className="icon-btn" aria-label={t("common.cancel")} title={t("common.cancel")} onClick={() => void cancel()}><Icon name="close" /></button>
-        <div className="ie-history">
-          <button className="icon-btn" aria-label={t("edit.undo")} title={t("edit.undo")} disabled={!h0.past.length && !h0.before} onClick={() => step(true)}><Icon name="undo" /></button>
-          <button className="icon-btn" aria-label={t("edit.redo")} title={t("edit.redo")} disabled={!h0.future.length} onClick={() => step(false)}><Icon name="redo" /></button>
-        </div>
-        <button className="ie-done" aria-label={t("edit.done")} title={t("edit.done")} disabled={!ready || busy} onClick={() => void finish()}>
-          {busy ? <span className="spinner inline" /> : <Icon name="check" />}
+        <button className="ie-ib round" aria-label={t("common.cancel")} title={t("common.cancel")} onClick={() => void cancel()}><Icon name="close" size={22} /></button>
+        <span className="ie-grow" />
+        <button className="ie-ib round" aria-label={t("edit.undo")} title={t("edit.undo")} disabled={!h0.past.length && !h0.before} onClick={() => step(true)}><Icon name="undo" size={22} /></button>
+        <button className="ie-ib round" aria-label={t("edit.redo")} title={t("edit.redo")} disabled={!h0.future.length} onClick={() => step(false)}><Icon name="redo" size={22} /></button>
+        {/* hold to see the photo as it came; holding the photo itself still does this in Adjust */}
+        <button className={"ie-ib round" + (held ? " on" : "")} aria-label={t("edit.compare")} title={t("edit.compare")} aria-pressed={held} disabled={!ready || s === h0.first}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); hold(true); }} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)}
+          onLostPointerCapture={() => hold(false)} onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) hold(true); } }}
+          onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") hold(false); }} onBlur={() => hold(false)}><Icon name="compare" size={22} /></button>
+        <span className="ie-grow" />
+        <button className="ie-done labelled" disabled={!ready || busy} onClick={() => void finish()}>
+          {busy ? <span className="spinner inline" /> : <Icon name="check" size={18} />}<span>{t("edit.done")}</span>
         </button>
       </div>
       <div ref={stage} className={"ie-stage" + (tool === "draw" || tool === "blur" ? " ink" : "")} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
@@ -950,22 +995,25 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
         {dragging && <div ref={bin} className="ie-bin" aria-label={t("edit.dropToDelete")}><Icon name="trash" size={24} /></div>}
         {picking && <div className="ie-loupe" hidden><canvas ref={loupe} /></div>}
         {picking && <div className="ie-pill">{t("edit.pickHint")}</div>}
+        {ready && tool === "shapes" && !selected && !picking && <div className="ie-pill ie-tip">{t("edit.shapeHint")}</div>}
+        {ready && sizer && <SideSize key={tool} value={sizer.value} color={sizer.color} label={t("edit.size")} onChange={sizer.set} onEnd={sizer.end} />}
       </div>
       <div className="ie-options" key={tool}>{ready && options}</div>
       <div className="ie-tabs" role="tablist" aria-label={t("edit.title")}>
         {TABS.map(([k, icon, label]) => (
           <button key={k} role="tab" aria-selected={tool === k} className={"ie-tab" + (tool === k ? " on" : "")} onClick={() => setTool(k)} disabled={!ready}>
-            <Icon name={icon} size={22} /><span>{t(label)}</span>
+            <span className="ie-tab-pill"><Icon name={icon} size={22} /></span><span>{t(label)}</span>
           </button>
         ))}
       </div>
       {panel && (
         <div className="ie-emoji">
-          <EmojiPanel room={room} onClose={() => setPanel(false)} onEmoji={(u, custom) => (custom ? addCustom(custom.img) : void addEmoji(u))}
+          <EmojiPanel room={room} start="sticker" onClose={() => setPanel(false)} onEmoji={(u, custom) => (custom ? addCustom(custom.img) : void addEmoji(u))}
             stickers={{ onPick: addCustom }} />
         </div>
       )}
       {textEdit && <TextOverlay o={textEdit.o} px={px} onDone={finishText} tools={textTools} onMore={moreColors} />}
+      {fontMenu && <FontMenu at={fontMenu.r} font={fontMenu.font} onPick={(f) => { fontMenu.set(f); setFontMenu(null); }} onClose={() => setFontMenu(null)} />}
       {sheet && (
         <ColorSheet color={sheet.color} recent={prefs.recent} onClose={() => setSheet(null)}
           onPick={(c) => { sheet.apply(c); remember(c); setSheet(null); }}
@@ -986,13 +1034,84 @@ function pinchCrop(c0: Rect, k: number, f: number, a0: Pt, a1: Pt, c: Pt, ow: nu
 function Colors({ value, onChange, onMore, disabled }: { value: string; onChange: (c: string) => void; onMore: () => void; disabled?: boolean }) {
   const custom = !SWATCHES.includes(value);
   return (
-    <div className={"ie-colors" + (disabled ? " off" : "")} role="radiogroup" aria-label={t("edit.color")}>
+    <div className={"ie-colors ie-palette" + (disabled ? " off" : "")} role="radiogroup" aria-label={t("edit.color")}>
       {SWATCHES.map((c) => (
         <button key={c} role="radio" aria-checked={!disabled && c === value} className={"ie-swatch" + (!disabled && c === value ? " on" : "")} style={{ background: c }} aria-label={c} onClick={() => onChange(c)} />
       ))}
       <button className={"ie-swatch ie-more" + (!disabled && custom ? " on" : "")} style={custom ? ({ "--c": value } as CSSProperties) : undefined}
         aria-label={t("edit.moreColors")} title={t("edit.moreColors")} onClick={onMore} />
     </div>
+  );
+}
+
+/** A sideways scroller whose edges fade where there's more to scroll to; the pick in use starts in view. */
+function Fading({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  const el = useRef<HTMLDivElement>(null);
+  const edges = () => {
+    const e = el.current;
+    if (!e) return;
+    const max = e.scrollWidth - e.clientWidth, x = getComputedStyle(e).direction === "rtl" ? max + e.scrollLeft : e.scrollLeft; // rtl: 0 at the start, negative after
+    e.style.setProperty("--fl", x > 1 ? "18px" : "0px");
+    e.style.setProperty("--fr", x < max - 1 ? "18px" : "0px");
+  };
+  useLayoutEffect(() => {
+    el.current!.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    edges();
+    const r = new ResizeObserver(edges);
+    r.observe(el.current!);
+    return () => r.disconnect();
+  }, []);
+  return <div ref={el} className={className + " ie-fade"} onScroll={edges} {...rest}>{children}</div>;
+}
+
+/** The size of the pen, blur or line, standing on the photo's start edge (bigger at the top); while it's dragged,
+ *  a dot in the middle of the photo shows the size as it will draw. */
+function SideSize({ value, color, label, onChange, onEnd }: { value: number; color: string; label: string; onChange: (v: number) => void; onEnd?: () => void }) {
+  const [on, setOn] = useState(false);
+  const end = () => { setOn(false); onEnd?.(); };
+  const d = brushPx(value);
+  return (
+    <>
+      <div className={"ie-side" + (on ? " on" : "")} onPointerDown={(e) => e.stopPropagation()}>
+        <span className="ie-side-dot big" style={{ background: color }} aria-hidden />
+        <input type="range" min={1} max={100} value={value} aria-label={label} title={label} style={{ "--p": ((value - 1) / 99) * 100 + "%" } as CSSProperties}
+          onChange={(e) => onChange(+e.target.value)} onPointerDown={() => setOn(true)} onPointerUp={end} onPointerCancel={end} onKeyUp={onEnd} onBlur={() => setOn(false)} />
+        <span className="ie-side-dot" style={{ background: color }} aria-hidden />
+      </div>
+      {on && <span className="ie-size-preview" style={{ width: d, height: d, background: color }} aria-hidden />}
+    </>
+  );
+}
+
+/** The text's fonts, each written in itself, over the font button. */
+function FontMenu({ at, font, onPick, onClose }: { at: DOMRect; font: Font; onPick: (f: Font) => void; onClose: () => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
+      const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const items = [...list.current!.querySelectorAll<HTMLButtonElement>("button")], i = items.indexOf(document.activeElement as HTMLButtonElement);
+      items[(i < 0 ? items.findIndex((b) => b.classList.contains("on")) : i + d + items.length) % items.length]?.focus();
+    };
+    addEventListener("keydown", k, true); // before the text box's own Esc
+    const off = pushBack(() => { onClose(); });
+    return () => { removeEventListener("keydown", k, true); off(); };
+  }, []);
+  const pos: CSSProperties = { bottom: innerHeight - at.top + 8, ...(rtl ? { right: Math.max(8, innerWidth - at.right) } : { left: Math.max(8, at.left) }) };
+  return (
+    <>
+      <div className="ie-menu-bg" onPointerDown={(e) => { e.preventDefault(); onClose(); }} />
+      <div ref={list} className="ie-menu" role="menu" aria-label={t("edit.font")} style={pos}>
+        {FONT_ORDER.map((f) => (
+          <button key={f} role="menuitemradio" aria-checked={f === font} className={f === font ? "on" : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(f)}>
+            <span style={{ font: FONTS[f].replace("{s}", "17") }}>{t(FONT_NAME[f])}</span>
+            {f === font && <Icon name="check" size={18} />}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -1044,7 +1163,7 @@ function TextOverlay({ o: init, px, onDone, tools, onMore }: {
   return (
     <div className="ie-text" onPointerDown={(e) => { if (e.target === e.currentTarget) finish(); }}>
       <div className="ie-text-top">
-        <button className="ie-done" aria-label={t("edit.done")} title={t("edit.done")} onClick={finish}><Icon name="check" /></button>
+        <button className="ie-done labelled" onClick={finish}><Icon name="check" size={18} /><span>{t("edit.done")}</span></button>
       </div>
       <div className="ie-text-mid" onPointerDown={(e) => { if (e.target === e.currentTarget) finish(); }}>
         <input type="range" className="ie-vsize" min={12} max={120} value={Math.round(clamp(fontPx, 12, 120))} aria-label={t("edit.size")}
