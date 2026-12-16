@@ -4,7 +4,7 @@
 // Recognized words arrive as tinyasr's events, which `Transcript` turns into the text to show. The same engine turns
 // voice messages into text (transcribe()): their audio is fed to it instead of the microphone's.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
-import { Transcript } from "./transcript.ts";
+import { Transcript, type Word } from "./transcript.ts";
 import { RATE, pcmToBase64 } from "./pcm.ts";
 
 export type PackId = "voice" | "lid";
@@ -139,7 +139,8 @@ export const stopDictation = () => use().then(({ e }) => e.stop()).catch(() => {
 /** The user's pick while listening: goes on in `lang` (no more detection), recognizing what was said so far again in it. */
 export const setDictationLang = (lang: string) => use().then(({ e }) => e.setLanguage({ lang })).catch(() => {});
 
-export type Transcription = { text: string; lang: string | null };
+/** words: the final words with when each was said (s from the recording's start), spelling `text`; null when unknown. */
+export type Transcription = { text: string; lang: string | null; words: Word[] | null };
 /** Audio per feed() call: 10 s, ~430 KB as base64. */
 const FEED = RATE * 10;
 let transcribing: Promise<unknown> = Promise.resolve();
@@ -196,7 +197,7 @@ async function transcribeNow(pcm: Int16Array, langs: string, startLang: string, 
     const error = await end;
     cancelled();
     if (error) throw new Error(error);
-    return { text: tr.text.trim(), lang: tr.lang ?? startLang };
+    return { text: tr.text.trim(), lang: tr.lang ?? startLang, words: tr.words };
   } finally {
     signal?.removeEventListener("abort", cancel);
     for (const s of subs) void s.remove();

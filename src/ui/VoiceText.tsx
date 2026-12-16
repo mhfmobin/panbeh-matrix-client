@@ -4,27 +4,35 @@
 // search index keeps messages, so it shows again after a restart without being worked out again, and search finds it.
 // The message's menu works it out again in Persian or in English, for when the language was taken for the other.
 //
+// Follow-along (followAlong.ts): the engine says when each word was said, kept with the text. While the message plays,
+// the word being said lights up; a tap on a word plays from there. Search marks its words in the text and, when it lands
+// on a voice message, opens the text there and has the message play from where they're said. Texts saved before this
+// came have no times: they show as before, without following along, until worked out again (the menu).
+//
 // A chat can turn incoming voice messages into text by itself (Settings → Chats for all of them, a chat's info for one):
 // others' voice messages up to AUTO_MAX_MINUTES, one at a time, only while the app is open and on screen. A tap goes
 // first (the one being worked out by itself waits for it), and nothing starts while voice typing listens or the
 // battery is low and not charging.
 import { lang, rtl, t } from "../i18n.ts";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
 import { EventType, MatrixEventEvent, RoomEvent, type IRoomTimelineData, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, mediaUrl } from "../matrix.ts";
-import { textDir } from "../logic.ts";
+import { matchRange, matchRanges, textDir } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { RATE, hasSound, mono, toInt16 } from "../pcm.ts";
 import { packOf, speechStatus, transcribe } from "../speech.ts";
-import { autoVoiceText, cachedVoiceText, loadVoiceText, saveVoiceText, watchAutoVoiceText } from "../voiceTextStore.ts";
-import { AudioPlayer, trackFor } from "./Voice.tsx";
+import { autoVoiceText, cachedVoiceText, loadVoiceText, saveVoiceText, watchAutoVoiceText, type VoiceText } from "../voiceTextStore.ts";
+import { BEFORE, fits, seekTime, splitPunct, termTime, timedWords, wordAt, type TimedWord } from "../followAlong.ts";
+import { AudioPlayer, cueOf, cueTrack, playFrom, playerTime, trackFor, usePlayState, watchPlayer } from "./Voice.tsx";
+import { searchHighlight } from "./searchMarks.ts";
 import { audioDuration, isVoice, toast } from "./common.tsx";
 import { confirmDialog } from "./dialog.tsx";
 import { downloadSpeechPacks, speechMB } from "./VoiceTyping.tsx";
 
 /** busy: being worked out; text: what was said ("" when no speech was heard), only its final words while busy, the
- *  still changing ones in partial. open: shown under the player; full: a long text unfolded. */
-type Entry = { busy: boolean; text: string | null; partial: string; open: boolean; full?: boolean };
+ *  still changing ones in partial. open: shown under the player; full: a long text unfolded. words: when each word of
+ *  text is said (null or missing: not known), heard in src (the audio's mxc). */
+type Entry = { busy: boolean; text: string | null; partial: string; open: boolean; full?: boolean; words?: TimedWord[] | null; src?: string };
 const entries = new Map<string, Entry>();
 const subs = new Set<() => void>();
 const set = (id: string, e: Partial<Entry> | null) => {
@@ -34,6 +42,11 @@ const set = (id: string, e: Partial<Entry> | null) => {
 };
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 const useEntry = (id: string) => useSyncExternalStore(subscribe, () => entries.get(id));
+
+/** The message's audio (its mxc): an edit could change it, and words heard in another audio don't follow this one. */
+const srcOf = (ev: MatrixEvent): string | undefined => { const c = ev.getContent(); return c.url ?? c.file?.url; };
+/** A saved text as shown: its words only where they spell it. */
+const savedEntry = (v: VoiceText): Partial<Entry> => ({ text: v.text, words: fits(v.words, v.text) ? v.words : null, src: v.src });
 
 /** The engine is in this build (asked once): the button shows only then. */
 let available: Promise<boolean> | null = null;
@@ -109,14 +122,15 @@ async function work(ev: MatrixEvent, { auto, lang: forced }: Mode, signal: Abort
   if (signal.aborted) throw new Error("cancelled");
   // in the app's language first; detection switches to the other when it hears it
   const onText = (text: string, partial: string) => set(id, { text, partial });
-  const r = !hasSound(pcm) ? { text: "", lang: null }
+  const r = !hasSound(pcm) ? { text: "", lang: null, words: null }
     : forced ? await transcribe(pcm, forced, forced, false, { onText, signal })
     : await transcribe(pcm, "fa,en", lang === "en" ? "en" : "fa", true, { onText, signal });
   if (signal.aborted) throw new Error("cancelled");
-  set(id, { busy: false, text: r.text, partial: "", open: true, full: false });
+  const words = timedWords(r.words, r.text), src = srcOf(ev);
+  set(id, { busy: false, text: r.text, partial: "", open: true, full: false, words, src });
   const root = ev.threadRootId;
   void saveVoiceText({ id, roomId: ev.getRoomId()!, ts: ev.getTs(), sender: ev.getSender()!, ...(root && root !== id && { root }),
-    text: r.text, lang: r.lang, ...(auto && { auto }) });
+    text: r.text, lang: r.lang, ...(auto && { auto }), ...(words && { words }), ...(src && { src }) });
 }
 
 /** A tap (or the menu's "again in …"): asks to download what's missing, shows errors. */
@@ -129,7 +143,7 @@ async function run(ev: MatrixEvent, mode: Mode = {}) {
   try {
     if (!mode.lang) { // kept from before (tapped before it was read): shown, not worked out again
       const saved = await loadVoiceText(id);
-      if (saved) return void set(id, { text: saved.text, open: true });
+      if (saved) return void set(id, { ...savedEntry(saved), open: true });
     }
     if (!await ensureVoiceTextPack(!mode.lang)) return;
   } finally {
@@ -139,7 +153,7 @@ async function run(ev: MatrixEvent, mode: Mode = {}) {
   const ac = new AbortController(), { signal } = ac;
   running.set(id, ac);
   const before = entries.get(id);
-  set(id, { busy: true, open: true, ...(mode.lang && { text: null, partial: "" }) });
+  set(id, { busy: true, open: true, ...(mode.lang && { text: null, partial: "", words: null }) });
   try {
     await work(ev, mode, signal);
   } catch (e) {
@@ -203,7 +217,7 @@ async function consider(ev: MatrixEvent) {
   if (!wanted(ev)) return;
   const id = ev.getId()!;
   const saved = await loadVoiceText(id);
-  if (saved) { if (!entries.get(id)) set(id, { text: saved.text, open: true }); return; }
+  if (saved) { if (!entries.get(id)) set(id, { ...savedEntry(saved), open: true }); return; }
   if (!wanted(ev) || queue.has(id) || auto?.id === id) return;
   queue.set(id, ev);
   pump();
@@ -299,22 +313,117 @@ export function startAutoVoiceText() {
   };
 }
 
+// ---------- search ----------
+
+/** Search found `term` in the voice message's text (in this chat, or from the chat list): the text shows, unfolded,
+ *  and the message is set to play from where the words are said the next time it's played, which the wave and the lit
+ *  word show. Resolves to whether it was set (cueTrack(id, null) undoes it). Nothing when the text is being worked out,
+ *  doesn't have the term, or has no times (saved before follow-along, or heard in another audio than the message's). */
+export async function findInVoiceText(roomId: string, id: string, term: string): Promise<boolean> {
+  const t = term.trim();
+  if (t.length < 2 || entries.get(id)?.busy) return false;
+  const saved = entries.get(id)?.text != null ? null : await loadVoiceText(id).catch(() => null);
+  const e = entries.get(id);
+  if (e?.busy) return false;
+  const base: Partial<Entry> = e?.text != null ? e : saved ? savedEntry(saved) : {};
+  if (!base.text || !matchRange(base.text, t)) return false;
+  set(id, { ...base, open: true, full: true });
+  const ev = client.getRoom(roomId)?.findEventById(id); // not loaded yet (a jump from the chat list): the saved audio's
+  const words = fits(base.words, base.text) && (!ev || base.src === srcOf(ev)) ? base.words : null;
+  const at = words ? termTime(words, t) : null;
+  if (at === null) return false;
+  cueTrack(id, at);
+  return true;
+}
+
 // ---------- the bubble ----------
 
-/** The text under the player: folded to a few lines when long, with "more" to unfold it, and a mark that it's machine-made. */
-function TextBody({ id, e }: { id: string; e: Entry }) {
+/** The text's words, each in its own span (data-i: its index) to light up and to tap, its punctuation beside it. */
+function Words({ words }: { words: TimedWord[] }) {
+  return <>{words.map(([w], i) => {
+    const [a, core, z] = splitPunct(w);
+    return <Fragment key={i}>{i > 0 && " "}{a}<span className="vw" data-i={i}>{core}</span>{z}</Fragment>;
+  })}</>;
+}
+
+/** Lights the word being said while the message plays or is paused, or the one search set it to start from; past the
+ *  fold, the text unfolds to show it. Drawn every frame while playing (the player's own time updates come only a few
+ *  times a second, too few for words), by this message alone: the others wait for the player to change. */
+function useFollowAlong(ref: RefObject<HTMLParagraphElement | null>, id: string, words: TimedWord[] | null) {
+  const state = usePlayState(id);
+  useEffect(() => {
+    const p = ref.current;
+    if (!p || !words) return;
+    const spans = p.getElementsByClassName("vw") as HTMLCollectionOf<HTMLElement>;
+    let lit = -1, frame = 0;
+    const light = () => {
+      const cue = state === "idle" ? cueOf(id) : undefined;
+      const i = state !== "idle" ? wordAt(words, playerTime()) : cue !== undefined ? wordAt(words, cue + BEFORE) : -1;
+      if (i === lit) return;
+      spans[lit]?.classList.remove("now");
+      lit = i;
+      const s = spans[i];
+      if (!s) return;
+      s.classList.add("now");
+      if (p.classList.contains("folded") && s.getBoundingClientRect().bottom > p.getBoundingClientRect().bottom + 1) set(id, { full: true });
+    };
+    light();
+    const unwatch = watchPlayer(light); // seeking, pausing, a cue
+    if (state === "playing") frame = requestAnimationFrame(function tick() { light(); frame = requestAnimationFrame(tick); });
+    return () => { unwatch(); cancelAnimationFrame(frame); spans[lit]?.classList.remove("now"); };
+  }, [ref, id, words, state]);
+}
+
+/** The chat search's term marked in the text, also where it runs over several words. */
+function useTermMarks(ref: RefObject<HTMLParagraphElement | null>, text: string | null, term: string, words: unknown) {
+  useEffect(() => {
+    const p = ref.current;
+    const hl = p && text && term.length >= 2 ? searchHighlight(p) : null;
+    const ranges = hl ? matchRanges(text!, term) : [];
+    if (!p || !hl || !ranges.length) return;
+    // the text's own nodes in order, with where each begins in it (not the machine-made mark, nor the words still coming)
+    const nodes: [Text, number][] = [];
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement?.closest(".voice-made, .voice-partial") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    let at = 0;
+    for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) { nodes.push([n, at]); at += n.data.length; }
+    if (at !== text!.length) return; // not drawn as expected: no marks rather than wrong ones
+    /** The node and offset of the text's k-th character: the one it starts (or, for an end, ends). */
+    const point = (k: number, end: boolean): [Text, number] => {
+      const j = nodes.findIndex(([n, o]) => (end ? k > o && k <= o + n.data.length : k >= o && k < o + n.data.length));
+      const [n, o] = nodes[j < 0 ? nodes.length - 1 : j];
+      return [n, Math.min(n.data.length, Math.max(0, k - o))];
+    };
+    const mine = ranges.map(([a, b]) => { const r = new Range(); r.setStart(...point(a, false)); r.setEnd(...point(b, true)); hl.add(r); return r; });
+    return () => mine.forEach((r) => hl.delete(r));
+  }, [ref, text, term, words]);
+}
+
+/** The text under the player: folded to a few lines when long, with "more" to unfold it, and a mark that it's machine-made.
+ *  With its words' times, it follows the message as it plays, and a tap on a word plays from there. */
+function TextBody({ id, e, ev, term }: { id: string; e: Entry; ev: MatrixEvent; term: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
   const fold = !e.busy && !e.full;
+  const words = !e.busy && fits(e.words, e.text) && e.src === srcOf(ev) ? e.words : null;
+  const spans = useMemo(() => words && <Words words={words} />, [words]); // the same element: not drawn again on every change
   useLayoutEffect(() => {
     const el = ref.current;
     setLong(!!el && fold && el.scrollHeight > el.clientHeight + 1);
   }, [e.text, fold]);
+  useFollowAlong(ref, id, e.open ? words : null); // hidden: nothing to light
+  useTermMarks(ref, e.busy ? null : e.text, term, spans);
+  const onClick = (x: MouseEvent<HTMLParagraphElement>) => {
+    const s = (x.target as Element).closest?.(".vw") as HTMLElement | null;
+    if (!words || !s) return;
+    const sel = getSelection();
+    if (sel && !sel.isCollapsed && x.currentTarget.contains(sel.anchorNode)) return; // choosing text, not a place to play from
+    playFrom(trackFor(ev), seekTime(words[Number(s.dataset.i)]));
+  };
   return (
     <>
-      <p ref={ref} className={"msg-text voice-text" + (fold ? " folded" : "")} dir={textDir(`${e.text ?? ""} ${e.partial}`)}>
+      <p ref={ref} className={"msg-text voice-text" + (fold ? " folded" : "") + (words ? " timed" : "")} dir={textDir(`${e.text ?? ""} ${e.partial}`)} onClick={onClick}>
         <span className="voice-made" role="img" title={t("voiceText.machine")} aria-label={t("voiceText.machine")}><Icon name="stt" size={13} /></span>
-        {e.text}{e.partial && <span className="voice-partial">{e.text ? " " : ""}{e.partial}</span>}
+        {spans ?? e.text}{e.partial && <span className="voice-partial">{e.text ? " " : ""}{e.partial}</span>}
       </p>
       {long && <button className="voice-more" onClick={() => set(id, { full: true })}>{t("voiceText.more")}</button>}
     </>
@@ -322,20 +431,29 @@ function TextBody({ id, e }: { id: string; e: Entry }) {
 }
 
 /** A voice message in its bubble: the player with the button at its end, and the text under it once asked for (or
- *  saved from before, or worked out by itself). */
-export function VoiceMessage({ ev }: { ev: MatrixEvent }) {
+ *  saved from before, or worked out by itself). term: the chat search's, marked in the text; found: the search is on
+ *  this message, so the text opens where the term is said and the message plays from there. */
+export function VoiceMessage({ ev, term = "", found = false }: { ev: MatrixEvent; term?: string; found?: boolean }) {
   const id = ev.getId()!;
   const e = useEntry(id);
   const can = useVoiceTextAvailable() && !!ev.getId() && !ev.status; // not while it's still being sent
   useEffect(() => {
     if (!can) return;
     mounted.set(id, ev);
-    const show = (s: { text: string } | null | undefined) => { if (s && !entries.get(id)) set(id, { text: s.text, open: true }); };
+    const show = (s: VoiceText | null | undefined) => { if (s && !entries.get(id)) set(id, { ...savedEntry(s), open: true }); };
     const c = cachedVoiceText(id); // saved from before: shown open, not worked out again
     if (c !== undefined) show(c); else void loadVoiceText(id).then(show);
     void consider(ev);
     return () => { if (mounted.get(id) === ev) mounted.delete(id); };
   }, [id, ev, can]);
+  const find = found && can ? term.trim() : "";
+  const text = e?.text;
+  useEffect(() => { // the found spot holds while the search is on this message
+    if (find.length < 2) return;
+    let live = true, cued = false;
+    void findInVoiceText(ev.getRoomId()!, id, find).then((c) => { if (live) cued = c; else if (c) cueTrack(id, null); });
+    return () => { live = false; if (cued) cueTrack(id, null); };
+  }, [id, find, text != null]); // again once the text is known: search can land before it's read from the device
   const label = e?.busy ? t("voiceText.cancel") : e?.open ? t("voiceText.hide") : t("voiceText.show");
   const button = can && (
     <button className="voice-stt" onClick={() => toggle(ev)} title={label} aria-label={label} aria-expanded={!!e?.open} aria-busy={!!e?.busy}>
@@ -348,7 +466,7 @@ export function VoiceMessage({ ev }: { ev: MatrixEvent }) {
       {e && (e.open || e.text != null) && ( // worked out: kept in place while hidden, so showing and hiding it slide
         <div className={"voice-reveal" + (e.open ? " open" : "")} aria-hidden={!e.open} inert={!e.open}>
           <div>
-            {e.text || e.partial ? <TextBody id={id} e={e} /> : !e.busy && (
+            {e.text || e.partial ? <TextBody id={id} e={e} ev={ev} term={term.trim()} /> : !e.busy && (
               <div className="voice-note" dir={rtl ? "rtl" : "ltr"}><Icon name="info" size={15} /><span>{t("voiceText.none")}</span></div>
             )}
             {e.busy && !e.text && !e.partial && ( // before the first words; after, the lighter words still coming show it works

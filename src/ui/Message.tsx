@@ -22,6 +22,7 @@ import { LinkPreview } from "./LinkPreview.tsx";
 import { captionOf, EDITABLE } from "./Composer.tsx";
 import { reducedMotion } from "./useDismiss.ts";
 import { SearchCtx, type SearchMark } from "./Search.tsx";
+import { searchHighlight } from "./searchMarks.ts";
 import { MessageMenu } from "./MessageMenu.tsx";
 import { thumbFor } from "./Media.tsx";
 import { SVG_AUTO_MAX, isSvgContent } from "../svgCore.ts";
@@ -446,6 +447,7 @@ export function Caption({ c, room, onUser }: { c: Content; room: Room; onUser: (
 }
 
 export function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; room: Room; onView: (ev: MatrixEvent) => void; onUser: (id: string) => void; album?: MatrixEvent[]; framed?: boolean }) {
+  const mark = useContext(SearchCtx); // a voice message's text marks the search's words too, and opens where they're said
   useEffect(() => { // auto-download: videos, files and voice go into the media cache, so opening them needs no network
     const c: Content = ev.getContent();
     const kind: DlKind | null = c.msgtype === "m.video" ? (isGif(c) ? null : "videos") : c.msgtype === "m.file" ? "files"
@@ -466,7 +468,7 @@ export function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEv
   if (c.msgtype === "m.video") return <><Video c={c} onView={() => onView(ev)} minW={minW} />{caption}</>;
   if (c.msgtype === "m.audio") return (
     <div onClick={(e) => e.stopPropagation()}>
-      {isVoice(c) ? <VoiceMessage ev={ev} /> : <AudioPlayer track={trackFor(ev)} />}
+      {isVoice(c) ? <VoiceMessage ev={ev} term={mark?.term} found={!!mark?.currentId && mark.currentId === ev.getId()} /> : <AudioPlayer track={trackFor(ev)} />}
     </div>
   );
   if (c.msgtype === "m.file") return <><FileRow c={c} />{caption}</>;
@@ -588,15 +590,13 @@ function tagHtml(html: string) {
   return t.innerHTML;
 }
 
-/** The chat search's word highlight: one shared Highlight, each text span adds its own ranges and takes exactly those away. */
-const marks: Record<string, Highlight> = {}; // "search" for others' bubbles, "search-mine" on the accent ones
+/** The chat search's word highlight (searchMarks.ts): each text span adds its own ranges and takes exactly those away. */
 function useMarks(ref: RefObject<HTMLElement | null>, dep: unknown) {
   const term = useContext(SearchCtx)?.term.trim() ?? "";
   useEffect(() => {
     const el = ref.current;
-    if (!el || term.length < 2 || typeof Highlight === "undefined" || !CSS.highlights) return;
-    const name = el.closest(".msg.mine") ? "search-mine" : "search";
-    const hl = marks[name] ??= (CSS.highlights.set(name, new Highlight()), CSS.highlights.get(name) as Highlight);
+    const hl = el && term.length >= 2 ? searchHighlight(el) : null;
+    if (!el || !hl) return;
     const mine: Range[] = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     // ponytail: a match split across two text nodes (over a <b> edge) isn't highlighted; join the nodes' text if it matters
     for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null)
