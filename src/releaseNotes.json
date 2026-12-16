@@ -23,7 +23,8 @@
       "صفحهٔ تازهٔ «اموجی و استیکر» (از ⚙ پنل و از تنظیمات): هر بسته یک کارت است؛ روی تصویر بزنید تا کارهایش را ببینید؛ نام‌های کوتاه پیش از بارگذاری بازبینی می‌شوند؛ تصویر را نگه دارید تا انتخاب شود، یا نگه دارید و بکشید تا جابه‌جا شود؛ بسته‌های گفتگو ترتیبی را که چیده‌اید نگه می‌دارند (در پنل هم)؛ بسته‌های اطلاعات گفتگو هم از همین صفحه‌ها استفاده می‌کنند",
       "صفحه‌های زیر ✎ در اطلاعات گفتگو (نوع گروه، مدیران، دسترسی‌ها، مسدودشده‌ها، اطلاعات فنی، افزودن به فضا، گروه‌های مشترک) هم ظاهر تازه گرفتند",
       "روی رایانه، وب و تبلت فضاها در ستونی کنار فهرست گفتگوها با عکس خودشان می‌آیند: با زدن هر فضا فقط گفتگوهای آن نشان داده می‌شود و زبانه‌های خوانده‌نشده، دونفره و گروه بالای فهرست می‌مانند؛ ترتیب فضاها با کشیدن عوض می‌شود، و در تنظیمات › گفتگوها یا با کلیک راست می‌توانید به زبانه‌ها برگردید",
-      "پنجره‌های پرسش (تأیید، حذف، نام‌گذاری) ظاهری تازه گرفتند: کارت گرد، دکمه‌های قرصی، و پس‌زمینهٔ تار"
+      "پنجره‌های پرسش (تأیید، حذف، نام‌گذاری) ظاهری تازه گرفتند: کارت گرد، دکمه‌های قرصی، و پس‌زمینهٔ تار",
+      "صفحهٔ ورود و ساخت حساب با ظاهر تازه: یک کارت گرد از ردیف‌ها، زبانه‌های ورود و ساخت حساب، نشان کوچک برای سرور شناخته‌شده، چشم برای دیدن رمز، و انتخاب زبان با دکمهٔ جهان؛ هر فیلد با زبانی که تایپ می‌کنید راست‌چین یا چپ‌چین می‌شود"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -48,7 +49,8 @@
       "A new Emoji & stickers page (from the panel's ⚙ and from Settings): each pack is a card; tap an image for its actions; shortcodes are reviewed before uploading; hold an image to select, or hold and drag to reorder; chat packs keep the order you set (in the panel too); chat info › packs uses the same pages",
       "The pages under ✎ in chat info (group type, admins, permissions, banned, technical details, add to space, groups in common) have the new look too",
       "On computers, the web and tablets, spaces sit in a column of avatars beside the chat list: pick one to see only its chats, with the Unread, DMs and Groups tabs still above the list; drag to reorder, and switch back to tabs in Settings › Chats or with a right-click",
-      "Pop-up dialogs (confirm, delete, rename) got a new look: a rounded card, pill buttons, and a blurred backdrop"
+      "Pop-up dialogs (confirm, delete, rename) got a new look: a rounded card, pill buttons, and a blurred backdrop",
+      "A fresh sign-in and sign-up page: one rounded card of rows, Sign in and Create account tabs, a small chip for a recognised server, an eye to show the password, and the language picked from a globe button; every field turns right-to-left or left-to-right as you type"
     ]
   },
   "0.12.2": {
