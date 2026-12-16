@@ -79,6 +79,14 @@ export function trimSaved(rooms: { join?: Record<string, JoinedRoom> }, userId: 
   return { before, after, rooms: trimmed.size };
 }
 
+/** Where a back token points in a chat's trimmed events: how many are still older than it; 0 if it isn't ours. */
+export function trimmedLeft(roomId: string, token: string | null) {
+  const d = trimmed.get(roomId);
+  if (!d || !token?.startsWith(TRIM_PREFIX)) return 0;
+  const at = token.slice(TRIM_PREFIX.length);
+  return at === firstKept.get(roomId) ? d.events.length : Math.max(d.events.findIndex((e) => e.event_id === at), 0);
+}
+
 /** A chat's first pages back, from what was trimmed; null: not ours. */
 export function trimmedPage(url: string): Response | null {
   const u = new URL(url), m = u.pathname.match(/\/rooms\/([^/]+)\/messages$/), from = u.searchParams.get("from");

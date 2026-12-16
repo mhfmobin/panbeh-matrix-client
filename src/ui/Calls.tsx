@@ -1,11 +1,12 @@
 import { t } from "../i18n.ts";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import type { MatrixEvent, Room } from "matrix-js-sdk";
+import { EventTimeline, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { isCallStart, usePromise } from "../hooks.ts";
 import { callWhen, fmtDuration, groupCalls, num, type CallEntry } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { isDirect } from "../matrix.ts";
+import { client, isDirect } from "../matrix.ts";
+import { trimmedLeft } from "../trimReplay.ts";
 import { ourTransport } from "../call.ts";
 import { callInfo, errText, me, RoomAvatar } from "./common.tsx";
 import { alertDialog } from "./dialog.tsx";
@@ -42,6 +43,22 @@ export function CallsPage({ rooms, onSelect, onClose }: { rooms: Room[]; onSelec
     addEventListener("hashchange", close);
     return () => removeEventListener("hashchange", close);
   }, [close]);
+  // a start loads only each chat's last message (trimReplay.ts): bring back the rest of the one-to-one chats' saved history,
+  // from memory, or their older calls are missing here
+  const [, setLoaded] = useState(0);
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      for (const room of rooms.filter(isDirect)) {
+        const tl = room.getLiveTimeline(), limit = trimmedLeft(room.roomId, tl.getPaginationToken(EventTimeline.BACKWARDS));
+        if (!limit || gone) continue;
+        await client.paginateEventTimeline(tl, { backwards: true, limit }).catch(console.warn);
+        await Promise.all(tl.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
+        if (!gone) setLoaded((n) => n + 1); // history paged in redraws nothing by itself (hooks.ts listSees)
+      }
+    })();
+    return () => { gone = true; };
+  }, [rooms.length]); // rooms is a new array each draw; its length changes once the chats are in
   const rows = groupCalls(callsIn(rooms)).filter((r) => !missedOnly || r.missed);
   return (
     <>
