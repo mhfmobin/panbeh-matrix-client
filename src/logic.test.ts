@@ -931,3 +931,21 @@ test("dmSpaces: a DM joins the spaces its person is in", () => {
   assert.deepEqual(dmSpaces(undefined, spaces, ["!b"]), ["!b"]);
 });
 
+
+import { PIN_LENGTHS, lockStepBack, pinKey } from "./logic.ts";
+test("PIN pad keys: Latin and Persian digits, backspace, enter", () => {
+  assert.equal(pinKey({ key: "۳" }), "3");
+  assert.equal(pinKey({ key: "7" }), "7");
+  assert.equal(pinKey({ key: "Backspace" }), "⌫");
+  assert.equal(pinKey({ key: "Enter" }), "ok");
+  assert.equal(pinKey({ key: "a" }), null);
+});
+test("lock steps go back one page; first pages have no back", () => {
+  assert.deepEqual([...PIN_LENGTHS], [4, 6]);
+  assert.equal(lockStepBack("repeat", false), "create");
+  assert.equal(lockStepBack("create", false), "intro");
+  assert.equal(lockStepBack("create", true), "options");
+  assert.equal(lockStepBack("intro", false), null);
+  assert.equal(lockStepBack("options", true), null);
+  assert.equal(lockStepBack("verify", true), null);
+});

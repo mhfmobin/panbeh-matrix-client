@@ -64,6 +64,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaPlugin.class);
         registerPlugin(SpeechPlugin.class);
         super.onCreate(savedInstanceState);
+        // the app lock's "hide content in recent apps": set before the first frame, also while locked
+        if (getSharedPreferences("panbeh", MODE_PRIVATE).getBoolean("secure", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         WebView w = bridge.getWebView();
         // the app's own sizes are the source of truth; don't let the system font scale inflate the UI
         w.getSettings().setTextZoom(100);

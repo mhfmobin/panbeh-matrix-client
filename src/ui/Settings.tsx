@@ -189,7 +189,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   // one page of the stack; `back` is the page's own (slide out, then its parent; the main page closes everything)
   const render = (v: View, back: () => void): ReactNode => {
     const nav: FrameNav = { back };
-    const page = (title: string, body: ReactNode) => <SubPage nav={nav} title={title}>{body}</SubPage>;
+    const page = (title: string, body: ReactNode, o?: { end?: ReactNode; back?: () => void }) => <SubPage nav={o?.back ? { ...nav, back: o.back } : nav} title={title} end={o?.end}>{body}</SubPage>;
     if (v.startsWith("autodl")) {
       const [, n = "mobile", kind] = v.split("-") as [string, keyof AutoDl | undefined, DlKind | undefined];
       return kind ? page(DL_NAMES[kind], <DlKindPage prefs={prefs} set={set} net={n} kind={kind} />)
@@ -205,7 +205,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
     if (v === "password") return page(t("set.changePassword"), isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />);
     if (v === "link" || v === "link-main") return <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={back} frame={(title, body) => page(title, body)} />;
-    if (v === "lock") return <LockSettings onClose={back} frame={(title, body) => page(title, body)} />;
+    if (v === "lock") return <LockSettings onClose={back} frame={(title, body, o) => page(title, body, o)} />;
     if (v === "keys") return page(t("set.keys"), <Keys />);
     if (v === "blocked") return page(t("set.blocked"), <Blocked />);
     if (v === "deactivate") return page(t("set.deactivate"), isOAuth() ? <AccountPage action="org.matrix.account_deactivate" /> : <Deactivate />);

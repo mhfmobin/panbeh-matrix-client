@@ -1182,3 +1182,17 @@ export function justifyRows(sizes: { w?: number; h?: number }[], width: number, 
 
 /** Whether a chat turns incoming voice messages into text by itself: its own choice ("on", "off"), else Settings'. */
 export const autoVoiceTextIn = (chat: "default" | "on" | "off", all: boolean) => chat === "on" || (chat === "default" && all);
+
+/** PIN lengths the lock offers. */
+export const PIN_LENGTHS = [4, 6] as const;
+/** Pages of the lock setup flow. */
+export type LockStep = "intro" | "create" | "repeat" | "options" | "verify";
+/** The page the back arrow goes to; null where there is no back. */
+export const lockStepBack = (s: LockStep, hadPin: boolean): LockStep | null => (s === "repeat" ? "create" : s === "create" ? (hadPin ? "options" : "intro") : null);
+/** A pad key from a keyboard event: digit (Persian too), "⌫" or "ok"; null for anything else. */
+export function pinKey(e: { key: string }): string | null {
+  if (/^[0-9]$/.test(e.key)) return e.key;
+  const p = "۰۱۲۳۴۵۶۷۸۹".indexOf(e.key);
+  if (e.key.length === 1 && p >= 0) return String(p);
+  return e.key === "Backspace" ? "⌫" : e.key === "Enter" ? "ok" : null;
+}

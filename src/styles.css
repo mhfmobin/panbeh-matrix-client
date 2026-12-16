@@ -2155,38 +2155,69 @@ img.tint {
 .qr-link { display: block; text-align: center; font-size: calc(13px * var(--text-scale)); color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 
 /* app lock */
-.lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 16px; overflow-y: auto; color: var(--text);
-  padding: max(8vh, 32px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); } /* no fade-in: the app mustn't show through */
-.lock-screen .login-logo { flex: none; }
-.lock-screen .pinpad { flex: 1; }
-.lock-screen .pin-keys { margin-top: auto; } /* title and dots up top, keys down where the thumb is */
-.pinpad { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.pin-dots { display: flex; gap: 20px; min-height: 16px; margin: 10px 0 16px; }
-.pin-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); transition: background var(--dur-fast), border-color var(--dur-fast); }
-.pin-dots i.on { background: var(--accent); border-color: var(--accent); animation: pin-fill 0.18s var(--ease-spring); }
-@keyframes pin-fill { from { transform: scale(0.4); } }
-.pin-dots.shake { animation: pin-shake 0.35s; }
-.pin-dots.shake i { border-color: #e53935; }
-@keyframes pin-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-.pin-keys { --key: min(76px, 21vw); display: grid; grid-template-columns: repeat(3, var(--key)); gap: 14px 26px; }
-.pin-keys button { height: var(--key); border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; font: inherit; font-size: 30px; line-height: 1; color: var(--text);
-  background: color-mix(in srgb, var(--panel) 55%, transparent); backdrop-filter: blur(8px);
-  -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; transition: transform var(--dur-fast), background var(--dur-fast); }
-.pin-keys button:active:not(:disabled) { transform: scale(0.92); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; overflow-y: auto; color: var(--text); background: var(--bg);
+  padding: max(24px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); } /* opaque: the app mustn't show through */
+.lock-screen .pinpad { flex: 1; width: 100%; max-width: 400px; max-height: 760px; margin-block: auto; }
+.lock-screen .pin-keys { margin-top: auto; } /* title and cells up top, keys down where the thumb is */
+.lock-screen .modal-backdrop, .lk-step ~ .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; } /* plain dim: the cover is the one blurred layer */
+.lock-screen .modal-actions, .lk-step ~ .modal-backdrop .modal-actions { grid-auto-flow: row; } /* the sign-out label is long: the buttons stack */
+.lock-screen .modal-actions button, .lk-step ~ .modal-backdrop .modal-actions button { height: auto; padding-block: 12px; line-height: 1.4; }
+.art { display: block; margin: 0 auto; flex: none; }
+.art .halo { fill: var(--accent); fill-opacity: 0.14; }
+.art .body { fill: var(--accent); }
+.art .shade { fill: #fff; fill-opacity: 0.16; }
+.art .shackle { fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.art .hole { fill: #fff; }
+.art .key { fill: none; stroke: color-mix(in srgb, var(--accent) 55%, #fff); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.art .keyedge { fill: none; stroke: var(--bg); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+.art .spark { fill: var(--accent); fill-opacity: 0.5; }
+/* unlocking: the cells are full, a short beat, then it fades and shrinks away over the app (lock.ts waits 340 ms before unmounting) */
+.lock-screen.leaving { pointer-events: none; animation: lock-out 0.22s var(--ease-out) 0.12s forwards; }
+@keyframes lock-out { to { opacity: 0; transform: scale(0.96); } }
+/* locked from the menu: the cover fades and blurs in (the one blurred layer), the pad rises into place */
+.lock-screen.enter-now { animation: lock-in 0.22s var(--ease-out) backwards; }
+@keyframes lock-in { from { background-color: color-mix(in srgb, var(--bg) 40%, transparent); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } to { background-color: var(--bg); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); } }
+.lock-screen.enter-now .art { animation: lock-settle 0.22s var(--ease-out) backwards; }
+.lock-screen.enter-now .pin-title, .lock-screen.enter-now .pin-sub, .lock-screen.enter-now .pin-forgot, .lock-screen.enter-now .pin-cells:not(.shake) { animation: lock-rise 0.1s var(--ease-out) 0.04s backwards; }
+.lock-screen.enter-now .pin-keys { animation: lock-rise 0.1s var(--ease-out) 0.08s backwards; }
+@keyframes lock-settle { from { opacity: 0; transform: translateY(14px) scale(0.9); } }
+/* the chat-list padlock: the padlock lifts and settles as the cover comes in (the icon alone moves, never the button) */
+.lock-now:active svg { animation: lock-snap 0.15s var(--ease-out); }
+@keyframes lock-snap { from { transform: translateY(-2.5px) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .lock-now:active svg { animation: none; } }
+@keyframes lock-rise { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  .lock-screen.leaving { animation: lock-out-fade 0.22s linear 0.12s forwards; }
+  @keyframes lock-out-fade { to { opacity: 0; } }
+  .lock-screen.enter-now { animation-name: lock-in-fade; }
+  @keyframes lock-in-fade { from { opacity: 0; } }
+  .lock-screen.enter-now .art, .lock-screen.enter-now .pin-title, .lock-screen.enter-now .pin-sub, .lock-screen.enter-now .pin-forgot, .lock-screen.enter-now .pin-cells, .lock-screen.enter-now .pin-keys { animation: none; }
+}
+.pinpad { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; text-align: center; --danger: #e53935; }
+.pin-cells { display: flex; gap: 10px; margin: 18px 0 8px; }
+.pin-cell { width: 50px; height: 50px; box-sizing: border-box; border-radius: 13px; border: 2px solid color-mix(in srgb, var(--text) 22%, transparent); display: grid; place-items: center; font-style: normal; font-size: calc(30px * var(--text-scale)); line-height: 1; color: var(--text); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.pin-cell.cur { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.pin-cells.shake { animation: pin-shake 0.35s; }
+.pin-cells.shake .pin-cell { animation: pin-bad 0.35s; }
+@keyframes pin-shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+@keyframes pin-bad { 0%, 90% { border-color: var(--danger); box-shadow: none; color: var(--danger); } }
+@media (prefers-reduced-motion: reduce) { .pin-cells.shake { animation: none; } }
+.pin-sub { display: block; min-height: 1.6em; max-width: 300px; font-size: calc(14px * var(--text-scale)); line-height: 1.6; color: var(--muted); }
+.pin-sub.bad { color: var(--danger); }
+.pin-sub.wait { color: var(--text); font-weight: 600; }
+.pin-keys { --key: 60px; width: 100%; max-width: 380px; padding: 0 16px; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pin-keys button { height: var(--key); border-radius: 16px; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; font: inherit; font-size: calc(27px * var(--text-scale)); font-weight: 500; line-height: 1; color: var(--text);
+  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(14px);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; }
+.pin-keys button svg { width: 28px; height: 28px; }
 .pin-keys button:disabled { opacity: 0.4; cursor: default; }
 .pin-keys .pin-del, .pin-keys .pin-bio { background: transparent; backdrop-filter: none; color: var(--muted); }
 .pin-keys .pin-bio { color: var(--accent); }
 .pin-keys .pin-del:disabled { opacity: 0; } /* nothing to erase: the key steps aside */
-.pin-keys .pin-ok { background: var(--accent); color: #fff; }
+.pinpad .pin-forgot, .pinpad .lock-forgot.pin-forgot { color: var(--accent); font-size: calc(15px * var(--text-scale)); font-weight: 600; margin: 8px 0 12px; min-height: 40px; padding: 0 16px; border-radius: 20px; }
 .lock-forgot { color: var(--muted); font-size: calc(14px * var(--text-scale)); }
-.lock-forget { width: min(380px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 16px; background: var(--panel); text-align: start; }
-.lock-forget p { margin: 0; line-height: 1.6; }
-.pin-title { font-size: calc(18px * var(--text-scale)); }
-.pin-badge { width: 64px; height: 64px; margin-bottom: 6px; display: grid; place-items: center; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.lock-screen .pin-badge { display: none; }
-.sheet:has(> .pinpad) { display: flex; flex-direction: column; }
-.sheet > .pinpad { margin: auto; padding-bottom: 56px; } /* centred in what's left under the header; the padding offsets it so it reads as centred on the screen */
-.sheet .pin-keys button:not(.pin-ok, .pin-del) { background: var(--hover); backdrop-filter: none; }
+.pin-title { font-size: calc(20px * var(--text-scale)); font-weight: 700; }
+.lock-screen .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
 
 /* ---------- photo editor (always dark: colours read true on black) ---------- */
 
@@ -2860,3 +2891,25 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 @media (prefers-reduced-transparency: reduce) { .ti-page > .fw-bar { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .fw-bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(14px * var(--text-scale)); }
 .fw-bar > button.primary { flex: none; }
+
+/* ---------- Settings › App lock pages ---------- */
+.st-sub:has(> .lk-step) { min-height: calc(100% - 38px); display: flex; flex-direction: column; }
+.lk-step { flex: 1; display: flex; flex-direction: column; position: relative; animation: lk-in 0.22s ease-out; --lk-x: 28px;
+  will-change: transform, opacity; } /* keeps its layer after sliding in: dropping it flashed the page on Android */
+:root[dir=rtl] .lk-step { --lk-x: -28px; }
+.lk-step.back { --lk-x: -28px; }
+:root[dir=rtl] .lk-step.back { --lk-x: 28px; }
+@keyframes lk-in { from { opacity: 0; transform: translateX(var(--lk-x)); } }
+@media (prefers-reduced-motion: reduce) { .lk-step { animation-name: lk-fade; } @keyframes lk-fade { from { opacity: 0; } } }
+.lk-step > .pinpad { margin: auto; padding-bottom: 24px; }
+.lk-step .pin-cells { will-change: transform; } /* same for the wrong-PIN shake */
+.lk-step .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
+.lk-intro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 0 32px 24px; }
+.lk-intro p { margin: 0; color: var(--muted); line-height: 1.75; font-size: calc(15px * var(--text-scale)); }
+.lk-pill { width: calc(100% - 40px); margin: 0 20px 8px; min-height: 52px; border-radius: 26px; border: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: calc(16px * var(--text-scale)); }
+.lk-hero { text-align: center; padding: 6px 40px 8px; }
+.lk-hero p { margin: 10px 0 0; color: var(--muted); font-size: calc(13.5px * var(--text-scale)); line-height: 1.65; }
+.lk-step .ti-card { margin-top: 12px; }
+.lk-step .ti-note { padding-inline: 32px; }
+.lk-off { justify-content: center; color: var(--danger, #e53935); font-weight: 600; min-height: 54px; }
+.lk-menu { display: contents; }

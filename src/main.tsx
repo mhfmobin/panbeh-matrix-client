@@ -11,7 +11,7 @@ import { startSearchIndex } from "./searchIndex.ts";
 import { startVoiceTextCleanup } from "./voiceTextStore.ts";
 import { startAutoVoiceText } from "./ui/VoiceText.tsx";
 import { startSendQueue } from "./sendQueue.ts";
-import { isHeadless, isNative, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
+import { isHeadless, isNative, setSecure, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
 import { onNativeCall, startCalls } from "./call.ts";
 import { startBackButton } from "./back.ts";
 import { drainLinks, handleIncomingLink } from "./openTarget.ts";
@@ -35,7 +35,8 @@ import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
 import { Icon } from "./icons.tsx";
 import { LockScreen } from "./ui/Lock.tsx";
-import { useLocked } from "./lock.ts";
+import { lockConf, lockSeq, useLocked, useLockPhase } from "./lock.ts";
+
 import "@fontsource-variable/vazirmatn";
 import "./styles.css";
 import "./ui/ripple.ts";
@@ -46,6 +47,8 @@ screenH();
 startMotionWatch();
 addEventListener("resize", screenH); // rotation
 import logo from "./logo.svg";
+
+void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
 applyPrefs();
 // the website opens offline too (the Android and desktop apps load from their own files)
@@ -201,6 +204,7 @@ function Shell({ started }: { started: boolean }) {
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
   const locked = useLocked();
+  const lockPhase = useLockPhase();
   const railUi = useRailUi(); // the spaces sidebar takes a column of its own
   const open = (id?: string) => { location.hash = id ?? ""; };
 
@@ -227,7 +231,7 @@ function Shell({ started }: { started: boolean }) {
       {started && <><VerificationListener onTrustChange={refreshSecurity} />
       <CallLayer /></>}
     </div>
-    {locked && <LockScreen />}
+    {lockPhase !== "off" && <LockScreen key={lockSeq()} leaving={lockPhase === "leaving"} />}
     </>
   );
 }

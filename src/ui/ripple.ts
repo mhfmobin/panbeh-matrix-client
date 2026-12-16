@@ -4,7 +4,7 @@ import { reducedMotion } from "./useDismiss.ts";
 // The ink grows while the finger is down and fades once it lifts (a quick tap still finishes growing first).
 // Touch waits a moment so a scroll (which cancels the pointer) doesn't flash every row it starts on.
 // Skipped: message bubbles (they double-tap and long-press) and the small buttons that shrink when pressed instead.
-const SKIP = ".reactions button, .emoji-grid button, .gif-grid button, .call-controls button, .pin-keys button, .mv-nav, .note-flip, .emoji-bksp, .note, .lv-tabs button";
+const SKIP = ".reactions button, .emoji-grid button, .gif-grid button, .call-controls button, .mv-nav, .note-flip, .emoji-bksp, .note, .lv-tabs button";
 const TOUCH_DELAY = 80, GROW = 350, FADE = 250;
 
 addEventListener("pointerdown", (e) => {
