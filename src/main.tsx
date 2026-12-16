@@ -35,7 +35,7 @@ import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
 import { Icon } from "./icons.tsx";
 import { LockScreen } from "./ui/Lock.tsx";
-import { lockConf, useLocked, useLockPhase } from "./lock.ts";
+import { lockConf, lockSeq, useLocked, useLockPhase } from "./lock.ts";
 
 import "@fontsource-variable/vazirmatn";
 import "./styles.css";
@@ -231,7 +231,7 @@ function Shell({ started }: { started: boolean }) {
       {started && <><VerificationListener onTrustChange={refreshSecurity} />
       <CallLayer /></>}
     </div>
-    {lockPhase !== "off" && <LockScreen leaving={lockPhase === "leaving"} />}
+    {lockPhase !== "off" && <LockScreen key={lockSeq()} leaving={lockPhase === "leaving"} />}
     </>
   );
 }

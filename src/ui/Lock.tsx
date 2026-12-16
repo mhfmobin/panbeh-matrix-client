@@ -7,7 +7,7 @@ import { logoutAll } from "../matrix.ts";
 import { checkPin, lockConf, lockEntry, removeLock, setLockOpts, setPin, unlock, unlockedByBiometric, useLockConf, waitLeft } from "../lock.ts";
 import { PIN_LENGTHS, lockStepBack, num, pinKey, type LockStep } from "../logic.ts";
 import { Icon } from "../icons.tsx";
-import { Sheet, toast } from "./common.tsx";
+import { toast } from "./common.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import { Item, useMenu } from "./InfoFrame.tsx";
 
@@ -17,7 +17,7 @@ const lenMenuOpen = () => !!document.querySelector(".chat-menu-backdrop:not(.clo
 /** Digits by tap or keyboard into `len` cells; it ends by itself at that length. `art` sits above the title, `forgot` above the keys.
  *  `shake` bumps on a wrong PIN; `extra` sits at the start of the bottom row (the fingerprint key). */
 function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, forgot, onDone }:
-  { title: string; sub?: string; subTone?: "bad" | "wait"; len: number; art?: ReactNode; disabled?: boolean; shake?: number; extra?: ReactNode; forgot?: ReactNode; onDone: (pin: string) => void }) {
+  { title: string; sub?: string; subTone?: "bad" | "wait"; len: number; art: ReactNode; disabled?: boolean; shake?: number; extra?: ReactNode; forgot?: ReactNode; onDone: (pin: string) => void }) {
   const [pin, setPin] = useState("");
   const [calm, setCalm] = useState(0); // the shake count whose 350 ms is over: red cells while it plays, then the cursor is back
   const bad = shake > 0 && calm !== shake;
@@ -46,13 +46,14 @@ function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, for
     },
     onClick: (e: MouseEvent<HTMLButtonElement>) => { if (Date.now() - touched.current > 800) press(k); else e.currentTarget.blur(); },
   });
+  const root = useRef<HTMLDivElement>(null);
   const pressRef = useRef(press);
   pressRef.current = press;
   const offRef = useRef(!!disabled);
   offRef.current = !!disabled;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (offRef.current || (e.target instanceof Element && e.target.closest("input, textarea, .modal")) || lenMenuOpen()) return; // a dialog's or open menu's own keys (Enter on its focused button) are left alone
+      if (offRef.current || root.current?.closest("[inert]") || (e.target instanceof Element && e.target.closest("input, textarea, .modal")) || lenMenuOpen()) return; // a dialog's or open menu's own keys (Enter on its focused button) are left alone
       const k = pinKey(e);
       if (!k) return;
       if (k !== "ok") pressRef.current(k); // Enter does nothing here (the PIN ends itself), but is not left to click a focused key
@@ -62,8 +63,8 @@ function PinPad({ title, sub, subTone, len, art, disabled, shake = 0, extra, for
     return () => removeEventListener("keydown", onKey);
   }, []);
   return (
-    <div className="pinpad">
-      {art ?? <span className="pin-badge"><Icon name="lock" size={28} /></span>}{/* the lock screen shows the logo instead */}
+    <div className="pinpad" ref={root}>
+      {art}
       <b className="pin-title">{title}</b>
       {sub !== undefined && <small className={"pin-sub" + (subTone ? " " + subTone : "")}>{sub}</small>}{/* "" keeps the line, so the cells don't jump when a message appears */}
       {/* ltr: digits are entered left to right, like the number itself */}
@@ -168,11 +169,11 @@ export function LockScreen({ leaving }: { leaving: boolean }) {
 const AFTER: [number, string][] = [[0, t("lock.now")], [1, t("lock.after", { span: t("span.minutes", { count: 1 }) })], [5, t("lock.after", { span: t("span.minutes", { count: 5 }) })], [60, t("lock.after", { span: t("span.hours", { count: 1 }) })]];
 
 /** Settings › App lock: intro, create, repeat, then the options; with a PIN already set, its current PIN comes first. */
-export function LockSettings({ onClose, frame = (title, body) => <Sheet title={title} onClose={onClose}>{body}</Sheet> }:
-  { onClose: () => void; frame?: (title: string, body: ReactNode, o?: { end?: ReactNode; back?: () => void }) => ReactNode }) {
+export function LockSettings({ onClose, frame }:
+  { onClose: () => void; frame: (title: string, body: ReactNode, o?: { end?: ReactNode; back?: () => void }) => ReactNode }) {
   const conf = useLockConf();
   const [step, setStep] = useState<LockStep>(conf ? "verify" : "intro");
-  const [len, setLen] = useState<number>(conf?.len ?? PIN_LENGTHS[0]);
+  const [len, setLen] = useState<number>(() => PIN_LENGTHS.find((n) => n === conf?.len) ?? PIN_LENGTHS[0]) // an old 5–8 digit PIN starts at 4;
   const [first, setFirst] = useState("");
   const [shake, setShake] = useState(0);
   const [wait, rewait] = useWait();
@@ -182,7 +183,7 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
   const goingBack = useRef(false); // the slide direction of the last move: a back arrow / Back press slides the other way
   const stepRef = useRef(step);
   stepRef.current = step;
-  const move = (s: LockStep, back = false) => { goingBack.current = back; setStep(s); }
+  const move = (s: LockStep, back = false) => { goingBack.current = back; if (!back) setShake(0); setStep(s); };
   useEffect(() => { biometricAvailable().then(setBioOk); }, []);
   useEffect(() => pushBack(() => { // one step back inside; at the first page the page's own back runs
     if (lenMenuOpen()) return false; // the PIN-length menu closes first (overlayOpen() would count this page itself, a role=dialog)
@@ -201,10 +202,10 @@ export function LockSettings({ onClose, frame = (title, body) => <Sheet title={t
       <div className="lk-intro"><LockArt kind="closed" size={132} /><p>{t("lock.intro.body")}</p></div>
       <button className="lk-pill" onClick={() => move("create")}>{t("lock.enable")}</button>
     </>}
-    {step === "verify" && conf && <>
-      <PinPad title={t("lock.current")} sub={wait > 0 ? t("lock.wait", { count: wait }) : t("lock.verifySub")} subTone={wait > 0 ? "wait" : undefined} len={conf.len} shake={shake} disabled={wait > 0} art={art("closed")}
+    {step === "verify" && <>
+      {conf && <PinPad title={t("lock.current")} sub={wait > 0 ? t("lock.wait", { count: wait }) : t("lock.verifySub")} subTone={wait > 0 ? "wait" : undefined} len={conf.len} shake={shake} disabled={wait > 0} art={art("closed")}
         forgot={<button className="plain lock-forgot pin-forgot" onClick={() => setForgetting(true)}>{t("lock.forgot")}</button>}
-        onDone={(pin) => void checkPin(pin).then((ok) => { if (ok) move("options"); else { wrong(); rewait(); } })} />
+        onDone={(pin) => void checkPin(pin).then((ok) => { if (ok) move("options"); else { wrong(); rewait(); } })} />}
       {forgetting && <ForgetCard onCancel={() => setForgetting(false)} />}
     </>}
     {step === "create" && <>

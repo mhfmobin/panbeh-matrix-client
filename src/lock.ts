@@ -31,9 +31,12 @@ let entry: "now" | "cold" = "cold";
 let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 const subs = new Set<() => void>();
 const setPhase = (v: Phase) => { phase = v; subs.forEach((f) => f()); };
+// counts each time the cover comes (back) up: the LockScreen's key, so a lock landing while one is still leaving gets a fresh keypad
+let seq = 0;
+export const lockSeq = () => seq;
 const setLocked = (v: boolean) => {
   clearTimeout(leaveTimer);
-  if (v) return setPhase("on");
+  if (v) { if (phase !== "on") seq++; return setPhase("on"); }
   entry = "cold";
   setPhase("leaving");
   leaveTimer = setTimeout(() => setPhase("off"), LEAVE_MS);
@@ -81,7 +84,7 @@ export const unlockedByBiometric = () => { localStorage.removeItem(FAILS); setLo
 /** Sets (or changes) the PIN; other settings stay. */
 export async function setPin(pin: string) {
   const c = lockConf(), salt = crypto.randomUUID();
-  save({ salt, hash: await hashPin(pin, salt, ITER), iter: ITER, len: pin.length, after: c?.after ?? 5, bio: c?.bio ?? false });
+  save({ salt, hash: await hashPin(pin, salt, ITER), iter: ITER, len: pin.length, after: c?.after ?? 5, bio: c?.bio ?? false, secure: c?.secure });
 }
 export const setLockOpts = (p: Partial<Pick<LockConf, "after" | "bio" | "secure">>) => { const c = conf; if (c) save({ ...c, ...p }); if (p.secure !== undefined) void setSecure(p.secure); };
 /** keepLocked: the PIN is forgotten and every account is being signed out; the app stays covered until the reload. */

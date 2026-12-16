@@ -25,7 +25,7 @@
       "روی رایانه، وب و تبلت فضاها در ستونی کنار فهرست گفتگوها با عکس خودشان می‌آیند: با زدن هر فضا فقط گفتگوهای آن نشان داده می‌شود و زبانه‌های خوانده‌نشده، دونفره و گروه بالای فهرست می‌مانند؛ ترتیب فضاها با کشیدن عوض می‌شود، و در تنظیمات › گفتگوها یا با کلیک راست می‌توانید به زبانه‌ها برگردید",
       "پنجره‌های پرسش (تأیید، حذف، نام‌گذاری) ظاهری تازه گرفتند: کارت گرد، دکمه‌های قرصی، و پس‌زمینهٔ تار",
       "قفل برنامه ظاهری تازه گرفت: صفحهٔ معرفی، خانه‌های مربع برای رمز ۴ یا ۶ رقمی، دکمه‌های عددی پهن، و تصویری برای هر گام",
-      "دکمهٔ قفل در نوار بالای فهرست گفتگوها: با زدن آن برنامه بلافاصله قفل می‌شود، با پوششی متحرک و قفلی که بسته می‌شود؛ هنگام باز کردن هم قفل باز می‌شود",
+      "دکمهٔ قفل در نوار بالای فهرست گفتگوها: با زدن آن برنامه بلافاصله قفل می‌شود، با پوششی متحرک که هنگام باز کردن قفل کنار می‌رود",
       "اثر انگشت حالا برای قفل تازه به‌طور پیش‌فرض روشن است (اگر گوشی داشته باشد)",
       "در اندروید، با کلید «نمایش محتوا در برنامه‌های اخیر» می‌توانید محتوای پنبه را از فهرست برنامه‌های اخیر پنهان کنید"
     ],
@@ -54,7 +54,7 @@
       "On computers, the web and tablets, spaces sit in a column of avatars beside the chat list: pick one to see only its chats, with the Unread, DMs and Groups tabs still above the list; drag to reorder, and switch back to tabs in Settings › Chats or with a right-click",
       "Pop-up dialogs (confirm, delete, rename) got a new look: a rounded card, pill buttons, and a blurred backdrop",
       "The app lock has a new look: an intro page, square cells for a 4 or 6 digit PIN, wide number keys, and a picture for each step",
-      "A lock button in the chat list's top bar locks the app right away, with an animated cover and a padlock that closes; unlocking opens it again",
+      "A lock button in the chat list's top bar locks the app right away, with an animated cover that lifts away when you unlock",
       "The fingerprint is now on by default for a new lock (when the phone has one)",
       "On Android, a \"Show content in recent apps\" switch lets you hide Panbeh's content from the recent apps list"
     ]

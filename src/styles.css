@@ -2127,11 +2127,7 @@ img.tint {
 .pinpad .pin-forgot, .pinpad .lock-forgot.pin-forgot { color: var(--accent); font-size: calc(15px * var(--text-scale)); font-weight: 600; margin: 8px 0 12px; min-height: 40px; padding: 0 16px; border-radius: 20px; }
 .lock-forgot { color: var(--muted); font-size: calc(14px * var(--text-scale)); }
 .pin-title { font-size: calc(20px * var(--text-scale)); font-weight: 700; }
-.pin-badge { width: 64px; height: 64px; margin-bottom: 6px; display: grid; place-items: center; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.lock-screen .pin-badge { display: none; }
-.sheet:has(> .pinpad) { display: flex; flex-direction: column; }
-.sheet > .pinpad { margin: auto; padding-bottom: 56px; } /* centred in what's left under the header; the padding offsets it so it reads as centred on the screen */
-.lock-screen .pin-keys button:not(.pin-del, .pin-bio), .sheet .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
+.lock-screen .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
 
 /* ---------- photo editor (always dark: colours read true on black) ---------- */
 
@@ -2817,7 +2813,6 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .lk-step > .pinpad { margin: auto; padding-bottom: 24px; }
 .lk-step .pin-keys button:not(.pin-del, .pin-bio) { background: var(--hover); backdrop-filter: none; }
 .lk-intro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 0 32px 24px; }
-.lk-intro h2 { margin: 12px 0 0; font-size: calc(24px * var(--text-scale)); }
 .lk-intro p { margin: 0; color: var(--muted); line-height: 1.75; font-size: calc(15px * var(--text-scale)); }
 .lk-pill { width: calc(100% - 40px); margin: 0 20px 8px; min-height: 52px; border-radius: 26px; border: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: calc(16px * var(--text-scale)); }
 .lk-hero { text-align: center; padding: 6px 40px 8px; }
