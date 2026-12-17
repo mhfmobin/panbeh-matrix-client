@@ -241,7 +241,7 @@ function Shell({ started }: { started: boolean }) {
         </>} />
       <main ref={mainRef} className="main wallpaper" inert={(!room && !!shown) || (wantOpen && !showFull)}>
         {showFull ? (
-          shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} />
+          shown ? <Room key={shown.roomId + ":" + shareN} room={shown} onBack={() => open()} />
             : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>
         ) : shellRow ? <RoomOpening key={shellRow.id} row={shellRow} shell onBack={() => open()} />
           : <div className="pill center">{t("main.pick")}</div>}

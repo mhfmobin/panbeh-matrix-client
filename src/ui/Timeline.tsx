@@ -131,8 +131,7 @@ export function preloadChat(room: Room, full = 12) {
 
 /** Scrolls to an event, opening the history around it if it isn't loaded; false if it can't be found. */
 export type Jumper = (eventId: string, maxPages?: number) => Promise<boolean>;
-// peek: sliding away after the chat closed (main.tsx): nobody is reading it
-type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObject<Jumper | null>; peek?: boolean };
+type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObject<Jumper | null> };
 
 /** The light placeholder a chat shows while its timeline is loading or waiting for the opening slide to end. */
 export function TimelineSkeleton() {
@@ -143,7 +142,7 @@ export function TimelineSkeleton() {
   );
 }
 
-export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
+export function Timeline({ room, thread, actions, jumpRef }: Props) {
   useTick(room, ROOM_EVENTS);
   useTick(client, EVENT_EVENTS, (e?: MatrixEvent) => e?.getRoomId() === room.roomId);
   useTick(client, CLIENT_EVENTS);
@@ -405,14 +404,14 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   const attentive = useAttentive();
   const lastEv = events.at(-1);
   useEffect(() => {
-    if (peek || !atBottom || !settled || !atLive || !lastEv || lastEv.status || !attentive) return;
+    if (!atBottom || !settled || !atLive || !lastEv || lastEv.status || !attentive) return;
     clearLocalUnread(room, thread?.id); // even when no receipt follows: the server never gets to say zero
     if (lastEv.getSender() === me()) return;
     if (room.hasUserReadEvent(me(), lastEv.getId()!)) return;
     client.sendReadReceipt(lastEv).catch(() => {});
     // fully-read marker (where the divider goes next time) only; the receipt above keeps its thread semantics
     if (!thread) client.setRoomReadMarkers(room.roomId, lastEv.getId()!).catch(() => {});
-  }, [atBottom, settled, atLive, lastEv, room, attentive, peek]);
+  }, [atBottom, settled, atLive, lastEv, room, attentive]);
 
   // jump to an event (pinned messages): page back until it's loaded, then scroll once its row renders
   const [target, setTarget] = useState<string | null>(null);

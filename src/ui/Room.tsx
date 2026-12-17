@@ -1,5 +1,5 @@
 import { rtl, t } from "../i18n.ts";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { reducedMotion } from "./useDismiss.ts";
 import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
@@ -36,7 +36,7 @@ import { IdentityBanner } from "./Verify.tsx";
 import { bumpOpen } from "../searchRecent.ts";
 import { ScheduledView, useScheduled } from "./Scheduled.tsx";
 
-export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; onBack: () => void }) {
+function RoomView({ room, onBack }: { room: SdkRoom; onBack: () => void }) {
   useTick(room, ["Room.myMembership", "Room.name"]);
   const seen = usePresence(isDirect(room) && room.getMyMembership() === KnownMembership.Join ? dmPeer(room) : undefined);
   const status = useSyncStatus();
@@ -370,7 +370,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
           <DropZone onFiles={(f) => (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f])}>
             <SearchCtx.Provider value={mark}>
               <div className={"search-tl" + (scheduled ? " away" : "")} inert={!!search?.list || scheduled}>{/* stays mounted under the list: it keeps its scroll place */}
-                <Timeline room={room} actions={actions} jumpRef={jumper} peek={peek} />
+                <Timeline room={room} actions={actions} jumpRef={jumper} />
               </div>
               {search?.list && <SearchList s={cs} onPick={pickRow} />}
             </SearchCtx.Provider>
@@ -421,6 +421,9 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
     </section>
   );
 }
+
+/** Keeps the chat's render while it slides away: closing only changes the shell around it. */
+export const Room = memo(RoomView, (a, b) => a.room === b.room);
 
 type ThreadProps = { room: SdkRoom; threadId: string; jumpRef: RefObject<Jumper | null>; view: (ev: MatrixEvent) => void; info: (ev: MatrixEvent) => void; reactions: (ev: MatrixEvent) => void; profile: (id: string) => void; forward: (ev: MatrixEvent | MatrixEvent[]) => void };
 function ThreadView({ room, threadId, jumpRef: jumper, view, info, reactions, profile, forward }: ThreadProps) {
