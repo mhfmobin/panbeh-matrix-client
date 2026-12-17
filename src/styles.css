@@ -223,16 +223,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 @media (max-width: 700px) {
   /* minmax(0, …): a plain 1fr would grow to the tab row's full width and push the page off-screen */
-  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .app { --dur-chat: 0.23s; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   /* both panes share the cell and slide like a navigation stack; the hidden one is inert (visibility) once the slide ends */
-  .sidebar, .main { grid-area: 1 / 1; transition: transform var(--dur-slow) var(--ease-out), visibility 0s linear var(--dur-slow), translate var(--dur-slow) var(--ease-out); }
+  .sidebar, .main { grid-area: 1 / 1; transition: transform var(--dur-chat) var(--ease-out), visibility 0s linear var(--dur-chat), translate var(--dur-chat) var(--ease-out); }
   /* the chat comes in from the right and leaves to the right in RTL too (not mirrored) */
   .main { z-index: 1; box-shadow: -6px 0 24px rgba(0, 0, 0, 0.12); }
   .app.room-open .sidebar { transform: translateX(-28%); visibility: hidden; }
   /* the screen underneath fades and dims with a shade over it, not opacity or filter on the screen itself: those made the
      whole screen (frosted bars and all) be drawn apart and blended back in on every frame of the slide.
      ::before: the list fading under an open chat (opacity 0.6 on the page's colour); ::after: dimmed under a settings page */
-  .sidebar::before, .sidebar::after, .main::after { content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none; opacity: 0; transition: opacity var(--dur-slow) var(--ease-out); }
+  .sidebar::before, .sidebar::after, .main::after { content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none; opacity: 0; transition: opacity var(--dur-chat) var(--ease-out); }
   .sidebar::before { background: var(--panel); }
   .sidebar::after, .main::after { background: #000; }
   .app.room-open .sidebar::before { opacity: 0.4; }
