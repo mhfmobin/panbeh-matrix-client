@@ -119,10 +119,29 @@ export function openingWork(room: Room, full: number): (() => Promise<unknown>) 
   return events.filter(shown).length < full ? older : null;
 }
 
+const preloads = new WeakMap<Room, Promise<unknown>>();
+/** Starts the opening chat's first page while its shell slides; the mounted Timeline waits on it instead of paging twice. */
+export function preloadChat(room: Room, full = 12) {
+  const work = openingWork(room, full);
+  if (!work) return;
+  const p = work().catch(() => {});
+  preloads.set(room, p);
+  void p.finally(() => { if (preloads.get(room) === p) preloads.delete(room); });
+}
+
 /** Scrolls to an event, opening the history around it if it isn't loaded; false if it can't be found. */
 export type Jumper = (eventId: string, maxPages?: number) => Promise<boolean>;
-// peek: built off-screen before the chat is open (main.tsx), or sliding away after it closed: nobody is reading it
+// peek: sliding away after the chat closed (main.tsx): nobody is reading it
 type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObject<Jumper | null>; peek?: boolean };
+
+/** The light placeholder a chat shows while its timeline is loading or waiting for the opening slide to end. */
+export function TimelineSkeleton() {
+  return (
+    <div className="timeline-wrap" aria-busy>
+      <div className="skeleton-timeline" aria-hidden>{[62, 38, 74, 50, 30, 66].map((w, i) => <i key={i} className={"skeleton " + (i % 3 === 1 ? "mine" : "")} style={{ width: w + "%" }} />)}</div>
+    </div>
+  );
+}
 
 export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   useTick(room, ROOM_EVENTS);
@@ -259,6 +278,8 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   useEffect(() => {
     if (resume) { // reopen around the saved position
       (async () => {
+        const wait = preloads.get(room); // started while the opening shell slid
+        if (wait) await wait;
         // page the live timeline back to it (it lands reliably there, with the history above already in), plus a page
         // above so none arrives while the list settles; only a spot further back opens as a window
         const live = room.getLiveTimeline();
@@ -280,6 +301,8 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
     }
     if (!opening) return;
     (async () => {
+      const wait = preloads.get(room); // started while the opening shell slid
+      if (wait) await wait;
       const tl = await openWindow(room, opening).catch(() => null);
       if (jumped.current) return setOpened(true);
       const anchor = tl && unreadAnchor(room, chainOf(tl).flatMap((t) => t.getEvents()));
@@ -369,11 +392,14 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   // fill the screen if we have only a handful of messages. Keep paging while pages bring only hidden
   // events (no overflow = startReached never fires again); one try per event count, so a failing request can't loop.
   const triedAt = useRef(-1);
+  const [preloadTick, setPreloadTick] = useState(0);
   useEffect(() => {
     if (!opened || loading || msgs.length >= 20 || triedAt.current === events.length) return; // not while reopening pages itself
+    const wait = preloads.get(room); // started while the opening shell slid: don't page the same history twice
+    if (wait) { let live = true; void wait.then(() => { if (live) setPreloadTick((n) => n + 1); }); return () => { live = false; }; }
     triedAt.current = events.length;
     loadOlder();
-  }, [view.n, events.length, loading, opened]);
+  }, [view.n, events.length, loading, opened, preloadTick]);
 
   // read receipt for the newest event while someone is looking at it (re-checked when they're back)
   const attentive = useAttentive();
@@ -514,11 +540,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
   useEffect(() => { if (!atLive && liveLast?.status && liveLast.getSender() === me()) toBottom(); }, [liveLast]);
   const unread = thread ? 0 : room.getRoomUnreadNotificationCount(NotificationCountType.Total); // threads have their own button
   // Virtuoso mounted with no data stays hidden waiting for its initial "LAST" scroll, so wait for rows
-  if (!rows.length || !opened) return (
-    <div className="timeline-wrap" aria-busy>
-      <div className="skeleton-timeline" aria-hidden>{[62, 38, 74, 50, 30, 66].map((w, i) => <i key={i} className={"skeleton " + (i % 3 === 1 ? "mine" : "")} style={{ width: w + "%" }} />)}</div>
-    </div>
-  );
+  if (!rows.length || !opened) return <TimelineSkeleton />;
   const divider = rows.findIndex((r) => r.type === "unread"); // read only on mount: open at the divider
   const opensAt = view.at ? rows.findIndex((r) => rowEvents(r).some((x) => byId.get(x)?.getId() === view.at)) : -1;
 

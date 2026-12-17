@@ -11,7 +11,7 @@ import { clock, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from
 import { geoClick, isNative } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
-import { Timeline, type Jumper } from "./Timeline.tsx";
+import { Timeline, TimelineSkeleton, type Jumper } from "./Timeline.tsx";
 import { PinnedBar } from "./Pinned.tsx";
 import { ThreadHead, ThreadList, ThreadQuote } from "./Threads.tsx";
 import { NowPlaying } from "./Voice.tsx";
@@ -469,8 +469,9 @@ async function join(room: SdkRoom) {
 }
 
 /** A chat tapped before the client has loaded it (the list drawn from last time): its screen opens at once, named and
- *  pictured from the saved list, and the chat itself takes over as soon as it's loaded. */
-export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void }) {
+ *  pictured from the saved list, and the chat itself takes over as soon as it's loaded. `shell` is the two-frame
+ *  stand-in the opening slide carries before the full Room mounts. */
+export function RoomOpening({ row, onBack, shell = false }: { row: SnapRow; onBack: () => void; shell?: boolean }) {
   const status = useSyncStatus();
   // usable before the client is ready: what's typed becomes the chat's draft, a send waits in the outbox and goes out
   // with it once the first sync is in (the chat itself takes over then, with these as its own sending messages)
@@ -491,10 +492,10 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
           <div className="room-head-info">
             <Avatar mxc={row.avatar} name={row.name} id={row.id} size={40} />
-            <div className="room-head-text"><HeadName name={row.name} /><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
+            <div className="room-head-text"><HeadName name={row.name} />{shell ? <span /> : <span className="typing"><SyncLabel status={status ?? "updating"} /></span>}</div>
           </div>
         </header></div>
-        <div className="room-opening">
+        {shell ? <TimelineSkeleton /> : <div className="room-opening">
           <span className="spinner" />
           {sent.length > 0 && <div className="opening-sent">{sent.map((body, i) => (
             <div key={i} className="msg mine first last"><div className="msg-col"><div className="bubble" dir="auto">
@@ -502,7 +503,7 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
               <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}><span className="tick"><Icon name="clock" size={13} /></span></span>
             </div></div></div>
           ))}</div>}
-        </div>
+        </div>}
         {!row.invite && <div className="composer"><div className="composer-row">
           <button className={"send-btn" + (text.trim() ? " ready" : "")} onClick={send} onMouseDown={(e) => e.preventDefault()} disabled={!text.trim()} aria-label={t("composer.send")}><Icon name="send" /></button>
           <div className="composer-field">

@@ -238,6 +238,9 @@ button:disabled { opacity: 0.6; cursor: default; }
   .app.room-open .sidebar::before { opacity: 0.4; }
   .app:not(.room-open) .main { transform: translateX(100%); visibility: hidden; }
   .app:not(.room-open) .sidebar, .app.room-open .main { transition-delay: 0s; visibility: visible; }
+  /* the incoming shell is painted off-screen before it slides (like .ti-page); the layer is kept while the chat is open */
+  .app.preparing .main { transform: translateX(100%); visibility: visible; transition: none; pointer-events: none; }
+  .app.sliding .sidebar, .app.sliding .main { will-change: transform; }
 }
 
 /* ---------- spaces sidebar (SpacesRail.tsx) ----------

@@ -3,7 +3,7 @@ import "./polyfills.ts"; // before anything that loads matrix-js-sdk
 import { langChosen, t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ClientEvent } from "matrix-js-sdk";
+import { ClientEvent, KnownMembership, type Room as SdkRoom } from "matrix-js-sdk";
 import { cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
 import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
@@ -23,8 +23,10 @@ import { startWarm } from "./warm.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
 import { Sidebar } from "./ui/Sidebar.tsx";
 import { useRailUi } from "./layoutPref.ts";
-import { loadSnapshot } from "./listSnapshot.ts";
+import { loadSnapshot, snapRow, type SnapRow } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
+import { preloadChat } from "./ui/Timeline.tsx";
+import { reducedMotion } from "./ui/useDismiss.ts";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -95,6 +97,15 @@ function App() {
   return <Shell started={phase === "ready"} />;
 }
 
+/** A saved row for a chat's opening shell, or a minimal one if the list hasn't saved this chat yet. */
+function rowFor(room: SdkRoom): SnapRow {
+  return snapRow(client.getUserId()!, room.roomId) ?? {
+    id: room.roomId, name: room.name, avatar: room.getMxcAvatarUrl() ?? undefined, ts: 0,
+    invite: room.getMyMembership() === KnownMembership.Invite, pinned: false, mention: false,
+    isDM: false, unread: 0, spaces: [], preview: "",
+  };
+}
+
 /** The app. Before the client has started (started false) it shows the saved list, already the real one: the same
  *  components that show the live list, so nothing is drawn again when it's ready. What needs the client waits. */
 function Shell({ started }: { started: boolean }) {
@@ -153,23 +164,6 @@ function Shell({ started }: { started: boolean }) {
     return r && ["join", "invite"].includes(r.getMyMembership()) && !(r.isSpaceRoom() && r.getMyMembership() === "join") ? r : null;
   };
   const room = usable(roomId);
-  // phones: a finger down on a chat starts building it off-screen, so the time until the tap lands (~0.1s) is already
-  // spent on it. Dropped when the finger scrolls instead (pointercancel) or holds for the menu; it sends no read receipt.
-  const [peek, setPeek] = useState<string | null>(null);
-  useEffect(() => {
-    let t = 0;
-    const down = (e: PointerEvent) => {
-      const id = (e.target as Element).closest?.<HTMLElement>(".sidebar .room-item")?.dataset.room;
-      if (!id || !matchMedia("(max-width: 700px)").matches) return;
-      setPeek(id);
-      clearTimeout(t);
-      t = window.setTimeout(() => setPeek(null), 450); // a long press (500ms) is the menu, not an open
-    };
-    const cancel = () => { clearTimeout(t); setPeek(null); };
-    addEventListener("pointerdown", down, true);
-    addEventListener("pointercancel", cancel, true);
-    return () => { cancel(); removeEventListener("pointerdown", down, true); removeEventListener("pointercancel", cancel, true); };
-  }, []);
   // phones slide the chat away on back: it stays mounted, in that same render (an effect would first show the
   // placeholder for a frame and then mount the chat again, which was the flash), until the slide ends
   const lastRoom = useRef(room);
@@ -181,28 +175,51 @@ function Shell({ started }: { started: boolean }) {
     return () => clearTimeout(t);
   }, [room]);
   const phone = matchMedia("(max-width: 700px)").matches;
-  const shown = room ?? (phone ? usable(peek) ?? lastRoom.current : null);
-  // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
-  // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
-  const [built, setBuilt] = useState(false);
-  useEffect(() => {
-    if (!room) { setBuilt(false); return; }
-    const t0 = performance.now();
-    let id = 0, seen = false;
-    const next = () => { id = requestAnimationFrame(() => {
-      if (seen || performance.now() - t0 > 400) { setBuilt(true); return; }
-      // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
-      // timeline at all (an invite): nothing to wait for.
-      const list = document.querySelector<HTMLElement>('.main [data-testid="virtuoso-item-list"]');
-      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 : !document.querySelector(".main .timeline-wrap");
-      next();
-    }); };
-    next();
-    return () => cancelAnimationFrame(id);
-  }, [!room]);
-  const slideIn = !!room && (built || !phone);
+  const reduce = reducedMotion();
+  const shown = room ?? (phone ? lastRoom.current : null);
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
+  const wantOpen = !!(room || opening);
+  // phones: start the first page's network/decrypt while the shell slides; the Timeline waits on it when it mounts
+  useEffect(() => { if (phone && room) preloadChat(room); }, [phone, room]);
+  // Phones: the light shell is parked off-screen for two frames so its layer is painted before the slide starts; the
+  // full Room (timeline and its loading work) mounts once the slide ends. The transition itself stays the CSS one.
+  const [stage, setStage] = useState<"closed" | "preparing" | "open">("closed");
+  const [slideDone, setSlideDone] = useState(false);
+  const slideStarted = useRef(false);
+  useEffect(() => {
+    if (!wantOpen) { setStage("closed"); setSlideDone(false); slideStarted.current = false; return; }
+    if (!phone || reduce) { setStage("open"); setSlideDone(true); slideStarted.current = false; return; }
+    setSlideDone(false);
+    setStage((s) => (s === "closed" ? "preparing" : s));
+    slideStarted.current = false;
+    const root = document.documentElement;
+    root.classList.add("moving");
+    let a = 0, b = 0;
+    a = requestAnimationFrame(() => { b = requestAnimationFrame(() => { slideStarted.current = true; setStage("open"); }); });
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); if (!slideStarted.current) root.classList.remove("moving"); };
+  }, [wantOpen, phone, reduce]);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => { // the slide is over: the full Room may take over from its shell
+    const el = mainRef.current;
+    if (!el || !phone || reduce) return;
+    const end = (e: TransitionEvent) => { if (e.target === el && e.propertyName === "transform") setSlideDone(true); };
+    el.addEventListener("transitionend", end);
+    return () => el.removeEventListener("transitionend", end);
+  }, [phone, reduce]);
+  useEffect(() => { // fallback if no transitionend arrives (skipped transition)
+    if (!phone || reduce || !wantOpen || stage !== "open" || slideDone) return;
+    const t = setTimeout(() => {
+      document.documentElement.classList.remove("moving"); // no transitionrun came to let motion.ts clear it
+      setSlideDone(true);
+    }, 450);
+    return () => clearTimeout(t);
+  }, [phone, reduce, wantOpen, stage, slideDone]);
+  const closing = !wantOpen && !!shown && shown === lastRoom.current;
+  const sliding = phone && !reduce && (wantOpen || closing); // keeps each screen's own layer through the slide
+  // phones: the slide carries the light shell; the full Room mounts once it has landed (desktop mounts at once)
+  const showFull = !wantOpen || !phone || reduce || (stage === "open" && slideDone);
+  const shellRow = showFull ? undefined : opening ?? (shown ? rowFor(shown) : undefined);
   const locked = useLocked();
   const lockPhase = useLockPhase();
   const railUi = useRailUi(); // the spaces sidebar takes a column of its own
@@ -210,7 +227,7 @@ function Shell({ started }: { started: boolean }) {
 
   return (
     <>
-    <div className={"app" + (slideIn || opening ? " room-open" : "") + (railUi ? " with-rail" : "")} inert={locked}>
+    <div className={"app" + (wantOpen && (stage === "open" || reduce) ? " room-open" : "") + (wantOpen && stage === "preparing" ? " preparing" : "") + (sliding ? " sliding" : "") + (railUi ? " with-rail" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
@@ -222,9 +239,12 @@ function Shell({ started }: { started: boolean }) {
           {!room && started && <NowPlaying />}
           {!room && started && <CallBar />}
         </>} />
-      <main className="main wallpaper" inert={!room && !!shown}>
-        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} />
-          : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
+      <main ref={mainRef} className="main wallpaper" inert={(!room && !!shown) || (wantOpen && !showFull)}>
+        {showFull ? (
+          shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} />
+            : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>
+        ) : shellRow ? <RoomOpening key={shellRow.id} row={shellRow} shell onBack={() => open()} />
+          : <div className="pill center">{t("main.pick")}</div>}
       </main>
       {share && started && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
       {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
