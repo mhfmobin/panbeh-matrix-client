@@ -127,7 +127,7 @@ async function work(ev: MatrixEvent, { auto, lang: forced }: Mode, signal: Abort
     : await transcribe(pcm, "fa,en", lang === "en" ? "en" : "fa", true, { onText, signal });
   if (signal.aborted) throw new Error("cancelled");
   const words = timedWords(r.words, r.text), src = srcOf(ev);
-  set(id, { busy: false, text: r.text, partial: "", open: true, full: false, words, src });
+  set(id, { busy: false, text: r.text, partial: "", open: true, words, src }); // "more" pressed meanwhile stays pressed
   const root = ev.threadRootId;
   void saveVoiceText({ id, roomId: ev.getRoomId()!, ts: ev.getTs(), sender: ev.getSender()!, ...(root && root !== id && { root }),
     text: r.text, lang: r.lang, ...(auto && { auto }), ...(words && { words }), ...(src && { src }) });
@@ -398,18 +398,39 @@ function useTermMarks(ref: RefObject<HTMLParagraphElement | null>, text: string 
   }, [ref, text, term, words]);
 }
 
+const FOLD_LINES = 4; // as .voice-text.folded's max-height
 /** The text under the player: folded to a few lines when long, with "more" to unfold it, and a mark that it's machine-made.
  *  With its words' times, it follows the message as it plays, and a tap on a word plays from there. */
 function TextBody({ id, e, ev, term }: { id: string; e: Entry; ev: MatrixEvent; term: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
-  const fold = !e.busy && !e.full;
+  const fold = !e.full; // folded while it's being worked out too: "more" shows as soon as it's four lines long
   const words = !e.busy && fits(e.words, e.text) && e.src === srcOf(ev) ? e.words : null;
   const spans = useMemo(() => words && <Words words={words} />, [words]); // the same element: not drawn again on every change
+  const grown = useRef(false);
+  // The height follows the text smoothly as words come and as "more" unfolds it: from where it is now to where it
+  // ends up (four lines at most while folded), also when that changes midway.
   useLayoutEffect(() => {
     const el = ref.current;
-    setLong(!!el && fold && el.scrollHeight > el.clientHeight + 1);
-  }, [e.text, fold]);
+    if (!el) return;
+    const from = el.offsetHeight, cs = getComputedStyle(el);
+    el.style.transition = "none";
+    el.style.height = "";
+    const cap = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4) * FOLD_LINES, natural = el.scrollHeight;
+    setLong(fold && natural > cap + 1);
+    const to = fold ? Math.min(natural, cap) : natural;
+    const go = grown.current && Math.abs(from - to) > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    grown.current = true;
+    if (!go) return;
+    el.style.overflow = "hidden";
+    el.style.height = from + "px";
+    void el.offsetHeight;
+    el.style.transition = "height .22s ease";
+    el.style.height = to + "px";
+    const done = () => { el.style.transition = el.style.height = el.style.overflow = ""; };
+    el.addEventListener("transitionend", done, { once: true });
+    return () => el.removeEventListener("transitionend", done);
+  }, [e.text, e.partial, fold]);
   useFollowAlong(ref, id, e.open ? words : null); // hidden: nothing to light
   useTermMarks(ref, e.busy ? null : e.text, term, spans);
   const onClick = (x: MouseEvent<HTMLParagraphElement>) => {

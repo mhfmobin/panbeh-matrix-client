@@ -94,17 +94,22 @@ static double mono_clock(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
-// From here on, every call for this session must come from the thread that made it.
-JNIEXPORT jlong JNICALL CLASS(nativeSessionNew)(JNIEnv *env, jclass cls, jlong m, jstring langs, jstring startLang) {
-    (void)cls;
-    tinyasr_models *models = (tinyasr_models *)(intptr_t)m;
-    if (!models) return 0;
+// Pins the calling thread to the big cores and gives the engine that many threads (for a session or a file).
+static void use_big_cores(tinyasr_models *models) {
     int big = pin_to_big_cores();
     if (big <= 0) {
         long cores = sysconf(_SC_NPROCESSORS_ONLN);
         big = cores >= 4 ? 4 : cores > 0 ? (int)cores : 1;
     }
     tinyasr_set_threads(models, (uint32_t)big);
+}
+
+// From here on, every call for this session must come from the thread that made it.
+JNIEXPORT jlong JNICALL CLASS(nativeSessionNew)(JNIEnv *env, jclass cls, jlong m, jstring langs, jstring startLang) {
+    (void)cls;
+    tinyasr_models *models = (tinyasr_models *)(intptr_t)m;
+    if (!models) return 0;
+    use_big_cores(models);
     const char *l = langs ? (*env)->GetStringUTFChars(env, langs, NULL) : NULL;
     const char *s = startLang ? (*env)->GetStringUTFChars(env, startLang, NULL) : NULL;
     tinyasr_session *ses = tinyasr_session_new(models, l, s, mono_clock, 0, 0);
@@ -148,6 +153,41 @@ JNIEXPORT jbyteArray JNICALL CLASS(nativeSessionFinish)(JNIEnv *env, jclass cls,
 JNIEXPORT void JNICALL CLASS(nativeSessionFree)(JNIEnv *env, jclass cls, jlong s) {
     (void)env; (void)cls;
     tinyasr_session_free((tinyasr_session *)(intptr_t)s);
+}
+
+// ---------- a whole recording (tinyasr_file): only the full-context pass, much faster than streaming it ----------
+// Like a session, a file must be used from the thread that made it.
+
+// pcm: the first n samples (mono 16-bit, 16 kHz). tinyasr copies them. beam 0: its default.
+JNIEXPORT jlong JNICALL CLASS(nativeFileNew)(JNIEnv *env, jclass cls, jlong m, jshortArray pcm, jint n, jstring langs) {
+    (void)cls;
+    tinyasr_models *models = (tinyasr_models *)(intptr_t)m;
+    if (!models || n <= 0) return 0;
+    jint len = (*env)->GetArrayLength(env, pcm);
+    if (n > len) n = len;
+    float *f = malloc(sizeof(float) * (size_t)n);
+    if (!f) return 0;
+    jshort *in = (*env)->GetShortArrayElements(env, pcm, NULL);
+    if (!in) { free(f); return 0; }
+    for (jint i = 0; i < n; i++) f[i] = (float)in[i] / 32768.0f;
+    (*env)->ReleaseShortArrayElements(env, pcm, in, JNI_ABORT);
+    use_big_cores(models);
+    const char *l = langs ? (*env)->GetStringUTFChars(env, langs, NULL) : NULL;
+    tinyasr_file *file = tinyasr_file_new(models, f, (size_t)n, l, 0);
+    if (l) (*env)->ReleaseStringUTFChars(env, langs, l);
+    free(f);
+    return (jlong)(intptr_t)file;
+}
+
+// The next piece's final words, a JSON array of {"text","start","end"}; NULL at the end.
+JNIEXPORT jbyteArray JNICALL CLASS(nativeFileNext)(JNIEnv *env, jclass cls, jlong f) {
+    (void)cls;
+    return json_bytes(env, tinyasr_file_next((tinyasr_file *)(intptr_t)f));
+}
+
+JNIEXPORT void JNICALL CLASS(nativeFileFree)(JNIEnv *env, jclass cls, jlong f) {
+    (void)env; (void)cls;
+    tinyasr_file_free((tinyasr_file *)(intptr_t)f);
 }
 
 // ---------- tinylid: which language is being spoken ----------

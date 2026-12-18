@@ -116,7 +116,6 @@ let withLid = false; // ...language detection among them
 let idle: ReturnType<typeof setTimeout> | undefined;
 /** Unloads the model (~100 MB of memory) after this long without voice typing. */
 const IDLE_MS = 2 * 60_000;
-const CHUNK = 1600; // 100 ms at 16 kHz
 let mic: { stream: MediaStream; ctx: AudioContext } | null = null;
 let listening = false;
 let opening = false; // a start() under way, until it's listening or has failed
@@ -239,7 +238,7 @@ export const webSpeech: SpeechEngine = {
       try {
         await new Promise<void>((ok, fail) => {
           starting = { ok, fail };
-          send({ type: "start", langs, startLang, detect: lid });
+          send({ type: "start", langs, startLang, detect: lid, file: !!file });
         });
       } catch (e) {
         listening = false;
@@ -253,11 +252,7 @@ export const webSpeech: SpeechEngine = {
   async feed({ pcm }) {
     if (!listening || !fromFile || starting) throw new Error("not recording");
     const x = base64ToFloat32(pcm);
-    // in the microphone's 100 ms steps: language detection looks again after each one
-    for (let i = 0; i < x.length; i += CHUNK) {
-      const part = x.slice(i, i + CHUNK);
-      send({ type: "audio", x: part }, [part.buffer]);
-    }
+    send({ type: "audio", x }, [x.buffer]); // all at once: a file is recognized after the last of it (speechCore.ts FileRecording)
   },
   async setLanguage({ lang }) { if (listening) send({ type: "lang", lang }); },
   async stop() {

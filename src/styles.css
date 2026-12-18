@@ -1263,11 +1263,14 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .msg.mine .voice-note { color: var(--out-meta); }
 .voice-note::after { content: ""; flex: none; width: calc(52px * var(--text-scale)); } /* the time's room, as .msg-text's */
 .msg.mine .voice-note::after { width: calc(70px * var(--text-scale)); }
-.voice-partial { opacity: .55; } /* still being worked out: can change */
+.voice-partial { opacity: .55; animation: voice-in .3s ease; } /* still being worked out: can change */
 .voice-made { display: inline-flex; vertical-align: -2px; margin-inline-end: 5px; opacity: .55; } /* made by this device from the sound, not typed */
-.voice-text.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; } /* a long one: four lines, then "more" */
+.voice-text.folded { max-height: 4lh; overflow: hidden; } /* a long one: four lines, then "more" (VoiceText.tsx animates the height) */
 .voice-more { display: block; margin-top: 2px; padding: 0 0 1px; border: 0; background: none; font: inherit; font-size: calc(14px * var(--text-scale)); font-weight: 500; color: var(--accent); cursor: pointer; }
 .msg.mine .voice-more { color: var(--out-ink); }
+.voice-more { animation: voice-in .25s ease; }
+@keyframes voice-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .voice-more, .voice-partial { animation: none; } }
 .voice-more::after { content: ""; display: inline-block; width: calc(52px * var(--text-scale)); } /* the time's room, as .msg-text's */
 .msg.mine .voice-more::after { width: calc(70px * var(--text-scale)); }
 .voice-text:has(+ .voice-more)::after { display: none; } /* the time sits by "more" then */

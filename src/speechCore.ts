@@ -63,6 +63,19 @@ export class Asr extends Wasm {
   }
   finish(ses: number) { return this.str(this.x.tinyasr_session_finish(ses)) || "[]"; }
   free(ses: number) { this.x.tinyasr_session_free(ses); }
+  /** A whole recording in one language (tinyasr_file: only the full-context pass, no streaming); beam 1 as above. */
+  file(pcm: Float32Array, lang: string) {
+    const l = this.cstr(lang), p = this.x.tinyasr_alloc(pcm.length * 4);
+    new Float32Array(this.x.memory.buffer, p, pcm.length).set(pcm);
+    const f = this.x.tinyasr_file_new(this.models, p, pcm.length, l[0], 1); // copies the audio
+    this.x.tinyasr_dealloc(p, pcm.length * 4);
+    this.x.tinyasr_dealloc(...l);
+    if (!f) throw new Error("can't start recognizing");
+    return f;
+  }
+  /** The next piece's final words (a JSON array of {text, start, end}), or null at the end. */
+  fileNext(f: number) { const p = this.x.tinyasr_file_next(f); return p ? this.str(p) : null; }
+  fileFree(f: number) { this.x.tinyasr_file_free(f); }
 }
 
 /** tinylid: the spoken language's probabilities. */
@@ -267,4 +280,49 @@ export class Recording {
 
 function add(out: unknown[], json: string) {
   try { out.push(...JSON.parse(json)); } catch { /* not JSON: nothing */ }
+}
+
+/** A voice message's audio, recognized as one file (much faster than streaming it through a session): push() its 16 kHz
+ *  audio, then events() once it's all there. Language detection hears the first 10 s of speech once, before recognizing
+ *  (at the last check's bar, 0.6; else it stays in startLang), so nothing is recognized twice. */
+export class FileRecording {
+  private parts: Float32Array[] = [];
+  private detect: boolean;
+  private asr: Asr;
+  private lid: Lid | null;
+  private langs: string;
+  private startLang: string;
+  constructor(asr: Asr, lid: Lid | null, langs: string, startLang: string, detect: boolean) {
+    this.asr = asr;
+    this.lid = lid;
+    this.langs = langs;
+    this.startLang = startLang;
+    this.detect = detect && !!lid && langs.includes(",");
+  }
+  /** The first events: whether detection is listening. */
+  begin() { return JSON.stringify(this.detect ? [DETECTING_ON] : []); }
+  setLanguage() {}
+  /** Keeps the audio; no events yet (""). */
+  push(x: Float32Array) { this.parts.push(x); return ""; }
+  /** The events, a JSON array each: "detected", then "commit"s, a piece of the file at a time. */
+  *events(): Generator<string> {
+    let n = 0;
+    for (const p of this.parts) n += p.length;
+    const pcm = new Float32Array(n);
+    for (let i = 0, o = 0; i < this.parts.length; o += this.parts[i++].length) pcm.set(this.parts[i], o);
+    this.parts = [];
+    let lang = this.startLang;
+    if (this.detect) {
+      const sp = speechOnly(pcm), len = Math.min(sp.length, RATE * 10);
+      const v = len >= RATE / 2 ? verdict(this.langs.split(","), this.lid!.probs(sp.subarray(0, len), this.langs)) : null;
+      if (v && v.p >= 0.6) lang = v.lang;
+      yield JSON.stringify([{ type: "detected", lang }]); // also ends "detecting"
+    }
+    if (!n) return;
+    const f = this.asr.file(pcm, lang);
+    try {
+      for (let w; (w = this.asr.fileNext(f)) !== null;) if (w.length > 2) yield `[{"type":"commit","words":${w}}]`;
+    } finally { this.asr.fileFree(f); }
+  }
+  free() {}
 }
