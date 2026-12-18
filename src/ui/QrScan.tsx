@@ -1,6 +1,8 @@
 import { t } from "../i18n.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCall } from "../call.ts";
 import { Icon } from "../icons.tsx";
+import { useLocked } from "../lock.ts";
 import { repeatGate } from "../scan.ts";
 import { FramePage, FrameStack } from "./InfoFrame.tsx";
 import { useDismiss } from "./useDismiss.ts";
@@ -15,6 +17,9 @@ export function QrScan({ hint, noCamera, fallback, paused, handoff, closing: lea
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   const [visible, setVisible] = useState(!document.hidden);
+  const locked = useLocked(), { active, incoming } = useCall();
+  // nobody is looking at it: in the background, under the app lock, or under a ringing or open call (which may want the camera)
+  const on = visible && !locked && !(active ? !active.min : incoming);
   const [torch, setTorch] = useState<{ track: MediaStreamTrack; on: boolean } | null>(null); // null = this camera has none
   const [dismissed, close] = useDismiss(onClose, 300);
   const closing = dismissed || !!leaving;
@@ -28,7 +33,7 @@ export function QrScan({ hint, noCamera, fallback, paused, handoff, closing: lea
     return () => document.removeEventListener("visibilitychange", f);
   }, []);
   useEffect(() => {
-    if (!visible) return; // in the background the camera is off; it starts again on return
+    if (!on) return;
     let live = true, timer = 0, stream: MediaStream | undefined;
     const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     const stop = () => stream?.getTracks().forEach((t) => t.stop());
@@ -45,7 +50,9 @@ export function QrScan({ hint, noCamera, fallback, paused, handoff, closing: lea
       if ((track.getCapabilities?.() as { torch?: boolean } | undefined)?.torch) setTorch({ track, on: false });
       v.srcObject = stream;
       await v.play().catch(() => {});
-      const jsQR = (await import("jsqr")).default;
+      const jsQR = (await import("jsqr").catch(() => null))?.default;
+      if (!live) return;
+      if (!jsQR) { stop(); setTorch(null); return setFailed(true); } // offline or just updated: a picture that never reads is worse
       // a timer, not requestAnimationFrame: a few frames a second is plenty, and it keeps the CPU calm
       const scan = () => {
         if (!live) return;
@@ -66,7 +73,7 @@ export function QrScan({ hint, noCamera, fallback, paused, handoff, closing: lea
       scan();
     })();
     return () => { live = false; clearTimeout(timer); stop(); setTorch(null); };
-  }, [visible]);
+  }, [on]);
 
   const flash = () => torch && torch.track.applyConstraints({ advanced: [{ torch: !torch.on } as MediaTrackConstraintSet] })
     .then(() => setTorch({ ...torch, on: !torch.on }), () => setTorch(null));

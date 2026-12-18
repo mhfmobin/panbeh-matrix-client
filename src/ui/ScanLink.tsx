@@ -8,6 +8,7 @@ import { alertDialog } from "./dialog.tsx";
 import { BottomSheet } from "./InfoFrame.tsx";
 import { QrScan } from "./QrScan.tsx";
 import { requestJump } from "./Search.tsx";
+import { useVerifying } from "./Verify.tsx";
 
 /** Closes the page that asked for the scanner and shows the chat (a space is a folder, not a chat). */
 type OnOpen = (roomId: string, space: boolean) => void;
@@ -20,7 +21,9 @@ export const openScanner = (onOpen: OnOpen) => setCurrent(onOpen);
 const useCurrent = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => current);
 
 export function ScanLayer() {
-  return useCurrent() && <ScanLink />;
+  const verifying = useVerifying();
+  useEffect(() => { if (verifying) setCurrent(null); }, [verifying]); // it has a scanner of its own, which must be the only one
+  return useCurrent() && !verifying && <ScanLink />;
 }
 
 function ScanLink() {
@@ -30,10 +33,11 @@ function ScanLink() {
   const [leaving, setLeaving] = useState<"chat" | "space" | null>(null);
 
   const open = (to: Target, id: string, isSpace = !!client.getRoom(id)?.isSpaceRoom()) => {
+    if (!current) return; // closed meanwhile
     setFound(null);
     setLeaving(isSpace ? "space" : "chat");
     setTimeout(() => setCurrent(null), 300); // the slide-out, or the chat sliding in over the scanner
-    current?.(id, isSpace);
+    current(id, isSpace);
     if (to.eventId) requestJump(id, to.eventId);
   };
   const onCode = (_: Uint8ClampedArray, text: string) => {

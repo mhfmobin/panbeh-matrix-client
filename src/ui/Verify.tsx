@@ -20,6 +20,8 @@ let current: VerificationRequest | null = null;
 const subs = new Set<() => void>();
 export const showVerification = (r: VerificationRequest | null) => { current = r; subs.forEach((f) => f()); };
 const useCurrent = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => current);
+/** Whether a verification is on screen. */
+export const useVerifying = () => !!useCurrent();
 const finished = (r: VerificationRequest) => r.phase === VerificationPhase.Done || r.phase === VerificationPhase.Cancelled;
 
 /** Shows incoming verification requests; `onTrustChange` re-checks the recovery banner (secrets arrive by gossip after self-verification). */

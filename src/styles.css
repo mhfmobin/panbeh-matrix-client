@@ -2669,7 +2669,7 @@ img.tint {
 .ti-stack.scan { inset: 0; width: auto; box-shadow: none; }
 .scan .ti-page { background: #000; color: #fff; }
 .scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.scan-aim { --aim: min(264px, 70vw, 50vh); position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+.scan-aim { --aim: min(264px, 70vw, 50vh); --up: 0px; position: absolute; inset: 0 0 calc(var(--up) * 2); display: grid; place-items: center; pointer-events: none; }
 .scan-aim > span { position: relative; width: var(--aim); height: var(--aim); border-radius: 28px; box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.58); }
 .scan-aim i { position: absolute; width: 38px; height: 38px; border: 0 solid #fff; }
 .scan-aim i:nth-child(1) { top: -2px; left: -2px; border-width: 5px 0 0 5px; border-top-left-radius: 28px; }
@@ -2682,7 +2682,14 @@ img.tint {
 .scan .ti-bar::before, .scan .ti-bar::after { display: none; }
 .scan-flash { position: absolute; inset-inline: 0; bottom: calc(56px + env(safe-area-inset-bottom)); width: 58px; height: 58px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.22); }
 .scan-flash.on { background: #fff; color: #111; }
-@media (max-height: 560px) { .scan-flash { inset-inline: auto 24px; bottom: calc(50% - 29px); } } /* a phone on its side: beside the frame */
+@media (max-height: 760px) and (orientation: portrait) { /* a small phone: everything moves up and the flashlight down */
+  .scan-aim { --up: 44px; }
+  .scan-flash { bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 560px) and (orientation: landscape) { /* a phone on its side: the hint and the flashlight go beside the frame */
+  .scan-aim p { top: auto; inset-inline-start: 20px; max-width: calc(50% - var(--aim) / 2 - 40px); }
+  .scan-flash { inset-inline: auto 24px; bottom: calc(50% - 29px); }
+}
 .scan-none { margin: auto; display: grid; justify-items: center; gap: 16px; padding: 72px 28px 28px; text-align: center; overflow-y: auto; }
 .scan-none > span { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.12); }
 .scan-none p { margin: 0; max-width: 300px; font-size: calc(15px * var(--text-scale)); line-height: 1.75; }
