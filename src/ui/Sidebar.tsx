@@ -601,7 +601,13 @@ function useTopHeight() {
     const el = top.current, side = el?.parentElement;
     if (!el || !side) return;
     // not while typing: the search unfolds over a moment, and the list's top gap would shrink and grow back with it
-    const set = () => { if (!side.classList.contains("typing")) side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - side.getBoundingClientRect().top) + "px"); };
+    // The bar slides up while searching (a transform): leaving the search the banner's resize fires mid-slide, and the
+    // rect would carry the slide's offset (56px short, kept until the next resize). Measure the layout box, without it.
+    const set = () => {
+      if (side.classList.contains("typing")) return;
+      const slid = new DOMMatrix(getComputedStyle(el).transform).m42;
+      side.style.setProperty("--top-h", (el.getBoundingClientRect().bottom - slid - side.getBoundingClientRect().top) + "px");
+    };
     // searching, the bar slides away: the list keeps the room of what is left (the pill; the tabs and banners are gone then)
     const head = el.querySelector<HTMLElement>(".sidebar-head");
     const left = () => side.style.setProperty("--typ-h", el.offsetHeight - (head?.offsetHeight ?? 0) + "px");
