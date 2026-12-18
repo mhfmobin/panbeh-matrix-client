@@ -6,7 +6,7 @@ import { isMessage, usePromise } from "../hooks.ts";
 import { backfill, backfillDone, indexOn, searchIndex } from "../searchIndex.ts";
 import { cachedVoiceText, searchVoiceTexts } from "../voiceTextStore.ts";
 import { hashtagsOf, listTime, matchRange, matchRanges, mediaKind, normalize, soleHashtag, stamp, type MediaKind } from "../logic.ts";
-import { Avatar, bdi, isGroupChat, isVoice, previewText, RoomAvatar, senderMember, senderName } from "./common.tsx";
+import { Avatar, bdi, isGroupChat, previewText, RoomAvatar, senderMember, senderName } from "./common.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { Ticks } from "./Message.tsx";
 
@@ -47,7 +47,7 @@ async function voiceHits(term: string, roomId?: string): Promise<MatrixEvent[]> 
 
 /** A result's line: a voice message's saved text in place of "Voice message". */
 const resultText = (ev: MatrixEvent) => {
-  const said = isVoice(ev.getContent()) && cachedVoiceText(ev.getId()!)?.text;
+  const said = ev.getContent().msgtype === "m.audio" && cachedVoiceText(ev.getId()!)?.text;
   return said ? "🎤 " + said : previewText(ev);
 };
 

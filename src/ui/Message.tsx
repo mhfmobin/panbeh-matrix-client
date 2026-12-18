@@ -14,7 +14,7 @@ import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
 import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
-import { AudioPlayer, NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
+import { NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
 import { VoiceMessage, hasVoiceText, shownVoiceText, voiceTextAgain } from "./VoiceText.tsx";
 import { PollBody } from "./Poll.tsx";
 import { EmojiPanel, PreviewText, ReactionKey, tinted } from "./Emoji.tsx";
@@ -404,8 +404,8 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
           { icon: "reply", label: t("msg.reply"), run: () => actions.reply(ev) },
           sel && { icon: "copy", label: t("msg.copySelection"), run: () => void copyMessages(sel) },
           text && { icon: "copy", label: t("common.copy"), run: () => void copyMessages(text) },
-          isVoice(content) && hasVoiceText(ev.getId()) && { icon: "stt", label: t("voiceText.againFa"), run: () => voiceTextAgain(ev, "fa") },
-          isVoice(content) && hasVoiceText(ev.getId()) && { icon: "stt", label: t("voiceText.againEn"), run: () => voiceTextAgain(ev, "en") },
+          content.msgtype === "m.audio" && hasVoiceText(ev.getId()) && { icon: "stt", label: t("voiceText.againFa"), run: () => voiceTextAgain(ev, "fa") },
+          content.msgtype === "m.audio" && hasVoiceText(ev.getId()) && { icon: "stt", label: t("voiceText.againEn"), run: () => voiceTextAgain(ev, "en") },
           ev.getId() && { icon: "link", label: t("common.copyLink"), run: copyLink },
           !M_POLL_START.matches(ev.getType()) && { icon: "forward", label: t("msg.forward"), run: forward },
           actions.thread && { icon: "thread", label: t("msg.replyThread"), run: () => actions.thread!(ev) },
@@ -468,7 +468,7 @@ export function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEv
   if (c.msgtype === "m.video") return <><Video c={c} onView={() => onView(ev)} minW={minW} />{caption}</>;
   if (c.msgtype === "m.audio") return (
     <div onClick={(e) => e.stopPropagation()}>
-      {isVoice(c) ? <VoiceMessage ev={ev} term={mark?.term} found={!!mark?.currentId && mark.currentId === ev.getId()} /> : <AudioPlayer track={trackFor(ev)} />}
+      <VoiceMessage ev={ev} term={mark?.term} found={!!mark?.currentId && mark.currentId === ev.getId()} />
     </div>
   );
   if (c.msgtype === "m.file") return <><FileRow c={c} />{caption}</>;
