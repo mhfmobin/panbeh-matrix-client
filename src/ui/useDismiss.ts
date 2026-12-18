@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Exit animation for overlays their parent unmounts on close: `close()` sets `closing` (style it with a `.closing`
- *  class) and calls `onClose` once the animation has had `ms` to play. */
+ *  class) and calls `onClose` once the animation has had `ms` to play,
+ *  then resets, so an overlay that stays mounted can open again. */
 export function useDismiss(onClose: () => void, ms = 180) {
   const [closing, setClosing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -14,7 +15,11 @@ export function useDismiss(onClose: () => void, ms = 180) {
     if (timer.current) return; // already leaving
     if (reducedMotion()) return latest.current();
     setClosing(true);
-    timer.current = setTimeout(() => latest.current(), ms);
+    timer.current = setTimeout(() => {
+      timer.current = undefined; // ready for the next exit: a consumer that stays mounted (Select) can open and close again
+      setClosing(false); // batched with onClose, so a consumer that unmounts never shows it
+      latest.current();
+    }, ms);
   }, [ms]);
   return [closing, close] as const;
 }
