@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
-import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
+import { groupCalls, callWhen, callRecords, mergeCall, callState, isCallSignal, POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -948,4 +948,51 @@ test("lock steps go back one page; first pages have no back", () => {
   assert.equal(lockStepBack("intro", false), null);
   assert.equal(lockStepBack("options", true), null);
   assert.equal(lockStepBack("verify", true), null);
+});
+
+test("calls merge only when adjacent and alike", () => {
+  const c = (min: number, over = {}) => ({ roomId: "!a", ts: T - min * 60_000, video: false, out: false, missed: true, ...over });
+  const count = (list: ReturnType<typeof c>[]) => groupCalls(list).map((g) => g.count);
+  assert.deepEqual(count([c(0), c(1), c(2)]), [3]);
+  assert.equal(groupCalls([c(0), c(1)])[0].ts, T); // the newest stands for the group
+  for (const other of [{ roomId: "!b" }, { video: true }, { out: true }, { missed: false }]) assert.deepEqual(count([c(0), c(1, other)]), [1, 1]);
+  assert.deepEqual(count([c(0), c(1, { roomId: "!b" }), c(2)]), [1, 1, 1]);
+  assert.deepEqual(count([c(0), c(24 * 60)]), [1, 1]); // another day
+});
+
+test("call time names today, yesterday, else the date", () => {
+  assert.match(callWhen(T, T), /امروز|today/);
+  assert.match(callWhen(T - 86_400_000, T), /دیروز|yesterday/);
+  assert.doesNotMatch(callWhen(T - 30 * 86_400_000, T), /۱۴۰۵|2026/);
+  assert.match(callWhen(T - 400 * 86_400_000, T), /۱۴۰۴|2025/);
+  assert.equal(callWhen(0, T), "");
+});
+
+test("the call log keeps one record per call, with how it went", () => {
+  const ev = (id: string, type: string, sender: string, min: number, content: Record<string, unknown> = {}) => ({ id, type, sender, ts: T + min * 60_000, content });
+  const until = (e: { ts: number }) => e.ts + 30_000;
+  const evs = [
+    ev("$i1", "m.call.invite", "@me:x", 0, { call_id: "c1", lifetime: 60_000, offer: { sdp: "m=audio" } }),
+    ev("$i1b", "m.call.invite", "@me:x", 0.1, { call_id: "c1", lifetime: 60_000, offer: { sdp: "m=audio" } }), // the same call again
+    ev("$a1", "m.call.answer", "@you:x", 0.2, { call_id: "c1" }),
+    ev("$h1", "m.call.hangup", "@you:x", 3.2, { call_id: "c1" }),
+    ev("$r2", "org.matrix.msc4075.rtc.notification", "@you:x", 10, { notification_type: "ring", "m.call.intent": "video" }),
+    ev("$d2", "org.matrix.msc4075.rtc.decline", "@me:x", 10.1, { "m.relates_to": { event_id: "$r2" } }),
+    ev("$g3", "org.matrix.msc4075.rtc.notification", "@you:x", 20, { notification_type: "notification" }), // a group call's alert
+    ev("$x4", "m.call.invite", "@you:x", 30, {}), // deleted
+  ];
+  const recs = callRecords("!a", evs, "@me:x", until, T + 3600_000);
+  assert.deepEqual(recs.map((r) => [r.id, r.out, r.video, r.state, r.duration]), [["$i1", true, false, "ended", 180_000], ["$r2", false, true, "declined", undefined]]);
+  // seen again with nothing loaded after it: still ended
+  const [alone] = callRecords("!a", evs.slice(0, 1), "@me:x", until, T + 3600_000);
+  assert.equal(alone.key, recs[0].key);
+  assert.equal(mergeCall(recs[0], alone).state, "ended");
+  assert.equal(mergeCall(alone, recs[0]).state, "ended");
+  // ringing until it stops, then missed
+  const [ring] = callRecords("!a", [evs[4]], "@me:x", until, T + 10 * 60_000);
+  assert.equal(ring.state, "ringing");
+  assert.equal(callState(ring, T + 10 * 60_000), "ringing");
+  assert.equal(callState(ring, T + 11 * 60_000), "missed");
+  assert.ok(isCallSignal("m.call.hangup") && isCallSignal("org.matrix.msc3401.call.member") && isCallSignal("m.rtc.notification"));
+  assert.ok(!isCallSignal("m.room.message"));
 });

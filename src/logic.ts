@@ -103,6 +103,29 @@ export function listTime(ts: number, now = Date.now()) {
 
 export const clock = (ts: number) => TIME.format(ts);
 
+export type CallEntry = { roomId: string; ts: number; video: boolean; out: boolean; missed: boolean };
+
+/** Calls list, newest first: back-to-back calls that look alike on the same day become one row. */
+export function groupCalls<T extends CallEntry>(calls: T[]): (T & { count: number })[] {
+  const groups: (T & { count: number })[] = [];
+  for (const c of calls) {
+    const g = groups.at(-1);
+    if (g && g.roomId === c.roomId && g.video === c.video && g.out === c.out && g.missed === c.missed && day(g.ts) === day(c.ts)) g.count++;
+    else groups.push({ ...c, count: 1 });
+  }
+  return groups;
+}
+
+/** A call row's "today at 14:05" / "yesterday at …" / "12 Mar at …". */
+export function callWhen(ts: number, now = Date.now()) {
+  if (!(ts > 0)) return "";
+  const d = new Date(ts), n = new Date(now), time = TIME.format(d);
+  const diff = Math.round((new Date(n.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
+  if (diff === 0) return t("calls.today", { time });
+  if (diff === 1) return t("calls.yesterday", { time });
+  return t("calls.on", { date: (YEAR.format(d) === YEAR.format(n) ? SHORT_DATE : DAY_MONTH_YEAR).format(d), time });
+}
+
 export type RoomInfo = {
   id: string; isDM: boolean; unread: number; spaces: string[];
   marked?: boolean; archived?: boolean; muted?: boolean; // marked = "mark as unread"
@@ -805,6 +828,46 @@ export function rtcOutcome(ring: CallEv, until: number, after: CallEv[], now = D
   const gaveUp = members.some((e) => e.sender === ring.sender && isEmpty(e.content));
   return gaveUp || until <= now ? { state: "missed" } : { state: "ringing" };
 }
+
+// ---------- the call log (callLog.ts): one record per call, kept on the device ----------
+
+/** A call as the calls page lists it. state as CallOutcome; until: when a ringing call stops ringing (shown as missed after). */
+export type CallRecord = { key: string; roomId: string; id: string; ts: number; out: boolean; video: boolean; state: CallOutcome["state"]; duration?: number; until?: number };
+/** How much each state knows: a call seen again with less of its history loaded (a jump into the middle of a chat) mustn't lose what it was. */
+const CALL_RANK: Record<CallOutcome["state"], number> = { ringing: 0, ongoing: 1, missed: 2, declined: 3, ended: 4 };
+const RING = /(^|\.)rtc\.notification$/;
+/** Event types that start a call or tell how one went: these are worth a look at a chat's calls. */
+export const isCallSignal = (type: string) => type.startsWith("m.call.") || type === MEMBER || type.endsWith("rtc.decline") || RING.test(type);
+
+/** A chat's 1:1 calls in one stretch of its history (its call events, oldest first): one record per call. A repeated legacy invite
+ *  (same call_id) is the same call. ringUntil: when a MatrixRTC ring stops ringing (the SDK's getCallNotificationExpiry). */
+export function callRecords(roomId: string, evs: CallEv[], me: string, ringUntil: (ring: CallEv) => number, now = Date.now()): CallRecord[] {
+  const out = new Map<string, CallRecord>();
+  evs.forEach((ev, i) => {
+    if (!ev.id || isEmpty(ev.content)) return; // deleted
+    const legacy = ev.type === "m.call.invite";
+    if (!legacy && !(RING.test(ev.type) && ev.content.notification_type === "ring")) return; // a group call's alert isn't a call to you
+    const after = evs.slice(i + 1), until = legacy ? ev.ts + (ev.content.lifetime ?? 0) : ringUntil(ev);
+    const o = legacy ? legacyOutcome(ev, after, now) : rtcOutcome(ev, until, after, now);
+    const key = roomId + "\n" + (legacy && ev.content.call_id ? "call:" + ev.content.call_id : ev.id);
+    if (out.has(key)) return; // the first invite stands for the call
+    out.set(key, {
+      key, roomId, id: ev.id, ts: ev.ts, out: ev.sender === me, video: legacy ? isVideoOffer(ev.content) : ev.content["m.call.intent"] === "video",
+      state: o.state, ...(o.duration !== undefined && { duration: o.duration }), ...(o.state === "ringing" && { until }),
+    });
+  });
+  return [...out.values()];
+}
+
+/** The same call seen twice: whichever knows more of how it went. */
+export function mergeCall(old: CallRecord | undefined, next: CallRecord): CallRecord {
+  if (!old) return next;
+  return CALL_RANK[next.state] >= CALL_RANK[old.state] ? { ...next, ts: Math.min(old.ts, next.ts) } : old;
+}
+
+/** Its state now: a call last seen ringing that has stopped ringing was missed. */
+export const callState = (r: CallRecord, now = Date.now()): CallOutcome["state"] =>
+  r.state === "ringing" && (r.until ?? r.ts) <= now ? "missed" : r.state;
 
 // ---------- call stats (the overlay on each feed) ----------
 
