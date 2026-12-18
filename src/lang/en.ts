@@ -86,6 +86,8 @@ export default {
   "notify.newMessage": "New message",
   "notify.replyFailed": "Your reply wasn't sent: “{text}”",
   "link.qr": "QR code",
+  "scan.title": "Scan QR code",
+  "scan.flash": "Flashlight",
   "common.copyLink": "Copy link",
   "common.share": "Share",
   "forward.title": "Forward to…",

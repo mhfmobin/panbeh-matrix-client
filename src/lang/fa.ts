@@ -78,6 +78,8 @@ export default {
   "notify.newMessage": "پیام تازه",
   "notify.replyFailed": "پاسخ شما ارسال نشد: «{text}»",
   "link.qr": "کد QR",
+  "scan.title": "اسکن کد QR",
+  "scan.flash": "چراغ قوه",
   "common.copyLink": "کپی پیوند",
   "common.share": "اشتراک‌گذاری",
   "forward.title": "هدایت به…",

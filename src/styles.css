@@ -2155,7 +2155,6 @@ img.tint {
 .qr-scan .error { padding: 16px; text-align: center; color: #fff; }
 .qr-frame { position: absolute; inset: 15%; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 16px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35); }
 .qr-scan-close { position: absolute; top: 8px; inset-inline-end: 8px; color: #fff; background: rgba(0, 0, 0, 0.4); }
-.qr-link { display: block; text-align: center; font-size: calc(13px * var(--text-scale)); color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 
 /* app lock */
 .lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; overflow-y: auto; color: var(--text); background: var(--bg);
@@ -2671,8 +2670,19 @@ img.tint {
 .st-pad { padding: 12px 16px; }
 .st-sub > p.muted { margin-inline: 32px; }
 .st-sub > .segmented { margin: 4px 12px 14px; }
-.st-sub > .qr { margin-top: 16px; }
-.st-sub > .qr-link { margin: 14px 32px 4px; }
+.st-sub > /* a link's page: the QR code on a card, white in both themes so it scans */
+.lk-card { display: grid; justify-items: center; margin: 12px 12px 0; padding: 26px 26px 20px; border-radius: 28px; background: #fff; color: #000; text-align: center; }
+.lk-code { position: relative; width: 100%; max-width: 360px; line-height: 0; }
+.lk-code svg { display: block; width: 100%; height: auto; }
+.lk-mid { position: absolute; inset: 0; width: 21.5%; aspect-ratio: 1; margin: auto; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.lk-card > b { max-width: 100%; margin-top: 16px; font-size: calc(21px * var(--text-scale)); line-height: 1.4; overflow-wrap: anywhere; }
+.lk-card > small { max-width: 100%; color: #707579; font-size: calc(14px * var(--text-scale)); overflow-wrap: anywhere; }
+.lk-link .ti-row > svg:last-child { flex: none; color: var(--muted); }
+.lk-link .ti-row small { color: var(--accent); }
+.st-sub > .lk-link + p.muted { margin-block: 12px 0; }
+.pill-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 22px; border-radius: 25px; font-weight: 600; background: var(--panel); color: var(--accent); }
+button.pill-btn.primary { height: auto; border-radius: 25px; }
+.st-sub > .pill-btn, .st-sub > button.pill-btn.primary { width: calc(100% - 24px); margin: 12px 12px 0; }
 .ti-bar.st-bar:not(.plain)::after { content: ""; flex: none; width: 48px; } /* balances the back circle: the title centres on the page */
 .ti-bar.st-bar:not(.plain) > .ti-title {
   flex: 0 1 auto; max-width: calc(100% - 128px); margin-inline: auto; align-self: center; justify-content: center; min-height: 40px;
