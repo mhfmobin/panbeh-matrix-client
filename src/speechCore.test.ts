@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { level, speechOnly, verdict } from "./speechCore.ts";
+import { FileRecording, level, speechOnly, verdict, type Asr, type Lid } from "./speechCore.ts";
 
 test("detection hears only the speech: silence around it is cut, with 200 ms kept on each side", () => {
   const a = new Float32Array(16000 * 3); // 1 s silence (a little noise), 1 s tone, 1 s silence
@@ -21,4 +21,22 @@ test("a verdict is the likeliest listed language and its share of theirs; noise 
 test("loudness reaches 1 for ordinary speech and 0 for silence", () => {
   assert.equal(level(new Float32Array(1600)), 0);
   assert.equal(level(new Float32Array(1600).fill(0.2)), 1);
+});
+
+test("a file recording keeps the audio, then recognizes it in the language detection picks, a piece at a time", () => {
+  const asked: [number, string][] = [];
+  const asr = {
+    file: (pcm: Float32Array, lang: string) => { asked.push([pcm.length, lang]); return 7; },
+    fileNext: (() => { const w = ['[{"text":"hi","start":0,"end":1}]', "[]", null]; return () => w.shift()!; })(),
+    fileFree: () => {},
+  } as unknown as Asr;
+  const lid = { probs: () => [0.1, 0.8] } as unknown as Lid;
+  const r = new FileRecording(asr, lid, "fa,en", "fa", true);
+  const quiet = () => new Float32Array(16000).map((_, i) => 0.0005 * Math.sin(i * 1.7));
+  assert.equal(r.push(quiet()), "");
+  r.push(new Float32Array(16000).map((_, i) => 0.3 * Math.sin(i / 5)));
+  r.push(quiet());
+  const out = [...r.events()];
+  assert.deepEqual(asked, [[48000, "en"]]);
+  assert.deepEqual(out, ['[{"type":"detected","lang":"en"}]', '[{"type":"commit","words":[{"text":"hi","start":0,"end":1}]}]']);
 });
