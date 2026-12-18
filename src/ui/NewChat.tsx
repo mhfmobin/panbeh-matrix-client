@@ -9,6 +9,7 @@ import { Avatar, errText, me, toast } from "./common.tsx";
 import { Bar, FramePage, FrameStack, Scroll, type FrameNav } from "./InfoFrame.tsx";
 import { Card, SelectRow, SwitchRow } from "./Settings.tsx";
 import { alertDialog, confirmDialog, editAvatar } from "./dialog.tsx";
+import { openScanner } from "./ScanLink.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { MemberStep, PeopleCard, PersonRow, SearchPill, usePeople, type Person } from "./People.tsx";
 export type { Person };
@@ -85,7 +86,7 @@ export async function startDM(userId: string, ask?: string): Promise<string | nu
   return openDM(userId);
 }
 
-function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: ChatDraft["kind"]) => void; go: (v: View) => void; onDone: (roomId: string) => void }) {
+function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: ChatDraft["kind"]) => void; go: (v: View) => void; onDone: (roomId: string, space?: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const { list, empty } = usePeople(q, []);
@@ -109,6 +110,7 @@ function NewDM({ nav, start, go, onDone }: { nav: FrameNav; start: (k: ChatDraft
               {action("group", "#2f8cf5", t("new.group"), () => start("group"))}
               {action("space", "#f5902f", t("new.space"), () => start("space"))}
               {action("link", "#14a3a3", t("new.join"), () => go("join"))}
+              {action("camera", "#8e61e8", t("scan.title"), () => openScanner(onDone))}
             </div>
           )}
           <PeopleCard q={q} list={list} empty={empty} onPick={pick} />

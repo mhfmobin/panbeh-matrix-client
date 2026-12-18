@@ -105,8 +105,8 @@ export const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName;
 );
 
 
-/** A bottom sheet with a grab bar and a title, portalled to body (the 420px side panel doesn't clip it). Esc and the backdrop close it. */
-export function BottomSheet({ label, title, onClose, children }: { label: string; title: ReactNode; onClose: () => void; children: ReactNode }) {
+/** A bottom sheet with a grab bar and (usually) a title, portalled to body (the 420px side panel doesn't clip it). Esc and the backdrop close it. */
+export function BottomSheet({ label, title, onClose, children }: { label: string; title?: ReactNode; onClose: () => void; children: ReactNode }) {
   const [closing, close] = useDismiss(onClose, 180);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -125,7 +125,7 @@ export function BottomSheet({ label, title, onClose, children }: { label: string
     <div className={"chat-menu-backdrop st-dev-backdrop" + (closing ? " closing" : "")} onClick={close}>
       <div className="st-sheet" role="dialog" aria-label={label} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
         <div className="grab" />
-        <div className="st-dh"><span><b>{title}</b></span></div>
+        {title && <div className="st-dh"><span><b>{title}</b></span></div>}
         {children}
       </div>
     </div>,

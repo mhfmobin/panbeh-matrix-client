@@ -2687,6 +2687,12 @@ img.tint {
 .scan-none > span { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.12); }
 .scan-none p { margin: 0; max-width: 300px; font-size: calc(15px * var(--text-scale)); line-height: 1.75; }
 .scan-none .pill-btn { background: rgb(255 255 255 / 0.16); color: #fff; }
+.scan-who { display: grid; justify-items: center; gap: 2px; padding: 8px 20px 0; text-align: center; }
+.scan-who .avatar { margin-bottom: 10px; }
+.scan-who b { max-width: 100%; font-size: calc(20px * var(--text-scale)); line-height: 1.4; overflow-wrap: anywhere; }
+.scan-who small { max-width: 100%; color: var(--muted); font-size: calc(14px * var(--text-scale)); overflow-wrap: anywhere; }
+.scan-who + button .spinner { margin: 0; width: 20px; height: 20px; vertical-align: middle; border-color: rgb(255 255 255 / 0.35); border-top-color: #fff; }
+.scan-who + button.primary { display: block; width: calc(100% - 32px); margin: 18px 16px 0; }
 /* a link's page: the QR code on a card, white in both themes so it scans */
 .lk-card { display: grid; justify-items: center; margin: 12px 12px 0; padding: 26px 26px 20px; border-radius: 28px; background: #fff; color: #000; text-align: center; }
 .lk-code { position: relative; width: 100%; max-width: 360px; line-height: 0; }
