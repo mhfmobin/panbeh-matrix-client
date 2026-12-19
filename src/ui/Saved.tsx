@@ -15,20 +15,21 @@ import { me } from "./common.tsx";
 
 export type Saved = { id: string; rec?: ChatRecord; room: SdkRoom | null; host: HTMLDivElement; handle: RefObject<TimelineHandle | null>; y: number };
 
-/** The saved chat to show for `id`, decided once as it's opened: none if the live one can open full, or a link or a search
- *  result is about to jump elsewhere in it. */
+/** The saved chat to show for `id`, decided once as it's opened: none if there's no saved copy and the live one can open
+ *  full, or a link or a search result is about to jump elsewhere in it. */
 export function useSaved(id: string | undefined, live: SdkRoom | null): [Saved | null, (s: Saved | null) => void] {
   const cur = useRef<{ id?: string; saved: Saved | null }>({ saved: null });
   const [, draw] = useState(0);
   if (cur.current.id !== id) {
     cur.current = { id, saved: null };
-    if (id && client && pendingJump.current?.roomId !== id && !(live && !openingWork(live, OPENS_FULL))) {
+    const known = id ? savedChat(id) : undefined;
+    if (id && client && pendingJump.current?.roomId !== id && (known || !(live && !openingWork(live, OPENS_FULL)))) {
       const host = document.createElement("div");
       host.className = "saved-tl";
       const saved: Saved = { id, room: null, host, handle: { current: null }, y: 0 };
       cur.current.saved = saved;
       void (async () => {
-        const rec = savedChat(id) ?? await Promise.race([savedChatSoon(me(), id), new Promise<undefined>((r) => setTimeout(r, 500))]); // still being read, right after the start
+        const rec = known ?? await Promise.race([savedChatSoon(me(), id), new Promise<undefined>((r) => setTimeout(r, 500))]); // still being read, right after the start
         if (rec) { saved.rec = rec; saved.room = await buildPreviewRoom(client, rec, me()); }
       })().catch((e) => console.warn("saved chat not drawn", e)).then(() => {
         if (!saved.room && cur.current.saved === saved) cur.current.saved = null; // none: it opens as it would without

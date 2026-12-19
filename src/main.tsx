@@ -52,7 +52,8 @@ startMotionWatch();
 addEventListener("resize", screenH); // rotation
 import logo from "./logo.svg";
 
-const SLIDE_WAIT_MS = 200; // the most a phone chat's slide waits for its first screen before it goes in anyway
+const SLIDE_WAIT_MS = 200; // the most a phone chat without a saved preview waits before sliding anyway
+const SAVED_SLIDE_MAX_MS = 1500; // safety cap while the saved preview is still being loaded and painted
 
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
@@ -195,7 +196,7 @@ function Shell({ started }: { started: boolean }) {
   const shown = room ?? (phone ? usable(peek) ?? lastRoom.current : null);
   // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
   // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
-  // The cap is SLIDE_WAIT_MS, so a slow first screen doesn't hold the slide back.
+  // A saved preview still loading gets a longer cap so a cached chat never slides in empty.
   const [built, setBuilt] = useState(false), [landed, setLanded] = useState(false);
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const rowOf = (id?: string | null) => (id && (!synced || waits === id) ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === id) : undefined);
@@ -218,13 +219,15 @@ function Shell({ started }: { started: boolean }) {
     return () => { dead = true; };
   }, [opening?.id, landed]);
   const [saved, taken] = useSaved(roomId ?? peek ?? lastRoom.current?.roomId ?? lastRow.current?.id, shown);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
   useEffect(() => { if (room) return () => chatClosed(room.roomId); }, [room?.roomId]);
   useEffect(() => {
     if (!here) { setBuilt(false); setLanded(false); return; }
     const t0 = performance.now();
     let id = 0, seen = false, left = false;
     const next = () => { id = requestAnimationFrame(() => {
-      if (seen || performance.now() - t0 > SLIDE_WAIT_MS) {
+      if (seen || performance.now() - t0 > (savedRef.current ? SAVED_SLIDE_MAX_MS : SLIDE_WAIT_MS)) {
         // the bars in their sliding look in the same frame the slide starts: added on the slide's start (motion.ts), it
         // restyled the whole page again in the slide's first frame
         if (phone) document.documentElement.classList.add("moving");
