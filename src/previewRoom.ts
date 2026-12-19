@@ -39,6 +39,8 @@ export function recordOf(room: Room, myId: string, pos: SavedPos, how: RecordHow
     const quoted = e.getRelation()?.is_falling_back ? undefined : e.replyEventId;
     if (quoted) ref(room.findEventById(quoted) ?? how.find?.(quoted));
   }
+  const pin = (room.currentState.getStateEvents("m.room.pinned_events", "")?.getContent().pinned as string[] | undefined)?.at(-1); // the bar under the header
+  if (pin) ref(room.findEventById(pin) ?? how.find?.(pin));
   const threads = Object.fromEntries(Object.entries(how.threads).filter(([id]) => kept.has(id)));
   const faces = new Set(Object.values(threads).flatMap((x) => x.faces));
   how.faces?.forEach((e) => { if (faces.has(e.getId()!)) ref(e); });
@@ -72,7 +74,7 @@ const saved = new WeakMap<Room, ChatRecord>(), refsOf = new WeakMap<Room, Map<st
 export const isPreview = (room: Room) => saved.has(room);
 export const savedThread = (room: Room, id: string): SavedThread | undefined => saved.get(room)?.threads[id];
 /** A quoted message, or a thread's recent replier's: in the record but not in the chat's timeline. */
-export const savedRef = (room: Room, id: string) => refsOf.get(room)?.get(id);
+export const savedRef = (room: Room, id: string) => { const r = refsOf.get(room); return r && (r.get(id) ?? room.findEventById(id)); };
 
 export async function buildPreviewRoom(client: MatrixClient, rec: ChatRecord, myId: string): Promise<Room> {
   const room = new Room(rec.roomId, client, myId);

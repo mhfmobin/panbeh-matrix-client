@@ -45,6 +45,7 @@ export type Actions = {
   jump?: (eventId: string) => void; // reply quote → the original
   select?: (ev: MatrixEvent) => void; // toggles multi-select membership; absent inside a thread
   selection?: ReadonlySet<string>; // event ids; present = selecting
+  idle?: boolean; // a chat drawn from its saved messages: no menu, swipe or reacting until the live one is there
 };
 
 const DOUBLE_TAP = 250; // touch: how long a tap waits for a second one before opening the menu
@@ -259,7 +260,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const selected = !!actions.selection?.has(ev.getId()!);
   const select = () => items.forEach((e) => e.getId() && actions.select!(e));
   const forward = () => actions.forward(album ?? ev);
-  const live = !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId(); // same bar as the action bar
+  const live = !actions.idle && !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId(); // same bar as the action bar
   const swipeOk = live && !selecting;
   const text = copyTextOf(ev);
   const copyLink = () => void copyMessages(matrixToLink(room.roomId, ev.getId()!, viaServers(room.getJoinedMembers().map((m) => m.userId))));
@@ -1122,7 +1123,7 @@ function ReactionChip({ room, ev, emoji, users, added, faces }: { room: Room; ev
   const bump = useChange(users.length);
   const mineToo = users.some((e) => e.getSender() === me());
   return (
-    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => toggleReaction(room, ev, emoji)}
+    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => { if (!isPreview(room)) void toggleReaction(room, ev, emoji); }}
       onContextMenu={emoji.startsWith("mxc://") ? (e) => { e.preventDefault(); e.stopPropagation(); grab(shortcodeOf(users[0]) || "emoji", emoji, "emoticon"); } : undefined}>
       <ReactionKey k={emoji} ev={users[0]} />
       {faces ? <i className="rx-faces">{users.map((e) => <Avatar key={e.getId() ?? e.getTxnId()} mxc={senderMember(e)?.getMxcAvatarUrl()} name={senderName(e)} id={e.getSender()!} size={22} />)}</i>

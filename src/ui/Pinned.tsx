@@ -4,6 +4,7 @@ import { EventType, RoomStateEvent, type MatrixEvent, type Room } from "matrix-j
 import { loadEvent, pinnedIds, togglePin } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
 import { num } from "../logic.ts";
+import { isPreview, savedRef } from "../previewRoom.ts";
 import { Icon } from "../icons.tsx";
 import { Avatar, errText, me, senderMember, senderName, Sheet } from "./common.tsx";
 import { PreviewText } from "./Emoji.tsx";
@@ -17,7 +18,7 @@ export function PinnedBar({ room, onJump }: { room: Room; onJump: (id: string) =
   const [idx, setIdx] = useState<number | null>(null); // null = the newest
   const [list, setList] = useState(false);
   const i = idx == null || idx >= ids.length ? ids.length - 1 : idx;
-  const ev = usePromise(useMemo(() => (ids[i] ? loadEvent(room, ids[i]) : null), [room, ids[i]]));
+  const ev = usePromise(useMemo(() => (ids[i] && !isPreview(room) ? loadEvent(room, ids[i]) : null), [room, ids[i]])) ?? savedRef(room, ids[i]);
   if (!ids.length) return null;
 
   const jump = async (id: string) => { if (!(await onJump(id))) setList(true); };

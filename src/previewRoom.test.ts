@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient, MatrixEvent, Room, type IEvent } from "matrix-js-sdk";
-import { buildPreviewRoom, isPreview, recordOf, savedThread } from "./previewRoom.ts";
+import { buildPreviewRoom, isPreview, recordOf, savedRef, savedThread } from "./previewRoom.ts";
 import type { ChatRecord } from "./chatCacheCore.ts";
 
 const ME = "@me:x", ANN = "@ann:x", BOB = "@bob:x", CY = "@cy:x", ID = "!r:x";
@@ -84,4 +84,11 @@ test("the server's summaries on an event aren't kept: a thread's would make the 
 
 test("nothing readable: no record", async () => {
   assert.equal(recordOf(await live([]), ME, null, how()), null);
+});
+
+test("the newest pinned message comes along for the bar under the header", async () => {
+  const room = await live([msg("$pin", ANN, "pinned"), ...Array.from({ length: 35 }, (_, i) => msg("$n" + i, BOB, "n" + i))].map((e) => new MatrixEvent(e)));
+  room.currentState.setStateEvents([new MatrixEvent(raw("$p", ANN, "m.room.pinned_events", { pinned: ["$gone", "$pin"] }, { state_key: "" }))]);
+  const { room: p } = await again(recordOf(room, ME, null, how()));
+  assert.equal(savedRef(p, "$pin")!.getContent().body, "pinned");
 });
