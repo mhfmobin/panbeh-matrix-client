@@ -6,11 +6,10 @@ import { ClientEvent, type EventTimeline, type Room } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { ARCHIVED, PINNED } from "./chats.ts";
 import { sliding } from "./motion.ts";
-import { openingWork } from "./ui/Timeline.tsx";
+import { OPENS_FULL, openingWork } from "./ui/Timeline.tsx";
 
 const RECENT = 8; // these whatever their state: the top of the list
 const UNREAD_WITHIN = 20; // further down, to here, only the unread ones (the slowest to open)
-const FULL = 12; // messages: a phone's screenful; the chat pages the rest in as it always did
 const QUIET = 1500; // ms without a touch, scroll or key before loading
 
 export function startWarm() {
@@ -34,7 +33,7 @@ export function startWarm() {
       if (i >= RECENT && !room.getUnreadNotificationCount()) continue;
       const tl = room.getLiveTimeline();
       if ((pages.get(tl) ?? 0) >= 3) continue;
-      const work = openingWork(room, FULL);
+      const work = openingWork(room, OPENS_FULL);
       if (work) return [tl, work];
     }
   };

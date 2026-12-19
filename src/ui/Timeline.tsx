@@ -2,7 +2,7 @@ import { t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { ClientEvent, EventStatus, EventTimeline, NotificationCountType, RoomEvent, RoomStateEvent, ThreadEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
-import { cancelUpload, client, type Upload } from "../matrix.ts";
+import { askedEvent, cancelUpload, client, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { albumUploads, buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
@@ -12,11 +12,12 @@ import { AudioPlayer } from "./Voice.tsx";
 import { albumOf } from "./Media.tsx";
 import { captionOf } from "./Composer.tsx";
 import { useAttentive } from "../desktop.ts";
-import { clearLocalUnread, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
+import { clearLocalUnread, threadSummary, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
 import { whenStill } from "../motion.ts";
-import type { SavedPos } from "../chatCacheCore.ts";
+import type { ChatRecord, SavedPos } from "../chatCacheCore.ts";
+import { recordOf } from "../previewRoom.ts";
 
 // from the room itself, so other chats' traffic doesn't re-render this one
 const ROOM_EVENTS = [
@@ -100,6 +101,7 @@ const heldAround = (room: Room, id: string) => {
   return !!tl && tl !== room.getLiveTimeline();
 };
 
+export const OPENS_FULL = 12; // messages: a phone's screenful; the chat pages the rest in as it always did
 /** What a chat will open on that isn't loaded yet (warm.ts loads it ahead of the tap): its saved spot, its unread line with
  *  a little above it, or a screenful at the bottom. null: it can open at once. */
 export function openingWork(room: Room, full: number): (() => Promise<unknown>) | null {
@@ -121,6 +123,24 @@ export function openingWork(room: Room, full: number): (() => Promise<unknown>) 
     if (read >= 0 && read < 5 && unreadAfterRead(events, read)) return older; // the line at the very top takes long to place
   }
   return events.filter(shown).length < full ? older : null;
+}
+
+/** What the chat would open on now, to be kept (chatCache.ts); null: not enough is loaded to say. */
+export function openingRecord(room: Room): ChatRecord | null {
+  if (room.getMyMembership() !== "join" || openingWork(room, OPENS_FULL)) return null;
+  const pos = getResume(me(), room.roomId) ?? null, live = room.getLiveTimeline();
+  // where it opens: around the saved spot, or around a read point further back than the live end (openingWork has loaded it)
+  const far = pos ? pos.id : readIndex(room, live.getEvents()) < 0 && unreadAfterRead(live.getEvents(), -1) ? readPoint(room).receipt ?? readPoint(room).marker : null;
+  const around = far ? room.getUnfilteredTimelineSet().getTimelineForEvent(far) : null;
+  if (far && !around) return null;
+  const all = chainOf(around ?? live).flatMap((t) => t.getEvents());
+  const read = pos ? -1 : readIndex(room, all);
+  const sums = room.getThreads().filter((th) => th.length > 0).map(threadSummary);
+  return recordOf(room, me(), pos, {
+    shown, read: read >= 0 && unreadAfterRead(all, read) ? all[read].getId()! : null, find: askedEvent,
+    threads: Object.fromEntries(sums.map((s) => [s.th.id, { replies: s.replies, faces: s.faces.map((e) => e.getId()!), last: s.last, unread: s.unread, mine: s.mine }])),
+    faces: sums.flatMap((s) => s.faces),
+  }, all);
 }
 
 /** Scrolls to an event, opening the history around it if it isn't loaded; false if it can't be found. */

@@ -1046,8 +1046,9 @@ export const togglePin = (room: Room, id: string) => {
 
 const fetched = new Map<string, Promise<MatrixEvent>>();
 
-/** An event loadEvent was already asked for, if any: asks nothing. */
-export const askedEvent = (id: string) => fetched.get(id);
+const got = new Map<string, MatrixEvent>();
+/** An event loadEvent has fetched, if any: asks nothing. */
+export const askedEvent = (id: string) => got.get(id);
 
 /** An event by id: from the loaded timelines, else fetched from the server (and decrypted). Cached. */
 export function loadEvent(room: Room, id: string): Promise<MatrixEvent> {
@@ -1060,7 +1061,7 @@ export function loadEvent(room: Room, id: string): Promise<MatrixEvent> {
       await client.decryptEventIfNeeded(ev);
       return ev;
     });
-    p.catch(() => fetched.delete(id));
+    p.then((ev) => got.set(id, ev), () => fetched.delete(id));
     fetched.set(id, p);
   }
   return p;
