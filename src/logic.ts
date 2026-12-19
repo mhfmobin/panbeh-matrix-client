@@ -1197,10 +1197,10 @@ export function pinKey(e: { key: string }): string | null {
   return e.key === "Backspace" ? "⌫" : e.key === "Enter" ? "ok" : null;
 }
 
-/** Tabs of the "who reacted / who has seen" sheet and the open one. Seen is for my own messages; a lone emoji gets no tab (All
- *  shows the same people), and one tab is no tabs. Emoji tabs are "k:" + key: a reaction can be any text, "seen" too. */
+/** Tabs of the "who reacted / who has seen" sheet and the open one. Seen is for my own messages; a lone emoji gets no tab ("all",
+ *  the Reactions tab, shows the same people), and one tab is no tabs. Emoji tabs are "k:" + key: a reaction can be any text, "seen" too. */
 export function whoTabs(keys: string[], mine: boolean, picked: string): { tabs: string[]; tab: string } {
-  const all = keys.length ? ["all", ...(mine ? ["seen"] : []), ...(keys.length > 1 ? keys.map((k) => "k:" + k) : [])] : [];
+  const all = keys.length ? [...(mine ? ["seen"] : []), "all", ...(keys.length > 1 ? keys.map((k) => "k:" + k) : [])] : [];
   const tabs = all.length > 1 ? all : [];
   return { tabs, tab: tabs.includes(picked) ? picked : mine && !keys.length ? "seen" : "all" };
 }

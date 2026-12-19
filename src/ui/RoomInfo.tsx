@@ -42,7 +42,7 @@ export function WhoSheet({ room, ev, start, onClose }: { room: Room; ev: MatrixE
     : groups.filter((g) => tab === "all" || tab === "k:" + g.k)
       .flatMap((g) => g.evs.map((e) => ({ key: e.getId()!, id: e.getSender()!, ts: e.getTs(), end: <ReactionKey k={g.k} ev={e} /> })));
   const label = (k: string) => {
-    if (k === "all") return <>{t("folder.all")} {num(groups.reduce((n, g) => n + g.evs.length, 0))}</>;
+    if (k === "all") return <>{t("reactions.title")} {num(groups.reduce((n, g) => n + g.evs.length, 0))}</>;
     if (k === "seen") return <><Icon name="checks" size={16} /> {t("seen.tab")} {num(seen.length)}</>;
     const g = groups.find((x) => "k:" + x.k === k)!;
     return <><span className="who-key"><ReactionKey k={g.k} ev={g.evs[0]} /></span> {num(g.evs.length)}</>;
