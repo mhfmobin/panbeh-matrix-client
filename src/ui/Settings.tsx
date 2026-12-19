@@ -23,6 +23,7 @@ import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAu
 import { isBazaar, isNative, nativeCancelAll, nativeStatus, openNotifySettings, requestBatteryExemption, requestFullScreen, requestNotifyPermission, saveFile, setBackgroundInterval, setBackgroundService, sysFontScale } from "../native.ts";
 import { alertDialog, choiceDialog, confirmDialog, editAvatar } from "./dialog.tsx";
 import { LinkSheet } from "./LinkSheet.tsx";
+import { openScanner } from "./ScanLink.tsx";
 import { EmojiManager, PackPage, type PackRef } from "./Packs.tsx";
 import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
@@ -206,7 +207,8 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
     if (v.startsWith("pack:")) return <PackPage pack={packRefOf(v)} nav={nav} />;
     if (v === "devices" || v === "devices-main") return page(t("set.devices"), <Devices />);
     if (v === "password") return page(t("set.changePassword"), isOAuth() ? <AccountPage action="org.matrix.profile" /> : <ChangePassword />);
-    if (v === "link" || v === "link-main") return <LinkSheet title={t("set.myLink")} link={matrixToLink(me())} onClose={back} frame={(title, body) => page(title, body)} />;
+    if (v === "link" || v === "link-main") return page(t("set.myLink"), <LinkSheet who={{ id: me(), name: profile.profile.displayname || me(), sub: me(), mxc: profile.profile.avatar_url }} link={matrixToLink(me())}
+      onScan={() => openScanner((id, space) => { location.hash = space ? "" : id; close(); })} />);
     if (v === "lock") return <LockSettings onClose={back} frame={(title, body, o) => page(title, body, o)} />;
     if (v === "keys") return page(t("set.keys"), <Keys />);
     if (v === "blocked") return page(t("set.blocked"), <Blocked />);

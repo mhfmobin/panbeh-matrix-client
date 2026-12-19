@@ -41,8 +41,8 @@ const hold = (run: () => void) => {
   if (!held.size) void whenSynced().then(() => { const all = [...held]; held.clear(); all.forEach((f) => f()); });
   held.add(run);
 };
-export function useTick(emitter: Emitter | undefined, events: string[], only?: (...args: any[]) => boolean) {
-  const [, set] = useState(0);
+export function useTick(emitter: Emitter | undefined, events: string[], only?: (...args: any[]) => boolean): number {
+  const [n, set] = useState(0);
   const key = events.join();
   const onlyRef = useRef(only);
   onlyRef.current = only;
@@ -60,6 +60,7 @@ export function useTick(emitter: Emitter | undefined, events: string[], only?: (
     set((n) => n + 1); // catch anything that fired between render and subscribe
     return () => { events.forEach((e) => emitter.off(e, bump)); cancel?.(); };
   }, [emitter, key]);
+  return n; // a memo's dep: changes with each redraw
 }
 
 type Seen = { online: boolean; ts: number; at: number };

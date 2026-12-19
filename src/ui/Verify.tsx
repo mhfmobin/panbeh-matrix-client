@@ -13,12 +13,15 @@ import { useDismiss } from "./useDismiss.ts";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { resendAll } from "../sendQueue.ts";
 import { QrScan } from "./QrScan.tsx";
+import { isVerifyCode } from "../scan.ts";
 
 // ---------- the one verification on screen (incoming or started from Settings/Profile) ----------
 let current: VerificationRequest | null = null;
 const subs = new Set<() => void>();
 export const showVerification = (r: VerificationRequest | null) => { current = r; subs.forEach((f) => f()); };
 const useCurrent = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => current);
+/** Whether a verification is on screen. */
+export const useVerifying = () => !!useCurrent();
 const finished = (r: VerificationRequest) => r.phase === VerificationPhase.Done || r.phase === VerificationPhase.Cancelled;
 
 /** Shows incoming verification requests; `onTrustChange` re-checks the recovery banner (secrets arrive by gossip after self-verification). */
@@ -177,6 +180,8 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
     }
   }, [req.phase]);
 
+  const byEmoji = () => void run(() => req.startVerification("m.sas.v1"));
+
   const close = () => {
     if (!finished(req)) req.cancel().catch(() => {});
     showVerification(null);
@@ -206,9 +211,7 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
       );
       break;
     case VerificationPhase.Ready:
-      body = scanning ? (
-        <QrScan onClose={() => setScanning(false)} onCode={(b) => { setScanning(false); setScanned(true); run(() => scanCode(req, b)); }} />
-      ) : qr || canScan ? (
+      body = qr || canScan ? (
         <>
           {qr && <div className="verify-qr">
             <div className="qr" role="img" aria-label={t("verify.qr")} dangerouslySetInnerHTML={{ __html: qr }} />
@@ -216,14 +219,24 @@ function VerificationSheet({ req }: { req: VerificationRequest }) {
           </div>}
           <div className="ti-card">
             {canScan && <Row icon="camera" title={t("verify.scanTheirs", { other })} sub={t("verify.hintCam")} end={<span className="ti-end verify-chev"><Icon name="chevron" size={18} /></span>} onClick={() => setScanning(true)} />}
-            <Row icon="smile" title={t("verify.byEmoji")} sub={t("verify.hintEmoji")} end={<span className="ti-end verify-chev"><Icon name="chevron" size={18} /></span>} onClick={() => run(() => req.startVerification("m.sas.v1"))} />
+            <Row icon="smile" title={t("verify.byEmoji")} sub={t("verify.hintEmoji")} end={<span className="ti-end verify-chev"><Icon name="chevron" size={18} /></span>} onClick={byEmoji} />
           </div>
+          {scanning && (
+            <QrScan hint={t("verify.hintCam")} noCamera={t("qr.noCamera")} onClose={() => setScanning(false)}
+              fallback={<button className="pill-btn" onClick={() => { setScanning(false); byEmoji(); }}><Icon name="smile" /> {t("verify.byEmoji")}</button>}
+              onCode={(b) => {
+                if (!isVerifyCode(b)) return;
+                setScanning(false);
+                setScanned(true);
+                run(() => scanCode(req, b));
+              }} />
+          )}
         </>
       ) : req.initiatedByMe ? <div className="verify-wait"><span className="spinner inline" /></div> : (
         <>
           <Hero icon="smile" title={t("verify.accepted")} />
           <div className="verify-foot">
-            <button className="verify-btn primary" onClick={() => run(() => req.startVerification("m.sas.v1"))}><Icon name="smile" size={18} /> {t("verify.byEmoji")}</button>
+            <button className="verify-btn primary" onClick={byEmoji}><Icon name="smile" size={18} /> {t("verify.byEmoji")}</button>
           </div>
         </>
       );

@@ -1,21 +1,36 @@
 import { t } from "../i18n.ts";
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { renderSVG } from "uqr";
 import { Icon } from "../icons.tsx";
-import { Sheet } from "./common.tsx";
+import { Avatar } from "./common.tsx";
 import { copyMessages } from "./Message.tsx";
 
-/** A matrix.to link as a QR code (always dark on white, so it scans in the dark theme too), with copy and share. */
-export function LinkSheet({ title, link, hint, onClose, frame = (title, body) => <Sheet title={title} onClose={onClose}>{body}</Sheet> }:
-  { title: string; link: string; hint?: string; onClose: () => void; frame?: (title: string, body: ReactNode) => ReactNode }) {
-  const svg = useMemo(() => renderSVG(link, { border: 2 }), [link]);
-  return frame(title, <>
-      <div className="qr" role="img" aria-label={t("link.qr")} dangerouslySetInnerHTML={{ __html: svg }} />
-      <bdi dir="ltr" className="qr-link">{link}</bdi>
+/** Whose link it is. `id` picks the avatar's colour; `sub` is the address under the name. */
+export type LinkWho = { id: string; name: string; sub?: string; mxc?: string | null };
+
+/** The body of a matrix.to link's page: its QR code on a card (always dark on white, so it scans in the dark theme too), then copy and share. */
+export function LinkSheet({ who, link, hint, onScan }: { who: LinkWho; link: string; hint?: string; onScan?: () => void }) {
+  const svg = useMemo(() => renderSVG(link, { border: 0, ecc: "H" }), [link]); // H: survives the avatar over its middle
+  return (
+    <>
+      <div className="lk-card">
+        <div className="lk-code">
+          <div role="img" aria-label={t("link.qr")} dangerouslySetInnerHTML={{ __html: svg }} />
+          <span className="lk-mid" aria-hidden><Avatar mxc={who.mxc} name={who.name} id={who.id} size={48} /></span>
+        </div>
+        <b dir="auto">{who.name}</b>
+        {who.sub && <small dir="ltr">{who.sub}</small>}
+      </div>
+      <div className="ti-card lk-link">
+        <button className="ti-row" onClick={() => void copyMessages(link)}>
+          <Icon name="link" size={22} /><span><b><bdi dir="ltr">{link}</bdi></b><small>{t("common.copyLink")}</small></span><Icon name="copy" size={20} />
+        </button>
+      </div>
       {hint && <p className="muted">{hint}</p>}
-      <button className="primary" onClick={() => void copyMessages(link)}><Icon name="copy" size={18} /> {t("common.copyLink")}</button>
       {"share" in navigator && (
-        <button className="secondary" onClick={() => navigator.share({ url: link }).catch(() => { /* cancelled */ })}><Icon name="forward" size={18} /> {t("common.share")}</button>
+        <button className="pill-btn primary" onClick={() => navigator.share({ url: link }).catch(() => { /* cancelled */ })}><Icon name="forward" /> {t("common.share")}</button>
       )}
-  </>);
+      {onScan && <button className="pill-btn" onClick={onScan}><Icon name="camera" /> {t("scan.title")}</button>}
+    </>
+  );
 }

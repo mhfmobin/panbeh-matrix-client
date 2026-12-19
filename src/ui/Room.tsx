@@ -22,7 +22,7 @@ import { getDraft, setDraft, takeShared } from "../drafts.ts";
 import { queueSend, queuedIn } from "../sendQueue.ts";
 import { loadThreads, unreadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
-import { ReactedBy, SeenBy } from "./RoomInfo.tsx";
+import { WhoSheet } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
 import { ForwardSheet } from "./Forward.tsx";
 import { pendingJump, SearchCtx, SearchList, useChatSearch, type SearchMark } from "./Search.tsx";
@@ -78,8 +78,8 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   const [viewing, setViewing] = useState<MatrixEvent | null>(null);
   const [info, setInfo] = useState(false);
   const [infoTab, setInfoTab] = useState<MediaKind>();
-  const [seenFor, setSeenFor] = useState<MatrixEvent | null>(null);
-  const [reactionsFor, setReactionsFor] = useState<MatrixEvent | null>(null);
+  const [who, setWho] = useState<{ ev: MatrixEvent; start: "all" | "seen" } | null>(null); // who reacted to / has seen a message
+  const showSeen = useCallback((ev: MatrixEvent) => setWho({ ev, start: "seen" }), []), showReactions = useCallback((ev: MatrixEvent) => setWho({ ev, start: "all" }), []);
   const [profile, setProfile] = useState<string | null>(null);
   const [forwarding, setForwarding] = useState<MatrixEvent[] | null>(null);
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null); // multi-select: event ids of the main timeline
@@ -199,8 +199,8 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
       setThreadId(ev.getId()!);
     },
     view: setViewing,
-    info: setSeenFor,
-    reactions: setReactionsFor,
+    info: showSeen,
+    reactions: showReactions,
     profile: setProfile,
     forward: forward1,
     jump: (id: string) => void searchJump(id),
@@ -416,12 +416,11 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
             menu={{ onList: () => { setThreadId(null); setThreadList(true); }, /* Task 4: the threads list */ onShowInChat: () => { fromList.current = false; setThreadId(null); setThreadList(false); void jump(thread.id); } }}>
             <ThreadQuote room={room} rootId={thread.id} onJump={() => void threadJumper.current?.(thread.id)} />
           </ThreadHead>
-          <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={setSeenFor} reactions={setReactionsFor} profile={setProfile} forward={forward1} /></>}
+          <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={showSeen} reactions={showReactions} profile={setProfile} forward={forward1} /></>}
         </aside>
       )}
       {info && <RoomInfo room={room} tab={infoTab} forward={forward1} onClose={() => { setInfo(false); setInfoTab(undefined); }} onSearch={openSearch} />}
-      {seenFor && <SeenBy room={room} ev={seenFor} onClose={() => setSeenFor(null)} />}
-      {reactionsFor && <ReactedBy room={room} ev={reactionsFor} onClose={() => setReactionsFor(null)} />}
+      {who && <WhoSheet room={room} ev={who.ev} start={who.start} onClose={() => setWho(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}
       {forwarding && <ForwardSheet evs={forwarding} onClose={() => setForwarding(null)} onSent={() => setSel(null)} />}
       {viewing && <MediaViewer items={() => timelineMedia(room, viewing)} load={(older) => pageAround(room, viewing, older)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} actions={{ reply: !viewing.threadRootId || viewing.isThreadRoot ? actions.reply : undefined, forward: forward1, showAll: () => { setViewing(null); setInfoTab("media"); setInfo(true); } }} />}

@@ -1472,9 +1472,6 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 
 /* devices */
 .user-row > .device-box, .user-row > .badge { flex: none; }
-.user-row > span.reacted-key { flex: none; display: block; font-size: 22px; }
-.reacted-tabs { margin-bottom: 8px; overflow-x: auto; }
-.reacted-tabs button { flex: none; padding: 0 12px; }
 .device-box { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--hover); color: var(--accent); flex: none; }
 .user-row small bdi, .user-row small.id { font-size: calc(12px * var(--text-scale)); }
 .sheet .form .error { margin: 0; }
@@ -2158,12 +2155,6 @@ img.tint {
 /* link + QR sheet */
 .qr { width: min(240px, 70vw); margin: 8px auto 0; padding: 8px; border-radius: 12px; background: #fff; line-height: 0; }
 .qr svg { width: 100%; height: auto; }
-.qr-scan { position: relative; width: min(320px, 80vw); aspect-ratio: 1; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #000; display: grid; place-items: center; }
-.qr-scan video { width: 100%; height: 100%; object-fit: cover; }
-.qr-scan .error { padding: 16px; text-align: center; color: #fff; }
-.qr-frame { position: absolute; inset: 15%; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 16px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35); }
-.qr-scan-close { position: absolute; top: 8px; inset-inline-end: 8px; color: #fff; background: rgba(0, 0, 0, 0.4); }
-.qr-link { display: block; text-align: center; font-size: calc(13px * var(--text-scale)); color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 
 /* app lock */
 .lock-screen { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; overflow-y: auto; color: var(--text); background: var(--bg);
@@ -2679,8 +2670,54 @@ img.tint {
 .st-pad { padding: 12px 16px; }
 .st-sub > p.muted { margin-inline: 32px; }
 .st-sub > .segmented { margin: 4px 12px 14px; }
-.st-sub > .qr { margin-top: 16px; }
-.st-sub > .qr-link { margin: 14px 32px 4px; }
+/* the scanner (QrScan.tsx): the camera fills the window, also where other pages are a side panel */
+.ti-stack.scan { inset: 0; width: auto; box-shadow: none; }
+.scan .ti-page { background: #000; color: #fff; }
+.scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-aim { --aim: min(264px, 70vw, 50vh); --up: 0px; position: absolute; inset: 0 0 calc(var(--up) * 2); display: grid; place-items: center; pointer-events: none; }
+.scan-aim > span { position: relative; width: var(--aim); height: var(--aim); border-radius: 28px; box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.58); }
+.scan-aim i { position: absolute; width: 38px; height: 38px; border: 0 solid #fff; }
+.scan-aim i:nth-child(1) { top: -2px; left: -2px; border-width: 5px 0 0 5px; border-top-left-radius: 28px; }
+.scan-aim i:nth-child(2) { top: -2px; right: -2px; border-width: 5px 5px 0 0; border-top-right-radius: 28px; }
+.scan-aim i:nth-child(3) { bottom: -2px; left: -2px; border-width: 0 0 5px 5px; border-bottom-left-radius: 28px; }
+.scan-aim i:nth-child(4) { bottom: -2px; right: -2px; border-width: 0 5px 5px 0; border-bottom-right-radius: 28px; }
+.scan-aim p { position: absolute; top: calc(50% + var(--aim) / 2 + 24px); width: max-content; max-width: min(340px, calc(100% - 48px)); margin: 0; padding: 8px 18px; border-radius: 20px; text-align: center; background: rgb(0 0 0 / 0.7); font-size: calc(14.5px * var(--text-scale)); line-height: 1.6; }
+.scan .ti-bar:not(.plain) > [data-back] { color: #fff; background: rgb(0 0 0 / 0.4); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; } /* no blur over live video */
+.scan .ti-bar { position: absolute; inset: env(safe-area-inset-top) 0 auto; }
+.scan .ti-bar::before, .scan .ti-bar::after { display: none; }
+.scan-flash { position: absolute; inset-inline: 0; bottom: calc(56px + env(safe-area-inset-bottom)); width: 58px; height: 58px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.22); }
+.scan-flash.on { background: #fff; color: #111; }
+@media (max-height: 760px) and (orientation: portrait) { /* a small phone: everything moves up and the flashlight down */
+  .scan-aim { --up: 44px; }
+  .scan-flash { bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 560px) and (orientation: landscape) { /* a phone on its side: the hint and the flashlight go beside the frame */
+  .scan-aim p { top: auto; inset-inline-start: 20px; max-width: calc(50% - var(--aim) / 2 - 40px); }
+  .scan-flash { inset-inline: auto 24px; bottom: calc(50% - 29px); }
+}
+.scan-none { margin: auto; display: grid; justify-items: center; gap: 16px; padding: 72px 28px 28px; text-align: center; overflow-y: auto; }
+.scan-none > span { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.12); }
+.scan-none p { margin: 0; max-width: 300px; font-size: calc(15px * var(--text-scale)); line-height: 1.75; }
+.scan-none .pill-btn { background: rgb(255 255 255 / 0.16); color: #fff; }
+.scan-who { display: grid; justify-items: center; gap: 2px; padding: 8px 20px 0; text-align: center; }
+.scan-who .avatar { margin-bottom: 10px; }
+.scan-who b { max-width: 100%; font-size: calc(20px * var(--text-scale)); line-height: 1.4; overflow-wrap: anywhere; }
+.scan-who small { max-width: 100%; color: var(--muted); font-size: calc(14px * var(--text-scale)); overflow-wrap: anywhere; }
+.scan-who + button .spinner { margin: 0; width: 20px; height: 20px; vertical-align: middle; border-color: rgb(255 255 255 / 0.35); border-top-color: #fff; }
+.scan-who + button.primary { display: block; width: calc(100% - 32px); margin: 18px 16px 0; }
+/* a link's page: the QR code on a card, white in both themes so it scans */
+.lk-card { display: grid; justify-items: center; margin: 12px 12px 0; padding: 26px 26px 20px; border-radius: 28px; background: #fff; color: #000; text-align: center; }
+.lk-code { position: relative; width: 100%; max-width: 360px; line-height: 0; }
+.lk-code svg { display: block; width: 100%; height: auto; }
+.lk-mid { position: absolute; inset: 0; width: 21.5%; aspect-ratio: 1; margin: auto; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.lk-card > b { max-width: 100%; margin-top: 16px; font-size: calc(21px * var(--text-scale)); line-height: 1.4; overflow-wrap: anywhere; }
+.lk-card > small { max-width: 100%; color: #707579; font-size: calc(14px * var(--text-scale)); overflow-wrap: anywhere; }
+.lk-link .ti-row > svg:last-child { flex: none; color: var(--muted); }
+.lk-link .ti-row small { color: var(--accent); }
+.st-sub > .lk-link + p.muted { margin-block: 12px 0; }
+.pill-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 22px; border-radius: 25px; font-weight: 600; background: var(--panel); color: var(--accent); }
+button.pill-btn.primary { height: auto; border-radius: 25px; }
+.st-sub > .pill-btn, .st-sub > button.pill-btn.primary { width: calc(100% - 24px); margin: 12px 12px 0; }
 .ti-bar.st-bar:not(.plain)::after { content: ""; flex: none; width: 48px; } /* balances the back circle: the title centres on the page */
 .ti-bar.st-bar:not(.plain) > .ti-title {
   flex: 0 1 auto; max-width: calc(100% - 128px); margin-inline: auto; align-self: center; justify-content: center; min-height: 40px;
@@ -2796,6 +2833,32 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sheet .ti-row > span > small { text-align: var(--start); overflow-wrap: anywhere; }
 .st-sheet .ti-row { min-height: 48px; }
 .st-sheet .ti-row > em { color: var(--text); min-width: 0; overflow-wrap: anywhere; text-align: end; }
+/* who reacted / who has seen: the tabs stay, the list scrolls; a centred card on wide screens */
+.who-sheet { --ti-sep: color-mix(in srgb, var(--text) 6%, var(--bg)); --who-max: 70%; display: flex; flex-direction: column; min-height: min(var(--who-h, 0px), var(--who-max)); max-height: var(--who-max); overflow: hidden; padding-bottom: 0; background: var(--ti-sep); will-change: transform; } /* keeps its layer after rising: no redraw as it lands */
+:root[data-theme="dark"] .who-sheet { --ti-sep: var(--bg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .who-sheet { --ti-sep: var(--bg); } }
+.st-dev-backdrop:has(> .who-sheet) { z-index: 39; } /* a profile opened from a row (.ti-stack, 40) slides over it */
+.who-sheet > .grab { flex: none; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.who-sheet > .st-dh { justify-content: center; }
+.who-sheet > .ti-tabs { flex: none; position: relative; top: 0; margin: 0 12px 8px; background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.who-sheet > .ti-tabs button { display: inline-flex; align-items: center; gap: 5px; }
+.who-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.who-body > .ti-card { margin-top: 0; }
+.who-body .ti-row { position: relative; gap: 14px; padding: 7px 16px; min-height: 56px; }
+.who-body .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); }
+.who-body .ti-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.who-key { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a reaction can be a word */
+.who-body .ti-row > .who-key { display: block; min-width: 28px; text-align: center; font-size: 24px; }
+.who-body .who-key > svg { display: block; margin: auto; }
+.who-empty { display: grid; justify-items: center; gap: 12px; padding: 36px 24px 28px; color: var(--muted); text-align: center; }
+.who-empty > i { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.who-empty > p { margin: 0; }
+@media (min-width: 701px) {
+  .st-dev-backdrop:has(> .who-sheet) { align-items: center; }
+  .who-sheet > .grab { display: none; }
+  .who-sheet { --who-max: min(70%, 560px); width: 400px; border-radius: 18px; animation: pop 0.16s var(--ease-out); }
+  .st-dev-backdrop.closing > .who-sheet { animation: pop-out 0.15s ease-in forwards; }
+}
 .st-dh { display: flex; align-items: center; gap: 14px; padding: 6px 20px 10px; }
 .st-dh > span { display: grid; min-width: 0; }
 .st-dh > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
