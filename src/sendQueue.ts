@@ -49,6 +49,11 @@ function onRedactionEcho(ev: MatrixEvent, room: Room) {
   if (ev.status === EventStatus.CANCELLED || (ev.status === EventStatus.NOT_SENT && refused(ev))) {
     if (!target.isRedacted() || target.getUnsigned().redacted_because !== ev.event) return;
     target.unmarkLocallyRedacted();
+    if (target.isRelation("m.annotation")) { // a reaction: back on its chip. The SDK won't count an id it has seen
+      const rel = room.relations.getChildEventsForEvent(target.relationEventId!, "m.annotation", "m.reaction");
+      (rel as unknown as { relationEventIds: Set<string> } | undefined)?.relationEventIds?.delete(target.getId()!);
+      void rel?.addEvent(target);
+    }
     room.emit(RoomEvent.RedactionCancelled, ev, room);
     if (ev.status === EventStatus.NOT_SENT) toast(t("msg.deleteFailed"));
   } else {

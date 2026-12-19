@@ -720,6 +720,7 @@ export default {
   "info.name": "Name",
   "info.topic": "Description",
   "msg.seenBy": "Seen by",
+  "seen.tab": "Seen",
   "seen.none": "Nobody has seen it yet",
   "reactions.title": "Reactions",
   "reactions.none": "No reactions",

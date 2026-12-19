@@ -51,3 +51,9 @@ test("cleanRecoveryKey: a right key typed with Persian digits or pasted from a F
     assert.deepEqual(decodeRecoveryKey(cleanRecoveryKey(typed)), raw);
   }
 });
+
+test("sendQueue: a refused un-react forgets the id in Relations, or the SDK won't count the reaction again", async () => {
+  const { Relations } = await import("matrix-js-sdk/lib/models/relations.js");
+  const client = {} as ConstructorParameters<typeof Relations>[2];
+  assert.ok((new Relations("m.annotation", "m.reaction", client) as unknown as { relationEventIds: unknown }).relationEventIds instanceof Set);
+});

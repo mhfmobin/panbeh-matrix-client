@@ -105,8 +105,48 @@ export const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName;
 );
 
 
-/** A bottom sheet with a grab bar and (usually) a title, portalled to body (the 420px side panel doesn't clip it). Esc and the backdrop close it. */
-export function BottomSheet({ label, title, onClose, children }: { label: string; title?: ReactNode; onClose: () => void; children: ReactNode }) {
+/** The sheet follows a finger dragging it down, unless what's under the finger can still scroll up; let go far or fast and it closes. */
+function swipeDownClose(sheet: HTMLElement, close: () => void) {
+  let from: { x: number; y: number; at: number } | null = null, dy = 0;
+  const start = (e: TouchEvent) => {
+    let el = e.target as HTMLElement;
+    while (el !== sheet && el.scrollTop <= 0) el = el.parentElement!;
+    const atBottom = sheet.getBoundingClientRect().bottom >= innerHeight - 1; // not the centred card of a wide screen
+    from = e.touches.length === 1 && el === sheet && sheet.scrollTop <= 0 && atBottom ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp } : null;
+    dy = 0;
+  };
+  const move = (e: TouchEvent) => {
+    if (!from) return;
+    const x = e.touches[0].clientX - from.x, y = e.touches[0].clientY - from.y;
+    if (!dy && (y <= 0 || Math.abs(x) > y)) { if (x || y) from = null; return; } // up or sideways: a scroll, not this
+    e.preventDefault();
+    dy = Math.max(y, 0.1);
+    sheet.style.transition = "none";
+    sheet.style.transform = `translateY(${dy}px)`;
+  };
+  const end = (e: TouchEvent) => {
+    if (!from || !dy) return;
+    const shut = e.type === "touchend" && (dy > sheet.offsetHeight / 4 || (dy > 30 && dy / (e.timeStamp - from.at) > 0.4));
+    from = null;
+    if (shut) return close(); // the closing animation starts where the finger left it
+    sheet.style.transition = "transform 0.2s var(--ease-out)";
+    sheet.style.transform = "";
+  };
+  sheet.addEventListener("touchstart", start, { passive: true });
+  sheet.addEventListener("touchmove", move, { passive: false });
+  sheet.addEventListener("touchend", end);
+  sheet.addEventListener("touchcancel", end);
+  return () => {
+    sheet.removeEventListener("touchstart", start);
+    sheet.removeEventListener("touchmove", move);
+    sheet.removeEventListener("touchend", end);
+    sheet.removeEventListener("touchcancel", end);
+  };
+}
+
+/** A bottom sheet with a grab bar and an optional title, portalled to body (the 420px side panel doesn't clip it). Esc, the backdrop
+ *  and a swipe down close it. */
+export function BottomSheet({ label, title, className = "", onClose, children }: { label: string; title?: ReactNode; className?: string; onClose: () => void; children: ReactNode }) {
   const [closing, close] = useDismiss(onClose, 180);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -121,9 +161,10 @@ export function BottomSheet({ label, title, onClose, children }: { label: string
     addEventListener("keydown", onKey, true); // before the page stack's own Esc handler
     return () => removeEventListener("keydown", onKey, true);
   }, [close]);
+  useEffect(() => swipeDownClose(ref.current!, close), [close]);
   return createPortal(
     <div className={"chat-menu-backdrop st-dev-backdrop" + (closing ? " closing" : "")} onClick={close}>
-      <div className="st-sheet" role="dialog" aria-label={label} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
+      <div className={"st-sheet " + className} role="dialog" aria-label={label} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
         <div className="grab" />
         {title && <div className="st-dh"><span><b>{title}</b></span></div>}
         {children}

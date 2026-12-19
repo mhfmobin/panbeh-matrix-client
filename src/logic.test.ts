@@ -949,3 +949,14 @@ test("lock steps go back one page; first pages have no back", () => {
   assert.equal(lockStepBack("options", true), null);
   assert.equal(lockStepBack("verify", true), null);
 });
+
+import { whoTabs } from "./logic.ts";
+test("who reacted / who has seen: which tabs there are, and the open one", () => {
+  assert.deepEqual(whoTabs([], true, "all"), { tabs: [], tab: "seen" }); // my message, no reactions: just the readers
+  assert.deepEqual(whoTabs([], false, "all"), { tabs: [], tab: "all" });
+  assert.deepEqual(whoTabs(["👍"], false, "all"), { tabs: [], tab: "all" });
+  assert.deepEqual(whoTabs(["👍"], true, "seen"), { tabs: ["seen", "all"], tab: "seen" });
+  assert.deepEqual(whoTabs(["👍", "❤️"], false, "seen"), { tabs: ["all", "k:👍", "k:❤️"], tab: "all" }); // no Seen on someone else's
+  assert.deepEqual(whoTabs(["👍", "❤️"], true, "k:🔥"), { tabs: ["seen", "all", "k:👍", "k:❤️"], tab: "all" }); // its last reaction went away
+  assert.equal(whoTabs(["seen", "all"], true, "k:seen").tab, "k:seen"); // reactions can be words
+});

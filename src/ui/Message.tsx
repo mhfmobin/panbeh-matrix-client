@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { handleIncomingLink } from "../openTarget.ts";
 import { matrixToLink, parseMatrixLink, viaServers } from "../uri.ts";
-import { Direction, EventStatus, EventType, M_POLL_START, MatrixEventEvent, RelationType, RoomEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { Direction, EventStatus, EventType, M_POLL_START, MatrixEvent, MatrixEventEvent, RelationType, RoomEvent, type Room } from "matrix-js-sdk";
 import { DecryptionFailureCode, EventShieldColour, EventShieldReason, type EventEncryptionInfo } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGif, loadEvent, mediaUrl, pinnedIds, prefetch, quickReaction, seenBy, toggleGif, togglePin } from "../matrix.ts";
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
@@ -1147,10 +1147,32 @@ export function pickerAt(r: DOMRect) {
   return { "--left": `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`, "--top": `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - h)}px` } as CSSProperties;
 }
 
+/** Takes back one of my reactions. One the server hasn't got yet (a "~" id) can't be redacted: the SDK throws, and the
+ *  tap did nothing. One that failed is dropped; one on its way is hidden now and redacted once it has its id. */
+function unreact(room: Room, r: MatrixEvent) {
+  const redact = () => void client.redactEvent(room.roomId, r.getId()!).catch(() => {}); // failures: sendQueue.ts
+  if (!r.getId()!.startsWith("~")) return redact();
+  if (r.status !== EventStatus.SENDING) return client.cancelPendingEvent(r);
+  const hide = new MatrixEvent({ type: EventType.RoomRedaction, sender: me(), redacts: r.getId(), content: {} });
+  r.markLocallyRedacted(hide);
+  room.emit(RoomEvent.Redaction, hide, room, r.threadRootId);
+  const sent = (e: MatrixEvent) => {
+    const unsent = e.status === EventStatus.NOT_SENT || e.status === EventStatus.CANCELLED;
+    if (e !== r || (!unsent && r.getId()!.startsWith("~"))) return;
+    room.off(RoomEvent.LocalEchoUpdated, sent);
+    if (e.status === EventStatus.NOT_SENT) client.cancelPendingEvent(r);
+    if (unsent) return;
+    r.unmarkLocallyRedacted(); // the real redaction marks it again, and can put it back if the server refuses
+    redact();
+  };
+  room.on(RoomEvent.LocalEchoUpdated, sent);
+}
+
 /** `shortcode`: a custom emoji's ":code:" (key is then its mxc), so other clients can name it. */
 export function toggleReaction(room: Room, ev: MatrixEvent, key: string, shortcode?: string) {
-  const existing = myReactions(room, ev).find((e) => e.getRelation()?.key === key);
-  if (existing) return client.redactEvent(room.roomId, existing.getId()!);
+  // every one of mine with this key: a double send or a second device leaves two, and removing one left the chip
+  const existing = myReactions(room, ev).filter((e) => e.getRelation()?.key === key);
+  if (existing.length) return existing.forEach((e) => unreact(room, e));
   client.sendEvent(room.roomId, ev.threadRootId && ev.threadRootId !== ev.getId() ? ev.threadRootId : null, EventType.Reaction, {
     "m.relates_to": { rel_type: RelationType.Annotation, event_id: ev.getId()!, key },
     ...(shortcode && { "com.beeper.reaction.shortcode": shortcode }),

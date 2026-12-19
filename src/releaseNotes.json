@@ -30,7 +30,8 @@
       "دکمهٔ قفل در نوار بالای فهرست گفتگوها: با زدن آن برنامه بلافاصله قفل می‌شود، با پوششی متحرک که هنگام باز کردن قفل کنار می‌رود",
       "اثر انگشت حالا برای قفل تازه به‌طور پیش‌فرض روشن است (اگر گوشی داشته باشد)",
       "در اندروید، با کلید «نمایش محتوا در برنامه‌های اخیر» می‌توانید محتوای پنبه را از فهرست برنامه‌های اخیر پنهان کنید",
-      "صفحهٔ پیوند و کد QR ظاهری تازه گرفت، و حالا می‌توانید کد QR یک فرد یا گفتگو را با دوربین اسکن کنید و همان‌جا پیام بدهید یا بپیوندید"
+      "صفحهٔ پیوند و کد QR ظاهری تازه گرفت، و حالا می‌توانید کد QR یک فرد یا گفتگو را با دوربین اسکن کنید و همان‌جا پیام بدهید یا بپیوندید",
+      "«دیده‌شده توسط» و «واکنش‌ها» یک برگه شدند: از پایین صفحه باز می‌شود و زبانه‌هایش کسانی که پیام شما را دیده‌اند، همهٔ واکنش‌ها و هر اموجی را جدا نشان می‌دهند؛ برای بستن، برگه را به پایین بکشید"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -62,7 +63,8 @@
       "A lock button in the chat list's top bar locks the app right away, with an animated cover that lifts away when you unlock",
       "The fingerprint is now on by default for a new lock (when the phone has one)",
       "On Android, a \"Show content in recent apps\" switch lets you hide Panbeh's content from the recent apps list",
-      "The link and QR code page has a new look, and you can now scan a person's or chat's QR code with the camera to message them or join"
+      "The link and QR code page has a new look, and you can now scan a person's or chat's QR code with the camera to message them or join",
+      "\"Seen by\" and \"Reactions\" are now one sheet that opens from the bottom, with tabs for who has seen your message, all reactions, and each emoji; swipe it down to close"
     ]
   },
   "0.12.2": {

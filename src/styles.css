@@ -1464,9 +1464,6 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 
 /* devices */
 .user-row > .device-box, .user-row > .badge { flex: none; }
-.user-row > span.reacted-key { flex: none; display: block; font-size: 22px; }
-.reacted-tabs { margin-bottom: 8px; overflow-x: auto; }
-.reacted-tabs button { flex: none; padding: 0 12px; }
 .device-box { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--hover); color: var(--accent); flex: none; }
 .user-row small bdi, .user-row small.id { font-size: calc(12px * var(--text-scale)); }
 .sheet .form .error { margin: 0; }
@@ -2828,6 +2825,32 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sheet .ti-row > span > small { text-align: var(--start); overflow-wrap: anywhere; }
 .st-sheet .ti-row { min-height: 48px; }
 .st-sheet .ti-row > em { color: var(--text); min-width: 0; overflow-wrap: anywhere; text-align: end; }
+/* who reacted / who has seen: the tabs stay, the list scrolls; a centred card on wide screens */
+.who-sheet { --ti-sep: color-mix(in srgb, var(--text) 6%, var(--bg)); --who-max: 70%; display: flex; flex-direction: column; min-height: min(var(--who-h, 0px), var(--who-max)); max-height: var(--who-max); overflow: hidden; padding-bottom: 0; background: var(--ti-sep); will-change: transform; } /* keeps its layer after rising: no redraw as it lands */
+:root[data-theme="dark"] .who-sheet { --ti-sep: var(--bg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .who-sheet { --ti-sep: var(--bg); } }
+.st-dev-backdrop:has(> .who-sheet) { z-index: 39; } /* a profile opened from a row (.ti-stack, 40) slides over it */
+.who-sheet > .grab { flex: none; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.who-sheet > .st-dh { justify-content: center; }
+.who-sheet > .ti-tabs { flex: none; position: relative; top: 0; margin: 0 12px 8px; background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.who-sheet > .ti-tabs button { display: inline-flex; align-items: center; gap: 5px; }
+.who-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.who-body > .ti-card { margin-top: 0; }
+.who-body .ti-row { position: relative; gap: 14px; padding: 7px 16px; min-height: 56px; }
+.who-body .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); }
+.who-body .ti-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
+.who-key { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a reaction can be a word */
+.who-body .ti-row > .who-key { display: block; min-width: 28px; text-align: center; font-size: 24px; }
+.who-body .who-key > svg { display: block; margin: auto; }
+.who-empty { display: grid; justify-items: center; gap: 12px; padding: 36px 24px 28px; color: var(--muted); text-align: center; }
+.who-empty > i { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.who-empty > p { margin: 0; }
+@media (min-width: 701px) {
+  .st-dev-backdrop:has(> .who-sheet) { align-items: center; }
+  .who-sheet > .grab { display: none; }
+  .who-sheet { --who-max: min(70%, 560px); width: 400px; border-radius: 18px; animation: pop 0.16s var(--ease-out); }
+  .st-dev-backdrop.closing > .who-sheet { animation: pop-out 0.15s ease-in forwards; }
+}
 .st-dh { display: flex; align-items: center; gap: 14px; padding: 6px 20px 10px; }
 .st-dh > span { display: grid; min-width: 0; }
 .st-dh > span > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
@@ -2839,14 +2862,16 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-out > svg:first-child { margin-inline: 9px; } /* centred under the 40px platform circle above */
 
 /* a screen sliding (motion.ts): the frosted bars turn solid (panel colour) and drop the blur until it stops. Re-blurring what's
-   behind them on every frame was the slides' stutter on phones. */
-:root.moving :is(.sidebar-top, .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor),
-  .pill, .composer-field, .emoji-float > *, .ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends), .ti-bar.st-bar:not(.plain) > .ti-title, .ti-tabs) {
-  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--panel);
+   behind them on every frame was the slides' stutter on phones. Touch only: desktop keeps the glass. */
+@media (hover: none), (pointer: coarse) {
+  :root.moving :is(.sidebar-top, .room-top :is(.room-head .back, .room-head-info, .room-head-end, .select-bar > *, .pinned-bar, .now-playing, .predecessor),
+    .pill, .composer-field, .emoji-float > *, .ti-bar:not(.plain) > :is([data-back], .ti-title, .ti-ends), .ti-bar.st-bar:not(.plain) > .ti-title, .ti-tabs) {
+    -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--panel);
+  }
+  /* the clear glass over the wallpaper (see-through pills) goes dark instead of clear; the settings title keeps its scroll-driven tint */
+  :root.moving :is(.pill) { background: rgb(0 0 0 / 0.55); }
+  :root.moving .ti-bar.st-bar:not(.plain) > .ti-title { background: color-mix(in srgb, var(--panel) calc(var(--tp) * 100%), transparent); }
 }
-/* the clear glass over the wallpaper (see-through pills) goes dark instead of clear; the settings title keeps its scroll-driven tint */
-:root.moving :is(.pill) { background: rgb(0 0 0 / 0.55); }
-:root.moving .ti-bar.st-bar:not(.plain) > .ti-title { background: color-mix(in srgb, var(--panel) calc(var(--tp) * 100%), transparent); }
 /* threads list: the panel's All / Mine tabs (in the frosted header) and a card per thread */
 .room-top .folders { margin: 0; }
 .room-top .folders button { flex: 1; justify-content: center; }
@@ -2998,7 +3023,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
   background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 @media (prefers-reduced-transparency: reduce) { .fw-top { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-:root.moving .fw-top { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--panel); }
+@media (hover: none), (pointer: coarse) { :root.moving .fw-top { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--panel); } }
 .fw-top > .ti-bar.plain { background: none; box-shadow: none; }
 .fw-top > .ti-bar h2 { flex: 1; text-align: center; }
 .fw-top > .ti-bar::after { content: ""; flex: none; width: 40px; } /* balances the back button: the title centres on the page */
