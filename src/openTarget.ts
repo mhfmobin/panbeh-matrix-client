@@ -1,5 +1,5 @@
 import { t } from "./i18n.ts";
-import { client } from "./matrix.ts";
+import { client, findDM } from "./matrix.ts";
 import { errText } from "./ui/common.tsx";
 import { requestJump } from "./ui/Search.tsx";
 import { parseMatrixHash, parseMatrixLink, type Target } from "./uri.ts";
@@ -33,24 +33,30 @@ async function openLink(link: string) {
   if (t) await openTarget(t);
 }
 
-export async function openTarget(to: Target) {
-  if (to.kind === "user") {
-    if (to.id === client.getUserId()) return;
-    const dm = await startDM(to.id, t("open.dm", { id: to.id })); // one question: the usual one, or that they can't be found
-    if (dm) location.hash = dm;
-    return;
-  }
-  let roomId = joinedRoom(to.id)?.roomId;
+/** The chat a link leads to, when I'm already in it. */
+export const existingChat = (to: Target) => (to.kind === "user" ? findDM(to.id) : joinedRoom(to.id)?.roomId) ?? null;
+
+/** Starts the private chat or joins the room, with nothing asked first about a room (`ask`: what to ask about a person).
+ *  Null = not in, already told why. Opening it is the caller's. */
+export async function goTarget(to: Target, ask?: string): Promise<string | null> {
+  if (to.kind === "user") return startDM(to.id, ask);
   let via = to.via;
-  if (!roomId) {
-    if (!(await confirmDialog(t("open.join", { id: to.id })))) return;
-    if (to.kind === "roomAlias") {
-      const r = await client.getRoomIdForAlias(to.id);
-      via = via.length ? via : r.servers;
-    }
-    roomId = (await joinOrKnock(to.id, via.length ? via : undefined))?.roomId; // a room that needs approval offers to ask
-    if (!roomId) return;
+  if (to.kind === "roomAlias") {
+    const r = await client.getRoomIdForAlias(to.id);
+    via = via.length ? via : r.servers;
   }
-  location.hash = roomId;
-  if (to.eventId) requestJump(roomId, to.eventId);
+  return (await joinOrKnock(to.id, via.length ? via : undefined))?.roomId ?? null; // a room that needs approval offers to ask
+}
+
+export async function openTarget(to: Target) {
+  if (to.id === client.getUserId()) return;
+  let id = existingChat(to);
+  if (!id) {
+    // one question: the usual one, or (a person) that they can't be found
+    if (to.kind !== "user" && !(await confirmDialog(t("open.join", { id: to.id })))) return;
+    id = await goTarget(to, t("open.dm", { id: to.id }));
+    if (!id) return;
+  }
+  location.hash = id;
+  if (to.eventId) requestJump(id, to.eventId);
 }

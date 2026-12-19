@@ -30,6 +30,7 @@ import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
 import { Settings, UpdateBanner, applyPrefs, loadPrefs, notesAfterUpdate, setSettingsOpener, skipNotes, type View } from "./ui/Settings.tsx";
 import { VerificationListener } from "./ui/Verify.tsx";
+import { ScanLayer } from "./ui/ScanLink.tsx";
 import { CallBar, CallLayer } from "./ui/Call.tsx";
 import { alertDialog } from "./ui/dialog.tsx";
 import { errText } from "./ui/common.tsx";
@@ -229,6 +230,7 @@ function Shell({ started }: { started: boolean }) {
       {share && started && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
       {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
       {started && <><VerificationListener onTrustChange={refreshSecurity} />
+      <ScanLayer />
       <CallLayer /></>}
     </div>
     {lockPhase !== "off" && <LockScreen key={lockSeq()} leaving={lockPhase === "leaving"} />}

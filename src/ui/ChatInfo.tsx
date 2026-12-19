@@ -17,7 +17,7 @@ import { isMuted, muteEnds, setMuted } from "../notify.ts";
 import { MediaPanel, PhotoViewer } from "./Media.tsx";
 import { Address, Admins, adminsOf, BannedList, canManage, joinRules, KnockRequests, MemberRow, memberOps, Permissions, RoomDetails } from "./Admin.tsx";
 import { alertDialog, confirmDialog, editAvatar } from "./dialog.tsx";
-import { LinkSheet } from "./LinkSheet.tsx";
+import { LinkSheet, type LinkWho } from "./LinkSheet.tsx";
 import { PackPage, RoomPacks } from "./Packs.tsx";
 import { identityChanged, showVerification, useUserTrust } from "./Verify.tsx";
 import { start as startCall } from "./Call.tsx";
@@ -38,8 +38,8 @@ const JOIN_DESC: Record<string, string> = { public: t("joinHint.public"), invite
 const MUTE_FOR: [string, string][] = [["on", t("mute.on")], ["1", t("mute.for", { span: t("span.hours", { count: 1 }) })], ["8", t("mute.for", { span: t("span.hours", { count: 8 }) })], ["24", t("mute.for", { span: t("span.days", { count: 1 }) })], ["168", t("mute.for", { span: t("span.weeks", { count: 1 }) })], ["ever", t("mute.ever")]];
 const MEDIA_TABS: [MediaKind, string][] = [["media", t("media.tabMedia")], ["file", t("media.tabFiles")], ["link", t("media.tabLinks")], ["audio", t("media.tabAudio")]];
 
-type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" | "new-group-2" } | { kind: "user" | "common" | "pack"; id: string } | { kind: "link"; title: string; link: string; hint?: string };
-const userLink = (id: string): Pg => ({ kind: "link", title: t("profile.link"), link: matrixToLink(id) });
+type Pg = { kind: "main"; tab?: MediaKind; forward?: (ev: MatrixEvent) => void } | { kind: "edit" | "join" | "admins" | "perms" | "banned" | "tech" | "packs" | "invite" | "add" | "new-group" | "new-group-2" } | { kind: "user" | "common" | "pack"; id: string } | { kind: "link"; title: string; who: LinkWho; link: string; hint?: string };
+const userLink = (id: string, name: string, mxc?: string | null): Pg => ({ kind: "link", title: t("profile.link"), who: { id, name, sub: id, mxc }, link: matrixToLink(id) });
 type Nav = { draft?: ChatDraft; setDraft: (d: ChatDraft) => void; push: (p: Pg) => void; back: () => void; leave: () => void; onSearch?: () => void };
 
 /** Chat, group or space info: a full-screen page (a side panel on wide screens) with a stack of sub-pages. */
@@ -82,7 +82,7 @@ function Page({ pg, room, nav, top, first }: { pg: Pg; room?: Room; nav: Nav; to
     <FramePage top={top} first={first} onBack={nav.back}>
       {(back) => {
         const pnav = { ...nav, back }; // the first page leaves with the whole stack (back is nav.back then)
-        if (pg.kind === "link") return <LinkSheet title={pg.title} link={pg.link} hint={pg.hint} onClose={back} frame={(title, body) => plain(pnav, title, body)} />;
+        if (pg.kind === "link") return plain(pnav, pg.title, <LinkSheet who={pg.who} link={pg.link} hint={pg.hint} />);
         return !room && pg.kind !== "user" ? null : pg.kind === "main" ? <MainPage room={room!} nav={pnav} tab0={pg.tab} forward={pg.forward} />
           : pg.kind === "user" ? <UserPage userId={pg.id} room={room} nav={pnav} />
           : <SubPage pg={pg} room={room!} nav={pnav} />;
@@ -265,7 +265,9 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
   const showTab = (k: string) => { setTab(k); if (MEDIA_TABS.some(([m]) => m === k)) setMediaOn(true); };
   const call = (video: boolean) => { nav.leave(); startCall(room, video).catch((e) => alertDialog(errText(e))); };
   const ruleLabel = joinRules(room).label(room.getJoinRule());
-  const roomQr = () => nav.push({ kind: "link", title: space ? t("info.spaceLink") : t("info.chatLink"), link: roomLink(room), hint: JOIN_HINTS[room.getJoinRule()] });
+  const roomQr = () => nav.push({ kind: "link", title: space ? t("info.spaceLink") : t("info.chatLink"),
+    who: { id: room.roomId, name: room.name, sub: room.getCanonicalAlias() ?? undefined, mxc: roomAvatarMxc(room) }, link: roomLink(room), hint: JOIN_HINTS[room.getJoinRule()] });
+  const peerQr = () => { if (peer) nav.push(userLink(peer, name, photo)); };
   const voiceText = useVoiceTextAvailable() && !space;
   const [, voiceTextChanged] = useState(0);
 
@@ -281,7 +283,7 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
     !dm && (room.canInvite(me()) ? ["plus", t("info.inviteShort"), () => nav.push({ kind: "invite" })] : ["link", t("info.link"), roomQr]),
   ];
   const more = (e: React.MouseEvent) => menu(e, dm ? <>
-    <Item icon="link" label={t("profile.linkQr")} onClick={() => peer && nav.push(userLink(peer))} />
+    <Item icon="link" label={t("profile.linkQr")} onClick={peerQr} />
     {peer && trust?.known && !verified && <Item icon="lock" label={t("profile.verify")} onClick={() => verify(peer)} />}
     <Item icon="info" label={t("info.tech")} onClick={() => nav.push({ kind: "tech" })} />
     {peer && <Item icon="flag" danger label={client.isUserIgnored(peer) ? t("profile.unblock") : t("profile.block")} onClick={() => blockUser(peer, name)} />}
@@ -311,7 +313,7 @@ function MainPage({ room, nav, tab0, forward }: { room: Room; nav: Nav; tab0?: M
         <Tiles list={tiles as Parameters<typeof Tiles>[0]["list"]} />
         <div className="ti-card ti-info">
           {topic && <Row icon="info" title={<p className="topic" dir="auto">{topic}</p>} sub={t("info.topic")} />}
-          {dm && peer && <IdRow id={peer} onQr={() => nav.push(userLink(peer))} />}
+          {dm && peer && <IdRow id={peer} onQr={peerQr} />}
           {dm && peer && <TrustRow userId={peer} />}
           {!dm && (
             <Row icon="link" title={<bdi dir="ltr">{room.getCanonicalAlias() ?? `matrix.to/#/${room.roomId}`}</bdi>}
@@ -483,7 +485,7 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
   const call = (video: boolean) => { location.hash = dmRoom!.roomId; nav.leave(); startCall(dmRoom!, video).catch((e) => alertDialog(errText(e))); };
   const more = (e: React.MouseEvent) => menu(e, <>
     {trust?.known && !verified && <Item icon="lock" label={t("profile.verify")} onClick={() => verify(userId)} />}
-    <Item icon="link" label={t("profile.linkQr")} onClick={() => nav.push(userLink(userId))} />
+    <Item icon="link" label={t("profile.linkQr")} onClick={() => nav.push(userLink(userId, name, photo))} />
     <Item icon="flag" danger label={client.isUserIgnored(userId) ? t("profile.unblock") : t("profile.block")} onClick={() => blockUser(userId, name)} />
   </>);
   const role = m && room && !isDirect(room) && m.membership === "join" ? roleLabel(m.powerLevel) ?? t("role.member") : null;
@@ -500,7 +502,7 @@ function UserPage({ userId, room, nav }: { userId: string; room?: Room; nav: Nav
           ["send", dm ? t("profile.message") : t("profile.startChat"), message],
           ["phone", t("call.voice"), () => call(false), !dmRoom || !sfu],
           ["video", t("call.video"), () => call(true), !dmRoom || !sfu],
-          ["link", t("info.link"), () => nav.push(userLink(userId))],
+          ["link", t("info.link"), () => nav.push(userLink(userId, name, photo))],
         ]} />}
         <div className="ti-card ti-info">
           <IdRow id={userId} />
