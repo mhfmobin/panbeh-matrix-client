@@ -431,6 +431,16 @@ public class SyncService extends Service {
         }
 
         @JavascriptInterface
+        public String wrapKey(String raw) {
+            return ChatKey.wrap(raw);
+        }
+
+        @JavascriptInterface
+        public String unwrapKey(String data) {
+            return ChatKey.unwrap(data);
+        }
+
+        @JavascriptInterface
         public void syncState(String state) {
             reportSync(state);
         }

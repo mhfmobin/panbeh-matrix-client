@@ -4,7 +4,7 @@ import { langChosen, t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ClientEvent } from "matrix-js-sdk";
-import { cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
+import { beforeStart, cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
 import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
 import { startSearchIndex } from "./searchIndex.ts";
@@ -18,13 +18,16 @@ import { drainLinks, handleIncomingLink } from "./openTarget.ts";
 import { isDesktop, onDesktopLink } from "./desktop.ts";
 import { parseMatrixHash } from "./uri.ts";
 import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
-import { startMotionWatch } from "./motion.ts";
+import { startMotionWatch, whenStill } from "./motion.ts";
 import { startWarm } from "./warm.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
 import { Sidebar } from "./ui/Sidebar.tsx";
 import { useRailUi } from "./layoutPref.ts";
 import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
+import { SavedTimeline, useSaved } from "./ui/Saved.tsx";
+import { setOpening } from "./calm.ts";
+import { chatClosed, startChatCache } from "./chatCache.ts";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -49,8 +52,12 @@ startMotionWatch();
 addEventListener("resize", screenH); // rotation
 import logo from "./logo.svg";
 
+const SLIDE_WAIT_MS = 200; // the most a phone chat without a saved preview waits before sliding anyway
+const SAVED_SLIDE_MAX_MS = 800; // safety cap while the saved preview is still being loaded and painted
+
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
+beforeStart(startChatCache); // the background page's too
 applyPrefs();
 // the website opens offline too (the Android and desktop apps load from their own files)
 if (import.meta.env.PROD && !isNative && !isDesktop && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -153,7 +160,10 @@ function Shell({ started }: { started: boolean }) {
     const r = id && synced ? client.getRoom(id) : null;
     return r && ["join", "invite"].includes(r.getMyMembership()) && !(r.isSpaceRoom() && r.getMyMembership() === "join") ? r : null;
   };
-  const room = usable(roomId);
+  const ready = usable(roomId);
+  // a chat's first screen (below) sliding in as the client gets ready: the real one takes its place once it has landed
+  const [waits, setWaits] = useState<string | null>(null);
+  const room = waits === roomId ? null : ready;
   // phones: a finger down on a chat starts building it off-screen, so the time until the tap lands (~0.1s) is already
   // spent on it. Dropped when the finger scrolls instead (pointercancel) or holds for the menu; it sends no read receipt.
   const [peek, setPeek] = useState<string | null>(null);
@@ -163,10 +173,11 @@ function Shell({ started }: { started: boolean }) {
       const id = (e.target as Element).closest?.<HTMLElement>(".sidebar .room-item")?.dataset.room;
       if (!id || !matchMedia("(max-width: 700px)").matches) return;
       setPeek(id);
+      setOpening(id);
       clearTimeout(t);
-      t = window.setTimeout(() => setPeek(null), 450); // a long press (500ms) is the menu, not an open
+      t = window.setTimeout(() => { setPeek(null); if (location.hash.slice(1) !== id) setOpening(null); }, 450); // a long press (500ms) is the menu, not an open
     };
-    const cancel = () => { clearTimeout(t); setPeek(null); };
+    const cancel = () => { clearTimeout(t); setPeek(null); setOpening(null); };
     addEventListener("pointerdown", down, true);
     addEventListener("pointercancel", cancel, true);
     return () => { cancel(); removeEventListener("pointerdown", down, true); removeEventListener("pointercancel", cancel, true); };
@@ -185,25 +196,55 @@ function Shell({ started }: { started: boolean }) {
   const shown = room ?? (phone ? usable(peek) ?? lastRoom.current : null);
   // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
   // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
-  const [built, setBuilt] = useState(false);
+  // A saved preview still loading gets a longer cap so a cached chat never slides in empty.
+  const [built, setBuilt] = useState(false), [landed, setLanded] = useState(false);
+  // tapped before the cache has loaded: the chat's screen at once, from the saved list
+  const rowOf = (id?: string | null) => (id && (!synced || waits === id) ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === id) : undefined);
+  const opening = rowOf(roomId);
+  const lastRow = useRef(opening); // it slides away on back, as a chat does
   useEffect(() => {
-    if (!room) { setBuilt(false); return; }
+    if (opening) { lastRow.current = opening; return; }
+    if (!lastRow.current) return;
+    const t = setTimeout(() => { lastRow.current = null as never; gone((n) => n + 1); }, roomId ? 0 : 350);
+    return () => clearTimeout(t);
+  }, [opening?.id]);
+  const firstRow = opening ?? (phone && !shown && !roomId ? rowOf(peek) ?? lastRow.current : undefined);
+  const here = !!(room || opening);
+  useEffect(() => { // held for the slide only
+    if (!opening) return setWaits(null);
+    setWaits(opening.id);
+    if (!landed) return;
+    let dead = false;
+    void whenStill().then(() => { if (!dead) setWaits(null); });
+    return () => { dead = true; };
+  }, [opening?.id, landed]);
+  const [saved, taken] = useSaved(roomId ?? peek ?? lastRoom.current?.roomId ?? lastRow.current?.id, shown);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  useEffect(() => { if (room) return () => chatClosed(room.roomId); }, [room?.roomId]);
+  useEffect(() => {
+    if (!here) { setBuilt(false); setLanded(false); return; }
     const t0 = performance.now();
-    let id = 0, seen = false;
+    let id = 0, seen = false, left = false;
     const next = () => { id = requestAnimationFrame(() => {
-      if (seen || performance.now() - t0 > 400) { setBuilt(true); return; }
+      if (seen || performance.now() - t0 > (savedRef.current ? SAVED_SLIDE_MAX_MS : SLIDE_WAIT_MS)) {
+        // the bars in their sliding look in the same frame the slide starts: added on the slide's start (motion.ts), it
+        // restyled the whole page again in the slide's first frame
+        if (phone) document.documentElement.classList.add("moving");
+        setBuilt(true);
+        requestAnimationFrame(() => requestAnimationFrame(() => void whenStill().then(() => { if (!left) { setLanded(true); setOpening(null); } })));
+        return;
+      }
       // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
       // timeline at all (an invite): nothing to wait for.
       const list = document.querySelector<HTMLElement>('.main [data-testid="virtuoso-item-list"]');
-      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 : !document.querySelector(".main .timeline-wrap");
+      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 && !document.querySelector(".main [data-aiming]") : !document.querySelector(".main .timeline-wrap, .main .saved-box");
       next();
     }); };
     next();
-    return () => cancelAnimationFrame(id);
-  }, [!room]);
-  const slideIn = !!room && (built || !phone);
-  // tapped before the cache has loaded: the chat's screen at once, from the saved list
-  const opening = roomId && !synced ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === roomId) : undefined;
+    return () => { left = true; cancelAnimationFrame(id); setOpening(null); };
+  }, [here]);
+  const slideIn = here && (built || !phone);
   const locked = useLocked();
   const lockPhase = useLockPhase();
   const railUi = useRailUi(); // the spaces sidebar takes a column of its own
@@ -211,7 +252,7 @@ function Shell({ started }: { started: boolean }) {
 
   return (
     <>
-    <div className={"app" + (slideIn || opening ? " room-open" : "") + (railUi ? " with-rail" : "")} inert={locked}>
+    <div className={"app" + (slideIn ? " room-open" : here ? " room-building" : "") + (railUi ? " with-rail" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
@@ -223,9 +264,10 @@ function Shell({ started }: { started: boolean }) {
           {!room && started && <NowPlaying />}
           {!room && started && <CallBar />}
         </>} />
-      <main className="main wallpaper" inert={!room && !!shown}>
-        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} />
-          : opening ? <RoomOpening row={opening} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
+      <main className="main wallpaper" inert={!here && !!(shown || firstRow)}>
+        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} saved={saved?.id === shown.roomId ? saved : null} landed={landed} onTaken={() => taken(saved)} />
+          : firstRow ? <RoomOpening key={firstRow.id} row={firstRow} saved={saved?.id === firstRow.id ? saved : null} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
+        {saved && <SavedTimeline key={"saved:" + saved.id} saved={saved} />}
       </main>
       {share && started && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
       {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}

@@ -1,5 +1,5 @@
 // Panbeh desktop: the web app (dist/) in Electron's Chromium, plus a tray, badge, autostart and updates.
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, powerMonitor, protocol, screen, shell } = require("electron");
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, screen, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -310,6 +310,17 @@ ipc.on("links-ready", (e) => {
   for (const l of pendingLinks.splice(0)) win.webContents.send("link", l);
 });
 ipc.on("open-external", (_e, url) => openExternal(String(url)));
+// the key of the saved chats (src/cacheKey.ts), sealed by the system's keychain. Linux without one: "basic_text" is a
+// password built into Chromium, so nothing at all; the page then keeps the key its own way
+const keychain = () => safeStorage.isEncryptionAvailable() && !(process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text");
+ipc.handle("wrap-key", (_e, raw) => {
+  if (!(raw instanceof Uint8Array) || raw.length !== 32 || !keychain()) return null;
+  try { return safeStorage.encryptString(Buffer.from(raw).toString("base64")).toString("base64"); } catch { return null; }
+});
+ipc.handle("unwrap-key", (_e, data) => {
+  if (typeof data !== "string" || data.length > 4096 || !keychain()) return null;
+  try { const raw = Buffer.from(safeStorage.decryptString(Buffer.from(data, "base64")), "base64"); return raw.length === 32 ? new Uint8Array(raw) : null; } catch { return null; }
+});
 ipc.handle("autostart", (_e, on) => { if (typeof on === "boolean") setAutostart(on); return getAutostart(); });
 ipc.handle("info", () => ({ version: app.getVersion(), platform: process.platform, visible: windowSeen() }));
 

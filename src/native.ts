@@ -62,6 +62,8 @@ interface PanbehPlugin {
   biometricUnlock(p: { title: string; cancel: string }): Promise<{ ok: boolean }>;
   setSecure(p: { on: boolean }): Promise<void>;
   metered(): Promise<{ metered: boolean }>;
+  wrapKey(p: { raw: string }): Promise<{ data: string | null }>;
+  unwrapKey(p: { data: string }): Promise<{ raw: string | null }>;
   setLanguage(p: { lang: string }): Promise<void>;
   fontScale(): Promise<{ scale: number }>;
   updateDownload(p: { url: string }): Promise<void>;
@@ -78,10 +80,23 @@ interface PanbehPlugin {
   addListener(e: "audioRoutes", f: (d: Routes) => void): Promise<PluginListenerHandle>;
   addListener(e: "updateProgress", f: (d: { percent: number }) => void): Promise<PluginListenerHandle>;
 }
-type Headless = { showNotification(json: string): void; cancel(roomId: string): void; unnotify?(roomId: string, eventId: string): void; readUpTo?(roomId: string, ts: number): void; stopService(): void; showCall(json: string): void; cancelCall(roomId: string): void; syncState(state: string): void };
+type Headless = { showNotification(json: string): void; cancel(roomId: string): void; unnotify?(roomId: string, eventId: string): void; readUpTo?(roomId: string, ts: number): void; stopService(): void; showCall(json: string): void; cancelCall(roomId: string): void; syncState(state: string): void;
+  wrapKey?(raw: string): string | null; unwrapKey?(data: string): string | null };
 
 const headless = (window as unknown as { PanbehAndroid?: Headless }).PanbehAndroid;
 const plugin = registerPlugin<PanbehPlugin>("Panbeh");
+
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+/** A key sealed by one in Android's Keystore, which never leaves it (ChatKey.java); null: it couldn't be. */
+export const wrapKey = async (raw: Uint8Array): Promise<string | null> => {
+  try { return (headless ? headless.wrapKey?.(b64(raw)) : (await plugin.wrapKey({ raw: b64(raw) })).data) || null; } catch { return null; }
+};
+export const unwrapKey = async (data: string): Promise<Uint8Array | null> => {
+  try {
+    const raw = headless ? headless.unwrapKey?.(data) : (await plugin.unwrapKey({ data })).raw;
+    return raw ? Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)) : null;
+  } catch { return null; }
+};
 
 /** Running inside the Android app (either WebView). */
 export const isNative = !!headless || Capacitor.isNativePlatform();

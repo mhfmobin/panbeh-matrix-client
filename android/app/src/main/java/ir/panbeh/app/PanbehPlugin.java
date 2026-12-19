@@ -233,6 +233,17 @@ public class PanbehPlugin extends Plugin {
         call.resolve(new JSObject().put("available", BiometricManager.from(getContext()).canAuthenticate(BIO) == BiometricManager.BIOMETRIC_SUCCESS));
     }
 
+    /** The key of the saved chats (src/cacheKey.ts), sealed by one in the Keystore; null when that fails. */
+    @PluginMethod
+    public void wrapKey(PluginCall call) {
+        call.resolve(new JSObject().put("data", ChatKey.wrap(call.getString("raw"))));
+    }
+
+    @PluginMethod
+    public void unwrapKey(PluginCall call) {
+        call.resolve(new JSObject().put("raw", ChatKey.unwrap(call.getString("data"))));
+    }
+
     /** Mobile data or a metered Wi‑Fi: the page's media auto-download rules for that network apply. */
     @PluginMethod
     public void metered(PluginCall call) {

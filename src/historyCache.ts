@@ -84,7 +84,7 @@ async function join(l: Live, y: Row) {
  *  chat's start, and after a restart paging stopped there. */
 function liveRun(room: Room) {
   const tls = [room.getLiveTimeline()];
-  for (let p; (p = tls[0].getNeighbouringTimeline(EventTimeline.BACKWARDS)); ) tls.unshift(p);
+  for (let p; (p = tls[0].getNeighbouringTimeline(EventTimeline.BACKWARDS)) && !tls.includes(p); ) tls.unshift(p);
   return tls;
 }
 

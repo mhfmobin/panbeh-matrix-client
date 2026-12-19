@@ -9,6 +9,8 @@ type Bridge = {
   focus(): void;
   openExternal(url: string): void;
   autostart(on?: boolean): Promise<boolean>;
+  wrapKey?(raw: Uint8Array): Promise<string | null>;
+  unwrapKey?(data: string): Promise<Uint8Array | null>;
   info(): Promise<{ version: string; platform: string; visible: boolean }>;
   onVisibility(cb: (visible: boolean) => void): () => void;
   onLink(cb: (link: string) => void): () => void;
@@ -68,6 +70,9 @@ export const installUpdate = () => updater?.install() ?? Promise.resolve();
 /** The app's version: the desktop app's, else the build's ("" in dev). */
 export const appVersion = () => bridge?.info().then((i) => i.version, () => "") ?? Promise.resolve((import.meta.env.VITE_APP_VERSION ?? "").replace(/^v/, ""));
 
+/** A key sealed by the system's keychain; null: there's none (some Linux desktops). */
+export const wrapKey = async (raw: Uint8Array) => (await bridge?.wrapKey?.(raw).catch(() => null)) ?? null;
+export const unwrapKey = async (data: string) => (await bridge?.unwrapKey?.(data).catch(() => null)) ?? null;
 export const getAutostart = () => bridge?.autostart() ?? Promise.resolve(false);
 export const setAutostart = (on: boolean) => bridge?.autostart(on) ?? Promise.resolve(false);
 

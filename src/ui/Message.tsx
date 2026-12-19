@@ -10,6 +10,7 @@ import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGi
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
 import { chainOf, usePromise, useTick } from "../hooks.ts";
 import { threadSummary } from "../chats.ts";
+import { isPreview, savedRef, savedShield, savedThread } from "../previewRoom.ts";
 import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
@@ -44,6 +45,7 @@ export type Actions = {
   jump?: (eventId: string) => void; // reply quote → the original
   select?: (ev: MatrixEvent) => void; // toggles multi-select membership; absent inside a thread
   selection?: ReadonlySet<string>; // event ids; present = selecting
+  idle?: boolean; // a chat drawn from its saved messages: no menu, swipe or reacting until the live one is there
 };
 
 const DOUBLE_TAP = 250; // touch: how long a tap waits for a second one before opening the menu
@@ -244,7 +246,10 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const content = ev.getContent();
   const media = !!album || content.msgtype === "m.image" || content.msgtype === "m.video" || ev.getType() === EventType.Sticker;
   const thread = actions.thread ? room.getThread(ev.getId()!) : null; // thread summaries only in the main timeline
-  const sum = thread && thread.length > 0 ? threadSummary(thread) : null;
+  const kept = savedThread(room, ev.getId()!); // a chat drawn from its saved messages (previewRoom.ts) has no threads of its own
+  const sum = thread && thread.length > 0 ? threadSummary(thread)
+    : kept ? { ...kept, faces: kept.faces.flatMap((f) => savedRef(room, f) ?? room.findEventById(f) ?? []) } : null;
+  const keptShield = savedShield(room, ev.getId()!);
   const replyTo = ev.getRelation()?.is_falling_back ? undefined : ev.replyEventId; // thread fallback isn't a real reply
   const canDelete = items.every((e) => canRedact(room, e));
   const canPin = !!ev.getId() && room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me());
@@ -256,7 +261,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const selected = !!actions.selection?.has(ev.getId()!);
   const select = () => items.forEach((e) => e.getId() && actions.select!(e));
   const forward = () => actions.forward(album ?? ev);
-  const live = !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId(); // same bar as the action bar
+  const live = !actions.idle && !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId(); // same bar as the action bar
   const swipeOk = live && !selecting;
   const text = copyTextOf(ev);
   const copyLink = () => void copyMessages(matrixToLink(room.roomId, ev.getId()!, viaServers(room.getJoinedMembers().map((m) => m.userId))));
@@ -376,12 +381,13 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
           )}
           {replyTo && <ReplyQuote room={room} id={replyTo} onJump={actions.jump} />}
           <Body ev={ev} room={room} onView={actions.view} onUser={actions.profile} album={album} framed={!!(replyTo || fwd || (!mine && group && first))} />
-          <LinkPreview ev={ev} />
+          <LinkPreview ev={ev} room={room} />
           {!media && reactions /* Telegram's: inside the bubble, on the time's line */}
           <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}>
             {pinned && <Icon name="pin" size={12} />}
             {ev.replacingEvent() && <span>{t("msg.edited")}</span>}
             {ev.isEncrypted() && <Shield ev={ev} onVerify={actions.profile} />}
+            {keptShield !== undefined && <RedShield ev={ev} reason={keptShield} onVerify={actions.profile} />}
             <span>{clock(ev.getTs())}</span>
             {mine && <Ticks ev={ev} room={room} />}
           </span>
@@ -516,16 +522,30 @@ const SHIELD_TEXT = {
  *  another of our devices, which every new login has for its history) aren't shown: nothing to act on, and they alarm.
  *  Tapping says why, and offers to verify the sender when that would fix it. */
 function Shield({ ev, onVerify }: { ev: MatrixEvent; onVerify: (userId: string) => void }) {
-  const [info, setInfo] = useState<EventEncryptionInfo | null>(null);
+  const [info, setInfo] = useState<EventEncryptionInfo | null>(() => known.get(ev) ?? null);
   const ver = useTrustVersion();
   useEffect(() => {
-    const check = () => { client.getCrypto()?.getEncryptionInfoForEvent(ev).then(setInfo, () => {}); };
+    const check = () => { client.getCrypto()?.getEncryptionInfoForEvent(ev).then((i) => { if (i) known.set(ev, i); setInfo(i); }, () => {}); };
     check();
     ev.on(MatrixEventEvent.Decrypted, check);
     return () => { ev.off(MatrixEventEvent.Decrypted, check); };
   }, [ev, ver]);
-  if (info?.shieldColour !== EventShieldColour.RED) return null;
-  const why = t((info.shieldReason !== null && SHIELD_TEXT[info.shieldReason as keyof typeof SHIELD_TEXT]) || "shield.other");
+  return info?.shieldColour === EventShieldColour.RED ? <RedShield ev={ev} reason={info.shieldReason} onVerify={onVerify} /> : null;
+}
+const known = new WeakMap<MatrixEvent, EventEncryptionInfo>(); // a row mounted again has its shield from the first frame
+
+/** Which of these have a red shield, and why: kept with a saved chat, so it warns as the live one does. */
+export async function redShields(evs: MatrixEvent[]): Promise<Record<string, number | null>> {
+  const out: Record<string, number | null> = {}, crypto = client.getCrypto();
+  await Promise.all(evs.filter((e) => e.isEncrypted()).map(async (e) => {
+    const i = await crypto?.getEncryptionInfoForEvent(e);
+    if (i?.shieldColour === EventShieldColour.RED) out[e.getId()!] = i.shieldReason;
+  }));
+  return out;
+}
+
+function RedShield({ ev, reason, onVerify }: { ev: MatrixEvent; reason: number | null; onVerify: (userId: string) => void }) {
+  const why = t((reason !== null && SHIELD_TEXT[reason as keyof typeof SHIELD_TEXT]) || "shield.other");
   const sender = ev.getSender()!;
   const open = (e: MouseEvent) => {
     e.stopPropagation();
@@ -1026,9 +1046,9 @@ function LocationCard({ c }: { c: Content }) {
 }
 
 function ReplyQuote({ room, id, onJump }: { room: Room; id: string; onJump?: (id: string) => void }) {
-  const local = room.findEventById(id);
+  const local = room.findEventById(id) ?? savedRef(room, id);
   // not loaded (older than the timeline): fetch it; loadEvent caches the promise, so this stays one request
-  const ev = usePromise(local ? null : loadEvent(room, id)) ?? local;
+  const ev = usePromise(local || isPreview(room) ? null : loadEvent(room, id)) ?? local;
   const go = onJump && ((e: { stopPropagation(): void }) => { e.stopPropagation(); onJump(id); });
   return (
     <div className="reply-quote" dir="auto" style={ev ? { "--q": colorFor(ev.getSender()!) } as CSSProperties : undefined}
@@ -1119,7 +1139,7 @@ function ReactionChip({ room, ev, emoji, users, added, faces }: { room: Room; ev
   const bump = useChange(users.length);
   const mineToo = users.some((e) => e.getSender() === me());
   return (
-    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => toggleReaction(room, ev, emoji)}
+    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => { if (!isPreview(room)) void toggleReaction(room, ev, emoji); }}
       onContextMenu={emoji.startsWith("mxc://") ? (e) => { e.preventDefault(); e.stopPropagation(); grab(shortcodeOf(users[0]) || "emoji", emoji, "emoticon"); } : undefined}>
       <ReactionKey k={emoji} ev={users[0]} />
       {faces ? <i className="rx-faces">{users.map((e) => <Avatar key={e.getId() ?? e.getTxnId()} mxc={senderMember(e)?.getMxcAvatarUrl()} name={senderName(e)} id={e.getSender()!} size={22} />)}</i>
