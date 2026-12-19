@@ -32,7 +32,7 @@ const START = 1_000_000_000;
 
 const shown = (ev: MatrixEvent) => isMessage(ev) || !!noticeText(ev);
 const FULL = 20; // messages that fill a phone screen, with some above it
-export const FILL_MS = 550; // the most a chat's opening waits for its first screen (main.tsx's cap is a little longer)
+export const FILL_MS = 550; // the most a chat's opening waits for its first screen
 const rowId = (ev: MatrixEvent) => ev.getTxnId() ?? ev.getId()!; // stable across local echo → remote echo, so rows don't remount
 
 /** The event an album row speaks for: its captioned item (caption, edits, reply target), else the last. */

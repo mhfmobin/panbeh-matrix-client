@@ -26,7 +26,6 @@ import { useRailUi } from "./layoutPref.ts";
 import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
 import { SavedTimeline, useSaved } from "./ui/Saved.tsx";
-import { FILL_MS } from "./ui/Timeline.tsx";
 import { setOpening } from "./calm.ts";
 import { chatClosed, startChatCache } from "./chatCache.ts";
 import { ShareSheet } from "./ui/Forward.tsx";
@@ -52,6 +51,8 @@ screenH();
 startMotionWatch();
 addEventListener("resize", screenH); // rotation
 import logo from "./logo.svg";
+
+const SLIDE_WAIT_MS = 200; // the most a phone chat's slide waits for its first screen before it goes in anyway
 
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
@@ -194,6 +195,7 @@ function Shell({ started }: { started: boolean }) {
   const shown = room ?? (phone ? usable(peek) ?? lastRoom.current : null);
   // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
   // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
+  // The cap is SLIDE_WAIT_MS, so a slow first screen doesn't hold the slide back.
   const [built, setBuilt] = useState(false), [landed, setLanded] = useState(false);
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const rowOf = (id?: string | null) => (id && (!synced || waits === id) ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === id) : undefined);
@@ -222,7 +224,7 @@ function Shell({ started }: { started: boolean }) {
     const t0 = performance.now();
     let id = 0, seen = false, left = false;
     const next = () => { id = requestAnimationFrame(() => {
-      if (seen || performance.now() - t0 > FILL_MS + 100) {
+      if (seen || performance.now() - t0 > SLIDE_WAIT_MS) {
         // the bars in their sliding look in the same frame the slide starts: added on the slide's start (motion.ts), it
         // restyled the whole page again in the slide's first frame
         if (phone) document.documentElement.classList.add("moving");
