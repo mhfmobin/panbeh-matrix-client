@@ -4,24 +4,38 @@
    the last one still running. */
 
 const SCREENS = ".sidebar, .main, .ti-stack, .ti-page, .thread-panel";
-let watching = false;
+const active = new Map<Element, Set<string>>();
+let moving = false;
 
-export const sliding = () => document.getAnimations().filter((a) => a.playState === "running"
-  && ((a.effect as KeyframeEffect | null)?.target as Element | null)?.matches(SCREENS));
+export const sliding = () => [...active.keys()];
 
-// a canceled one (a screen closed mid-slide, an element removed) rejects `finished`: allSettled waits for those too
-function watch() {
-  const live = sliding();
-  if (!live.length) { watching = false; document.documentElement.classList.remove("moving"); return; }
-  void Promise.allSettled(live.map((a) => a.finished)).then(watch);
+const keyOf = (e: Event) => e.type === "transitionrun" || e.type === "transitionend" || e.type === "transitioncancel"
+  ? "t:" + (e as TransitionEvent).propertyName
+  : "a:" + (e as AnimationEvent).animationName;
+
+// Counted from the events themselves: document.getAnimations() flushed styles and scanned the whole page on every
+// slide start and end (twice, ~37ms on the test page), stalling the first frame of closing.
+function on(e: Event) {
+  const el = e.target as Element | null;
+  if (!el?.matches?.(SCREENS)) return;
+  let keys = active.get(el);
+  if (!keys) active.set(el, keys = new Set());
+  keys.add(keyOf(e));
+  if (!moving) { moving = true; document.documentElement.classList.add("moving"); }
+}
+
+// A canceled transition/animation or one whose element was removed ends here too.
+function off(e: Event) {
+  const el = e.target instanceof Element ? e.target : null;
+  if (!el) return;
+  const keys = active.get(el);
+  if (!keys) return;
+  keys.delete(keyOf(e));
+  if (!keys.size) active.delete(el);
+  if (!active.size && moving) { moving = false; document.documentElement.classList.remove("moving"); }
 }
 
 export function startMotionWatch() {
-  const on = (e: Event) => {
-    if (!(e.target as Element).matches?.(SCREENS)) return;
-    document.documentElement.classList.add("moving");
-    if (!watching) { watching = true; watch(); }
-  };
-  document.addEventListener("transitionrun", on, true);
-  document.addEventListener("animationstart", on, true);
+  for (const ev of ["transitionrun", "transitionend", "transitioncancel"]) document.addEventListener(ev, ev === "transitionrun" ? on : off, true);
+  for (const ev of ["animationstart", "animationend", "animationcancel"]) document.addEventListener(ev, ev === "animationstart" ? on : off, true);
 }
