@@ -1196,3 +1196,16 @@ export function pinKey(e: { key: string }): string | null {
   if (e.key.length === 1 && p >= 0) return String(p);
   return e.key === "Backspace" ? "⌫" : e.key === "Enter" ? "ok" : null;
 }
+
+type Linked<T> = { getNeighbouringTimeline(d: "b" | "f"): T | null };
+/** The run of linked timelines `tl` belongs to, oldest first. A window opened around an old event (a pin, a reply)
+ *  is its own timeline until paging forwards reaches the live one; the SDK links them then. Each one once: two windows
+ *  paged into each other from both sides can end up linked in a circle, and walking that never ended. */
+export function chainOf<T extends Linked<T>>(tl: T): T[] {
+  const seen = new Set([tl]);
+  let first = tl;
+  for (let p; (p = first.getNeighbouringTimeline("b")) && !seen.has(p); first = p) seen.add(p);
+  const out = new Set([first]);
+  for (let at: T | null = first; (at = at.getNeighbouringTimeline("f")) && !out.has(at); ) out.add(at);
+  return [...out];
+}
