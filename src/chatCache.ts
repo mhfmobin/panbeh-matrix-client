@@ -19,7 +19,7 @@ const due = new Set<string>();
 let timer = 0, running: Promise<void> | null = null;
 
 async function save(room: Room) {
-  const rec = openingRecord(room);
+  const rec = await openingRecord(room);
   if (!rec) return; // not enough of it is loaded to say: the last record stands
   const live = new Set(rec.events.map((e) => e.event_id));
   rec.shields = await redShields(room.getUnfilteredTimelineSet().getTimelines().flatMap((t) => t.getEvents()).filter((e) => live.has(e.getId()!)));
@@ -39,7 +39,7 @@ function flush(hurry = false): Promise<void> {
       const room = client.getRoom(id);
       if (room && keep.has(id) && keepChats()) await save(room).catch((e) => console.warn("chat not saved", e));
     }
-  })().finally(() => { running = null; });
+  })().finally(() => { running = null; if (due.size) timer = window.setTimeout(() => void flush(), SETTLE); }); // changed meanwhile
 }
 function later(roomId: string | undefined, ms = SETTLE) {
   if (!roomId || !keepChats()) return;

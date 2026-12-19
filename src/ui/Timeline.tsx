@@ -113,7 +113,11 @@ const heldAround = (room: Room, id: string) => {
   return !!tl && tl !== room.getLiveTimeline();
 };
 
-export const OPENS_FULL = 12; // messages: a phone's screenful; the chat pages the rest in as it always did
+/** Whether a run of linked timelines has less than a screenful while there's more of it to load. */
+const short = (chain: EventTimeline[], live: EventTimeline, full = OPENS_FULL) => chain.flatMap((t) => t.getEvents()).filter(shown).length < full
+  && !!(chain[0].getPaginationToken(EventTimeline.BACKWARDS) || (chain.at(-1) !== live && chain.at(-1)!.getPaginationToken(EventTimeline.FORWARDS)));
+
+export const OPENS_FULL = 25; // messages: a phone's screenful even of one-line ones; the chat pages the rest in as it always did
 /** What a chat will open on that isn't loaded yet (warm.ts loads it ahead of the tap): its saved spot, its unread line with
  *  a little above it, or a screenful at the bottom. null: it can open at once. */
 export function openingWork(room: Room, full: number): (() => Promise<unknown>) | null {
@@ -122,30 +126,36 @@ export function openingWork(room: Room, full: number): (() => Promise<unknown>) 
     await client.paginateEventTimeline(live, { backwards: true, limit: 20 });
     await Promise.all(live.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
   } : null;
+  /** The history around an event further back: loaded, or not far enough (being loaded by someone else, or short pages). */
+  const around = (id: string) => {
+    const tl = heldAround(room, id) ? room.getUnfilteredTimelineSet().getTimelineForEvent(id)! : null;
+    return !tl ? () => openWindow(room, id) : short(chainOf(tl), live, full) ? () => widen(tl, id, full) : null;
+  };
   const spot = getResume(me(), room.roomId)?.id;
   if (spot) { // as reopening there needs it: 40 events above the spot, or (further back) the history around it
     const at = events.findIndex((e) => e.getId() === spot);
-    if (at >= 40 || (at < 0 && heldAround(room, spot))) return null;
-    return at >= 0 ? older : () => openWindow(room, spot);
+    return at >= 40 ? null : at >= 0 ? older : around(spot);
   }
   if (unreadAfterRead(events, -1)) {
     const read = readIndex(room, events), point = readPoint(room).receipt ?? readPoint(room).marker;
     // read further back than what's loaded: the history around it, which the chat then finds already there
-    if (read < 0 && point) return heldAround(room, point) ? null : () => openWindow(room, point);
+    if (read < 0 && point) return around(point);
     if (read >= 0 && read < 5 && unreadAfterRead(events, read)) return older; // the line at the very top takes long to place
   }
   return events.filter(shown).length < full ? older : null;
 }
 
 /** What the chat would open on now, to be kept (chatCache.ts); null: not enough is loaded to say. */
-export function openingRecord(room: Room): ChatRecord | null {
+export async function openingRecord(room: Room): Promise<ChatRecord | null> {
   if (room.getMyMembership() !== "join" || openingWork(room, OPENS_FULL)) return null;
   const pos = getResume(me(), room.roomId) ?? null, live = room.getLiveTimeline();
   // where it opens: around the saved spot, or around a read point further back than the live end (openingWork has loaded it)
   const far = pos ? pos.id : readIndex(room, live.getEvents()) < 0 && unreadAfterRead(live.getEvents(), -1) ? readPoint(room).receipt ?? readPoint(room).marker : null;
   const around = far ? room.getUnfilteredTimelineSet().getTimelineForEvent(far) : null;
   if (far && !around) return null;
-  const all = chainOf(around ?? live).flatMap((t) => t.getEvents());
+  const chain = chainOf(around ?? live), all = chain.flatMap((t) => t.getEvents());
+  if (short(chain, live)) return null; // caught in the middle of being loaded: it would be kept, and drawn, near empty
+  await Promise.all(all.map((e) => client.decryptEventIfNeeded(e).catch(() => {}))); // what isn't readable yet would be left out
   const read = pos ? -1 : readIndex(room, all);
   const sums = room.getThreads().filter((th) => th.length > 0).map(threadSummary);
   return recordOf(room, me(), pos, {
@@ -163,9 +173,9 @@ type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObjec
   saved?: boolean; savedAt?: SavedPos;
   /** The live chat taking over from the saved one: opens exactly where that one is, then says so. */
   openAt?: Place; onStill?: () => void; onLost?: () => void; handleRef?: RefObject<TimelineHandle | null> };
-/** Where a saved chat stands: its topmost message and how far into it, whether that's its very end, its newest message and
+/** Where a saved chat stands: its topmost message and how far into it, whether that's its very end (gap: px short of it), its newest message and
  *  its unread line. */
-export type Place = { pos: Pos; bottom: boolean; last: string; divider?: string };
+export type Place = { pos: Pos; bottom: boolean; gap: number; last: string; divider?: string };
 export type TimelineHandle = {
   place(): Place | undefined; // undefined: not placed yet
   moving(): boolean; // a finger on it, or scrolled a moment ago
@@ -592,9 +602,10 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       let ok = false;
       if (sc && p && list_ && list_.style.visibility !== "hidden") {
         if (stuck.current) { // pinned: at the end, and the rows measured
-          const off = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
-          if (off >= 1) sc.scrollTop = sc.scrollHeight;
-          ok = off < 1 && sc.scrollHeight === height;
+          const off = sc.scrollHeight - sc.clientHeight - sc.scrollTop - p.gap;
+          ok = Math.abs(off) <= Math.max(0.5, 1 / devicePixelRatio);
+          if (!ok) sc.scrollTop += off;
+          ok &&= sc.scrollHeight === height;
           height = sc.scrollHeight;
         } else {
           const i = indexOf(p.pos.id), row = sc.querySelector(`[data-index="${i}"]`);
@@ -632,11 +643,11 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     place: () => {
       const sc = scroller.current, last = lastShown();
       if (!sc || !last) return;
-      const top = sc.getBoundingClientRect().top + topInset(thread, sc);
+      const top = sc.getBoundingClientRect().top + topInset(thread, sc), gap = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
       for (const n of sc.querySelectorAll<HTMLElement>("[data-index]")) {
         const x = latest.current.rows[Number(n.dataset.index)], b = n.getBoundingClientRect();
         const id = x && b.bottom > top ? rowEvents(x).map((k) => latest.current.byId.get(k)?.getId()).find((k) => k?.startsWith("$")) : undefined;
-        if (id) return { pos: { id, off: top - b.top }, bottom: sc.scrollHeight - sc.clientHeight - sc.scrollTop < 2, last, divider: unreadAfter };
+        if (id) return { pos: { id, off: top - b.top }, bottom: gap < 2, gap, last, divider: unreadAfter };
       }
     },
     moving: () => finger.current || performance.now() - movedAt.current < 150,

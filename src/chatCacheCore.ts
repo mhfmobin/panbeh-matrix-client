@@ -16,6 +16,7 @@ export type ChatRecord = {
   v: 1; roomId: string; savedAt: number; joined: number;
   events: IEvent[]; refs: IEvent[]; state: IEvent[]; receipts: IEvent[]; readMarker: string | null;
   pos: SavedPos; atEnd: boolean; threads: Record<string, SavedThread>;
+  failed?: Record<string, string>; // messages that couldn't be decrypted, and why: drawn as such, nothing of them kept
   shields: Record<string, number | null>; // messages with a red shield (Message.tsx), and the SDK's reason
 };
 

@@ -1,6 +1,8 @@
 // A chat's record (chatCacheCore.ts) made from the live chat, and a chat drawn from its record before the live one is
 // there: an SDK Room of its own, never in the client's store, so the timeline's components draw it like any other.
 import { MatrixEvent, RelationType, Room, type IEvent, type MatrixClient } from "matrix-js-sdk";
+import { DecryptionError } from "matrix-js-sdk/lib/common-crypto/CryptoBackend.js";
+import type { DecryptionFailureCode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { pickStretch, type ChatRecord, type SavedPos, type SavedThread } from "./chatCacheCore.ts";
 
 /** The event as readable JSON. Without the server's summaries (its copy of an edit is ciphertext, and a thread's would
@@ -10,8 +12,11 @@ function clear(ev: MatrixEvent, content = ev.getEffectiveEvent().content): IEven
   const { "m.relations": _summaries, age: _age, redacted_because: _r, ...rest } = (unsigned ?? {}) as Record<string, unknown>;
   return JSON.parse(JSON.stringify({ event_id, room_id, sender, type, state_key, origin_server_ts, content, unsigned: rest }));
 }
-/** Sent, not deleted, and not one that couldn't be decrypted (or was refused for its sender's device). */
-const usable = (e: MatrixEvent) => !e.status && !!e.getId()?.startsWith("$") && !e.isRedacted() && !e.isDecryptionFailure() && e.getType() !== "m.room.encrypted";
+const there = (e: MatrixEvent) => !e.status && !!e.getId()?.startsWith("$") && !e.isRedacted() && e.getType() !== "m.room.encrypted"; // sent, not deleted, tried
+/** And readable: not one that couldn't be decrypted, or was refused for its sender's device. */
+const usable = (e: MatrixEvent) => there(e) && !e.isDecryptionFailure();
+/** One that couldn't: the live chat shows a row for it, so the saved one does. Not its ciphertext nor the failure's text. */
+const sealed = (e: MatrixEvent): IEvent => ({ ...clear(e, {}), type: "m.room.encrypted" });
 
 export type RecordHow = {
   shown: (e: MatrixEvent) => boolean;
@@ -23,16 +28,17 @@ export type RecordHow = {
   find?: (id: string) => MatrixEvent | undefined;
 };
 
-/** What the chat would open on now, from what's loaded; null if there's nothing readable to show. */
+/** What the chat would open on now, from what's loaded; null if there's nothing to show. */
 export function recordOf(room: Room, myId: string, pos: SavedPos, how: RecordHow, all = room.getLiveTimeline().getEvents()): ChatRecord | null {
-  const [from, to] = pickStretch(all.map((e) => ({ id: e.getId() ?? "", shown: usable(e) && how.shown(e) })), { spot: pos?.id, read: how.read ?? undefined, unread: !!how.read });
-  const stretch = all.slice(from, to).filter((e) => usable(e) && how.shown(e));
+  const [from, to] = pickStretch(all.map((e) => ({ id: e.getId() ?? "", shown: there(e) && how.shown(e) })), { spot: pos?.id, read: how.read ?? undefined, unread: !!how.read });
+  const stretch = all.slice(from, to).filter((e) => there(e) && how.shown(e));
   if (!stretch.length) return null;
   const kept = new Set(stretch.map((e) => e.getId()!));
 
   const extra = new Map<string, MatrixEvent>(), refs = new Map<string, IEvent>();
   const ref = (e: MatrixEvent | undefined) => { if (e && usable(e) && !kept.has(e.getId()!)) refs.set(e.getId()!, clear(e, e.getContent())); }; // as edited
   for (const e of stretch) {
+    if (!usable(e)) continue;
     const edit = e.replacingEvent();
     if (edit && usable(edit)) extra.set(edit.getId()!, edit);
     for (const r of room.relations.getChildEventsForEvent(e.getId()!, RelationType.Annotation, "m.reaction")?.getRelations() ?? []) if (usable(r)) extra.set(r.getId()!, r);
@@ -63,10 +69,11 @@ export function recordOf(room: Room, myId: string, pos: SavedPos, how: RecordHow
 
   return {
     v: 1, roomId: room.roomId, savedAt: Date.now(), joined: room.getJoinedMemberCount(),
-    events: [...stretch, ...[...extra.values()].sort((a, b) => a.getTs() - b.getTs())].map((e) => clear(e)),
+    events: [...stretch, ...[...extra.values()].sort((a, b) => a.getTs() - b.getTs())].map((e) => (usable(e) ? clear(e) : sealed(e))),
+    failed: Object.fromEntries(stretch.flatMap((e) => (usable(e) ? [] : [[e.getId()!, String(e.decryptionFailureReason)]]))),
     refs: [...refs.values()], state, receipts: [{ type: "m.receipt", room_id: room.roomId, content } as unknown as IEvent],
     readMarker: onto(room.getAccountData("m.fully_read")?.getContent().event_id) ?? null,
-    pos: pos && kept.has(pos.id) ? pos : null, atEnd: !all.slice(to).some((e) => usable(e) && how.shown(e)), threads, shields: {},
+    pos: pos && kept.has(pos.id) ? pos : null, atEnd: !all.slice(to).some((e) => there(e) && how.shown(e)), threads, shields: {},
   };
 }
 
@@ -84,7 +91,11 @@ export async function buildPreviewRoom(client: MatrixClient, rec: ChatRecord, my
   room.currentState.setStateEvents(evs(rec.state));
   room.setSummary({ "m.joined_member_count": rec.joined, "m.invited_member_count": 0, "m.heroes": [] });
   room.updateMyMembership("join");
-  await room.addLiveEvents(evs(rec.events), { addToState: false, fromCache: true });
+  const events = evs(rec.events);
+  await Promise.all(events.filter((e) => e.getType() === "m.room.encrypted").map((e) => e.attemptDecryption({ // fails again, the same way
+    decryptEvent: () => Promise.reject(new DecryptionError(rec.failed?.[e.getId()!] as DecryptionFailureCode, "saved as unreadable")),
+  } as unknown as Parameters<MatrixEvent["attemptDecryption"]>[0], { emit: false } as never)));
+  await room.addLiveEvents(events, { addToState: false, fromCache: true });
   room.addEphemeralEvents(evs(rec.receipts));
   if (rec.readMarker) room.addAccountData([new MatrixEvent({ type: "m.fully_read", content: { event_id: rec.readMarker } })]);
   room.recalculate();

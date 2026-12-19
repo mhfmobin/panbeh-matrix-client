@@ -50,7 +50,7 @@ test("a chat drawn from its record: order, edits, reactions, names, receipts, th
   assert.equal(asked, 0);
 });
 
-test("encrypted messages are kept readable; ones that couldn't be read, or aren't sent, aren't kept", async () => {
+test("encrypted messages are kept readable; ones that couldn't be read stay unreadable, ones not sent aren't kept", async () => {
   const enc = (id: string) => new MatrixEvent(raw(id, ANN, "m.room.encrypted", { algorithm: "m.megolm.v1.aes-sha2", ciphertext: "CIPHER", session_id: "s" }));
   const good = enc("$g"), bad = enc("$b"), own = new MatrixEvent(msg("$own", ME, "sending"));
   const crypto = { decryptEvent: async (e: MatrixEvent) => { if (e === bad) throw new Error("no key"); return { clearEvent: { type: "m.room.message", content: { msgtype: "m.text", body: "hello" } } }; } };
@@ -59,8 +59,11 @@ test("encrypted messages are kept readable; ones that couldn't be read, or aren'
   const room = await live([good, bad, own]);
   own.setStatus("sending" as never);
   const rec = recordOf(room, ME, null, { ...how(), shown: (e) => e.getType() === "m.room.message" })!;
-  assert.deepEqual(rec.events.map((e) => [e.event_id, e.type]), [["$g", "m.room.message"]]);
+  assert.deepEqual(rec.events.map((e) => [e.event_id, e.type]), [["$g", "m.room.message"], ["$b", "m.room.encrypted"]]);
   assert.ok(!JSON.stringify(rec).includes("CIPHER"));
+  const { room: p } = await again(rec); // drawn as the live chat draws it: a message that can't be read
+  assert.deepEqual(p.getLiveTimeline().getEvents().map((e) => e.isDecryptionFailure()), [false, true]);
+  assert.equal(p.findEventById("$b")!.decryptionFailureReason, bad.decryptionFailureReason);
 });
 
 test("a quoted message from before the stretch comes along, without being drawn", async () => {
