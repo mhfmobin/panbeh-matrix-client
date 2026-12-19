@@ -679,6 +679,7 @@ export default {
   "info.name": "نام",
   "info.topic": "توضیحات",
   "msg.seenBy": "دیده‌شده توسط",
+  "seen.tab": "دیده‌شده",
   "seen.none": "هنوز کسی ندیده",
   "reactions.title": "واکنش‌ها",
   "reactions.none": "واکنشی نیست",
