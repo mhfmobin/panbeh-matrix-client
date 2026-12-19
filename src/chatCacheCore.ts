@@ -18,7 +18,8 @@ export type ChatRecord = {
   pos: SavedPos; atEnd: boolean; threads: Record<string, SavedThread>;
 };
 
-/** The part of a chat to keep, [from, to): around the saved spot, else from the unread line, else the newest. */
+/** The part of a chat to keep, [from, to): around the saved spot, else from the unread line, else the newest. `keep` of them
+ *  from there on, so that even one-line messages reach the screen's end. */
 export function pickStretch(evs: { id: string; shown: boolean }[], at: { spot?: string; read?: string; unread: boolean }, keep = KEEP): [number, number] {
   const shown = evs.flatMap((e, i) => (e.shown ? [i] : []));
   if (!shown.length) return [0, 0];
@@ -29,10 +30,10 @@ export function pickStretch(evs: { id: string; shown: boolean }[], at: { spot?: 
     if (i < 0) return -1;
     return Math.min(last, Math.max(0, shown.findLastIndex((x) => x <= i) - above));
   };
-  let a = over(at.spot, ABOVE_SPOT);
-  if (a < 0 && at.unread) a = over(at.read, ABOVE_READ);
-  if (a < 0) a = last;
-  const b = a + keep;
+  let a = over(at.spot, ABOVE_SPOT), above = ABOVE_SPOT;
+  if (a < 0 && at.unread) { a = over(at.read, ABOVE_READ); above = ABOVE_READ; }
+  if (a < 0) { a = last; above = 0; }
+  const b = a + above + keep;
   return [a === 0 ? 0 : shown[a], b >= shown.length ? evs.length : shown[b]];
 }
 

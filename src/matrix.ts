@@ -13,6 +13,7 @@ import { confirmDialog } from "./ui/dialog.tsx";
 import { CACHE_MAX_FILE, cacheClear, cacheGet, cacheHas, cachePut } from "./mediaCache.ts";
 import { clearStaleBeacons, stopAll } from "./liveLocation.ts";
 import { syncDrafts } from "./drafts.ts";
+import { calm } from "./calm.ts";
 import { cachedEvent, cachedPage, historyName, keepEvent, startHistoryCache } from "./historyCache.ts";
 import { trimSaved, trimmedPage } from "./trimReplay.ts";
 
@@ -272,6 +273,7 @@ export async function start(s: Session) {
   store.getSavedSync = async () => {
     const saved = await savedSync();
     boot.mark("savedSync");
+    await calm(); // loading it keeps a phone busy for a while: after a chat tapped meanwhile has opened
     // each chat's last message and what's unread, not its last 50 events: all of them decrypted again, every start (trimReplay.ts)
     if (saved && !isHeadless) boot.trim = trimSaved(saved.roomsData, s.userId, 1);
     boot.mark("trimmed");
@@ -297,6 +299,8 @@ export async function start(s: Session) {
     return start(fixed);
   }
   boot.mark("crypto");
+  const backend = c.getCrypto() as unknown as { decryptEvent(ev: MatrixEvent): Promise<unknown> }, decrypt = backend.decryptEvent.bind(backend);
+  backend.decryptEvent = async (ev) => { await calm(ev.getRoomId()); return decrypt(ev); };
   cryptoUp.resolve();
   applyIsolation();
   c.once(ClientEvent.Sync, () => { boot.mark("prepared"); requestAnimationFrame(() => setTimeout(() => {

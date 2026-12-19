@@ -69,3 +69,7 @@ test("chainOf: timelines the SDK linked in a circle are walked once (it froze th
   link(c, a); // round
   assert.deepEqual(chainOf(b).map((t) => [a, b, c].indexOf(t)).sort(), [0, 1, 2]);
 });
+
+test("holdDecryption: the crypto backend still decrypts through decryptEvent", () => {
+  assert.equal(typeof RustCrypto.prototype.decryptEvent, "function");
+});

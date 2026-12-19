@@ -17,15 +17,15 @@ test("pickStretch: hidden events don't count", () => {
   assert.equal(shownIn(l, r), 30);
   assert.equal(r[1], 100);
 });
-test("pickStretch: around a saved spot, 10 above it", () => {
-  assert.deepEqual(pickStretch(list(100), { spot: "$40", unread: false }), [30, 60]);
+test("pickStretch: around a saved spot, 10 above it and a screenful below", () => {
+  assert.deepEqual(pickStretch(list(100), { spot: "$40", unread: false }), [30, 70]);
   assert.deepEqual(pickStretch(list(100), { spot: "$95", unread: false }), [70, 100]); // near the end: still 30
   assert.deepEqual(pickStretch(list(100), { spot: "$gone", unread: false }), [70, 100]);
 });
 test("pickStretch: from a little above the read point when there's unread; a saved spot wins", () => {
-  assert.deepEqual(pickStretch(list(100), { read: "$60", unread: true }), [55, 85]);
+  assert.deepEqual(pickStretch(list(100), { read: "$60", unread: true }), [55, 90]);
   assert.deepEqual(pickStretch(list(100), { read: "$60", unread: false }), [70, 100]);
-  assert.deepEqual(pickStretch(list(100), { spot: "$40", read: "$60", unread: true }), [30, 60]);
+  assert.deepEqual(pickStretch(list(100), { spot: "$40", read: "$60", unread: true }), [30, 70]);
 });
 
 const ev = (id: string, content: object, type = "m.room.message") => ({ event_id: id, room_id: "!r", sender: "@a:x", origin_server_ts: 1, type, content, unsigned: {} }) as unknown as IEvent;

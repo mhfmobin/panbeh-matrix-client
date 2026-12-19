@@ -95,6 +95,18 @@ async function openWindow(room: Room, id: string) {
   return tl;
 }
 
+/** Loads `n` events each way around one in a window, so that the list has no page to bring in (and shift for) soon after. */
+async function widen(tl: EventTimeline, id: string, n: number) {
+  for (let i = 0; i < 4; i++) {
+    const chain = chainOf(tl), evs = chain.flatMap((t) => t.getEvents()), at = evs.findIndex((e) => e.getId() === id);
+    const page = (t: EventTimeline, backwards: boolean) => (t.getPaginationToken(backwards ? EventTimeline.BACKWARDS : EventTimeline.FORWARDS)
+      ? client.paginateEventTimeline(t, { backwards, limit: n }).catch(() => false) : false);
+    const older = at < n && await page(chain[0], true), newer = evs.length - at <= n && await page(chain.at(-1)!, false); // one, then the other
+    if (!older && !newer) break;
+  }
+  await Promise.all(chainOf(tl).flatMap((t) => t.getEvents()).map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
+}
+
 /** The history around an event is already loaded, away from the live end. */
 const heldAround = (room: Room, id: string) => {
   const tl = room.getUnfilteredTimelineSet().getTimelineForEvent(id);
@@ -305,13 +317,14 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
         const live = room.getLiveTimeline();
         const above = () => live.getEvents().findIndex((e) => e.getId() === resume);
         // (the history around it already loaded, warm.ts: nothing to page)
-        for (let i = 0; i < 5 && !heldAround(room, resume) && above() < (openAt ? 15 : 40) && live.getPaginationToken(EventTimeline.BACKWARDS); i++) {
-          if (!(await client.paginateEventTimeline(live, { backwards: true, limit: openAt ? 40 : 100 }).catch(() => false))) break;
+        for (let i = 0; i < 5 && !heldAround(room, resume) && above() < 40 && live.getPaginationToken(EventTimeline.BACKWARDS); i++) {
+          if (!(await client.paginateEventTimeline(live, { backwards: true, limit: 100 }).catch(() => false))) break;
         }
         await Promise.all(live.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
         const tl = above() >= 0 ? live : await openWindow(room, resume).catch(() => null);
         if (openAt) { // the saved chat's screen must be whole here, or it stays up
           if (!tl) return onLost?.();
+          await widen(tl, resume, 40);
           if (!openAt.divider) setUnreadAfter(unreadAnchor(room, chainOf(tl).flatMap((t) => t.getEvents())));
           stuck.current = atEnd(openAt);
           setAtBottom(stuck.current);
@@ -550,10 +563,11 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       list.current?.scrollToIndex({ index: pos, align: "start", offset: -topInset() });
       return null;
     };
-    let id = 0, n = 0, held = 0;
+    let id = 0, n = 0, held = 0, was: number | null = null;
     const step = () => {
       const off = go();
-      held = off !== null && Math.abs(off) < 1 ? held + 1 : 0;
+      held = off !== null && (Math.abs(off) < 1 || off === was) ? held + 1 : 0; // the same again: the list's end, no further
+      was = off;
       if (held >= 2 || ++n > 40) return setAiming(false); // ponytail: 40 frames, then it slides wherever it is
       id = requestAnimationFrame(step);
     };
@@ -579,15 +593,16 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       if (sc && p && list_ && list_.style.visibility !== "hidden") {
         if (stuck.current) { // pinned: at the end, and the rows measured
           const off = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
-          if (off > 0.5) sc.scrollTop = sc.scrollHeight;
-          ok = off <= 0.5 && sc.scrollHeight === height;
+          if (off >= 1) sc.scrollTop = sc.scrollHeight;
+          ok = off < 1 && sc.scrollHeight === height;
           height = sc.scrollHeight;
         } else {
           const i = indexOf(p.pos.id), row = sc.querySelector(`[data-index="${i}"]`);
           if (row) {
             const off = row.getBoundingClientRect().top - sc.getBoundingClientRect().top - topInset(thread, sc) + p.pos.off;
-            if (Math.abs(off) >= 0.5) sc.scrollTop += off;
-            ok = Math.abs(off) < 0.5;
+            // under one of the screen's own pixels can't be had: scrollTop rounds to them, and asking again never ended
+            ok = Math.abs(off) <= Math.max(0.5, 1 / devicePixelRatio);
+            if (!ok) sc.scrollTop += off;
           } else if (i >= 0) list.current?.scrollToIndex({ index: i, align: "start", offset: -topInset(thread, sc) });
         }
       }
@@ -720,7 +735,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
         if (nearTop.current) loadOlder(); // fetch the next page while there's still some left to read
         if (rows.length - (endIndex - firstItemIndex) < 15) loadNewer();
       }}
-      increaseViewportBy={{ top: 600, bottom: 200 }}
+      increaseViewportBy={saved ? 100 : { top: 600, bottom: 200 }} // a saved one is there for a moment, and has to open at once
       computeItemKey={(_, r) => r.key}
       components={COMPONENTS}
       context={{ roomId: room.roomId, threadId: thread?.id ?? null }}

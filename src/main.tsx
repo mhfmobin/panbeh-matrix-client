@@ -27,6 +27,7 @@ import { loadSnapshot } from "./listSnapshot.ts";
 import { Room, RoomOpening } from "./ui/Room.tsx";
 import { SavedTimeline, useSaved } from "./ui/Saved.tsx";
 import { FILL_MS } from "./ui/Timeline.tsx";
+import { setOpening } from "./calm.ts";
 import { noteChat } from "./chatCache.ts";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
@@ -168,10 +169,11 @@ function Shell({ started }: { started: boolean }) {
       const id = (e.target as Element).closest?.<HTMLElement>(".sidebar .room-item")?.dataset.room;
       if (!id || !matchMedia("(max-width: 700px)").matches) return;
       setPeek(id);
+      setOpening(id);
       clearTimeout(t);
-      t = window.setTimeout(() => setPeek(null), 450); // a long press (500ms) is the menu, not an open
+      t = window.setTimeout(() => { setPeek(null); if (location.hash.slice(1) !== id) setOpening(null); }, 450); // a long press (500ms) is the menu, not an open
     };
-    const cancel = () => { clearTimeout(t); setPeek(null); };
+    const cancel = () => { clearTimeout(t); setPeek(null); setOpening(null); };
     addEventListener("pointerdown", down, true);
     addEventListener("pointercancel", cancel, true);
     return () => { cancel(); removeEventListener("pointerdown", down, true); removeEventListener("pointercancel", cancel, true); };
@@ -223,7 +225,7 @@ function Shell({ started }: { started: boolean }) {
         // restyled the whole page again in the slide's first frame
         if (phone) document.documentElement.classList.add("moving");
         setBuilt(true);
-        requestAnimationFrame(() => requestAnimationFrame(() => void whenStill().then(() => setLanded(true))));
+        requestAnimationFrame(() => requestAnimationFrame(() => void whenStill().then(() => { setLanded(true); setOpening(null); })));
         return;
       }
       // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
