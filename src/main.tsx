@@ -53,7 +53,7 @@ addEventListener("resize", screenH); // rotation
 import logo from "./logo.svg";
 
 const SLIDE_WAIT_MS = 200; // the most a phone chat without a saved preview waits before sliding anyway
-const SAVED_SLIDE_MAX_MS = 1500; // safety cap while the saved preview is still being loaded and painted
+const SAVED_SLIDE_MAX_MS = 800; // safety cap while the saved preview is still being loaded and painted
 
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
