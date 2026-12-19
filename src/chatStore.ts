@@ -35,7 +35,8 @@ async function open(userId: string): Promise<Open> {
   }
   return { userId, db, key };
 }
-const store = (userId: string) => opened ??= open(userId).catch((e) => { opened = null; throw e; });
+let signedOut: string | null = null; // its chats are gone for good: what's still running mustn't start them over
+const store = (userId: string) => userId === signedOut || !keepChats() ? Promise.reject(new Error("saved chats are off")) : opened ??= open(userId).catch((e) => { opened = null; throw e; });
 
 /** As the app starts. The newest first, a breath between them: the list is being drawn. */
 export function loadChats(userId: string): Promise<void> {
@@ -46,11 +47,16 @@ export function loadChats(userId: string): Promise<void> {
     for (const s of all) {
       if (chats.has(s.roomId)) continue;
       const rec = await unseal(key, userId, s);
-      if (rec && !chats.has(s.roomId) && !gone.has(s.roomId)) chats.set(s.roomId, rec);
+      if (rec && !chats.has(s.roomId) && !gone.has(s.roomId)) chats.set(s.roomId, scrub(rec));
     }
   })().catch((e) => console.warn("saved chats not loaded", e));
 }
 const gone = new Set<string>(); // deleted while they were being read
+const deleted = new Map<string, Set<string>>(); // chat -> messages deleted since the start: a record made or read before that still has them
+const scrub = (rec: ChatRecord) => [...deleted.get(rec.roomId) ?? []].reduce((r, id) => redactIn(r, id) ?? r, rec);
+let chain: Promise<unknown> = Promise.resolve(); // one write at a time, in the order asked for
+const inTurn = <T>(f: () => Promise<T>): Promise<T> => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
+const unwritten = new Set<string>(); // in memory, but the write failed
 
 export const savedChat = (roomId: string): ChatRecord | undefined => chats.get(roomId);
 /** The same for one tapped while they're still being read. */
@@ -59,40 +65,54 @@ export async function savedChatSoon(userId: string, roomId: string): Promise<Cha
   try {
     const { db, key } = await store(userId), s = await req(db.transaction("chats").objectStore("chats").get(roomId)) as Sealed | undefined;
     const rec = s && await unseal(key, userId, s);
-    if (rec && !gone.has(roomId)) chats.set(roomId, rec);
+    if (rec && !gone.has(roomId)) chats.set(roomId, scrub(rec));
   } catch (e) { console.warn("saved chat not read", e); }
   return chats.get(roomId);
 }
 export const chatsLoaded = () => loading ?? Promise.resolve();
 
 const text = (r: ChatRecord) => JSON.stringify({ ...r, savedAt: 0 });
-/** memory: false in the headless page, which draws nothing. */
-export async function putChat(userId: string, rec: ChatRecord, memory = true) {
-  if (!keepChats()) return;
-  const old = chats.get(rec.roomId);
-  if (old && text(old) === text(rec)) return;
-  gone.delete(rec.roomId);
-  if (memory) chats.set(rec.roomId, rec);
-  const { db, key } = await store(userId), s = await seal(key, userId, rec);
-  if (memory && chats.get(rec.roomId) !== rec) return; // changed (a message deleted) while it was being sealed
-  const t = db.transaction("chats", "readwrite");
+const write = async (userId: string, rec: ChatRecord) => {
+  const { db, key } = await store(userId), s = await seal(key, userId, rec), t = db.transaction("chats", "readwrite");
   t.objectStore("chats").put(s);
   await done(t);
+};
+/** memory: false in the headless page, which draws nothing. */
+export async function putChat(userId: string, made: ChatRecord, memory = true) {
+  if (!keepChats()) return;
+  const now = scrub(made), old = chats.get(now.roomId);
+  if (old && text(old) === text(now) && !unwritten.has(now.roomId)) return;
+  gone.delete(now.roomId);
+  if (memory) chats.set(now.roomId, now);
+  unwritten.add(now.roomId);
+  await inTurn(async () => {
+    if (gone.has(now.roomId) || (memory && chats.get(now.roomId) !== now)) return; // changed since, and written by that
+    const rec = scrub(now);
+    if (rec.events.length) await write(userId, rec);
+    unwritten.delete(now.roomId);
+  });
 }
-export async function dropChats(userId: string, ids: string[]) {
-  ids.forEach((id) => { chats.delete(id); gone.add(id); });
-  const t = (await store(userId)).db.transaction("chats", "readwrite");
-  ids.forEach((id) => t.objectStore("chats").delete(id));
-  await done(t);
+export function dropChats(userId: string, ids: string[]) {
+  ids.forEach((id) => { chats.delete(id); gone.add(id); unwritten.delete(id); });
+  return inTurn(async () => {
+    const out = ids.filter((id) => gone.has(id)), t = (await store(userId)).db.transaction("chats", "readwrite"); // not one kept again meanwhile
+    out.forEach((id) => t.objectStore("chats").delete(id));
+    await done(t);
+  });
 }
-/** A deleted message leaves its chat's record at once. */
+/** A deleted message leaves its chat's record at once, loaded or not. */
 export async function redactChat(userId: string, roomId: string, eventId: string) {
-  const { db, key } = await store(userId);
-  const s = chats.has(roomId) ? null : await req(db.transaction("chats").objectStore("chats").get(roomId)) as Sealed | undefined;
-  const old = chats.get(roomId) ?? (s && await unseal(key, userId, s)), rec = old && redactIn(old, eventId);
-  if (!rec) return;
-  if (!rec.events.length) return dropChats(userId, [roomId]);
-  await putChat(userId, rec, chats.has(roomId));
+  deleted.set(roomId, (deleted.get(roomId) ?? new Set()).add(eventId));
+  const held = chats.get(roomId);
+  if (held) { const rec = redactIn(held, eventId); if (rec) chats.set(roomId, rec); }
+  const empty = await inTurn(async () => {
+    const { db, key } = await store(userId), s = await req(db.transaction("chats").objectStore("chats").get(roomId)) as Sealed | undefined;
+    const old = s && await unseal(key, userId, s), rec = old && redactIn(old, eventId);
+    if (!rec) return false;
+    if (rec.events.length) await write(userId, scrub(rec));
+    return !rec.events.length;
+  });
+  if (empty) await dropChats(userId, [roomId]);
 }
 /** Records of chats no longer among the newest, left or blocked. */
 export async function keepOnly(userId: string, keep: string[]) {
@@ -101,8 +121,9 @@ export async function keepOnly(userId: string, keep: string[]) {
   if (out.length) await dropChats(userId, out);
 }
 
-/** Every record and the key: sign-out, or the setting turned off. */
-export async function dropChatCache(userId: string) {
+/** Every record and the key: the setting turned off, or (forGood) signing out. */
+export async function dropChatCache(userId: string, forGood = false) {
+  if (forGood) signedOut = userId;
   chats.clear();
   const was = opened;
   opened = null;

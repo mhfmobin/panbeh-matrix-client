@@ -17,7 +17,7 @@ export type Saved = { id: string; rec?: ChatRecord; room: SdkRoom | null; host: 
 
 /** The saved chat to show for `id`, decided once as it's opened: none if the live one can open full, or a link or a search
  *  result is about to jump elsewhere in it. */
-export function useSaved(id: string | undefined, live: SdkRoom | null): [Saved | null, () => void] {
+export function useSaved(id: string | undefined, live: SdkRoom | null): [Saved | null, (s: Saved | null) => void] {
   const cur = useRef<{ id?: string; saved: Saved | null }>({ saved: null });
   const [, draw] = useState(0);
   if (cur.current.id !== id) {
@@ -28,7 +28,7 @@ export function useSaved(id: string | undefined, live: SdkRoom | null): [Saved |
       const saved: Saved = { id, room: null, host, handle: { current: null }, y: 0 };
       cur.current.saved = saved;
       void (async () => {
-        const rec = savedChat(id) ?? await savedChatSoon(me(), id); // still being read, right after the start
+        const rec = savedChat(id) ?? await Promise.race([savedChatSoon(me(), id), new Promise<undefined>((r) => setTimeout(r, 500))]); // still being read, right after the start
         if (rec) { saved.rec = rec; saved.room = await buildPreviewRoom(client, rec, me()); }
       })().catch((e) => console.warn("saved chat not drawn", e)).then(() => {
         if (!saved.room && cur.current.saved === saved) cur.current.saved = null; // none: it opens as it would without
@@ -36,7 +36,7 @@ export function useSaved(id: string | undefined, live: SdkRoom | null): [Saved |
       });
     }
   }
-  return [cur.current.saved, () => { cur.current.saved = null; draw((n) => n + 1); }];
+  return [cur.current.saved, (s) => { if (s && cur.current.saved === s) { cur.current.saved = null; draw((n) => n + 1); } }]; // only its own: another may be open by now
 }
 
 const nothing = () => {};

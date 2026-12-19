@@ -2,7 +2,7 @@ import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { reducedMotion } from "./useDismiss.ts";
-import { ClientEvent, KnownMembership, RoomEvent, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
+import { ClientEvent, KnownMembership, RoomEvent, SyncState, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
 import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, type Scheduled } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
@@ -261,7 +261,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   useTopInset(panelRef, threadTopRef, thread?.id ?? (showList ? "list" : "")); // a new .room-top mounts when the panel swaps views
 
   async function jump(id: string, maxPages?: number) {
-    if (saved) { take.now(); await new Promise((r) => setTimeout(r)); } // the saved messages can't go there
+    if (saved) { take.plain(); await new Promise((r) => setTimeout(r)); } // the saved messages can't go there
     const ev = await loadEvent(room, id).catch(() => null);
     const root = ev?.threadRootId;
     if (root && root !== id) { // thread replies aren't in the main timeline: open their thread
@@ -479,16 +479,22 @@ async function join(room: SdkRoom) {
 function useTakeover(room: SdkRoom, saved: Saved | null, on: boolean, onTaken?: () => void) {
   const [place, setPlace] = useState<Place>();
   const [n, again] = useState(0);
-  const at = useRef<Place>(undefined), handle = useRef<TimelineHandle>(null), done = useRef(onTaken), timer = useRef(0);
-  done.current = onTaken;
-  const dead = useRef(false);
-  useEffect(() => { dead.current = false; return () => { dead.current = true; }; }, []);
+  const at = useRef<Place>(undefined), handle = useRef<TimelineHandle>(null), timer = useRef(0), now = useRef({ on, onTaken });
+  now.current = { on, onTaken };
   const sent = useRef(false); // a message of ours went out: it's only in the live one
-  const now = () => { clearTimeout(timer.current); if (saved) flushSync(() => done.current?.()); };
-  const begin = () => {
-    if (dead.current) return;
-    const p = saved?.handle.current?.place();
-    if (p) { at.current = p; setPlace(p); } else timer.current = window.setTimeout(begin, 50);
+  const open = () => !!saved && now.current.on; // not left meanwhile: a late timer mustn't touch the chat opened next
+  useEffect(() => () => { clearTimeout(timer.current); now.current.on = false; }, []);
+  const wait = (f: () => void) => { clearTimeout(timer.current); timer.current = window.setTimeout(f, 50); };
+  /** The saved one goes and the chat opens as it would have without it. */
+  const plain = () => {
+    clearTimeout(timer.current);
+    if (!saved) return;
+    flushSync(() => { setPlace(undefined); again((x) => x + 1); now.current.onTaken?.(); });
+  };
+  const begin = (tries = 0) => {
+    if (!open()) return;
+    const p = saved!.handle.current?.place();
+    if (p) { at.current = p; setPlace(p); } else if (tries > 60) plain(); else wait(() => begin(tries + 1)); // 3 s: nothing in it to show
   };
   useEffect(() => {
     if (!saved || !on) return;
@@ -499,22 +505,23 @@ function useTakeover(room: SdkRoom, saved: Saved | null, on: boolean, onTaken?: 
   }, [saved, on]);
   const still = () => {
     const s = saved?.handle.current;
-    if (!s) return;
-    if (s.moving() && !sent.current) { timer.current = window.setTimeout(still, 50); return; }
+    if (!s || !open()) return;
+    if (s.moving() && !sent.current) return wait(still);
     const p = s.place(), was = at.current!;
     if (p && !sent.current && (p.pos.id !== was.pos.id || Math.abs(p.pos.off - was.pos.off) > 0.5 || p.bottom !== was.bottom)) {
       at.current = p;
       return handle.current?.aim(p);
     }
-    now();
+    flushSync(() => now.current.onTaken?.());
     handle.current?.arrived();
   };
-  const lost = () => { // its messages couldn't be loaded (offline): the saved ones stay; again with the next sync
-    if (!saved) return;
-    if (sent.current) return now();
-    client.once(ClientEvent.Sync, () => { if (done.current) { setPlace(undefined); again((x) => x + 1); begin(); } });
+  /** loaded: its messages are there, but it couldn't be made to stand where the saved one does. */
+  const lost = (loaded: boolean) => {
+    if (!open()) return;
+    if (loaded || sent.current || client.getSyncState() === SyncState.Syncing) return plain();
+    client.once(ClientEvent.Sync, () => { if (open()) { setPlace(undefined); again((x) => x + 1); begin(); } }); // offline: the saved ones stay till then
   };
-  return { place, n, handle, still, lost, now };
+  return { place, n, handle, still, lost, plain };
 }
 
 /** A chat tapped before the client has loaded it (the list drawn from last time): its screen opens at once, named and

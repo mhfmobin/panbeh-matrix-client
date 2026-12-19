@@ -1,6 +1,6 @@
 // Keeps the recent chats' records (chatStore.ts) as they change, so a tapped chat is drawn filled before the live one is
 // loaded (ui/Saved.tsx). In the headless page too: what came while the app was closed is there when it opens.
-import { ClientEvent, MatrixEventEvent, RoomEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { ClientEvent, EventType, MatrixEventEvent, RoomEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, whenSynced } from "./matrix.ts";
 import { calm } from "./calm.ts";
 import { whenStill } from "./motion.ts";
@@ -16,7 +16,7 @@ const wanted = () => toKeep(client.getRooms().map((r) => ({ id: r.roomId, ts: r.
   ok: r.getMyMembership() === "join" && !r.isSpaceRoom() && !(r.getJoinedMemberCount() <= 2 && r.getJoinedMembers().some((m) => client.isUserIgnored(m.userId))) })));
 
 const due = new Set<string>();
-let timer = 0, running: Promise<void> | null = null;
+let timer = 0, since = 0, running: Promise<void> | null = null;
 
 async function save(room: Room) {
   const rec = await openingRecord(room);
@@ -44,6 +44,8 @@ function flush(hurry = false): Promise<void> {
 function later(roomId: string | undefined, ms = SETTLE) {
   if (!roomId || !keepChats()) return;
   due.add(roomId);
+  if (timer && Date.now() - since > 10_000) return; // something is always happening somewhere: not put off for ever
+  if (!timer) since = Date.now();
   clearTimeout(timer);
   timer = window.setTimeout(() => void flush(), ms);
 }
@@ -54,6 +56,7 @@ export const keepLoaded = () => wanted().forEach((id) => later(id));
 
 /** After the client is made and before it starts, so deletions in its first sync are caught. */
 export function startChatCache() {
+  let synced = false;
   const safe = (p: Promise<unknown>) => void p.catch((e) => console.warn("saved chats", e));
   client.on(RoomEvent.Timeline, (ev, room, _start, _removed, data) => {
     if (!keepChats() || !room) return;
@@ -67,7 +70,13 @@ export function startChatCache() {
   });
   client.on(MatrixEventEvent.Decrypted, (ev: MatrixEvent) => later(ev.getRoomId()));
   client.on(RoomEvent.Receipt, (_ev, room) => later(room.roomId));
-  let synced = false;
+  // someone blocked: what they wrote mustn't be drawn from here before the block list is known again. Their chats are kept anew
+  client.on(ClientEvent.AccountData, (ev, prev) => {
+    if (ev.getType() !== EventType.IgnoredUserList || (!prev && !synced) || !keepChats()) return; // not the list as it's loaded at the start
+    const of = (e: MatrixEvent) => Object.keys(e.getContent().ignored_users ?? {}), was = new Set(prev ? of(prev) : []), added = of(ev).filter((u) => !was.has(u));
+    const ids = added.length ? client.getRooms().filter((r) => added.some((u) => r.getMember(u))).map((r) => r.roomId) : [];
+    if (ids.length) safe(dropChats(me(), ids).then(() => ids.forEach((id) => later(id))));
+  });
   const away = () => { if (document.hidden) void flush(true); };
   document.addEventListener("visibilitychange", away);
   addEventListener("pagehide", () => void flush(true));

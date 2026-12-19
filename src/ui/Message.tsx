@@ -381,7 +381,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
           )}
           {replyTo && <ReplyQuote room={room} id={replyTo} onJump={actions.jump} />}
           <Body ev={ev} room={room} onView={actions.view} onUser={actions.profile} album={album} framed={!!(replyTo || fwd || (!mine && group && first))} />
-          <LinkPreview ev={ev} />
+          <LinkPreview ev={ev} room={room} />
           {!media && reactions /* Telegram's: inside the bubble, on the time's line */}
           <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}>
             {pinned && <Icon name="pin" size={12} />}

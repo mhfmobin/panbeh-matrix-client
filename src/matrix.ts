@@ -500,7 +500,7 @@ export async function logout() {
   if (current) indexedDB.deleteDatabase(`panbeh-voicetext:${current.userId}`); // voiceTextStore.ts: voice messages' text
   if (current) localStorage.removeItem(`panbeh.voiceTextRooms:${current.userId}`); // voiceTextStore.ts: chats that turn voice into text
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
-  if (current) await dropChatCache(current.userId).catch(() => {}); // chatStore.ts: what recent chats open on
+  if (current) await dropChatCache(current.userId, true).catch(() => {}); // chatStore.ts: what recent chats open on
   setSessions(left);
   if (left.length) localStorage.setItem(ACTIVE_KEY, left[0].userId); else localStorage.removeItem(ACTIVE_KEY);
   if (isNative) { nativeCancelAll(); if (!left.length) setBackgroundService(false); }
@@ -515,6 +515,7 @@ export async function logout() {
   if (current) for (const n of ["matrix-sdk-crypto", "matrix-sdk-crypto-meta"]) indexedDB.deleteDatabase(`${dbNames(current).crypto}::${n}`);
   mediaCache.forEach((p) => p.then(URL.revokeObjectURL, () => {}));
   await cacheClear();
+  if (current) await dropChatCache(current.userId, true).catch(() => {}); // one being opened at the time of the first may have come after it
   location.reload();
 }
 

@@ -220,14 +220,14 @@ function Shell({ started }: { started: boolean }) {
   useEffect(() => {
     if (!here) { setBuilt(false); setLanded(false); return; }
     const t0 = performance.now();
-    let id = 0, seen = false;
+    let id = 0, seen = false, left = false;
     const next = () => { id = requestAnimationFrame(() => {
       if (seen || performance.now() - t0 > FILL_MS + 100) {
         // the bars in their sliding look in the same frame the slide starts: added on the slide's start (motion.ts), it
         // restyled the whole page again in the slide's first frame
         if (phone) document.documentElement.classList.add("moving");
         setBuilt(true);
-        requestAnimationFrame(() => requestAnimationFrame(() => void whenStill().then(() => { setLanded(true); setOpening(null); })));
+        requestAnimationFrame(() => requestAnimationFrame(() => void whenStill().then(() => { if (!left) { setLanded(true); setOpening(null); } })));
         return;
       }
       // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
@@ -237,7 +237,7 @@ function Shell({ started }: { started: boolean }) {
       next();
     }); };
     next();
-    return () => cancelAnimationFrame(id);
+    return () => { left = true; cancelAnimationFrame(id); setOpening(null); };
   }, [here]);
   const slideIn = here && (built || !phone);
   const locked = useLocked();
@@ -260,7 +260,7 @@ function Shell({ started }: { started: boolean }) {
           {!room && started && <CallBar />}
         </>} />
       <main className="main wallpaper" inert={!here && !!(shown || firstRow)}>
-        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} saved={saved?.id === shown.roomId ? saved : null} landed={landed} onTaken={taken} />
+        {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} saved={saved?.id === shown.roomId ? saved : null} landed={landed} onTaken={() => taken(saved)} />
           : firstRow ? <RoomOpening key={firstRow.id} row={firstRow} saved={saved?.id === firstRow.id ? saved : null} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
         {saved && <SavedTimeline key={"saved:" + saved.id} saved={saved} />}
       </main>

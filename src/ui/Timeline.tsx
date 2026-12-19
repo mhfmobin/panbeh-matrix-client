@@ -172,10 +172,10 @@ type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObjec
   /** Drawn from its saved messages (previewRoom.ts) while the live chat loads: to look at, nothing is sent, asked or kept. */
   saved?: boolean; savedAt?: SavedPos;
   /** The live chat taking over from the saved one: opens exactly where that one is, then says so. */
-  openAt?: Place; onStill?: () => void; onLost?: () => void; handleRef?: RefObject<TimelineHandle | null> };
-/** Where a saved chat stands: its topmost message and how far into it, whether that's its very end (gap: px short of it), its newest message and
+  openAt?: Place; onStill?: () => void; onLost?: (loaded: boolean) => void; handleRef?: RefObject<TimelineHandle | null> };
+/** Where a saved chat stands: its topmost message and how far into it (more: those under it, should that one be deleted), whether that's its very end (gap: px short of it), its newest message and
  *  its unread line. */
-export type Place = { pos: Pos; bottom: boolean; gap: number; last: string; divider?: string };
+export type Place = { pos: Pos; more: Pos[]; bottom: boolean; gap: number; last: string; divider?: string };
 export type TimelineHandle = {
   place(): Place | undefined; // undefined: not placed yet
   moving(): boolean; // a finger on it, or scrolled a moment ago
@@ -333,7 +333,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
         await Promise.all(live.getEvents().map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
         const tl = above() >= 0 ? live : await openWindow(room, resume).catch(() => null);
         if (openAt) { // the saved chat's screen must be whole here, or it stays up
-          if (!tl) return onLost?.();
+          if (!tl) return onLost?.(false);
           await widen(tl, resume, 40);
           if (!openAt.divider) setUnreadAfter(unreadAnchor(room, chainOf(tl).flatMap((t) => t.getEvents())));
           stuck.current = atEnd(openAt);
@@ -589,7 +589,9 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   }, [opened, rows.length]);
 
   // ---------- a saved chat and the live one that takes over from it (Room.tsx's SavedChat) ----------
-  const lastShown = () => latest.current.byId.get(rowEvents(latest.current.rows.findLast((r) => rowEvents(r).length) ?? { type: "day", key: "", label: "" }).at(-1) ?? "")?.getId();
+  const idsIn = (r: Row) => (r.type === "notice" ? [r.id] : rowEvents(r)).map((k) => latest.current.byId.get(k)?.getId()).filter((k) => !!k?.startsWith("$")) as string[];
+  const rowOfEvent = (id: string) => latest.current.rows.findIndex((r) => idsIn(r).includes(id));
+  const lastShown = () => latest.current.rows.flatMap(idsIn).at(-1);
   /** The saved chat stood at its end and nothing newer has come: the end it is. Else its topmost message stays put. */
   function atEnd(p: Place) { return p.bottom && live.getEvents().findLast(shown)?.getId() === p.last; }
   const want = useRef(openAt), movedAt = useRef(0), finger = useRef(false), aimId = useRef(0);
@@ -608,9 +610,10 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
           ok &&= sc.scrollHeight === height;
           height = sc.scrollHeight;
         } else {
-          const i = indexOf(p.pos.id), row = sc.querySelector(`[data-index="${i}"]`);
-          if (row) {
-            const off = row.getBoundingClientRect().top - sc.getBoundingClientRect().top - topInset(thread, sc) + p.pos.off;
+          const pos = [p.pos, ...p.more].find((x) => rowOfEvent(x.id) >= 0); // the first of them still there
+          const i = pos ? rowOfEvent(pos.id) : -1, row = sc.querySelector(`[data-index="${i}"]`);
+          if (pos && row) {
+            const off = row.getBoundingClientRect().top - sc.getBoundingClientRect().top - topInset(thread, sc) + pos.off;
             // under one of the screen's own pixels can't be had: scrollTop rounds to them, and asking again never ended
             ok = Math.abs(off) <= Math.max(0.5, 1 / devicePixelRatio);
             if (!ok) sc.scrollTop += off;
@@ -619,7 +622,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       }
       held = ok ? held + 1 : 0;
       if (held >= 2) return onStill?.();
-      if (++n > 180) return onLost?.(); // ponytail: ~3 s of trying; the saved chat stays until the next try
+      if (++n > 180) return onLost?.(true); // ponytail: ~3 s of trying, then the chat opens as it would without a saved one
       aimId.current = requestAnimationFrame(step);
     };
     aimId.current = requestAnimationFrame(step);
@@ -644,11 +647,11 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       const sc = scroller.current, last = lastShown();
       if (!sc || !last) return;
       const top = sc.getBoundingClientRect().top + topInset(thread, sc), gap = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
-      for (const n of sc.querySelectorAll<HTMLElement>("[data-index]")) {
-        const x = latest.current.rows[Number(n.dataset.index)], b = n.getBoundingClientRect();
-        const id = x && b.bottom > top ? rowEvents(x).map((k) => latest.current.byId.get(k)?.getId()).find((k) => k?.startsWith("$")) : undefined;
-        if (id) return { pos: { id, off: top - b.top }, bottom: gap < 2, gap, last, divider: unreadAfter };
-      }
+      const on = [...sc.querySelectorAll<HTMLElement>("[data-index]")].flatMap((n) => {
+        const x = latest.current.rows[Number(n.dataset.index)], b = n.getBoundingClientRect(), id = x && b.bottom > top ? idsIn(x)[0] : undefined;
+        return id ? [{ id, off: top - b.top }] : [];
+      });
+      return on.length ? { pos: on[0], more: on.slice(1), bottom: gap < 2, gap, last, divider: unreadAfter } : undefined;
     },
     moving: () => finger.current || performance.now() - movedAt.current < 150,
     aim: (p) => { want.current = p; stuck.current = atEnd(p); aimAt(); },
@@ -657,6 +660,9 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       const p = want.current;
       want.current = undefined;
       setSettled(true);
+      // it was opened at the saved chat's place: where the reader is from now on is what's kept. At the end: nothing
+      if (stuck.current) readPos.current = null;
+      saveT.current = window.setTimeout(() => savePosRef.current(), 350);
       if (!p?.bottom || stuck.current) return;
       // messages came that the saved chat didn't have: down to them, or to the unread line if they're more than a screen
       const sc = scroller.current, line = latest.current.rows.findIndex((r) => r.type === "unread");
