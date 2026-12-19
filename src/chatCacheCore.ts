@@ -1,0 +1,48 @@
+// The saved chats' pure parts (chatCache.ts keeps them): which messages of a chat to keep so it opens filled, and
+// taking a deleted message out of them.
+import type { IEvent } from "matrix-js-sdk";
+
+export const KEEP = 30; // messages: a phone's screenful and some to scroll
+export const CHATS = 50;
+const ABOVE_SPOT = 10, ABOVE_READ = 5;
+
+/** The topmost message on screen and how far into it (px); null: at the bottom. */
+export type SavedPos = { id: string; off: number } | null;
+/** A thread's row under its root. faces: ids of events by the recent repliers, in refs. */
+export type SavedThread = { replies: number; faces: string[]; last: number; unread: number; mine: boolean };
+/** What a chat opens on, readable. events: the stretch, oldest first, then the edits and reactions on it. refs: events
+ *  shown only inside others (quotes, thread faces). receipts and readMarker sit on events of the stretch. */
+export type ChatRecord = {
+  v: 1; roomId: string; savedAt: number; joined: number;
+  events: IEvent[]; refs: IEvent[]; state: IEvent[]; receipts: IEvent[]; readMarker: string | null;
+  pos: SavedPos; atEnd: boolean; threads: Record<string, SavedThread>;
+};
+
+/** The part of a chat to keep, [from, to): around the saved spot, else from the unread line, else the newest. */
+export function pickStretch(evs: { id: string; shown: boolean }[], at: { spot?: string; read?: string; unread: boolean }, keep = KEEP): [number, number] {
+  const shown = evs.flatMap((e, i) => (e.shown ? [i] : []));
+  if (!shown.length) return [0, 0];
+  const last = Math.max(0, shown.length - keep);
+  /** Where to start so that `id` has `above` messages over it; never so late that fewer than `keep` are left. */
+  const over = (id: string | undefined, above: number) => {
+    const i = id ? evs.findIndex((e) => e.id === id) : -1;
+    if (i < 0) return -1;
+    return Math.min(last, Math.max(0, shown.findLastIndex((x) => x <= i) - above));
+  };
+  let a = over(at.spot, ABOVE_SPOT);
+  if (a < 0 && at.unread) a = over(at.read, ABOVE_READ);
+  if (a < 0) a = last;
+  const b = a + keep;
+  return [a === 0 ? 0 : shown[a], b >= shown.length ? evs.length : shown[b]];
+}
+
+const targetOf = (e: IEvent) => (e.content?.["m.relates_to"] as { event_id?: string } | undefined)?.event_id;
+
+/** The record without a deleted event, its edits and its reactions; null if it holds nothing of it. */
+export function redactIn(rec: ChatRecord, id: string): ChatRecord | null {
+  const keep = (e: IEvent) => e.event_id !== id && !(["m.replace", "m.annotation"].includes((e.content?.["m.relates_to"] as { rel_type?: string })?.rel_type ?? "") && targetOf(e) === id);
+  const events = rec.events.filter(keep), refs = rec.refs.filter(keep);
+  if (events.length === rec.events.length && refs.length === rec.refs.length) return null;
+  const { [id]: _gone, ...threads } = rec.threads;
+  return { ...rec, events, refs, threads, pos: rec.pos?.id === id ? null : rec.pos };
+}

@@ -1046,6 +1046,9 @@ export const togglePin = (room: Room, id: string) => {
 
 const fetched = new Map<string, Promise<MatrixEvent>>();
 
+/** An event loadEvent was already asked for, if any: asks nothing. */
+export const askedEvent = (id: string) => fetched.get(id);
+
 /** An event by id: from the loaded timelines, else fetched from the server (and decrypted). Cached. */
 export function loadEvent(room: Room, id: string): Promise<MatrixEvent> {
   const local = room.findEventById(id);

@@ -10,6 +10,7 @@ import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGi
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
 import { chainOf, usePromise, useTick } from "../hooks.ts";
 import { threadSummary } from "../chats.ts";
+import { isPreview, savedRef, savedThread } from "../previewRoom.ts";
 import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
@@ -244,7 +245,9 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const content = ev.getContent();
   const media = !!album || content.msgtype === "m.image" || content.msgtype === "m.video" || ev.getType() === EventType.Sticker;
   const thread = actions.thread ? room.getThread(ev.getId()!) : null; // thread summaries only in the main timeline
-  const sum = thread && thread.length > 0 ? threadSummary(thread) : null;
+  const kept = savedThread(room, ev.getId()!); // a chat drawn from its saved messages (previewRoom.ts) has no threads of its own
+  const sum = thread && thread.length > 0 ? threadSummary(thread)
+    : kept ? { ...kept, faces: kept.faces.flatMap((f) => savedRef(room, f) ?? room.findEventById(f) ?? []) } : null;
   const replyTo = ev.getRelation()?.is_falling_back ? undefined : ev.replyEventId; // thread fallback isn't a real reply
   const canDelete = items.every((e) => canRedact(room, e));
   const canPin = !!ev.getId() && room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me());
@@ -1026,9 +1029,9 @@ function LocationCard({ c }: { c: Content }) {
 }
 
 function ReplyQuote({ room, id, onJump }: { room: Room; id: string; onJump?: (id: string) => void }) {
-  const local = room.findEventById(id);
+  const local = room.findEventById(id) ?? savedRef(room, id);
   // not loaded (older than the timeline): fetch it; loadEvent caches the promise, so this stays one request
-  const ev = usePromise(local ? null : loadEvent(room, id)) ?? local;
+  const ev = usePromise(local || isPreview(room) ? null : loadEvent(room, id)) ?? local;
   const go = onJump && ((e: { stopPropagation(): void }) => { e.stopPropagation(); onJump(id); });
   return (
     <div className="reply-quote" dir="auto" style={ev ? { "--q": colorFor(ev.getSender()!) } as CSSProperties : undefined}
