@@ -66,13 +66,15 @@ export function recordOf(room: Room, myId: string, pos: SavedPos, how: RecordHow
     events: [...stretch, ...[...extra.values()].sort((a, b) => a.getTs() - b.getTs())].map((e) => clear(e)),
     refs: [...refs.values()], state, receipts: [{ type: "m.receipt", room_id: room.roomId, content } as unknown as IEvent],
     readMarker: onto(room.getAccountData("m.fully_read")?.getContent().event_id) ?? null,
-    pos: pos && kept.has(pos.id) ? pos : null, atEnd: !all.slice(to).some((e) => usable(e) && how.shown(e)), threads,
+    pos: pos && kept.has(pos.id) ? pos : null, atEnd: !all.slice(to).some((e) => usable(e) && how.shown(e)), threads, shields: {},
   };
 }
 
 const saved = new WeakMap<Room, ChatRecord>(), refsOf = new WeakMap<Room, Map<string, MatrixEvent>>();
 export const isPreview = (room: Room) => saved.has(room);
 export const savedThread = (room: Room, id: string): SavedThread | undefined => saved.get(room)?.threads[id];
+/** The reason for a saved message's red shield; undefined: it has none. */
+export const savedShield = (room: Room, id: string): number | null | undefined => saved.get(room)?.shields[id];
 /** A quoted message, or a thread's recent replier's: in the record but not in the chat's timeline. */
 export const savedRef = (room: Room, id: string) => { const r = refsOf.get(room); return r && (r.get(id) ?? room.findEventById(id)); };
 

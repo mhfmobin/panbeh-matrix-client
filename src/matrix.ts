@@ -14,6 +14,7 @@ import { CACHE_MAX_FILE, cacheClear, cacheGet, cacheHas, cachePut } from "./medi
 import { clearStaleBeacons, stopAll } from "./liveLocation.ts";
 import { syncDrafts } from "./drafts.ts";
 import { calm } from "./calm.ts";
+import { chatCacheName, dropChatCache, loadChats } from "./chatStore.ts";
 import { cachedEvent, cachedPage, historyName, keepEvent, startHistoryCache } from "./historyCache.ts";
 import { trimSaved, trimmedPage } from "./trimReplay.ts";
 
@@ -241,6 +242,10 @@ function headlessFilter(userId: string) {
   return f;
 }
 
+const starters: (() => void)[] = [];
+/** Runs f once the client is made, before it starts, for what listens to its first sync and can't be imported here. */
+export const beforeStart = (f: () => void) => { starters.push(f); };
+
 export async function start(s: Session) {
   current = s;
   // cached sync state: reopening the app shows chats instantly instead of waiting for a full initial sync
@@ -281,6 +286,7 @@ export async function start(s: Session) {
     return saved;
   };
   boot.mark("start");
+  if (!isHeadless) void loadChats(s.userId); // a chat may be tapped before any of the rest is ready
   // the crypto store opens while the sync store does: neither needs the other, and each takes a while on a phone
   const crypto = c.initRustCrypto({ cryptoDatabasePrefix: dbNames(s).crypto }).then(() => null, (e: unknown) => e ?? new Error("crypto"));
   await store.startup(); // after createClient: restoring cached presence needs the client's createUser
@@ -299,6 +305,7 @@ export async function start(s: Session) {
     return start(fixed);
   }
   boot.mark("crypto");
+  await calm();
   const backend = c.getCrypto() as unknown as { decryptEvent(ev: MatrixEvent): Promise<unknown> }, decrypt = backend.decryptEvent.bind(backend);
   backend.decryptEvent = async (ev) => { await calm(ev.getRoomId()); return decrypt(ev); };
   cryptoUp.resolve();
@@ -316,6 +323,7 @@ export async function start(s: Session) {
     onKick(kick);
   }
   if (!isHeadless) { syncDrafts(); startHistoryCache(); } // before startClient: the cached and first-sync data come in during it
+  starters.forEach((f) => f());
   await c.startClient({ threadSupport: true, lazyLoadMembers: true, initialSyncLimit: 30, filter: isHeadless ? headlessFilter(s.userId) : undefined });
   // a reload leaves our live-location beacons live with nothing watching or stopping them: turn them off
   // (not in the headless page: it shares the device with the app page, which may be sharing right now)
@@ -492,6 +500,7 @@ export async function logout() {
   if (current) indexedDB.deleteDatabase(`panbeh-voicetext:${current.userId}`); // voiceTextStore.ts: voice messages' text
   if (current) localStorage.removeItem(`panbeh.voiceTextRooms:${current.userId}`); // voiceTextStore.ts: chats that turn voice into text
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
+  if (current) await dropChatCache(current.userId).catch(() => {}); // chatStore.ts: what recent chats open on
   setSessions(left);
   if (left.length) localStorage.setItem(ACTIVE_KEY, left[0].userId); else localStorage.removeItem(ACTIVE_KEY);
   if (isNative) { nativeCancelAll(); if (!left.length) setBackgroundService(false); }
@@ -518,7 +527,7 @@ export async function logoutAll() {
   for (const s of others) {
     const db = dbNames(s);
     // best effort, as in logout(): a blocked delete stays pending
-    for (const n of [`matrix-js-sdk:${db.sync}`, `${db.crypto}::matrix-sdk-crypto`, `${db.crypto}::matrix-sdk-crypto-meta`, `panbeh-search:${s.userId}`, `panbeh-voicetext:${s.userId}`, historyName(s.userId)]) indexedDB.deleteDatabase(n);
+    for (const n of [`matrix-js-sdk:${db.sync}`, `${db.crypto}::matrix-sdk-crypto`, `${db.crypto}::matrix-sdk-crypto-meta`, `panbeh-search:${s.userId}`, `panbeh-voicetext:${s.userId}`, historyName(s.userId), chatCacheName(s.userId)]) indexedDB.deleteDatabase(n);
     localStorage.removeItem(`panbeh.drafts:${s.userId}`);
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);

@@ -16,6 +16,7 @@ export type ChatRecord = {
   v: 1; roomId: string; savedAt: number; joined: number;
   events: IEvent[]; refs: IEvent[]; state: IEvent[]; receipts: IEvent[]; readMarker: string | null;
   pos: SavedPos; atEnd: boolean; threads: Record<string, SavedThread>;
+  shields: Record<string, number | null>; // messages with a red shield (Message.tsx), and the SDK's reason
 };
 
 /** The part of a chat to keep, [from, to): around the saved spot, else from the unread line, else the newest. `keep` of them
@@ -47,3 +48,25 @@ export function redactIn(rec: ChatRecord, id: string): ChatRecord | null {
   const { [id]: _gone, ...threads } = rec.threads;
   return { ...rec, events, refs, threads, pos: rec.pos?.id === id ? null : rec.pos };
 }
+
+/** A record as it's kept on the device. Which chat and how recent are readable; everything in it isn't. */
+export type Sealed = { roomId: string; savedAt: number; iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer };
+const bytes = (s: string) => new TextEncoder().encode(s);
+const owner = (userId: string, roomId: string) => bytes(JSON.stringify([userId, roomId])); // a record only opens as its own chat's
+
+export async function seal(key: CryptoKey, userId: string, rec: ChatRecord): Promise<Sealed> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: owner(userId, rec.roomId) }, key, bytes(JSON.stringify(rec)));
+  return { roomId: rec.roomId, savedAt: rec.savedAt, iv, data };
+}
+/** null: not ours, changed, or from another version. */
+export async function unseal(key: CryptoKey, userId: string, s: Sealed): Promise<ChatRecord | null> {
+  try {
+    const rec = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: s.iv, additionalData: owner(userId, s.roomId) }, key, s.data)));
+    return rec.v === 1 && rec.roomId === s.roomId ? rec : null;
+  } catch { return null; }
+}
+
+/** The chats worth keeping a record of, newest first. ok: joined, not a space, and not a DM with someone blocked. */
+export const toKeep = (rooms: { id: string; ts: number; ok: boolean }[], max = CHATS) =>
+  rooms.filter((r) => r.ok).sort((a, b) => b.ts - a.ts).slice(0, max).map((r) => r.id);

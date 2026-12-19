@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient, MatrixEvent, Room, type IEvent } from "matrix-js-sdk";
-import { buildPreviewRoom, isPreview, recordOf, savedRef, savedThread } from "./previewRoom.ts";
+import { buildPreviewRoom, isPreview, recordOf, savedRef, savedShield, savedThread } from "./previewRoom.ts";
 import type { ChatRecord } from "./chatCacheCore.ts";
 
 const ME = "@me:x", ANN = "@ann:x", BOB = "@bob:x", CY = "@cy:x", ID = "!r:x";
@@ -91,4 +91,11 @@ test("the newest pinned message comes along for the bar under the header", async
   room.currentState.setStateEvents([new MatrixEvent(raw("$p", ANN, "m.room.pinned_events", { pinned: ["$gone", "$pin"] }, { state_key: "" }))]);
   const { room: p } = await again(recordOf(room, ME, null, how()));
   assert.equal(savedRef(p, "$pin")!.getContent().body, "pinned");
+});
+
+test("a warning shield is shown on the saved message too", async () => {
+  const room = await live([new MatrixEvent(msg("$1", ANN, "one")), new MatrixEvent(msg("$2", ANN, "two"))]);
+  const { room: p } = await again({ ...recordOf(room, ME, null, how())!, shields: { $1: 3 } });
+  assert.equal(savedShield(p, "$1"), 3);
+  assert.equal(savedShield(p, "$2"), undefined);
 });

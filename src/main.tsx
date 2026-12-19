@@ -4,7 +4,7 @@ import { langChosen, t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ClientEvent } from "matrix-js-sdk";
-import { cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
+import { beforeStart, cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
 import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
 import { startSearchIndex } from "./searchIndex.ts";
@@ -28,7 +28,7 @@ import { Room, RoomOpening } from "./ui/Room.tsx";
 import { SavedTimeline, useSaved } from "./ui/Saved.tsx";
 import { FILL_MS } from "./ui/Timeline.tsx";
 import { setOpening } from "./calm.ts";
-import { noteChat } from "./chatCache.ts";
+import { chatClosed, startChatCache } from "./chatCache.ts";
 import { ShareSheet } from "./ui/Forward.tsx";
 import { shareInto } from "./drafts.ts";
 import { NowPlaying } from "./ui/Voice.tsx";
@@ -54,6 +54,7 @@ import logo from "./logo.svg";
 
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
+beforeStart(startChatCache); // the background page's too
 applyPrefs();
 // the website opens offline too (the Android and desktop apps load from their own files)
 if (import.meta.env.PROD && !isNative && !isDesktop && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -214,7 +215,7 @@ function Shell({ started }: { started: boolean }) {
     return () => { dead = true; };
   }, [opening?.id, landed]);
   const [saved, taken] = useSaved(roomId ?? peek ?? lastRoom.current?.roomId ?? lastRow.current?.id, shown);
-  useEffect(() => { if (room) return () => noteChat(room.roomId); }, [room?.roomId]);
+  useEffect(() => { if (room) return () => chatClosed(room.roomId); }, [room?.roomId]);
   useEffect(() => {
     if (!here) { setBuilt(false); setLanded(false); return; }
     const t0 = performance.now();
