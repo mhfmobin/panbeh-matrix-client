@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
+import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, latestEdit, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -974,4 +974,10 @@ test("older history: pages on past hidden-only and failed pages, until something
   assert.deepEqual(await run(["failed", "failed", "hidden", "failed", "shown"]), { n: 5, waits: [1000, 2000, 1000] });
   assert.deepEqual(await run(["hidden", "hidden", "hidden"], 2), { n: 2, waits: [] }); // the reader left the top
   assert.equal((await run(Array(7).fill("failed"), 7)).waits.at(-1), 15_000);
+});
+
+test("latestEdit: the newest by the same sender", () => {
+  const e = (sender: string, ts: number) => ({ sender, ts });
+  assert.deepEqual(latestEdit("@a", [e("@a", 2), e("@a", 5), e("@b", 9), e("@a", 3)]), e("@a", 5));
+  assert.equal(latestEdit("@a", [e("@b", 1)]), undefined);
 });
