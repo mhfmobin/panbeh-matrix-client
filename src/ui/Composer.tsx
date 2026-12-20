@@ -818,19 +818,23 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   );
 }
 
-/** Wraps the chat column; dropping files anywhere on it hands them to `onFiles`. */
-export function DropZone({ onFiles, children }: { onFiles: (f: File[]) => void; children: ReactNode }) {
+/** Wraps the chat column; dropping files anywhere on it hands them to `onFiles`. `off`: the view on top takes no files. */
+export function DropZone({ onFiles, off, children }: { onFiles: (f: File[]) => void; off?: boolean; children: ReactNode }) {
   const [over, setOver] = useState(false);
+  const [shown, closing] = useExit(over && !off);
   const depth = useRef(0);
   const has = (e: DragEvent) => e.dataTransfer.types.includes("Files");
   return (
     <div className="drop-zone"
       onDragEnter={(e) => { if (has(e)) { depth.current++; setOver(true); } }}
       onDragLeave={(e) => { if (has(e) && --depth.current <= 0) { depth.current = 0; setOver(false); } }}
-      onDragOver={(e) => has(e) && e.preventDefault()}
-      onDrop={(e) => { if (!has(e)) return; e.preventDefault(); depth.current = 0; setOver(false); onFiles([...e.dataTransfer.files]); }}>
+      // still cancelled when off: otherwise the browser opens the dropped file in place of the app
+      onDragOver={(e) => { if (!has(e)) return; e.preventDefault(); if (off) e.dataTransfer.dropEffect = "none"; }}
+      onDrop={(e) => { if (!has(e)) return; e.preventDefault(); depth.current = 0; setOver(false); if (!off) onFiles([...e.dataTransfer.files]); }}>
       {children}
-      {over && <div className="drop-overlay"><Icon name="attach" size={40} />{t("composer.drop")}</div>}
+      {shown && <div className={"drop-overlay" + (closing ? " closing" : "")}>
+        <div className="drop-card glass"><span><Icon name="attach" size={28} /></span>{t("composer.drop")}</div>
+      </div>}
     </div>
   );
 }

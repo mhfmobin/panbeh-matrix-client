@@ -1,6 +1,7 @@
 {
   "0.13.0": {
     "fa": [
+      "کشیدن فایل روی گفتگو ظاهری تازه دارد: صفحه کمی تیره می‌شود و کارتی شیشه‌ای ظاهر می‌شود؛ در صفحهٔ پیام‌های سنجاق‌شده که فایلی نمی‌پذیرد دیگر نشان داده نمی‌شود",
       "صفحهٔ افزودن تصویر به بسته از نو طراحی شد: برگه‌ای از پایین که می‌توان در آن هر تصویر را حذف کرد یا تصویرهای بیشتری افزود، پیشرفت هر بارگذاری را نشان می‌دهد و پیش از کنار گذاشتن می‌پرسد",
       "فهرست گفتگوها ظاهری تازه گرفت: نوار بالا با نام پنبه، جستجویی که با پایین رفتن فهرست جمع می‌شود، زبانه‌های پوشه در یک قاب، و نوار بالای شیشه‌ای",
       "صفحهٔ گفتگو ظاهری تازه گرفت: نوار بالا و پیام سنجاق‌شده شناورند و پیام‌ها زیرشان رد می‌شوند، تماس و جستجو در منوی ⋮ هستند (در گفتگوی دونفره دکمهٔ تماس کنار آن می‌ماند)، واکنش‌ها داخل حباب پیام‌اند و تا سه نفر عکس واکنش‌دهنده‌ها را نشان می‌دهند، حباب‌ها دنباله دارند، و نوار نوشتن شیشه‌ای است",
@@ -40,6 +41,7 @@
       "ویرایش نظرسنجی در برگه‌ای از پایین صفحه باز می‌شود و پیش از دور ریختن تغییرها می‌پرسد"
     ],
     "en": [
+      "Dragging a file over a chat has a new look: the chat dims and a frosted card appears; it no longer shows on the pinned messages page, which takes no files",
       "Adding images to a pack has a new bottom sheet: remove or add files, see each one upload, and it asks before discarding",
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
       "A fresh chat screen: the top bar and the pinned message float, with messages passing under them; calls and search are in the ⋮ menu (one-on-one chats keep a call button beside it); reactions sit inside the bubble and show who reacted while there are three or fewer; bubbles have tails; and the message bar is frosted",

@@ -389,7 +389,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
         {room.getMyMembership() === KnownMembership.Invite ? (
           <Invite room={room} onProfile={setProfile} />
         ) : (
-          <DropZone onFiles={(f) => { if (!pins) (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f]); }}>
+          <DropZone off={pins} onFiles={(f) => (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f])}>
             <SearchCtx.Provider value={mark}>
               <div className={"search-tl" + (scheduled || pins ? " away" : "")} inert={!!search?.list || scheduled || pins}>{/* stays mounted under the list: it keeps its scroll place */}
                 {saved && <SavedHost saved={saved} />}
