@@ -16,7 +16,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test src/trimReplay.test.ts src/logic.test.ts src/uri.test.ts src/sdk.test.ts src/i18n.test.ts src/imageEdit.test.ts src/csp.test.ts src/polyfills.test.ts src/transcript.test.ts src/speechCore.test.ts src/pcm.test.ts src/svgCore.test.ts src/emojiCore.test.ts src/followAlong.test.ts src/chatCacheCore.test.ts src/previewRoom.test.ts src/calm.test.ts src/scan.test.ts",
+    "test": "node --test src/trimReplay.test.ts src/logic.test.ts src/uri.test.ts src/sdk.test.ts src/i18n.test.ts src/imageEdit.test.ts src/csp.test.ts src/polyfills.test.ts src/transcript.test.ts src/speechCore.test.ts src/pcm.test.ts src/svgCore.test.ts src/emojiCore.test.ts src/followAlong.test.ts src/chatCacheCore.test.ts src/previewRoom.test.ts src/calm.test.ts src/callView.test.ts src/scan.test.ts",
     "desktop": "npm run build && electron .",
     "desktop:dev": "electron . --dev",
     "desktop:dist": "npm run build && electron-builder --publish never"
