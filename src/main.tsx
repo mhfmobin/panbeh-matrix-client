@@ -1,7 +1,7 @@
 import "./strictCsp.ts"; // first: see the file
 import "./polyfills.ts"; // before anything that loads matrix-js-sdk
 import { langChosen, t } from "./i18n.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ClientEvent } from "matrix-js-sdk";
 import { beforeStart, cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
@@ -173,12 +173,16 @@ function Shell({ started }: { started: boolean }) {
       setPeek(id);
       setOpening(id);
       clearTimeout(t);
-      t = window.setTimeout(() => { setPeek(null); if (location.hash.slice(1) !== id) setOpening(null); }, 450); // a long press (500ms) is the menu, not an open
+      t = window.setTimeout(drop, 600); // a long press (500ms) is the menu, not an open
     };
+    const up = () => { clearTimeout(t); t = window.setTimeout(drop, 400); }; // its click comes next, if it was a tap
+    // opened: dropped once it has slid in (below), not in the middle of the slide
+    const drop = () => { if (location.hash.length < 2) { setPeek(null); setOpening(null); } };
     const cancel = () => { clearTimeout(t); setPeek(null); setOpening(null); };
     addEventListener("pointerdown", down, true);
+    addEventListener("pointerup", up, true);
     addEventListener("pointercancel", cancel, true);
-    return () => { cancel(); removeEventListener("pointerdown", down, true); removeEventListener("pointercancel", cancel, true); };
+    return () => { cancel(); removeEventListener("pointerdown", down, true); removeEventListener("pointerup", up, true); removeEventListener("pointercancel", cancel, true); };
   }, []);
   // phones slide the chat away on back: it stays mounted, in that same render (an effect would first show the
   // placeholder for a frame and then mount the chat again, which was the flash), until the slide ends
@@ -192,9 +196,9 @@ function Shell({ started }: { started: boolean }) {
   }, [room]);
   const phone = matchMedia("(max-width: 700px)").matches;
   const shown = room ?? (phone ? usable(peek) ?? lastRoom.current : null);
-  // phones: the chat is built while still off-screen and slides in once its messages are showing (building it in the slide's
-  // first frame held the slide back); one more frame lets them settle. Capped, for chats with nothing to wait for.
-  const [built, setBuilt] = useState(false), [landed, setLanded] = useState(false);
+  // phones: one screenful of the chat (ui/Saved.tsx) is drawn off-screen while the finger is still down on it, so the slide
+  // starts as it's lifted. built: the chat drawn so
+  const [built, setBuilt] = useState<string | null>(null), [landed, setLanded] = useState(false);
   // tapped before the cache has loaded: the chat's screen at once, from the saved list
   const rowOf = (id?: string | null) => (id && (!synced || waits === id) ? loadSnapshot(client.getUserId()!)?.rows.find((r) => r.id === id) : undefined);
   const opening = rowOf(roomId);
@@ -215,39 +219,45 @@ function Shell({ started }: { started: boolean }) {
     void whenStill().then(() => { if (!dead) setWaits(null); });
     return () => { dead = true; };
   }, [opening?.id, landed]);
-  const [saved, taken] = useSaved(roomId ?? peek ?? lastRoom.current?.roomId ?? lastRow.current?.id, shown);
+  const [saved, taken] = useSaved(roomId ?? peek ?? lastRoom.current?.roomId ?? lastRow.current?.id, shown, phone);
   useEffect(() => { if (room) return () => chatClosed(room.roomId); }, [room?.roomId]);
+  const slid = useRef(false); // in, or on its way: a chat opened from this one doesn't slide
+  const slideIn = here && (!phone || slid.current || built === roomId);
+  const target = here ? roomId! : phone ? peek : null;
   useEffect(() => {
-    if (!here) { setBuilt(false); setLanded(false); return; }
+    slid.current = slideIn;
+    if (!target) return setBuilt(null);
+    if (slideIn || built === target) return;
     const t0 = performance.now();
-    let id = 0, seen = false, left = false;
+    let id = 0, seen = false;
     const next = () => { id = requestAnimationFrame(() => {
-      if (seen || performance.now() - t0 > FILL_MS + 100) {
-        // the bars in their sliding look in the same frame the slide starts: added on the slide's start (motion.ts), it
-        // restyled the whole page again in the slide's first frame
-        if (phone) document.documentElement.classList.add("moving");
-        setBuilt(true);
-        requestAnimationFrame(() => requestAnimationFrame(() => void whenStill().then(() => { if (!left) { setLanded(true); setOpening(null); } })));
-        return;
-      }
-      // Virtuoso keeps its list hidden until it has placed itself at the bottom: rows in the DOM aren't enough. No
-      // timeline at all (an invite): nothing to wait for.
+      if (seen || performance.now() - t0 > FILL_MS + 100) return setBuilt(target); // capped: nothing saved nor loaded of it
+      // Virtuoso (a chat with nothing to draw ahead) keeps its list hidden until it has placed itself at the bottom: rows in
+      // the DOM aren't enough. No timeline at all (an invite): nothing to wait for. One more frame: it's been painted.
       const list = document.querySelector<HTMLElement>('.main [data-testid="virtuoso-item-list"]');
-      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 && !document.querySelector(".main [data-aiming]") : !document.querySelector(".main .timeline-wrap, .main .saved-box");
+      seen = list ? list.style.visibility !== "hidden" && list.childElementCount > 0 && !document.querySelector(".main [data-aiming]") : !!document.querySelector(".main .room") && !document.querySelector(".main .timeline-wrap, .main .saved-box");
       next();
     }); };
     next();
-    return () => { left = true; cancelAnimationFrame(id); setOpening(null); };
-  }, [here]);
-  const slideIn = here && (built || !phone);
+    return () => cancelAnimationFrame(id);
+  }, [target, slideIn]);
+  useLayoutEffect(() => {
+    if (!slideIn) return;
+    // the bars in their sliding look in the same frame the slide starts: added on the slide's start (motion.ts), it
+    // restyled the whole page again in the slide's first frame
+    if (phone) document.documentElement.classList.add("moving");
+    let left = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => void whenStill().then(() => { if (!left) { setLanded(true); setPeek(null); setOpening(null); } })));
+    return () => { left = true; setLanded(false); setPeek(null); setOpening(null); };
+  }, [slideIn]);
   const locked = useLocked();
   const lockPhase = useLockPhase();
   const railUi = useRailUi(); // the spaces sidebar takes a column of its own
-  const open = (id?: string) => { location.hash = id ?? ""; };
+  const open = (id?: string) => { setRoomId(id); location.hash = id ?? ""; }; // at once: hashchange comes a task or two later
 
   return (
     <>
-    <div className={"app" + (slideIn ? " room-open" : here ? " room-building" : "") + (railUi ? " with-rail" : "")} inert={locked}>
+    <div className={"app" + (slideIn ? " room-open" : target ? " room-building" : "") + (railUi ? " with-rail" : "")} inert={locked}>
       <Sidebar loading={!synced} selected={roomId} onSelect={open} onSettings={() => setSettings("main")}
         banner={<>
           <UpdateBanner />
@@ -259,7 +269,7 @@ function Shell({ started }: { started: boolean }) {
           {!room && started && <NowPlaying />}
           {!room && started && <CallBar />}
         </>} />
-      <main className="main wallpaper" inert={!here && !!(shown || firstRow)}>
+      <main className="main wallpaper" inert={!target && !!(shown || firstRow)}>
         {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} saved={saved?.id === shown.roomId ? saved : null} landed={landed} onTaken={() => taken(saved)} />
           : firstRow ? <RoomOpening key={firstRow.id} row={firstRow} saved={saved?.id === firstRow.id ? saved : null} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
         {saved && <SavedTimeline key={"saved:" + saved.id} saved={saved} />}

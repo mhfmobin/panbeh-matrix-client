@@ -241,6 +241,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   /* tapped, waiting for its messages (main.tsx): drawn already, just off the screen, so the slide's first frame isn't
      the one that draws the whole chat; its shadow would show at the screen's edge */
   .app.room-building .main { visibility: visible; transition-delay: 0s; box-shadow: none; }
+  .app.room-building .main { will-change: transform; } /* not the list's: a layer rebuilt on every press is blank for a frame on Android */
 }
 
 /* ---------- spaces sidebar (SpacesRail.tsx) ----------
@@ -573,6 +574,10 @@ button:disabled { opacity: 0.6; cursor: default; }
 .search-tl[inert] { visibility: hidden; }
 /* a chat drawn from its saved messages (Saved.tsx), and the live one behind it until it stands in the same place */
 .search-tl { position: relative; }
+.timeline.plain { height: 100%; overflow-y: auto; outline: none; position: relative; overflow-anchor: none; }
+.plain-body { min-height: 100%; display: flex; flex-direction: column; } /* as Virtuoso's: a few messages sit at the end */
+.plain-body > :first-child { margin-bottom: auto; }
+.plain-body > * { flex: none; }
 .saved-box, .saved-tl, .live-tl { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .live-tl.under { position: absolute; inset: 0; visibility: hidden; }
 .search-tl.away { position: absolute; inset: 0; } /* scheduled mode: out of the flow, keeps its scroll place */
