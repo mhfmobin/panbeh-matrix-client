@@ -7,7 +7,7 @@ import { unreadCount } from "../chats.ts";
 import { listTime, num } from "../logic.ts";
 import { type SnapRow } from "../listSnapshot.ts";
 import { Icon } from "../icons.tsx";
-import { Avatar, bdi, Dots, formattedPlain, me, noticeText, previewText, roomAvatarMxc, senderName, useChange } from "./common.tsx";
+import { Avatar, bdi, Dots, formattedPlain, me, noticeText, previewText, roomAvatarMxc, senderName } from "./common.tsx";
 import { EmoteText } from "./Emoji.tsx";
 import { Ticks } from "./Message.tsx";
 import { useLongPress } from "./useLongPress.ts";
@@ -56,8 +56,6 @@ function RowView({ row, className, onClick, press, picked }: { row: RoomRow | Sn
   const mine = last && room && !row.invite && !isCallStart(last) && last.getSender() === me(); // sent/seen, like in the chat
   const saved = live ? live.kept?.ticks : !kept!.draft && kept!.ticks;
   const muted = !!row.muted;
-  const bumped = useChange(row.unread);
-  const previewChanged = useChange(preview, 350);
   const mentioned = room ? row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0 : kept!.mention;
   return (
     <button className={className} data-room={row.id} onClick={onClick} {...press} {...(picked === undefined ? {} : { role: "checkbox", "aria-checked": picked })}>
@@ -69,9 +67,9 @@ function RowView({ row, className, onClick, press, picked }: { row: RoomRow | Sn
           <span className={"room-time" + (row.pinned ? " pinned" : "")}>{row.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{mine ? <Ticks ev={last} room={room} /> : saved && <SavedTicks seen={saved === "seen"} />}{listTime(row.ts)}</span>
         </div>
         <div className="room-item-bottom">
-          <span className={"room-preview" + (typing.length ? " typing" : "") + (previewChanged ? " changed" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
+          <span className={"room-preview" + (typing.length ? " typing" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
           {mentioned && <span className="badge">@</span>}
-          {(row.unread > 0 || row.invite) ? <span className={"badge" + (muted ? " muted" : "") + (bumped ? " bump" : "")}>{row.invite ? "!" : num(row.unread)}</span>
+          {(row.unread > 0 || row.invite) ? <span className={"badge" + (muted ? " muted" : "")}>{row.invite ? "!" : num(row.unread)}</span>
             : row.marked && <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />}
         </div>
       </div>
