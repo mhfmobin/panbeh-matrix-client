@@ -268,6 +268,21 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     // pinned chat slid its newest message under the composer. Before paint, so it never shows
     let h = el.clientHeight;
     new ResizeObserver(() => { if (el.clientHeight === h) return; h = el.clientHeight; if (stuck.current) el.scrollTop = el.scrollHeight; }).observe(el);
+    // the newest voice message's text pushes the message up, never grows under the composer. By the row's own size, as the
+    // text comes a bit at a time and totalListHeightChanged's scrollToIndex stops short
+    const grow = new ResizeObserver(() => { if (stuck.current) el.scrollTop = el.scrollHeight; });
+    const follow = (e: Event) => {
+      const row = (e.target as Element).closest("[data-index]");
+      if (!row || row.nextElementSibling) return;
+      if (e.type === "click") {
+        if (!(e.target as Element).closest(".voice-stt")) return;
+        stuck.current = true; // asked for: also after a small drag that left the bottom in view
+      }
+      grow.disconnect();
+      grow.observe(row);
+    };
+    el.addEventListener("click", follow);
+    el.addEventListener("voicetext", follow); // saved text coming in, or worked out by itself (VoiceText.tsx)
     const unpin = () => { stuck.current = false; };
     el.addEventListener("wheel", (e) => { if (e.deltaY < 0) unpin(); }, { passive: true });
     // a finger dragging the list down (towards history), not any touch: a long-press to react mustn't unpin
