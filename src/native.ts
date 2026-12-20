@@ -205,10 +205,12 @@ export const nativeSetAudioRoute = (id: number) => plugin.setAudioRoute({ id });
 export const nativePip = (on: boolean) => { if (!headless) plugin.setPip({ on }).catch(() => {}); };
 /** The emoji panel stands in for the keyboard: the page keeps its height until a rising keyboard has covered the panel. */
 export const nativeHoldIme = (on: boolean) => { if (isNative && !headless) plugin.holdIme({ on }).catch(() => {}); };
-/** A composer has the focus: a rising keyboard leaves the page's height alone until it has arrived, and says so (onImeRise). */
+/** A chat's composer is taking or has the focus: a rising keyboard leaves the page's height alone until it has arrived,
+ *  and says how it moves meanwhile (onImeRise). */
 export const nativeSlideIme = (on: boolean) => { if (isNative && !headless) plugin.slideIme({ on }).catch(() => {}); };
-/** The keyboard started to rise: by how many device px, for how long, along which CSS easing. */
-export type ImeRise = { by: number; ms: number; easing?: string };
+/** The keyboard started to move: up by how many device px (0: going down), for how long, along which CSS easing, from
+ *  when (Date.now() time; 0 if unknown). */
+export type ImeRise = { by: number; ms: number; at: number; easing?: string };
 export function onImeRise(f: (r: ImeRise) => void) {
   if (!isNative || headless) return () => {};
   const h = plugin.addListener("ime", f);

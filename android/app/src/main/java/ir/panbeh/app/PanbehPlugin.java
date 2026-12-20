@@ -167,6 +167,12 @@ public class PanbehPlugin extends Plugin {
         return true;
     }
 
+    /** The app's page is running and listening for this event. */
+    static boolean listening(String event) {
+        PanbehPlugin p = instance;
+        return p != null && SyncService.activityAlive && p.hasListeners(event);
+    }
+
     /** Answer / open from the call notification: stop the native ring, the page takes over. */
     private boolean dispatchCall(Intent intent) {
         if (!Notifier.isTrustedCall(getContext(), intent)) return false; // not from our notification: ignored (F-01)
@@ -962,7 +968,7 @@ public class PanbehPlugin extends Plugin {
         call.resolve();
     }
 
-    /** A chat's composer has the focus: see MainActivity.slideIme. */
+    /** A chat's composer is about to take or has the focus: see MainActivity.slideIme. */
     @PluginMethod
     public void slideIme(PluginCall call) {
         MainActivity.slideIme = call.getBoolean("on", false);

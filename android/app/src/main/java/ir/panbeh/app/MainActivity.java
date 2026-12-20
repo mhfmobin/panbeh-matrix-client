@@ -3,6 +3,7 @@ package ir.panbeh.app;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
@@ -15,9 +16,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.annotation.NonNull;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.webkit.WebViewCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.BridgeWebViewClient;
@@ -31,7 +34,8 @@ public class MainActivity extends BridgeActivity {
     static boolean pipAllowed;
     /** The emoji panel is standing in for the keyboard (Composer.tsx). Set by PanbehPlugin.holdIme. */
     static volatile boolean holdIme;
-    /** A composer has the focus: its page slides the chat along with a rising keyboard (imeSlide.ts). Set by PanbehPlugin.slideIme. */
+    /** A chat's composer is about to take or has the focus: its page slides the chat along with a rising keyboard
+     *  (imeSlide.ts). Set by PanbehPlugin.slideIme. */
     static volatile boolean slideIme;
 
     private static PictureInPictureParams.Builder pipParams() {
@@ -99,30 +103,68 @@ public class MainActivity extends BridgeActivity {
         holdPageForKeyboard();
     }
 
-    /** Capacitor pads the decor view by the keyboard as soon as it starts to rise, so the page shrinks at once and a bare
-     *  strip shows under it until the keyboard arrives. While the emoji panel is open in the keyboard's place, that
-     *  padding waits for the end of the animation: the keyboard slides up over the panel, then the panel goes.
-     *  Typing in a chat waits the same way, and the page is told how far and how fast to move meanwhile. */
+    /** The WebView's major version, for how the window's insets reach the page (see applyInsets). */
+    private int webViewMajor;
+    /** The newest insets the window sent, as they are (held or not). */
+    private WindowInsetsCompat lastInsets;
+    /** A keyboard on its way up whose resize waits for it to arrive. */
+    private boolean holding;
+    /** System time (ms) its rise started: the page lines its slide up with it. */
+    private long riseAt;
+
+    /** The keyboard and the page (both docked emoji panel and typing in a chat).
+     *
+     *  Capacitor's SystemBars pads the decor view by the keyboard the moment its insets come in, which is at the start of
+     *  the keyboard's animation: the page shrinks to its final height in the first frame and a bare strip shows under it
+     *  while the keyboard slides up into it. Padding it back in onStart is too late, because by then that frame is laid
+     *  out: the WebView shrinks and grows back, and the strip still flashes. So the decor's insets are ours (the same
+     *  padding Capacitor gives, see applyInsets): while a rising keyboard is held, the page keeps the insets it had until
+     *  the keyboard has arrived, then gets the real ones at once.
+     *
+     *  Meanwhile the page is told how far, how fast and along which curve the keyboard rises, and from when, so the
+     *  messages and the composer ride it (imeSlide.ts); a falling keyboard tells it the same at the start, as the page
+     *  grows back in that frame. With the emoji panel in the keyboard's place (holdIme) the page only waits: the keyboard
+     *  slides up over the panel, then the panel goes. */
     private void holdPageForKeyboard() {
         View decor = getWindow().getDecorView();
+        PackageInfo wv = WebViewCompat.getCurrentWebViewPackage(this);
+        try {
+            webViewMajor = wv != null && wv.versionName != null ? Integer.parseInt(wv.versionName.split("\\.")[0]) : 0;
+        } catch (NumberFormatException e) {
+            webViewMajor = 0;
+        }
+        // replaces SystemBars' listener (installed during super.onCreate); the animation callback below works with it
+        ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
+            lastInsets = insets;
+            // hidden again before it arrived: nothing left to wait for
+            if (holding && !insets.isVisible(WindowInsetsCompat.Type.ime())) holding = false;
+            return applyInsets(v, holding ? withoutIme(insets) : insets);
+        });
         ViewCompat.setWindowInsetsAnimationCallback(decor, new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
-            int before, after = -1;
-
             @Override
             public void onPrepare(@NonNull WindowInsetsAnimationCompat a) {
-                before = decor.getPaddingBottom(); // the new insets (and padding) come after this, before onStart
+                // before the new insets come in, so the first frame is laid out as it was
+                if ((a.getTypeMask() & WindowInsetsCompat.Type.ime()) == 0) return;
+                WindowInsetsCompat now = ViewCompat.getRootWindowInsets(decor);
+                boolean shown = now != null && now.isVisible(WindowInsetsCompat.Type.ime());
+                if (!shown) {
+                    holding = holdIme || (slideIme && PanbehPlugin.listening("ime"));
+                    riseAt = System.currentTimeMillis();
+                } else {
+                    // going down: the page grows in this frame, its slide starts with it
+                    holding = false;
+                    PanbehPlugin.deliver("ime", slide(a, 0, System.currentTimeMillis()));
+                }
             }
 
             @NonNull
             @Override
             public WindowInsetsAnimationCompat.BoundsCompat onStart(@NonNull WindowInsetsAnimationCompat a, @NonNull WindowInsetsAnimationCompat.BoundsCompat b) {
-                int now = decor.getPaddingBottom();
-                if ((holdIme || slideIme) && (a.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0 && now > before) {
-                    // a page that isn't listening gets the plain resize
-                    if (!holdIme && !PanbehPlugin.deliver("ime", slide(a, now - before))) return b;
-                    after = now;
-                    decor.setPadding(decor.getPaddingLeft(), decor.getPaddingTop(), decor.getPaddingRight(), before);
-                }
+                if (!holding || (a.getTypeMask() & WindowInsetsCompat.Type.ime()) == 0 || lastInsets == null) return b;
+                if (holdIme) return b; // the emoji panel stands there meanwhile; the page needn't move
+                int by = lastInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom - decor.getPaddingBottom();
+                // not a rise after all, or a page that isn't listening: the plain resize, now
+                if (by <= 0 || !PanbehPlugin.deliver("ime", slide(a, by, riseAt))) release(decor);
                 return b;
             }
 
@@ -134,19 +176,44 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onEnd(@NonNull WindowInsetsAnimationCompat a) {
-                if (after < 0) return;
-                // hidden again before it arrived: Capacitor has set the padding since
-                WindowInsetsCompat at = ViewCompat.getRootWindowInsets(decor);
-                if (at != null && !at.isVisible(WindowInsetsCompat.Type.ime())) { after = -1; return; }
-                decor.setPadding(decor.getPaddingLeft(), decor.getPaddingTop(), decor.getPaddingRight(), after);
-                after = -1;
+                if (holding && (a.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) release(decor);
             }
         });
     }
 
-    /** How far the keyboard rises (device px), for how long, and along which curve (as a CSS easing). */
-    private static JSObject slide(WindowInsetsAnimationCompat a, int by) {
-        JSObject o = new JSObject().put("by", by).put("ms", a.getDurationMillis());
+    /** The keyboard has arrived: the page gets its real insets (and height) in the next frame. */
+    private void release(View decor) {
+        holding = false;
+        if (lastInsets != null) applyInsets(decor, lastInsets);
+        ViewCompat.requestApplyInsets(decor); // and the WebView its own (the safe area under the keyboard)
+    }
+
+    /** The insets as they were with the keyboard down. */
+    private static WindowInsetsCompat withoutIme(WindowInsetsCompat insets) {
+        return new WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).setVisible(WindowInsetsCompat.Type.ime(), false).build();
+    }
+
+    /** What Capacitor's SystemBars does with insets (insetsHandling "css", viewport-fit=cover, which index.html always has):
+     *  a WebView from 140 on lays out its own safe area from the insets it's given, so the decor is padded by the keyboard
+     *  only; an older one gets the system bars as padding and none as insets. Before 144 a WebView keeps the gesture bar's
+     *  inset under an open keyboard, so it's left out then. */
+    private WindowInsetsCompat applyInsets(View v, WindowInsetsCompat insets) {
+        int bars = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+        Insets sys = insets.getInsets(bars);
+        boolean kb = insets.isVisible(WindowInsetsCompat.Type.ime());
+        int ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+        if (webViewMajor >= 140) {
+            v.setPadding(0, 0, 0, kb ? ime : 0);
+            return new WindowInsetsCompat.Builder(insets).setInsets(bars, Insets.of(sys.left, sys.top, sys.right, kb && webViewMajor < 144 ? 0 : sys.bottom)).build();
+        }
+        v.setPadding(sys.left, sys.top, sys.right, kb ? ime : sys.bottom);
+        return new WindowInsetsCompat.Builder(insets).setInsets(bars, Insets.NONE).build();
+    }
+
+    /** The keyboard's move for the page: how far it rises (device px; 0 going down), for how long, along which curve (as a
+     *  CSS easing), and when it started (System.currentTimeMillis, the page's Date.now()). */
+    private static JSObject slide(WindowInsetsAnimationCompat a, int by, long at) {
+        JSObject o = new JSObject().put("by", by).put("ms", a.getDurationMillis()).put("at", at);
         Interpolator i = a.getInterpolator();
         if (i == null) return o;
         StringBuilder s = new StringBuilder("linear(0");
