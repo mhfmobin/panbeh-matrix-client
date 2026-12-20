@@ -236,7 +236,6 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const mine = ev.getSender() === me();
   const [deleting, setDeleting] = useState(false);
   const items = album ?? [ev];
-  const reactions = items.map((e) => <Reactions key={e.getTxnId() ?? e.getId()} ev={e} room={room} onWho={live ? actions.reactions : undefined} />);
   const remove = () => void confirmDialog(album ? t("msg.deleteN", { count: album.length }) : t("msg.deleteQ"), { danger: true }).then((y) => { // the bubble shrinks away, then the redaction removes the row
     if (!y) return;
     setDeleting(true);
@@ -266,6 +265,8 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   // same bar as the action bar; on the pinned page even an undecryptable one opens its menu: it has to be unpinnable
   const live = pins ? !!ev.getId() : !actions.idle && !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId();
   const swipeOk = live && !selecting && !pins;
+  // after `live`: map() runs at once, so reading it before its line throws (a blank screen on opening any chat)
+  const reactions = items.map((e) => <Reactions key={e.getTxnId() ?? e.getId()} ev={e} room={room} onWho={live ? actions.reactions : undefined} />);
   const text = copyTextOf(ev);
   const copyLink = () => void copyMessages(matrixToLink(room.roomId, ev.getId()!, viaServers(room.getJoinedMembers().map((m) => m.userId))));
   const mentioned = !mine && !!client.getPushActionsForEvent(ev)?.tweaks?.highlight;
