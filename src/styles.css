@@ -1045,6 +1045,14 @@ button.user-row:hover { background: var(--hover); }
 .sched-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe flex-end; padding-block: var(--top-h, 0px) calc(var(--composer-h, 0px) + 8px); }
 .sched-view .row { width: 100%; flex: none; }
 .sched-view .pill.sched-empty { margin: auto; }
+/* the pinned messages page: bubbles under the header pills, "unpin all" below them */
+.pins-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pins-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe flex-end; padding-block: var(--top-h, 0px) 4px; }
+.pins-scroll > * { flex: none; }
+.pins-scroll .spinner { margin: auto; }
+.pins-lost button { margin-inline-start: 8px; color: inherit; font-weight: 700; }
+.pill.pins-unpin-all { width: calc(100% - 24px); max-width: 736px; min-height: 48px; margin-bottom: calc(8px + env(safe-area-inset-bottom)); border: 0; border-radius: 24px; flex: none; }
+.room-head-info.pins-title { justify-content: center; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; cursor: pointer; }
 .switch-row span { display: grid; }
 .switch-row small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
@@ -1476,8 +1484,6 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .pinned-text { flex: 1; min-width: 0; display: grid; font-size: calc(14px * var(--text-scale)); }
 .pinned-text b { font-size: calc(13px * var(--text-scale)); color: var(--accent); }
 .pinned-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
-.pinned-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: start; }
-.pinned-row > span { flex: 1; min-width: 0; display: grid; }
 
 /* ---------- sidebar: mute ---------- */
 .badge.muted { background: var(--muted); }
@@ -1717,8 +1723,8 @@ img.emoji { width: 1.2em; height: 1.2em; vertical-align: -0.25em; }
 .emote { display: inline-block; vertical-align: middle; }
 img.emote, span.emote img { height: 1.5em; width: auto; max-width: 4em; object-fit: contain; vertical-align: middle; }
 .emote.shimmer { position: relative; width: 1.5em; height: 1.5em; border-radius: 6px; } /* in the text, not .shimmer's inset: 0 */
-.room-preview img.emote, .reply-quote img.emote, .composer-mode img.emote, .pinned-text img.emote, .pinned-row img.emote { height: 1.25em; }
-.room-preview .emote.shimmer, .reply-quote .emote.shimmer, .composer-mode .emote.shimmer, .pinned-text .emote.shimmer, .pinned-row .emote.shimmer { width: 1.25em; height: 1.25em; }
+.room-preview img.emote, .reply-quote img.emote, .composer-mode img.emote, .pinned-text img.emote { height: 1.25em; }
+.room-preview .emote.shimmer, .reply-quote .emote.shimmer, .composer-mode .emote.shimmer, .pinned-text .emote.shimmer { width: 1.25em; height: 1.25em; }
 span.emote[data-mxc] { cursor: pointer; }
 .emoji-grid .emote { height: 32px; max-width: 40px; }
 .mention-room .emote { height: 28px; max-width: 34px; }
