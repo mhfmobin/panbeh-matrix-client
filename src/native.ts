@@ -43,6 +43,7 @@ interface PanbehPlugin {
   setAudioRoute(p: { id: number }): Promise<void>;
   setPip(p: { on: boolean }): Promise<void>;
   holdIme(p: { on: boolean }): Promise<void>;
+  slideIme(p: { on: boolean }): Promise<void>;
   setImmersive(p: { on: boolean }): Promise<void>;
   requestFullScreen(): Promise<void>;
   takeLaunchCall(): Promise<Partial<CallAction>>;
@@ -76,6 +77,7 @@ interface PanbehPlugin {
   addListener(e: "callAction", f: (d: CallAction) => void): Promise<PluginListenerHandle>;
   addListener(e: "notifyAction", f: (d: NotifyAction) => void): Promise<PluginListenerHandle>;
   addListener(e: "share", f: (d: Shared) => void): Promise<PluginListenerHandle>;
+  addListener(e: "ime", f: (d: ImeRise) => void): Promise<PluginListenerHandle>;
   addListener(e: "imeImage", f: (d: Pick<Shared, "files">) => void): Promise<PluginListenerHandle>;
   addListener(e: "audioRoutes", f: (d: Routes) => void): Promise<PluginListenerHandle>;
   addListener(e: "updateProgress", f: (d: { percent: number }) => void): Promise<PluginListenerHandle>;
@@ -203,6 +205,15 @@ export const nativeSetAudioRoute = (id: number) => plugin.setAudioRoute({ id });
 export const nativePip = (on: boolean) => { if (!headless) plugin.setPip({ on }).catch(() => {}); };
 /** The emoji panel stands in for the keyboard: the page keeps its height until a rising keyboard has covered the panel. */
 export const nativeHoldIme = (on: boolean) => { if (isNative && !headless) plugin.holdIme({ on }).catch(() => {}); };
+/** A composer has the focus: a rising keyboard leaves the page's height alone until it has arrived, and says so (onImeRise). */
+export const nativeSlideIme = (on: boolean) => { if (isNative && !headless) plugin.slideIme({ on }).catch(() => {}); };
+/** The keyboard started to rise: by how many device px, for how long, along which CSS easing. */
+export type ImeRise = { by: number; ms: number; easing?: string };
+export function onImeRise(f: (r: ImeRise) => void) {
+  if (!isNative || headless) return () => {};
+  const h = plugin.addListener("ime", f);
+  return () => { h.then((x) => x.remove()); };
+}
 /** A call's video fills the screen: the system bars hide. */
 export const nativeImmersive = (on: boolean) => { if (!headless) plugin.setImmersive({ on }).catch(() => {}); };
 /** Android 14+: lets the user allow ringing over the lock screen. */

@@ -962,6 +962,13 @@ public class PanbehPlugin extends Plugin {
         call.resolve();
     }
 
+    /** A chat's composer has the focus: see MainActivity.slideIme. */
+    @PluginMethod
+    public void slideIme(PluginCall call) {
+        MainActivity.slideIme = call.getBoolean("on", false);
+        call.resolve();
+    }
+
     /** A call's video fills the screen: status and navigation bars hidden (a swipe shows them for a moment). */
     @PluginMethod
     public void setImmersive(PluginCall call) {

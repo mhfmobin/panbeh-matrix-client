@@ -4,6 +4,7 @@ import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IConten
 import { cancelScheduled, client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, type Scheduled, startUpload, type Emote } from "../matrix.ts";
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
 import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, onImeImage } from "../native.ts";
+import { imeSlide } from "./imeSlide.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
 import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
@@ -168,6 +169,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     return () => { ro.disconnect(); removeEventListener("focusin", focus); removeEventListener("resize", focus); host.style.removeProperty("--emoji-gap"); };
   }, []);
   useLayoutEffect(() => fit.current(true), [emoji]);
+  useEffect(() => DOCK ? imeSlide(root.current!, pane(root.current!), () => emojiOn.current) : undefined, []);
   useEffect(() => { // docked: a tap outside the composer closes it (a scroll doesn't click); a rising keyboard covers it first
     if (!DOCK || !emoji) return;
     nativeHoldIme(true);

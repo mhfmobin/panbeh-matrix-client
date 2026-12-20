@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.util.Rational;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.Interpolator;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -20,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.BridgeWebViewClient;
+import com.getcapacitor.JSObject;
 import java.util.List;
 
 public class MainActivity extends BridgeActivity {
@@ -29,6 +31,8 @@ public class MainActivity extends BridgeActivity {
     static boolean pipAllowed;
     /** The emoji panel is standing in for the keyboard (Composer.tsx). Set by PanbehPlugin.holdIme. */
     static volatile boolean holdIme;
+    /** A composer has the focus: its page slides the chat along with a rising keyboard (imeSlide.ts). Set by PanbehPlugin.slideIme. */
+    static volatile boolean slideIme;
 
     private static PictureInPictureParams.Builder pipParams() {
         return new PictureInPictureParams.Builder().setAspectRatio(new Rational(9, 16));
@@ -97,7 +101,8 @@ public class MainActivity extends BridgeActivity {
 
     /** Capacitor pads the decor view by the keyboard as soon as it starts to rise, so the page shrinks at once and a bare
      *  strip shows under it until the keyboard arrives. While the emoji panel is open in the keyboard's place, that
-     *  padding waits for the end of the animation: the keyboard slides up over the panel, then the panel goes. */
+     *  padding waits for the end of the animation: the keyboard slides up over the panel, then the panel goes.
+     *  Typing in a chat waits the same way, and the page is told how far and how fast to move meanwhile. */
     private void holdPageForKeyboard() {
         View decor = getWindow().getDecorView();
         ViewCompat.setWindowInsetsAnimationCallback(decor, new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
@@ -112,7 +117,9 @@ public class MainActivity extends BridgeActivity {
             @Override
             public WindowInsetsAnimationCompat.BoundsCompat onStart(@NonNull WindowInsetsAnimationCompat a, @NonNull WindowInsetsAnimationCompat.BoundsCompat b) {
                 int now = decor.getPaddingBottom();
-                if (holdIme && (a.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0 && now > before) {
+                if ((holdIme || slideIme) && (a.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0 && now > before) {
+                    // a page that isn't listening gets the plain resize
+                    if (!holdIme && !PanbehPlugin.deliver("ime", slide(a, now - before))) return b;
                     after = now;
                     decor.setPadding(decor.getPaddingLeft(), decor.getPaddingTop(), decor.getPaddingRight(), before);
                 }
@@ -128,10 +135,23 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onEnd(@NonNull WindowInsetsAnimationCompat a) {
                 if (after < 0) return;
+                // hidden again before it arrived: Capacitor has set the padding since
+                WindowInsetsCompat at = ViewCompat.getRootWindowInsets(decor);
+                if (at != null && !at.isVisible(WindowInsetsCompat.Type.ime())) { after = -1; return; }
                 decor.setPadding(decor.getPaddingLeft(), decor.getPaddingTop(), decor.getPaddingRight(), after);
                 after = -1;
             }
         });
+    }
+
+    /** How far the keyboard rises (device px), for how long, and along which curve (as a CSS easing). */
+    private static JSObject slide(WindowInsetsAnimationCompat a, int by) {
+        JSObject o = new JSObject().put("by", by).put("ms", a.getDurationMillis());
+        Interpolator i = a.getInterpolator();
+        if (i == null) return o;
+        StringBuilder s = new StringBuilder("linear(0");
+        for (int n = 1; n <= 20; n++) s.append(',').append(i.getInterpolation(n / 20f));
+        return o.put("easing", s.append(')').toString());
     }
 
     @Override
