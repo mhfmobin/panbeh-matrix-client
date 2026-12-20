@@ -292,6 +292,7 @@ export default {
   "schedule.changeTime": "تغییر زمان",
   "common.save": "ذخیره",
   "poll.editTitle": "ویرایش نظرسنجی",
+  "poll.discardQ": "تغییرهای نظرسنجی دور ریخته شوند؟",
   "poll.new": "نظرسنجی جدید",
   "poll.create": "ایجاد",
   "poll.ask": "پرسش خود را بنویسید",

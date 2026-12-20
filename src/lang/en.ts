@@ -304,6 +304,7 @@ export default {
   "schedule.changeTime": "Change time",
   "common.save": "Save",
   "poll.editTitle": "Edit poll",
+  "poll.discardQ": "Discard the changes to this poll?",
   "poll.new": "New poll",
   "poll.create": "Create",
   "poll.ask": "Ask a question",
