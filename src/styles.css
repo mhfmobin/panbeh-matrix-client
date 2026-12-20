@@ -769,7 +769,7 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .reactions button {
   display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border-radius: 12px;
-  background: var(--bubble-in); box-shadow: var(--shadow); font-size: calc(13px * var(--text-scale)); transition: transform 0.1s;
+  background: var(--bubble-in); box-shadow: var(--shadow); font-size: calc(13px * var(--text-scale));
 }
 /* the chip's color, not just the count's: a tinted custom emoji takes it too */
 .reactions button { color: var(--accent); }
@@ -2053,9 +2053,6 @@ img.tint {
 @keyframes pop-out { to { opacity: 0; transform: scale(0.94); } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(-50%) translateY(10px); } }
 @keyframes bubble-in { from { opacity: 0; transform: translateY(10px) scale(0.86); } }
-@keyframes chip-in { from { opacity: 0; transform: scale(0.4); } }
-@keyframes bump { 40% { transform: translateY(-5px) scale(1.25); } }
-@keyframes tick-pop { from { opacity: 0; transform: scale(0.4); } }
 @keyframes icon-swap { from { opacity: 0; transform: scale(0.4) rotate(-50deg); } }
 @keyframes mode-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-3px); opacity: 1; } }
@@ -2068,12 +2065,7 @@ img.tint {
 /* a message sent or received at the bottom grows out of its tail corner */
 .msg.enter .bubble { animation: bubble-in 0.32s var(--ease-spring) both; transform-origin: bottom left; }
 .msg.mine.enter .bubble { transform-origin: bottom right; }
-.tick.changed svg { animation: tick-pop 0.35s var(--ease-spring); }
-.reactions button.added { animation: chip-in 0.3s var(--ease-spring); }
-.reactions button span.bump { display: inline-block; animation: bump 0.3s var(--ease-out); }
-.reactions button:active { transform: scale(0.92); }
 
-.badge.bump { animation: bump 0.35s var(--ease-spring); }
 .jump-bottom { transition: opacity var(--dur) var(--ease-out), transform var(--dur-slow) var(--ease-spring), margin var(--dur-slow) var(--ease-spring), color var(--dur-fast); }
 /* gone from the stack too: the buttons above slide down into its place */
 .jump-bottom.away { opacity: 0; transform: scale(0.5) translateY(14px); visibility: hidden; margin-top: -58px; transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out), margin var(--dur) var(--ease-out), visibility 0s linear var(--dur); }
@@ -2138,7 +2130,6 @@ img.tint {
 .mv-nav:active { transform: scale(0.9); }
 
 /* chat list */
-.room-preview.changed { animation: preview-in 0.25s var(--ease-out); }
 .skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--hover) 25%, color-mix(in srgb, var(--hover) 55%, var(--panel)) 50%, var(--hover) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
 .skeleton-list { display: grid; gap: 16px; padding: 14px 18px; }
 .skeleton-row { display: flex; align-items: center; gap: 12px; animation: skeleton-in 0.4s var(--ease-out) both; }
@@ -2153,18 +2144,17 @@ img.tint {
 /* messages */
 .msg.deleting .bubble, .msg.deleting .reactions { animation: msg-out 0.2s ease-in forwards; transform-origin: center; }
 .msg.selecting .sel-check { animation: check-in 0.25s var(--ease-spring); }
-.msg.selected .sel-check svg { animation: tick-pop 0.3s var(--ease-spring); }
 .pinned-text { animation: preview-in 0.22s var(--ease-out); }
 
 /* composer */
 .recorder-live, .recorder-preview { animation: mode-in 0.2s var(--ease-out); }
 .emoji-grid, .gif-grid { animation: fade 0.18s; }
-.emoji-grid button { transition: background var(--dur-fast), transform var(--dur-fast); }
-.emoji-grid button:active { transform: scale(0.85); }
+.emoji-grid button { transition: background var(--dur-fast); }
 .send-btn { position: relative; }
 
 /* focus and press feedback */
-.reactions button:hover { transform: translateY(-1px); }
+/* colour only, here and on anything else in a list: transform/opacity/filter makes Android WebView flash the rows */
+@media (hover: hover) { .bubble > .reactions button:not(.on):hover { background: color-mix(in srgb, var(--accent) 24%, transparent); } }
 .icon-btn, .room-head-info, .avatar-edit::after { transition-property: background, color, transform, opacity; transition-duration: var(--dur-fast); }
 .call-controls button:active { transform: scale(0.92); }
 

@@ -40,20 +40,6 @@ export const senderName = (ev: MatrixEvent) => senderMember(ev)?.name ?? ev.getS
 /** Three bouncing dots after "typing" text. */
 export const Dots = () => <span className="dots" aria-hidden><i /><i /><i /></span>;
 
-/** True for a moment after `value` changes (not on mount): drives one-shot "bump" animations. */
-export function useChange(value: unknown, ms = 450) {
-  const prev = useRef(value);
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    if (prev.current === value) return;
-    prev.current = value;
-    setOn(true);
-    const t = setTimeout(() => setOn(false), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return on;
-}
-
 /** Small transient message at the bottom of the screen. */
 export function toast(text: string) {
   const el = Object.assign(document.createElement("div"), { className: "toast", textContent: text });

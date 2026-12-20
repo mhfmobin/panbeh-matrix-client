@@ -14,7 +14,7 @@ import { isPreview, savedRef, savedShield, savedThread } from "../previewRoom.ts
 import { ThreadRow } from "./Threads.tsx";
 import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
-import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, useChange, isVoice } from "./common.tsx";
+import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, isVoice } from "./common.tsx";
 import { NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
 import { VoiceMessage, hasVoiceText, shownVoiceText, voiceTextAgain } from "./VoiceText.tsx";
 import { PollBody } from "./Poll.tsx";
@@ -1061,16 +1061,16 @@ function ReplyQuote({ room, id, onJump }: { room: Room; id: string; onJump?: (id
 
 export function Ticks({ ev, room }: { ev: MatrixEvent; room: Room }) {
   useTick(room, [RoomEvent.Receipt]); // its message (and the chat list's row) doesn't re-render for receipts
+  // no entrance animation: transform/opacity inside a list makes Android WebView flash the message
   const failed = ev.status === EventStatus.NOT_SENT;
   const sending = !failed && !!ev.status;
   const seen = failed || sending ? [] : seenBy(room, ev);
-  const changed = useChange(failed ? 0 : sending ? 1 : seen.length ? 3 : 2); // clock → check → checks pop when they change
   if (failed) return <span className="tick failed" title={t(blockedBy(ev) ?? "upload.failed")}>!</span>;
   if (sending) return <span className="tick"><Icon name="clock" size={13} /></span>;
   const title = !seen.length ? t("tick.sent")
     : isGroupChat(room) ? t("tick.seenByN", { count: seen.length })
     : seen[0].ts ? t("tick.seenAt", { when: stamp(seen[0].ts) }) : t("tick.seen");
-  return <span className={"tick" + (seen.length ? " read" : "") + (changed ? " changed" : "")} title={title}><Icon name={seen.length ? "checks" : "check"} size={15} /></span>;
+  return <span className={"tick" + (seen.length ? " read" : "")} title={title}><Icon name={seen.length ? "checks" : "check"} size={15} /></span>;
 }
 
 // A message's reactions come after it, so a window opened around an old message (a jump, the unread divider) lacks the
@@ -1112,9 +1112,6 @@ function Reactions({ ev, room }: { ev: MatrixEvent; room: Room }) {
   useEffect(() => { void fetchReactions(room, ev).then((got) => { if (got) fetched((n) => n + 1); }); }, [room, ev]);
   const rel = room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction);
   const list = rel?.getSortedAnnotationsByKey()?.filter(([, set]) => set.size > 0);
-  // chips present when the message mounted don't animate (scrolling a row back into view); ones added later pop in
-  const initial = useRef<Set<string>>(null);
-  if (!initial.current) initial.current = new Set(list?.map(([k]) => k));
   // reacting grows the row: keep my new chip in view (above the composer), like Telegram
   const box = useRef<HTMLDivElement>(null);
   const mine = list?.filter(([, set]) => [...set].some((e) => e.getSender() === me())).length ?? 0;
@@ -1129,21 +1126,20 @@ function Reactions({ ev, room }: { ev: MatrixEvent; room: Room }) {
   return (
     <div className="reactions" ref={box}>
       {list.map(([key, set]) => (
-        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} added={!initial.current!.has(key)} faces={faces} />
+        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} faces={faces} />
       ))}
     </div>
   );
 }
 
-function ReactionChip({ room, ev, emoji, users, added, faces }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; added: boolean; faces: boolean }) {
-  const bump = useChange(users.length);
+function ReactionChip({ room, ev, emoji, users, faces }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; faces: boolean }) {
   const mineToo = users.some((e) => e.getSender() === me());
   return (
-    <button className={(mineToo ? "on" : "") + (added ? " added" : "")} title={users.map(senderName).join(", ")} onClick={() => { if (!isPreview(room)) void toggleReaction(room, ev, emoji); }}
+    <button className={mineToo ? "on" : ""} title={users.map(senderName).join(", ")} onClick={() => { if (!isPreview(room)) void toggleReaction(room, ev, emoji); }}
       onContextMenu={emoji.startsWith("mxc://") ? (e) => { e.preventDefault(); e.stopPropagation(); grab(shortcodeOf(users[0]) || "emoji", emoji, "emoticon"); } : undefined}>
       <ReactionKey k={emoji} ev={users[0]} />
       {faces ? <i className="rx-faces">{users.map((e) => <Avatar key={e.getId() ?? e.getTxnId()} mxc={senderMember(e)?.getMxcAvatarUrl()} name={senderName(e)} id={e.getSender()!} size={22} />)}</i>
-        : users.length > 1 && <> <span className={bump ? "bump" : undefined}>{num(users.length)}</span></>}
+        : users.length > 1 && <> <span>{num(users.length)}</span></>}
     </button>
   );
 }
