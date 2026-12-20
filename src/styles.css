@@ -1704,6 +1704,7 @@ body:has(.lightbox) .chat-menu-backdrop:not(.st-dev-backdrop) { z-index: 55; --p
 .emoji-grid section[data-lazy] { content-visibility: visible; }
 .emoji-grid h4 { margin: 0; padding: 8px 6px 4px; min-height: 30px; box-sizing: border-box; color: var(--muted); font-size: calc(13px * var(--text-scale)); font-weight: 600; }
 .emoji-grid button { height: 44px; font-size: 32px; line-height: 1; border-radius: 8px; }
+.emoji-grid button img.emoji { width: 36px; height: 36px; vertical-align: middle; } /* the app's 96px pictures stay sharp at ~2.6x */
 /* skin-tone picker: frosted bubble over the emoji; its backdrop catches the outside tap */
 .tone-away { position: absolute; inset: 0; z-index: 2; }
 .tone-picker {

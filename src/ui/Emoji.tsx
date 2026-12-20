@@ -284,8 +284,8 @@ const Cells = memo(function Cells({ list, tone, on }: { list: Emoji[]; tone: num
   return <>{list.map((e) => <EmojiBtn key={e.u} e={e} glyph={tone && e.tones ? e.tones[tone - 1] : e.u} onPick={on.pick} onMenu={e.tones ? (r) => on.menu(e, r) : undefined} />)}</>;
 }, (a, b) => sameCells(a, b) && a.on === b.on);
 
-/** A picker's emoji: the app's own picture straight away (no internet needed), the 160px one once it's kept on the device.
- *  At 32px on a phone it covers ~100 screen pixels, which the 64px one leaves a little soft. */
+/** A picker's emoji: the app's own 96px picture straight away (no internet needed; drawn at 36px, ~95 screen pixels on a
+ *  phone), the 160px one once it's on the device (the Sharp emoji pack, or kept one by one). */
 const Glyph = ({ u }: { u: string }) => <img decoding="async" className="emoji" src={emojiUrl(u, true)} alt={u} draggable={false} ref={watch} />;
 
 /** One emoji cell. mousedown's default would move focus off the composer: keep its caret where the emoji goes. */

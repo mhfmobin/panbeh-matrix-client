@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { BUNDLED, CDN_160, CDN_64, EMOJI_RE, bundledUrl, cdnUrl, fallbackUrl, fileName, isEmojiSrc } from "./emojiCore.ts";
+import { BUNDLED, CDN_160, CDN_64, EMOJI_RE, PACK_BYTES, PACK_SHA256, bundledUrl, cdnUrl, fallbackUrl, fileName, isEmojiSrc, packEntries, packIndexLength } from "./emojiCore.ts";
 
 const files = new Set(readdirSync(new URL("../public/" + "assets/emoji-apple-16/", import.meta.url)).map((f) => f.replace(/\.webp$/, "")));
 const emojiIn = (s: string) => (EMOJI_RE ? s.split(EMOJI_RE).filter((_, i) => i % 2) : []);
@@ -50,4 +50,24 @@ test("other picture addresses are still dropped from message HTML", () => {
   for (const s of ["", "https://evil.example/x.png", "http://cdn.jsdelivr.net/x.png", "javascript:alert(1)", "data:text/html,<b>x</b>",
     "data:image/png;base64,AAAA", BUNDLED + "../../index.html", BUNDLED + "2705.webp?x", "/assets/other/2705.webp", "mxc://server/id"])
     assert.ok(!isEmojiSrc(s), s);
+});
+
+test("the Sharp emoji pack holds every bundled emoji's 160px picture, and is the file the app checks it against", async () => {
+  const { createHash } = await import("node:crypto");
+  const pack = readFileSync(new URL("../packs/emoji-apple-160.pack", import.meta.url));
+  assert.equal(pack.length, PACK_BYTES);
+  assert.equal(createHash("sha256").update(pack).digest("hex"), PACK_SHA256);
+  const n = packIndexLength(new Uint8Array(pack.subarray(0, 8)));
+  assert.ok(n);
+  const at = packEntries(new TextDecoder().decode(pack.subarray(8, 8 + n)), n);
+  assert.deepEqual(new Set(at.keys()), files);
+  let end = 8 + n;
+  for (const [name, [a, b]] of at) {
+    assert.ok(a >= end && b > a && b <= pack.length, name);
+    const p = pack.subarray(a, b);
+    assert.equal(p.toString("latin1", 0, 4) + p.toString("latin1", 8, 12), "RIFFWEBP", name);
+    end = Math.max(end, b);
+  }
+  assert.equal(end, pack.length);
+  assert.equal(packIndexLength(new Uint8Array(8)), null);
 });
