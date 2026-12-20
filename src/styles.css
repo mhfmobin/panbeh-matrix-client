@@ -1091,6 +1091,8 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 
 /* ---------- uploads ---------- */
 .drop-zone { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* the keyboard slide (imeSlide.ts) lifts the messages up past the chat's top: clipped here, or they slid under the status bar above it */
+.drop-zone { overflow: clip; }
 .drop-overlay {
   position: absolute; inset: 8px; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--panel) 85%, transparent);
