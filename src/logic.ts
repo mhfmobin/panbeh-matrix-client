@@ -1197,6 +1197,19 @@ export function pinKey(e: { key: string }): string | null {
   return e.key === "Backspace" ? "⌫" : e.key === "Enter" ? "ok" : null;
 }
 
+type Linked<T> = { getNeighbouringTimeline(d: "b" | "f"): T | null };
+/** The run of linked timelines `tl` belongs to, oldest first. A window opened around an old event (a pin, a reply)
+ *  is its own timeline until paging forwards reaches the live one; the SDK links them then. Each one once: two windows
+ *  paged into each other from both sides can end up linked in a circle, and walking that never ended. */
+export function chainOf<T extends Linked<T>>(tl: T): T[] {
+  const seen = new Set([tl]);
+  let first = tl;
+  for (let p; (p = first.getNeighbouringTimeline("b")) && !seen.has(p); first = p) seen.add(p);
+  const out = new Set([first]);
+  for (let at: T | null = first; (at = at.getNeighbouringTimeline("f")) && !out.has(at); ) out.add(at);
+  return [...out];
+}
+
 /** Tabs of the "who reacted / who has seen" sheet and the open one. Seen is for my own messages; a lone emoji gets no tab ("all",
  *  the Reactions tab, shows the same people), and one tab is no tabs. Emoji tabs are "k:" + key: a reaction can be any text, "seen" too. */
 export function whoTabs(keys: string[], mine: boolean, picked: string): { tabs: string[]; tab: string } {

@@ -259,6 +259,10 @@ button:disabled { opacity: 0.6; cursor: default; }
   .app.room-open .sidebar::before { opacity: 0.4; }
   .app:not(.room-open) .main { transform: translateX(100%); visibility: hidden; }
   .app:not(.room-open) .sidebar, .app.room-open .main { transition-delay: 0s; visibility: visible; }
+  /* tapped, waiting for its messages (main.tsx): drawn already, just off the screen, so the slide's first frame isn't
+     the one that draws the whole chat; its shadow would show at the screen's edge */
+  .app.room-building .main { visibility: visible; transition-delay: 0s; box-shadow: none; }
+  .app.room-building .main { will-change: transform; } /* not the list's: a layer rebuilt on every press is blank for a frame on Android */
 }
 
 /* ---------- spaces sidebar (SpacesRail.tsx) ----------
@@ -483,6 +487,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* ---------- room ---------- */
 .room { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr; }
 .room-opening { flex: 1; position: relative; display: grid; place-items: center; } /* RoomOpening: the spinner where the messages will be (the header and composer float over it) */
+.room-opening.filled { display: flex; flex-direction: column; align-items: stretch; min-height: 0; }
 .opening-sent { position: absolute; inset-inline: 0; bottom: calc(env(safe-area-inset-bottom) + 66px); display: flex; flex-direction: column; gap: 2px; padding: 8px 0; } /* sent before the chat was ready: waiting in the outbox */
 .opening-text { resize: none; border: 0; background: none; outline: none; font: inherit; color: inherit; width: 100%; field-sizing: content; max-height: 8lh; }
 .room.with-thread { grid-template-columns: 1fr minmax(320px, 400px); }
@@ -597,6 +602,14 @@ button:disabled { opacity: 0.6; cursor: default; }
 .hit { color: var(--accent); font-weight: inherit; }
 .search-tl { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .search-tl[inert] { visibility: hidden; }
+/* a chat drawn from its saved messages (Saved.tsx), and the live one behind it until it stands in the same place */
+.search-tl { position: relative; }
+.timeline.plain { height: 100%; overflow-y: auto; outline: none; position: relative; overflow-anchor: none; }
+.plain-body { min-height: 100%; display: flex; flex-direction: column; } /* as Virtuoso's: a few messages sit at the end */
+.plain-body > :first-child { margin-bottom: auto; }
+.plain-body > * { flex: none; }
+.saved-box, .saved-tl, .live-tl { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.live-tl.under { position: absolute; inset: 0; visibility: hidden; }
 .search-tl.away { position: absolute; inset: 0; } /* scheduled mode: out of the flow, keeps its scroll place */
 .search-list { position: absolute; z-index: 3; inset: 0; overflow-y: auto; background: var(--panel); padding-top: var(--top-h, 0px); padding-bottom: var(--composer-h, 0px); } /* over the timeline, under the header (.room-top) and the counter bar */
 .search-list-in { max-width: 760px; margin: 0 auto; padding: 8px 12px; display: grid; gap: 4px; }

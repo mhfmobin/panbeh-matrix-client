@@ -1166,6 +1166,8 @@ export default {
   "set.privacyH": "Privacy",
   "set.lastSeen": "Show last seen",
   "set.lastSeenHint": "Only hides yours; you still see other people's",
+  "set.keepChats": "Keep recent messages ready",
+  "set.keepChatsHint": "The latest messages of your recent chats are kept encrypted on this device so chats open at once; turning it off deletes them",
   "set.searchIndex": "Full search in encrypted chats",
   "set.searchIndexHint": "Decrypted message text is kept on this device so it can be searched; turning it off deletes it",
   "set.encryption": "Encryption",

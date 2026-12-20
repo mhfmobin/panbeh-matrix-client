@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld("panbehDesktop", {
   openExternal: (url) => ipcRenderer.send("open-external", url),
   /** Pass a boolean to change it; resolves to the current setting. */
   autostart: (on) => ipcRenderer.invoke("autostart", on),
+  wrapKey: (raw) => ipcRenderer.invoke("wrap-key", raw),
+  unwrapKey: (data) => ipcRenderer.invoke("unwrap-key", data),
   info: () => ipcRenderer.invoke("info"),
   /** Where the download of this blob: URL was saved, once it finishes; null if it was cancelled. */
   downloadPath: (url) => ipcRenderer.invoke("download-path", url),

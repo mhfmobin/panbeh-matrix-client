@@ -57,3 +57,19 @@ test("sendQueue: a refused un-react forgets the id in Relations, or the SDK won'
   const client = {} as ConstructorParameters<typeof Relations>[2];
   assert.ok((new Relations("m.annotation", "m.reaction", client) as unknown as { relationEventIds: unknown }).relationEventIds instanceof Set);
 });
+
+test("chainOf: timelines the SDK linked in a circle are walked once (it froze the app for good)", async () => {
+  const { EventTimeline } = await import("matrix-js-sdk");
+  const { chainOf } = await import("./logic.ts");
+  const set = {} as ConstructorParameters<typeof EventTimeline>[0];
+  const [a, b, c] = [1, 2, 3].map(() => new EventTimeline(set));
+  const link = (x: typeof a, y: typeof a) => { x.setNeighbouringTimeline(y, EventTimeline.FORWARDS); y.setNeighbouringTimeline(x, EventTimeline.BACKWARDS); };
+  link(a, b); link(b, c);
+  assert.deepEqual(chainOf(b).map((t) => [a, b, c].indexOf(t)), [0, 1, 2]);
+  link(c, a); // round
+  assert.deepEqual(chainOf(b).map((t) => [a, b, c].indexOf(t)).sort(), [0, 1, 2]);
+});
+
+test("holdDecryption: the crypto backend still decrypts through decryptEvent", () => {
+  assert.equal(typeof RustCrypto.prototype.decryptEvent, "function");
+});

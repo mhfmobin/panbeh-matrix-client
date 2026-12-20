@@ -1,8 +1,8 @@
 import { rtl, t } from "../i18n.ts";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { reducedMotion } from "./useDismiss.ts";
-import { KnownMembership, RoomEvent, ThreadEvent, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
+import { ClientEvent, KnownMembership, RoomEvent, SyncState, ThreadEvent, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
 import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, type Scheduled } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
@@ -11,11 +11,12 @@ import { clock, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from
 import { geoClick, isNative } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
-import { Timeline, type Jumper } from "./Timeline.tsx";
+import { Timeline, type Jumper, type Place, type TimelineHandle } from "./Timeline.tsx";
 import { PinnedBar } from "./Pinned.tsx";
 import { ThreadHead, ThreadList, ThreadQuote } from "./Threads.tsx";
 import { NowPlaying } from "./Voice.tsx";
 import { CallBar, CallButton, useCalls } from "./Call.tsx";
+import { SavedHost, type Saved } from "./Saved.tsx";
 import { Composer, DropZone, focusComposerNext, type Mode } from "./Composer.tsx";
 import { getDraft, setDraft, takeShared } from "../drafts.ts";
 import { queueSend, queuedIn } from "../sendQueue.ts";
@@ -36,7 +37,8 @@ import { IdentityBanner } from "./Verify.tsx";
 import { bumpOpen } from "../searchRecent.ts";
 import { ScheduledView, useScheduled } from "./Scheduled.tsx";
 
-export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; onBack: () => void }) {
+/** saved: the chat as it was saved, shown until the live timeline stands exactly where it does; landed: the chat has slid in. */
+export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: SdkRoom; peek?: boolean; onBack: () => void; saved?: Saved | null; landed?: boolean; onTaken?: () => void }) {
   useTick(room, ["Room.myMembership", "Room.name"]);
   const seen = usePresence(isDirect(room) && room.getMyMembership() === KnownMembership.Join ? dmPeer(room) : undefined);
   const status = useSyncStatus();
@@ -89,6 +91,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
   const isOpen = useRef(false), setTermRef = useRef<(t: string) => void>(() => {}), inputRef = useRef<HTMLInputElement>(null);
   isOpen.current = !!search;
   const jumper = useRef<Jumper>(null);
+  const take = useTakeover(room, saved ?? null, !!landed && !peek, onTaken);
   const mainRef = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null);
   useTopInset(mainRef, topRef);
   const threadJumper = useRef<Jumper>(null);
@@ -258,6 +261,7 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
   useTopInset(panelRef, threadTopRef, thread?.id ?? (showList ? "list" : "")); // a new .room-top mounts when the panel swaps views
 
   async function jump(id: string, maxPages?: number) {
+    if (saved) { take.plain(); await new Promise((r) => setTimeout(r)); } // the saved messages can't go there
     const ev = await loadEvent(room, id).catch(() => null);
     const root = ev?.threadRootId;
     if (root && root !== id) { // thread replies aren't in the main timeline: open their thread
@@ -371,7 +375,10 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
           <DropZone onFiles={(f) => (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f])}>
             <SearchCtx.Provider value={mark}>
               <div className={"search-tl" + (scheduled ? " away" : "")} inert={!!search?.list || scheduled}>{/* stays mounted under the list: it keeps its scroll place */}
-                <Timeline room={room} actions={actions} jumpRef={jumper} peek={peek} />
+                {saved && <SavedHost saved={saved} />}
+                {(!saved || take.place) && <div className={"live-tl" + (saved ? " under" : "")} inert={!!saved}>
+                  <Timeline key={take.n} room={room} actions={actions} jumpRef={jumper} peek={peek || !!saved} openAt={take.place} onStill={take.still} onLost={take.lost} handleRef={take.handle} />
+                </div>}
               </div>
               {search?.list && <SearchList s={cs} onPick={pickRow} />}
             </SearchCtx.Provider>
@@ -468,9 +475,69 @@ async function join(room: SdkRoom) {
   if (inviter) await addDirect(inviter, room.roomId);
 }
 
+/** The live timeline taking over from the saved one: mounted behind it once the chat has slid in, where that one stands;
+ *  then, as soon as it holds still there and nobody is scrolling, it's the one shown. */
+function useTakeover(room: SdkRoom, saved: Saved | null, on: boolean, onTaken?: () => void) {
+  const [place, setPlace] = useState<Place>();
+  const [n, again] = useState(0);
+  const at = useRef<Place>(undefined), handle = useRef<TimelineHandle>(null), timer = useRef(0), now = useRef({ on, onTaken });
+  now.current = { on, onTaken };
+  const sent = useRef(false); // a message of ours went out: it's only in the live one
+  const open = () => !!saved && now.current.on; // not left meanwhile: a late timer mustn't touch the chat opened next
+  useEffect(() => () => { clearTimeout(timer.current); now.current.on = false; }, []);
+  const wait = (f: () => void) => { clearTimeout(timer.current); timer.current = window.setTimeout(f, 50); };
+  /** The saved one goes and the chat opens as it would have without it. */
+  const plain = () => {
+    clearTimeout(timer.current);
+    if (!saved) return;
+    flushSync(() => { setPlace(undefined); again((x) => x + 1); now.current.onTaken?.(); });
+  };
+  const begin = (tries = 0) => {
+    if (!open()) return;
+    const p = saved!.handle.current?.place();
+    if (p) { at.current = p; setPlace(p); } else if (tries > 60) plain(); else wait(() => begin(tries + 1)); // 3 s: nothing in it to show
+  };
+  useEffect(() => {
+    if (!saved || !on) return;
+    begin();
+    const out = (ev: MatrixEvent) => { if (ev.status) sent.current = true; };
+    room.on(RoomEvent.Timeline, out);
+    return () => { clearTimeout(timer.current); room.off(RoomEvent.Timeline, out); };
+  }, [saved, on]);
+  const still = () => {
+    const s = saved?.handle.current;
+    if (!s || !open()) return;
+    if (s.moving() && !sent.current) return wait(still);
+    const p = s.place(), was = at.current!;
+    if (p && !sent.current && (p.pos.id !== was.pos.id || Math.abs(p.pos.off - was.pos.off) > 0.5 || p.bottom !== was.bottom)) {
+      at.current = p;
+      return handle.current?.aim(p);
+    }
+    flushSync(() => now.current.onTaken?.());
+    handle.current?.arrived();
+  };
+  /** loaded: its messages are there, but it couldn't be made to stand where the saved one does. */
+  const lost = (loaded: boolean) => {
+    if (!open()) return;
+    if (loaded || sent.current || client.getSyncState() === SyncState.Syncing) return plain();
+    client.once(ClientEvent.Sync, () => { if (open()) { setPlace(undefined); again((x) => x + 1); begin(); } }); // offline: the saved ones stay till then
+  };
+  return { place, n, handle, still, lost, plain };
+}
+
 /** A chat tapped before the client has loaded it (the list drawn from last time): its screen opens at once, named and
  *  pictured from the saved list, and the chat itself takes over as soon as it's loaded. */
-export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void }) {
+export function RoomOpening({ row, saved, onBack }: { row: SnapRow; saved?: Saved | null; onBack: () => void }) {
+  const main = useRef<HTMLDivElement>(null), top = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
+  useTopInset(main, top);
+  useLayoutEffect(() => { // as the composer does
+    const host = main.current, el = foot.current;
+    if (!host || !el) return;
+    const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", el.offsetHeight + "px"));
+    host.style.setProperty("--composer-h", el.offsetHeight + "px");
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const status = useSyncStatus();
   // usable before the client is ready: what's typed becomes the chat's draft, a send waits in the outbox and goes out
   // with it once the first sync is in (the chat itself takes over then, with these as its own sending messages)
@@ -486,16 +553,18 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
   };
   return (
     <section className="room">
-      <div className="room-main">
-        <div className="room-top"><header className="room-head">
+      <div className="room-main" ref={main}>
+        <div className="room-top" ref={top}><header className="room-head">
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
           <div className="room-head-info">
             <Avatar mxc={row.avatar} name={row.name} id={row.id} size={40} />
             <div className="room-head-text"><HeadName name={row.name} /><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
           </div>
-        </header></div>
-        <div className="room-opening">
-          <span className="spinner" />
+        </header>
+        {saved?.room && <PinnedBar room={saved.room} onJump={async () => true} />}
+        </div>
+        <div className={"room-opening" + (saved ? " filled" : "")}>
+          {saved ? <SavedHost saved={saved} /> : <span className="spinner" />}
           {sent.length > 0 && <div className="opening-sent">{sent.map((body, i) => (
             <div key={i} className="msg mine first last"><div className="msg-col"><div className="bubble" dir="auto">
               <div className="msg-text" dir="auto">{body}</div>
@@ -503,7 +572,7 @@ export function RoomOpening({ row, onBack }: { row: SnapRow; onBack: () => void 
             </div></div></div>
           ))}</div>}
         </div>
-        {!row.invite && <div className="composer"><div className="composer-row">
+        {!row.invite && <div className="composer" ref={foot}><div className="composer-row">
           <button className={"send-btn" + (text.trim() ? " ready" : "")} onClick={send} onMouseDown={(e) => e.preventDefault()} disabled={!text.trim()} aria-label={t("composer.send")}><Icon name="send" /></button>
           <div className="composer-field">
             <textarea className="composer-text opening-text"

@@ -1,21 +1,13 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ClientEvent, EventTimeline, EventType, M_POLL_START, RoomEvent, RoomMemberEvent, RoomStateEvent, UserEvent, type Room, type RoomMember, MatrixEvent } from "matrix-js-sdk";
 import { client, dmPeer, getFolderOrder, historyPage, onSyncStatus, pastFirstSync, whenSynced, spaceChildren, getUploads, setFolderOrder, subscribeUploads, syncStatus, syncStatusSince } from "./matrix.ts";
-import { applyFolderOrder, BASE_FOLDERS, byListOrder, dmSpaces, type Folder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
+import { chainOf, applyFolderOrder, BASE_FOLDERS, byListOrder, dmSpaces, type Folder, keepSaved, lastSeen, spaceRooms, type RoomInfo } from "./logic.ts";
 import { snapRow, type SnapRow } from "./listSnapshot.ts";
 import { ARCHIVED, hasTag, isMarkedUnread, PINNED, unreadCount } from "./chats.ts";
 import { isMuted } from "./notify.ts";
 import { draftPreview, draftTs, useDrafts, type Draft } from "./drafts.ts";
 
-/** The run of linked timelines `tl` belongs to, oldest first. A window opened around an old event (a pin, a reply)
- *  is its own timeline until paging forwards reaches the live one; the SDK links them then. */
-export function chainOf(tl: EventTimeline) {
-  let first = tl;
-  for (let p; (p = first.getNeighbouringTimeline(EventTimeline.BACKWARDS)); ) first = p;
-  const out = [first];
-  for (let n; (n = out.at(-1)!.getNeighbouringTimeline(EventTimeline.FORWARDS)); ) out.push(n);
-  return out;
-}
+export { chainOf };
 
 /** Loaded events around `ev`: its thread's, or the main-timeline run holding it. */
 export function eventsAround(room: Room, ev: MatrixEvent) {

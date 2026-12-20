@@ -1,16 +1,17 @@
 // A chat slides in with what's already loaded, and start-up keeps only its last message (trimReplay.ts): tapped, it
 // arrived near empty and filled later. So while nothing is going on, the chats most likely to be tapped get what they'll
 // open on loaded ahead. A few of them only, whatever is scrolled to: preparing the rows on screen made every scroll and
-// folder swipe stutter. Memory only: nothing decrypted is written to the device.
+// folder swipe stutter. After those, the recent chats that have no saved copy yet (chatCache.ts keeps what's loaded here).
 import { ClientEvent, type EventTimeline, type Room } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { ARCHIVED, PINNED } from "./chats.ts";
 import { sliding } from "./motion.ts";
-import { openingWork } from "./ui/Timeline.tsx";
+import { CHATS } from "./chatCacheCore.ts";
+import { keepChats, savedChat } from "./chatStore.ts";
+import { OPENS_FULL, openingWork } from "./ui/Timeline.tsx";
 
 const RECENT = 8; // these whatever their state: the top of the list
 const UNREAD_WITHIN = 20; // further down, to here, only the unread ones (the slowest to open)
-const FULL = 12; // messages: a phone's screenful; the chat pages the rest in as it always did
 const QUIET = 1500; // ms without a touch, scroll or key before loading
 
 export function startWarm() {
@@ -30,11 +31,11 @@ export function startWarm() {
     const rooms = client.getVisibleRooms().filter((r) => r.getMyMembership() === "join" && !r.isSpaceRoom()
       && !(ARCHIVED in r.tags && !r.getUnreadNotificationCount())) // as the main list shows them
       .sort((a, b) => pinned(b) - pinned(a) || b.getLastActiveTimestamp() - a.getLastActiveTimestamp());
-    for (const [i, room] of rooms.slice(0, UNREAD_WITHIN).entries()) {
-      if (i >= RECENT && !room.getUnreadNotificationCount()) continue;
+    for (const [i, room] of rooms.slice(0, CHATS).entries()) {
+      if (i >= RECENT && !(i < UNREAD_WITHIN && room.getUnreadNotificationCount()) && (savedChat(room.roomId) || !keepChats())) continue;
       const tl = room.getLiveTimeline();
       if ((pages.get(tl) ?? 0) >= 3) continue;
-      const work = openingWork(room, FULL);
+      const work = openingWork(room, OPENS_FULL);
       if (work) return [tl, work];
     }
   };

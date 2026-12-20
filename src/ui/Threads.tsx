@@ -16,7 +16,7 @@ export const ThreadFaces = ({ faces }: { faces: MatrixEvent[] }) => (
 );
 
 /** The replies row under a thread's root: faces, count, last reply, unread. A pill of its own under a picture. */
-export function ThreadRow({ sum: { replies, faces, last, unread }, pill, onOpen }: { sum: ThreadSummary; pill?: boolean; onOpen: () => void }) {
+export function ThreadRow({ sum: { replies, faces, last, unread }, pill, onOpen }: { sum: Pick<ThreadSummary, "replies" | "faces" | "last" | "unread">; pill?: boolean; onOpen: () => void }) {
   const label = t("thread.replies", { count: replies });
   return (
     <button className={"thr-row" + (pill ? " thr-pill" : "")} aria-label={label} onClick={onOpen}>
