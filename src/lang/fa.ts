@@ -941,6 +941,8 @@ export default {
   "call.participants": "شرکت‌کنندگان",
   "call.devices": "میکروفون، دوربین و بلندگو",
   "call.end": "پایان",
+  "call.signal": "کیفیت اتصال",
+  "call.theirMicOff": "میکروفنش خاموش است",
   "call.encrypted": "رمزگذاری‌شده",
   "call.outputs": "خروجی صدا",
   "call.lbl.share": "اشتراک",

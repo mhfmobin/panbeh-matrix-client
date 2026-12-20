@@ -3134,3 +3134,25 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 
 .call-note { align-self: center; max-width: 90%; margin: 6px; padding: 6px 12px; border-radius: 16px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; }
 .call-note button { margin-inline-start: 8px; color: inherit; font-weight: 600; }
+/* one-on-one with no picture: photo in the upper third */
+.call-person { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 24px 8vh; position: relative; text-align: center; }
+.call-rings { display: grid; place-items: center; border-radius: 50%; margin-bottom: 26px; box-shadow: 0 0 0 12px rgba(255, 255, 255, 0.1), 0 0 0 26px rgba(255, 255, 255, 0.05); }
+.call-person h2 { margin: 0; max-width: 100%; overflow: hidden; white-space: nowrap; font-size: 28px; line-height: 40px; }
+.call-person h2.long[dir="rtl"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.call-person h2.long[dir="ltr"] { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+.call-person p { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; color: rgba(255, 255, 255, 0.85); }
+.call-person small { display: flex; align-items: center; gap: 4px; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+.call-signal { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; direction: ltr; }
+.call-signal i { width: 3px; border-radius: 1px; background: rgba(255, 255, 255, 0.35); }
+.call-signal i:nth-child(1) { height: 3px; } .call-signal i:nth-child(2) { height: 6px; } .call-signal i:nth-child(3) { height: 9px; } .call-signal i:nth-child(4) { height: 12px; }
+.call-signal:not([data-level="0"]) i:nth-child(-n+1), .call-signal:is([data-level="3"], [data-level="4"]) i:nth-child(-n+3), .call-signal[data-level="4"] i { background: #fff; }
+.call-own { position: absolute; bottom: 12px; inset-inline-end: 16px; width: min(28vw, 140px); height: min(40%, 190px); display: grid; }
+.call-own .call-name { display: none; }
+@media (max-height: 500px) {
+  .call-person { gap: 2px; padding-bottom: 0; }
+  .call-person .call-rings { margin-bottom: 4px; box-shadow: none; }
+  .call-person .call-rings .avatar { transform: scale(0.6); margin: -30px; }
+}
+/* one-on-one video: their name is in the top bar and they already fill the screen; only "mic off" stays, above the controls */
+.call-screen.one .call-grid.pip .call-tile:not(.local) :is(.call-focus, .call-name:not(:has(svg))) { display: none; }
+.call-screen.one.immersive .call-grid.pip .call-tile:not(.local) .call-name { bottom: calc(var(--controls-h, 120px) + 4px); }

@@ -12,6 +12,7 @@ import { EmojiPanel } from "../Emoji.tsx";
 import { run, useClock, CallBg, CallTop, CallMenu, CallRow, CallNoteView, type MenuItem } from "./parts.tsx";
 import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
 import { People, Devices, Routes } from "./panels.tsx";
+import { OneToOne } from "./OneToOne.tsx";
 
 const canShare = !isNative && !!navigator.mediaDevices?.getDisplayMedia;
 
@@ -26,6 +27,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
     : a.lk.state !== LK.ConnectionState.Connected ? t("boot.connecting")
     : !a.since ? (isDirect(a.room) ? t("call.ringing") : t("call.waitingOthers"))
     : !others ? t("call.alone") : fmtDuration(now - a.since);
+  const one = a.kind === "legacy" || isDirect(a.room);
   const [stats, setStats] = useState(false); // tap the status line: numbers on every feed
   const [focus, setFocus] = useState<string | null>(null); // a feed blown up to most of the screen
   const main = tiles.find((t) => t.key === focus); // gone (left, stopped sharing) = back to the grid
@@ -35,6 +37,8 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   const grid = tiles.length > MAX_TILES ? [...tiles].sort((x, y) => rank(y) - rank(x)).slice(0, MAX_TILES - 1) : tiles;
   const group = a.kind === "rtc" && !isDirect(a.room);
   const hasVideo = m.cam || tiles.some((t) => t.video && !t.local);
+  // one-on-one with no picture of theirs (and nothing shared): their photo, not tiles
+  const person = one && !tiles.some((t) => t.screen || (t.video && !t.local));
   useEffect(() => { // Android: leaving the app during a video call shrinks it to picture-in-picture
     if (!isNative || !hasVideo) return;
     nativePip(true);
@@ -82,12 +86,15 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   const tile = (t: TileData, focused = false) =>
     <Tile key={t.key} room={a.room} t={t} mirror={t.local && !t.screen && a.facing === "user"} focused={focused} stats={stats} onFocus={() => setFocus(focused ? null : t.key)} />;
   return (
-    <div className={"call-screen" + (closing ? " closing" : "") + (immersive ? " immersive" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("call.call")} onClick={onTap} ref={screen}
+    <div className={"call-screen" + (one ? " one" : "") + (closing ? " closing" : "") + (immersive ? " immersive" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("call.call")} onClick={onTap} ref={screen}
       onPointerMove={(e) => { if (bare && e.pointerType === "mouse") setBare(false); }}>
-      <CallBg state={a.since ? "connected" : "ringing"} tone={hasVideo ? "video" : group ? "group" : "dm"} />
-      <CallTop onMinimize={hide} encrypted={isEncrypted(a.room)} title={a.room.name} status={status} onStatus={() => setStats(!stats)} menu={<CallMenu items={menu} />} />
+      <CallBg state={a.since ? "connected" : "ringing"} tone={hasVideo && !person ? "video" : group ? "group" : "dm"} />
+      <CallTop onMinimize={hide} encrypted={isEncrypted(a.room)} title={person ? undefined : a.room.name} status={status} onStatus={() => setStats(!stats)} menu={<CallMenu items={menu} />} />
       {a.lowData && <button className="call-chip" onClick={() => run(setLowData(false, true))} title={t("call.lowDataOff")}>{t("call.lowData")} ✕</button>}
-      {main ? (
+      {person ? (
+        <OneToOne room={a.room} them={tiles.find((t) => !t.local)} mine={tiles.find((t) => t.local)} status={status} timer={!!a.since && status === fmtDuration(now - a.since)}
+          mirror={a.facing === "user"} stats={stats} />
+      ) : main ? (
         <div className="call-grid focus">
           {tile(main, true)}
           <div className="call-strip">{tiles.filter((t) => t !== main).map((t) => tile(t))}</div>

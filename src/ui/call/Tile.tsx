@@ -60,7 +60,7 @@ export function tilesOf(a: Active): { tiles: TileData[]; others: number } {
   return { tiles, others: others.length };
 }
 
-export function Tile({ room, t: td, mirror, focused, stats, onFocus }: { room: Room; t: TileData; mirror: boolean; focused: boolean; stats: boolean; onFocus: () => void }) {
+export function Tile({ room, t: td, mirror, focused, stats, onFocus }: { room: Room; t: TileData; mirror: boolean; focused: boolean; stats: boolean; onFocus?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const { video } = td;
   useEffect(() => {
@@ -86,9 +86,9 @@ export function Tile({ room, t: td, mirror, focused, stats, onFocus }: { room: R
       {stats && td.stats && <StatsBox get={td.stats} local={td.local} />}
       {td.hand && !td.screen && <span className="call-hand" aria-label={t("call.handUp")}>🖐️</span>}
       {td.reaction && !td.screen && <span key={td.reaction} className="call-reaction" aria-hidden>{td.reaction}</span>}
-      <button className="call-focus" onClick={onFocus} title={focused ? t("call.backToAll") : t("call.focus")} aria-label={focused ? t("call.backToAll") : t("call.focus")}>
+      {onFocus && <button className="call-focus" onClick={onFocus} title={focused ? t("call.backToAll") : t("call.focus")} aria-label={focused ? t("call.backToAll") : t("call.focus")}>
         <Icon name={focused ? "shrink" : "expand"} size={18} />
-      </button>
+      </button>}
     </div>
   );
 }

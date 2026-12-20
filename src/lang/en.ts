@@ -982,6 +982,8 @@ export default {
   "call.participants": "Participants",
   "call.devices": "Microphone, camera and speaker",
   "call.end": "End",
+  "call.signal": "Connection quality",
+  "call.theirMicOff": "Microphone off",
   "call.encrypted": "Encrypted",
   "call.outputs": "Audio output",
   "call.lbl.share": "Share",
