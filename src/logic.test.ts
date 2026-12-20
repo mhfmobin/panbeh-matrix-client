@@ -960,3 +960,18 @@ test("who reacted / who has seen: which tabs there are, and the open one", () =>
   assert.deepEqual(whoTabs(["👍", "❤️"], true, "k:🔥"), { tabs: ["seen", "all", "k:👍", "k:❤️"], tab: "all" }); // its last reaction went away
   assert.equal(whoTabs(["seen", "all"], true, "k:seen").tab, "k:seen"); // reactions can be words
 });
+
+import { pageUntil } from "./logic.ts";
+test("older history: pages on past hidden-only and failed pages, until something shows or nobody waits", async () => {
+  const run = async (results: ("shown" | "hidden" | "start" | "failed")[], stopAfter = Infinity) => {
+    const waits: number[] = [];
+    let n = 0;
+    await pageUntil(async () => results[n++], () => n < stopAfter, async (ms) => { waits.push(ms); });
+    return { n, waits };
+  };
+  assert.deepEqual(await run(["hidden", "hidden", "shown", "hidden"]), { n: 3, waits: [] });
+  assert.deepEqual(await run(["hidden", "start", "shown"]), { n: 2, waits: [] });
+  assert.deepEqual(await run(["failed", "failed", "hidden", "failed", "shown"]), { n: 5, waits: [1000, 2000, 1000] });
+  assert.deepEqual(await run(["hidden", "hidden", "hidden"], 2), { n: 2, waits: [] }); // the reader left the top
+  assert.equal((await run(Array(7).fill("failed"), 7)).waits.at(-1), 15_000);
+});

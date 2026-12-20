@@ -1,8 +1,9 @@
 import { rtl, t } from "../i18n.ts";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import type { MatrixEvent } from "matrix-js-sdk";
 import { downsample, fmtDuration, num } from "../logic.ts";
 import { Icon } from "../icons.tsx";
+import { reducedMotion, useExit } from "./useDismiss.ts";
 import { audioDuration, errText, isVoice, senderName } from "./common.tsx";
 import { client, mediaUrl } from "../matrix.ts";
 import { eventsAround } from "../hooks.ts";
@@ -164,14 +165,35 @@ export function AudioPlayer({ track, lead, end }: { track: Track; lead?: ReactNo
   );
 }
 
+const BAR_MS = 180;
+
 /** Bar pinned above the chat while something plays; click the text to jump to the message. */
 export function NowPlaying({ onJump }: { onJump?: (id: string) => void }) {
-  const { track, state, pos, dur } = usePlayer();
+  const now = usePlayer();
+  const open = !!now.track?.ev;
+  const [shown, closing] = useExit(open, BAR_MS);
+  const last = useRef(now); // what it showed, for the way out
+  if (open) last.current = now;
+  const bar = useRef<HTMLDivElement>(null);
+  const wasShown = useRef(shown);
+  // unfolds and folds away, the rows under it moving with it. Not when it mounts already playing (a chat opening)
+  useLayoutEffect(() => {
+    const el = bar.current, entered = !wasShown.current;
+    wasShown.current = shown;
+    if (!el || (!entered && !closing) || reducedMotion()) return;
+    const gap = parseFloat(getComputedStyle(el.parentElement!).rowGap) || 0; // folded, it takes no gap either
+    const a = el.animate([
+      { height: "0px", paddingBlock: "0px", marginBottom: -gap + "px", opacity: 0 },
+      { height: el.offsetHeight + "px" },
+    ], { duration: BAR_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", direction: closing ? "reverse" : "normal", fill: closing ? "forwards" : "none" });
+    return () => a.cancel();
+  }, [shown, closing]);
+  const { track, state, pos, dur } = open ? now : last.current;
   const ev = track?.ev;
-  if (!track || !ev) return null;
+  if (!shown || !track || !ev) return null;
   const go = () => (ev.getRoomId() === location.hash.slice(1) && onJump ? onJump(ev.getId()!) : void (location.hash = ev.getRoomId()!));
   return (
-    <div className="now-playing">
+    <div className="now-playing" ref={bar} inert={closing}>
       <button className="icon-btn" onClick={() => toggle(track)} aria-label={state === "playing" ? t("media.pause") : t("media.play")}>
         {state === "loading" ? <span className="spinner inline" /> : <Icon name={state === "playing" ? "pause" : "play"} size={22} />}
       </button>
