@@ -1061,6 +1061,16 @@ export const togglePin = (room: Room, id: string) => {
 const fetched = new Map<string, Promise<MatrixEvent>>();
 
 const got = new Map<string, MatrixEvent>();
+/** The SDK redacts only what sits in a timeline; our fetched copies (an old pin's) need telling. */
+const watched = new WeakSet<typeof client>();
+function watchRedactions() {
+  if (watched.has(client)) return;
+  watched.add(client);
+  client.on(ClientEvent.Event, (r) => { // not RoomEvent.Timeline: a redaction of an unloaded event never gets into one
+    const x = r.isRedaction() ? got.get(r.getAssociatedId()!) : undefined, room = client.getRoom(r.getRoomId());
+    if (x && room && !x.isRedacted()) x.makeRedacted(r, room);
+  });
+}
 /** An event loadEvent has fetched, if any: asks nothing. */
 export const askedEvent = (id: string) => got.get(id);
 
@@ -1070,6 +1080,7 @@ export function loadEvent(room: Room, id: string): Promise<MatrixEvent> {
   if (local) return Promise.resolve(local);
   let p = fetched.get(id);
   if (!p) {
+    watchRedactions();
     p = client.fetchRoomEvent(room.roomId, id).then(async (raw) => {
       const ev = new MatrixEvent(raw);
       await client.decryptEventIfNeeded(ev);

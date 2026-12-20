@@ -1,6 +1,6 @@
 import { t } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Direction, EventType, RelationType, RoomStateEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { ClientEvent, Direction, EventType, RelationType, RoomStateEvent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { client, loadEvent, pinnedIds, togglePin } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
 import { buildRows, latestEdit, num } from "../logic.ts";
@@ -51,7 +51,7 @@ export function PinsHead({ room, onBack }: { room: Room; onBack: () => void }) {
   useTick(room, [RoomStateEvent.Events]);
   return (
     <header className="room-head">
-      <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
+      <button className="icon-btn back search-back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
       <div className="room-head-info pins-title"><b>{t("pinned.title", { count: pinnedIds(room).length })}</b></div>
     </header>
   );
@@ -65,7 +65,8 @@ async function pinnedEvent(room: Room, id: string) {
     client.fetchRelations(room.roomId, id, RelationType.Replace, null, { dir: Direction.Backward, limit: 50 }).then(async ({ chunk }) => {
       const edits = chunk.map(client.getEventMapper());
       await Promise.all(edits.map((e) => client.decryptEventIfNeeded(e)));
-      const edit = latestEdit(ev.getSender()!, edits.filter((e) => !e.isRedacted()).map((e) => ({ sender: e.getSender()!, ts: e.getTs(), e })));
+      const edit = latestEdit(ev.getSender()!, edits.filter((e) => !e.isRedacted() && e.getContent()["m.new_content"]) // one we can't decrypt would blank the bubble
+        .map((e) => ({ sender: e.getSender()!, ts: e.getTs(), e })));
       if (edit) ev.makeReplaced(edit.e);
     }),
     fetchReactions(room, ev, true),
@@ -80,6 +81,7 @@ export function PinnedView({ room, actions, onClose }: { room: Room; actions: Ac
   useTick(room, [RoomStateEvent.Events]);
   useTick(client, EVENT_EVENTS, (e?: MatrixEvent) => e?.getRoomId() === room.roomId);
   const version = useRowVersions(room);
+  useTick(client, [ClientEvent.Event], (e?: MatrixEvent) => e?.getRoomId() === room.roomId && e.isRedaction());
   const ids = pinnedIds(room);
   const key = ids.join();
   // date order needs all of them, so the first show waits; later pins join without blanking the page

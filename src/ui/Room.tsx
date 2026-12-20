@@ -101,6 +101,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
     const open = (e: Event) => { // detail: a tapped #hashtag
       if (room.getMyMembership() === KnownMembership.Invite) return;
       const d = (e as CustomEvent<string | undefined>).detail;
+      setPins(false); // a tag tapped on the pinned page searches the chat
       if (!isOpen.current) { setScheduled(false); openSearch(d); }
       else if (d) setTermRef.current(d); // already open: a tag replaces the term, Ctrl+F only refocuses
       else inputRef.current?.focus();

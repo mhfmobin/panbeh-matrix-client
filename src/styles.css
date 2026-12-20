@@ -503,7 +503,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .room-head .back { display: none; }
 @media (max-width: 700px) { .room-head .back { display: inline-grid; } }
-.room-head .back.search-back { display: inline-grid; } /* search mode: ← closes it at every width */
+.room-head .back.search-back { display: inline-grid; } /* search mode and the pinned page: ← closes it at every width */
 .thread-panel .room-head .back { display: inline-grid; } /* the panel's own way out, on desktop too */
 .room-head-info.center { justify-content: center; padding-inline: 16px; }
 .room-head-info.center:hover, .room-top .room-head-info.center:hover { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); } /* not a button: no hover */
