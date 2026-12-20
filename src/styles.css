@@ -524,6 +524,15 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .room-head-info:hover { background: color-mix(in srgb, var(--hover) 85%, transparent); }
 .room-head-end { flex: none; display: flex; border-radius: 24px; }
 .room-head-end .icon-btn { width: 48px; height: 48px; color: var(--text); }
+.head-threads { position: relative; }
+.head-threads .badge { position: absolute; top: 0; inset-inline-end: 0; pointer-events: none; }
+@media (max-width: 700px) { /* three buttons on a phone: a tighter pill leaves the name its room */
+  .room-top { padding-inline: 6px; }
+  .room-top .room-head { gap: 4px; }
+  .room-top .room-head-info { gap: 8px; padding-inline-end: 6px; }
+  .room-head-end { align-items: center; min-height: 48px; padding-inline: 2px; } /* the pill stays 48 around 40px circles */
+  .room-head-end .icon-btn { width: 40px; height: 40px; }
+}
 .room-top .select-bar > * { border-radius: 24px; min-height: 48px; }
 .room-top .select-bar > .icon-btn { width: 48px; flex: none; }
 .room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }

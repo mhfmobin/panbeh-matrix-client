@@ -2,7 +2,7 @@ import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { reducedMotion } from "./useDismiss.ts";
-import { KnownMembership, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
+import { KnownMembership, RoomEvent, ThreadEvent, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
 import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, type Scheduled } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
@@ -339,8 +339,9 @@ export function Room({ room, peek, onBack }: { room: SdkRoom; peek?: boolean; on
             </div>
           </button>
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
+            <ThreadsButton room={room} onOpen={() => { fromList.current = false; setThreadId(null); setThreadList(true); }} />
             {isDirect(room) && <CallButton room={room} />}
-            <MoreMenu room={room} onSearch={openSearch} onThreads={() => { fromList.current = false; setThreadId(null); setThreadList(true); }} />
+            <MoreMenu room={room} onSearch={openSearch} />
           </div>}
         </header>
         )}
@@ -528,8 +529,20 @@ function useTopInset(main: RefObject<HTMLElement | null>, top: RefObject<HTMLDiv
   }, [on]);
 }
 
+/** The header's way to the threads list, there once the chat has a thread; the badge counts unread ones. */
+function ThreadsButton({ room, onOpen }: { room: SdkRoom; onOpen: () => void }) {
+  useTick(room, [ThreadEvent.New, ThreadEvent.Update, ThreadEvent.NewReply, RoomEvent.Receipt, RoomEvent.UnreadNotifications]);
+  if (!room.getThreads().some((th) => th.length > 0)) return null;
+  const n = unreadThreads(room).length;
+  return (
+    <button className="icon-btn head-threads" onClick={onOpen} title={t("thread.list")} aria-label={t("thread.list")}>
+      <Icon name="thread" />{n > 0 && <span className="badge">{num(n)}</span>}
+    </button>
+  );
+}
+
 /** ⋮ in the chat header: what doesn't fit in it. A DM's voice call is the 📞 beside it; a group's calls are both in here. */
-function MoreMenu({ room, onSearch, onThreads }: { room: SdkRoom; onSearch: () => void; onThreads: () => void }) {
+function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
   const calls = useCalls(room);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const dm = isDirect(room);
@@ -543,8 +556,6 @@ function MoreMenu({ room, onSearch, onThreads }: { room: SdkRoom; onSearch: () =
       </button>
       {at && (
         <ContextMenu x={at.x} y={at.y} target=".room-more" onClose={() => setAt(null)}>
-          {room.getThreads().some((th) => th.length > 0) && (() => { const n = unreadThreads(room).length; return (
-            <button role="menuitem" onClick={pick(onThreads)}><Icon name="thread" /> {t("thread.list")}{n > 0 && <span className="badge">{num(n)}</span>}</button>); })()}
           {/* Telegram's: mute on top */}
           <button role="menuitem" onClick={pick(() => void setMuted(room, !muted).catch((e) => alertDialog(errText(e))))}>
             <Icon name={muted ? "bell" : "bellOff"} /> {muted ? t("chat.unmute") : t("chat.mute")}</button>
