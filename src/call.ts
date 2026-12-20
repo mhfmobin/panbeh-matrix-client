@@ -11,6 +11,7 @@ import { avatarUrl, client, isDirect, isEncrypted, loadEvent, pastFirstSync } fr
 import { callNotice, isMuted, ringtone, waitingTone } from "./notify.ts";
 import { senderName } from "./ui/common.tsx";
 import { alertDialog } from "./ui/dialog.tsx";
+import { ENDED_MS, legacyEnd, PEER_WAIT_MS, peerGone, canRejoin, type EndReason } from "./callView.ts";
 import { isGroupCallAlert, isLegacyRing, isRing, isVideoOffer } from "./logic.ts";
 import { legacyCallsOn, loadPrefs } from "./ui/Settings.tsx";
 import { isHeadless, isNative, nativeCallActive, nativeCancelCall, nativeSetAudioRoute, nativeShowCall, nativeSpeaker, toDataUrl, watchAudioRoutes, type CallAction, type Routes } from "./native.ts";
@@ -31,11 +32,14 @@ type Common = {
   lowData?: boolean; lowDataOff?: boolean; // low-data mode on now; turned off by hand for this call (auto stays out)
   reconnecting?: boolean; // network dropped; LiveKit / ICE is trying to get it back
   notice?: string; // "X joined" for a few seconds (groups)
+  peerLost?: boolean; // 1:1: the other side's connection dropped, and we're waiting for them
 };
 export type Active = Common & ({ kind: "rtc"; session: MatrixRTCSession; lk: LkRoom } | { kind: "legacy"; mc: MatrixCall });
 /** ev: the m.rtc.notification or m.call.invite. mc: the SDK's legacy call (not in Android's headless page, which leaves VoIP off). */
 export type Incoming = { room: Room; ev: MatrixEvent; video: boolean; mc?: MatrixCall };
-type Snap = { active?: Active; incoming?: Incoming; tick: number };
+/** A one-on-one call that ended by something other than our own hang-up: said on screen for a moment. */
+export type Ended = { room: Room; video: boolean; legacy: boolean; min: boolean; reason: EndReason; duration?: number };
+type Snap = { active?: Active; incoming?: Incoming; ended?: Ended; tick: number };
 
 let snap: Snap = { tick: 0 };
 const subs = new Set<() => void>();
@@ -131,6 +135,14 @@ function legacyDevices() {
 
 let cleanup: (() => void)[] = [];
 
+let endedTimer: ReturnType<typeof setTimeout> | undefined;
+/** The "ended" screen stays: it's being looked at or touched. */
+export const keepEnded = () => clearTimeout(endedTimer);
+export function dismissEnded() {
+  keepEnded();
+  if (snap.ended) set({ ended: undefined });
+}
+
 /** Starts (ring = true) or joins the room's call. One call at a time. */
 export async function call(room: Room, video: boolean, ring = true, legacy = false) {
   if (snap.active) {
@@ -138,6 +150,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
     await hangup();
   }
   stopRinging();
+  dismissEnded();
   if (legacy) return placeLegacy(room, video);
   LK ??= await import("livekit-client");
   // mic (and camera) first: if they're refused, nobody gets rung for nothing
@@ -166,11 +179,25 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   set({ active: { kind: "rtc", room, session, lk, video, min: false, speaker: video, facing: "user" } });
 
   const onKey = (key: Uint8Array, index: number, _m: unknown, identity: string) => void keys.set(key, index, identity);
-  const onMembers = () => {
+  // 1:1: the call is over once the other side has left; a dropped connection gets PEER_WAIT_MS to come back
+  let peerTimer: ReturnType<typeof setTimeout> | undefined;
+  const onMembers = (_?: unknown, __?: unknown, leftReason?: string) => {
     const a = snap.active;
-    if (!a || !isDirect(room)) return;
-    // 1:1: the call is over once the other side has left
-    if (a.since && !session.memberships.some((m) => m.userId !== client.getUserId())) void hangup();
+    // while our own connection is down LiveKit's list says nothing about them
+    if (a?.kind !== "rtc" || a.lk !== lk || !isDirect(room) || !a.since || lk.state !== LK.ConnectionState.Connected) return;
+    const me = client.getUserId();
+    const verdict = peerGone({
+      inLivekit: [...lk.remoteParticipants.values()].some((p) => userOf(session, p.identity) !== me),
+      hasMembership: session.memberships.some((m) => m.userId !== me), leftReason, waiting: !!a.peerLost,
+    });
+    if (verdict === "end") return void hangup("ended");
+    if (verdict === "wait" && !a.peerLost) {
+      peerTimer = setTimeout(() => void hangup("lost"), PEER_WAIT_MS);
+      patch({ peerLost: true });
+    } else if (verdict === "stay" && a.peerLost) {
+      clearTimeout(peerTimer);
+      patch({ peerLost: false });
+    }
   };
   session.on(MatrixRTCSessionEvent.EncryptionKeyChanged, onKey);
   session.on(MatrixRTCSessionEvent.MembershipsChanged, onMembers);
@@ -182,16 +209,18 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   const onPeople = () => {
     if (!snap.active?.since && lk.remoteParticipants.size) patch({ since: Date.now() });
     else bump();
+    onMembers();
   };
   const said = (key: "call.joined" | "call.left") => (p: Participant) => { if (!isDirect(room)) notice(t(key, { name: nameOf(room, userOf(session, p.identity)) })); };
   lk.on(LK.RoomEvent.TrackSubscribed, onTrack).on(LK.RoomEvent.TrackUnsubscribed, offTrack)
     .on(LK.RoomEvent.ParticipantConnected, onPeople).on(LK.RoomEvent.ParticipantDisconnected, bump)
+    .on(LK.RoomEvent.ParticipantDisconnected, (_p, r) => onMembers(undefined, undefined, r === undefined ? undefined : LK.DisconnectReason[r]))
     .on(LK.RoomEvent.ParticipantConnected, said("call.joined")).on(LK.RoomEvent.ParticipantDisconnected, said("call.left"))
     .on(LK.RoomEvent.Reconnecting, () => patch({ reconnecting: true })).on(LK.RoomEvent.SignalReconnecting, () => patch({ reconnecting: true }))
     .on(LK.RoomEvent.Reconnected, () => patch({ reconnecting: false })).on(LK.RoomEvent.ConnectionQualityChanged, bump)
     .on(LK.RoomEvent.TrackMuted, bump).on(LK.RoomEvent.TrackUnmuted, bump).on(LK.RoomEvent.ActiveSpeakersChanged, bump)
     .on(LK.RoomEvent.LocalTrackPublished, bump).on(LK.RoomEvent.LocalTrackUnpublished, bump)
-    .on(LK.RoomEvent.ConnectionStateChanged, bump).on(LK.RoomEvent.Disconnected, () => void hangup())
+    .on(LK.RoomEvent.ConnectionStateChanged, bump).on(LK.RoomEvent.Disconnected, (r) => void hangup(canRejoin(r === undefined ? undefined : LK.DisconnectReason[r]) ? "lost" : "ended"))
     .on(LK.RoomEvent.AudioPlaybackStatusChanged, () => { if (!lk.canPlaybackAudio) void lk.startAudio(); });
   // low-data mode: tracks that show up later get it too; "auto" follows our own connection (on after 5s poor, off after 15s fine)
   let lowTimer: ReturnType<typeof setTimeout> | undefined;
@@ -204,10 +233,10 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   const reapply = () => { if (snap.active?.lowData) void setLowData(true); };
   lk.on(LK.RoomEvent.ConnectionQualityChanged, onQuality).on(LK.RoomEvent.TrackSubscribed, reapply).on(LK.RoomEvent.LocalTrackPublished, reapply);
   // 1:1 nobody picks up: give up when our ring would have expired anyway
-  const noAnswer = ring && isDirect(room) ? setTimeout(() => { if (!snap.active?.since) void hangup(); }, 90_000) : undefined;
+  const noAnswer = ring && isDirect(room) ? setTimeout(() => { if (!snap.active?.since) void hangup("noAnswer"); }, 90_000) : undefined;
   cleanup = [
     () => { session.off(MatrixRTCSessionEvent.EncryptionKeyChanged, onKey); session.off(MatrixRTCSessionEvent.MembershipsChanged, onMembers); session.off(MatrixRTCSessionEvent.MembershipsChanged, scanHands); },
-    () => { clearTimeout(noAnswer); clearTimeout(lowTimer); },
+    () => { clearTimeout(noAnswer); clearTimeout(lowTimer); clearTimeout(peerTimer); },
     leaveOnUnload(),
   ];
 
@@ -242,10 +271,14 @@ function leaveOnUnload() {
   return () => removeEventListener("pagehide", f);
 }
 
-export async function hangup() {
+/** `reason`: why it ended, when it wasn't our own tap (which needs no explaining). */
+export async function hangup(reason?: EndReason) {
   const a = snap.active;
   if (!a) return;
-  set({ active: undefined });
+  const ended = reason && isDirect(a.room) ? { room: a.room, video: a.video, legacy: a.kind === "legacy", min: a.min, reason, duration: a.since ? Date.now() - a.since : undefined } : undefined;
+  keepEnded();
+  if (ended) endedTimer = setTimeout(dismissEnded, ENDED_MS);
+  set({ active: undefined, ended });
   hands.clear();
   reactions.clear();
   cleanup.forEach((f) => f());
@@ -452,6 +485,7 @@ async function iceReport(mc: MatrixCall) {
 
 /** Puts a legacy call on screen and follows it until it ends. */
 function showLegacy(room: Room, mc: MatrixCall, video: boolean) {
+  dismissEnded();
   set({ active: { kind: "legacy", room, mc, video, min: false, speaker: video, facing: "user" } });
   const audio = Object.assign(document.createElement("audio"), { className: "call-audio", autoplay: true });
   document.body.append(audio); // plays even with the call screen minimized
@@ -483,10 +517,18 @@ function showLegacy(room: Room, mc: MatrixCall, video: boolean) {
   const onState = (s: CallState) => {
     watch(s);
     if (s === CallState.Connected && !snap.active?.since) patch({ since: Date.now() });
-    else if (s === CallState.Ended) void hangup();
+    else if (s === CallState.Ended) end();
     else bump();
   };
-  const onHangup = () => void hangup(); // their hangup, decline, no answer, ICE failure
+  // their hangup, decline, no answer, ICE failure; our own failure to start has its dialog instead
+  const end = () => {
+    const code = mc.hangupReason as string | undefined, since = !!snap.active?.since;
+    const ours = mc.hangupParty === "local";
+    if (ours && !since && code !== "invite_timeout" && code !== "ice_failed") return void hangup();
+    const rejected = !ours && !since && mc.direction === "outbound" && (!code || code === "user_hangup");
+    void hangup(legacyEnd(code, rejected, since));
+  };
+  const onHangup = end;
   // ICE dropping after we were connected = the network went; the SDK restarts ICE by itself
   const onIce = function (this: RTCPeerConnection) {
     if (snap.active?.since) patch({ reconnecting: ["disconnected", "failed"].includes(this.iceConnectionState) });
@@ -631,7 +673,8 @@ function ringLegacy(room: Room, ev: MatrixEvent, mc?: MatrixCall) {
 /** Rings until `until`: Android's call notification in the background, our ring screen and tone otherwise. */
 function startRinging(i: Incoming, until: number) {
   const { room, ev, video } = i;
-  set({ incoming: i });
+  keepEnded();
+  set({ incoming: i, ended: undefined });
   const timer = setTimeout(() => stopRinging(true), until - Date.now());
   stopRing = [() => clearTimeout(timer)];
 
@@ -699,7 +742,7 @@ function onEvent(ev: MatrixEvent, room: Room) {
   if (ev.getSender() === client.getUserId() && snap.incoming?.ev.getId() === of) stopRinging();
   // the other side of our 1:1 declined
   const a = snap.active;
-  if (ev.getSender() !== client.getUserId() && a?.room === room && !a.since && isDirect(room)) void hangup();
+  if (ev.getSender() !== client.getUserId() && a?.room === room && !a.since && isDirect(room)) void hangup("declined");
 }
 
 /** Listens for rings and declines. Returns an unsubscribe. */

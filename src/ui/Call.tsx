@@ -6,7 +6,7 @@ import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
 import type { CallFeed } from "matrix-js-sdk/lib/webrtc/callFeed.js";
 import type { ConnectionQuality, Track, VideoTrack } from "livekit-client";
 import { allowCalls, client, isDirect } from "../matrix.ts";
-import { LK, answer, call, decline, flipCam, getCall, handOf, hangup, loadDevices, membershipOf, minimize, myMedia, ourTransport, react, reactionOf, REACTIONS, setAudioRoute, setDevice, setLowData, setNoiseSuppression, toggleCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, useCall, type Active, type Incoming } from "../call.ts";
+import { LK, answer, call, decline, dismissEnded, flipCam, getCall, handOf, hangup, loadDevices, membershipOf, minimize, myMedia, ourTransport, react, reactionOf, REACTIONS, setAudioRoute, setDevice, setLowData, setNoiseSuppression, toggleCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, useCall, type Active, type Ended, type Incoming } from "../call.ts";
 import { usePromise, useTick } from "../hooks.ts";
 import { useExit } from "./useDismiss.ts";
 import { fmtDuration, fmtStats, num, parseStats, type Stats } from "../logic.ts";
@@ -94,7 +94,7 @@ export function CallBar({ room }: { room?: Room }) {
 
 /** The incoming ring and the call screen; mounted once by the app shell. */
 export function CallLayer() {
-  const { active, incoming } = useCall();
+  const { active, incoming, ended } = useCall();
   const showing = !!active && !active.min;
   const [screenShown, screenClosing] = useExit(showing, 220);
   const lastActive = useRef(active);
@@ -103,6 +103,7 @@ export function CallLayer() {
   const [pick, setPick] = useState<{ sources: ShareSource[]; done: (id: string | null) => void } | null>(null);
   useEffect(() => onPickSource((sources) => new Promise((done) => setPick({ sources, done }))), []);
   if (incoming && !active) return <IncomingCall room={incoming.room} video={incoming.video} />;
+  if (!active && ended && !ended.min) return <EndedCall e={ended} />;
   return <>
     {screenShown && lastActive.current && <CallScreen a={lastActive.current} closing={screenClosing} />}
     {active && incoming && <Waiting i={incoming} />}
@@ -145,6 +146,19 @@ function Waiting({ i }: { i: Incoming }) {
   );
 }
 
+// plain for now: the Telegram layout with "call again" comes with the incoming screen
+function EndedCall({ e }: { e: Ended }) {
+  return (
+    <div className="call-screen incoming call-ended" role="status" onClick={dismissEnded}>
+      <div className="call-who">
+        <RoomAvatar room={e.room} size={112} />
+        <h2>{e.room.name}</h2>
+        <span>{t(`call.end.${e.reason}`)}{e.reason === "ended" && e.duration ? " · " + fmtDuration(e.duration) : ""}</span>
+      </div>
+    </div>
+  );
+}
+
 function IncomingCall({ room, video }: { room: Room; video: boolean }) {
   useEffect(() => pushBack(() => { decline(); }), []);
   return (
@@ -169,7 +183,7 @@ function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   const now = useClock(!!a.since);
   const { tiles, others } = tilesOf(a);
   const m = myMedia(a);
-  const status = a.held ? t("call.held") : a.reconnecting ? t("call.reconnecting") : a.notice ? a.notice : a.kind === "legacy"
+  const status = a.held ? t("call.held") : a.reconnecting ? t("call.reconnecting") : a.peerLost ? t("call.peerLost") : a.notice ? a.notice : a.kind === "legacy"
     ? (a.since ? fmtDuration(now - a.since) : a.mc.state === CallState.InviteSent ? t("call.ringing") : t("boot.connecting"))
     : a.lk.state !== LK.ConnectionState.Connected ? t("boot.connecting")
     : !a.since ? (isDirect(a.room) ? t("call.ringing") : t("call.waitingOthers"))
