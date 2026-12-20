@@ -1411,7 +1411,6 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .poll-foot button { color: var(--accent); font-weight: 500; }
 /* poll form: Telegram's three cards */
 .pe { display: grid; gap: 16px; padding-block: 4px 8px; }
-.pe-top { display: flex; justify-content: flex-end; }
 .pe > .pe-create { justify-self: end; }
 .pe-create { padding: 8px 20px; border-radius: 20px; background: var(--accent); color: #fff; font-weight: 600; }
 .pe-create:disabled { opacity: 0.45; }
@@ -2873,6 +2872,16 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .st-sheet .ti-row > span > small { text-align: var(--start); overflow-wrap: anywhere; }
 .st-sheet .ti-row { min-height: 48px; }
 .st-sheet .ti-row > em { color: var(--text); min-width: 0; overflow-wrap: anywhere; text-align: end; }
+/* editing a sent poll: the form in a bottom sheet, the title and «Save» staying put */
+.poll-sheet { padding-inline: 12px; }
+.poll-sheet .pe-head { position: sticky; top: -10px; z-index: 2; background: var(--panel); }
+.poll-sheet input { user-select: text; -webkit-user-select: text; } /* the backdrop turns selection off */
+@media (min-width: 701px) {
+  .st-dev-backdrop:has(> .poll-sheet) { align-items: center; }
+  .poll-sheet { border-radius: 18px; animation: pop 0.16s var(--ease-out); }
+  .poll-sheet > .grab { display: none; }
+  .st-dev-backdrop.closing > .poll-sheet { animation: pop-out 0.15s ease-in forwards; }
+}
 /* who reacted / who has seen: the tabs stay, the list scrolls; a centred card on wide screens */
 .who-sheet { --ti-sep: color-mix(in srgb, var(--text) 6%, var(--bg)); --who-max: 70%; display: flex; flex-direction: column; min-height: min(var(--who-h, 0px), var(--who-max)); max-height: var(--who-max); overflow: hidden; padding-bottom: 0; background: var(--ti-sep); will-change: transform; } /* keeps its layer after rising: no redraw as it lands */
 :root[data-theme="dark"] .who-sheet { --ti-sep: var(--bg); }
