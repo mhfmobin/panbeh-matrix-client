@@ -1,7 +1,10 @@
 import { t } from "../../i18n.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons.tsx";
-import { errText } from "../common.tsx";
+import { ContextMenu, errText } from "../common.tsx";
+import { handOf, hangup, membershipOf, myMedia, setAudioRoute, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active, type CallNote } from "../../call.ts";
+import type { RowKey } from "../../callView.ts";
+import { type AudioRoute } from "../../native.ts";
 import { alertDialog } from "../dialog.tsx";
 
 export const run = (p: Promise<unknown> | void) => { p?.catch((e) => alertDialog(errText(e))); };
@@ -23,4 +26,71 @@ export function useClock(on: boolean) {
     return () => clearInterval(t);
   }, [on]);
   return now;
+}
+
+export const ROUTE_LABELS: Record<AudioRoute["kind"], string> = { earpiece: t("route.earpiece"), speaker: t("call.speaker"), wired: t("route.wired"), bluetooth: t("route.bluetooth") };
+export const ROUTE_ICONS: Record<AudioRoute["kind"], IconName> = { earpiece: "phone", speaker: "speaker", wired: "headphones", bluetooth: "bluetooth" };
+
+/** The drifting gradient behind a call; green grows from the photo when the call connects (not when it's reopened). */
+export function CallBg({ state, tone = "dm" }: { state: "ringing" | "connected"; tone?: "dm" | "group" | "video" }) {
+  return <div className={"call-bg " + tone + (state === "connected" ? " connected" : "")} aria-hidden><i /><b><i /></b></div>;
+}
+
+/** Minimize, then the lock or the name and status, then ⋮. onStatus: a tap on the status line. */
+export function CallTop({ onMinimize, encrypted, title, status, onStatus, menu }:
+  { onMinimize: () => void; encrypted: boolean; title?: string; status?: string; onStatus?: () => void; menu?: ReactNode }) {
+  const lock = encrypted && <span className="call-lock" title={t("call.encrypted")} role="img" aria-label={t("call.encrypted")}><Icon name="lock" size={14} /></span>;
+  return (
+    <header className="call-head">
+      <button className="icon-btn" onClick={onMinimize} title={t("call.minimize")} aria-label={t("call.minimize")}><Icon name="shrink" /></button>
+      <div className="call-top-mid" onClick={onStatus}>
+        {title ? <><b><bdi>{title}</bdi> {lock}</b><span>{status}</span></> : lock}
+      </div>
+      <span className="call-top-end">{menu}</span>
+    </header>
+  );
+}
+
+export type MenuItem = { icon: IconName; label: string; checked?: boolean; run: () => void };
+
+/** The top bar's ⋮. */
+export function CallMenu({ items }: { items: MenuItem[] }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  if (!items.length) return null;
+  return <>
+    <button className="icon-btn" title={t("room.more")} aria-label={t("room.more")} aria-haspopup="menu"
+      onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }); }}><Icon name="more" /></button>
+    {at && <ContextMenu x={at.x} y={at.y} target=".call-screen" onClose={() => setAt(null)}>
+      {items.map((i) => <button key={i.label} role="menuitem" onClick={() => { setAt(null); i.run(); }}>
+        <Icon name={i.icon} /> {i.label}{i.checked && <Icon name="check" size={18} />}</button>)}
+    </ContextMenu>}
+  </>;
+}
+
+/** The bottom row, a label under each button. routes: Android's outputs; with a headset around the speaker button opens them. */
+export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[]; a: Active; emojiOn: boolean; onEmoji: () => void; onRoutes: () => void }) {
+  const m = myMedia(a);
+  const routes = a.routes?.routes ?? [];
+  const route = routes.find((r) => r.id === a.routes?.current)?.kind ?? (a.speaker ? "speaker" : "earpiece");
+  const headset = routes.some((r) => r.kind === "wired" || r.kind === "bluetooth");
+  const button: Record<RowKey, () => ReactNode> = {
+    speaker: () => <RowBtn icon={ROUTE_ICONS[route]} text={headset ? ROUTE_LABELS[route] : t("call.speaker")} label={headset ? t("call.output", { route: ROUTE_LABELS[route] }) : t("call.speaker")}
+      on={headset ? route !== "earpiece" : a.speaker} onClick={headset ? onRoutes : toggleSpeaker} />,
+    share: () => <RowBtn icon="screen" text={t("call.lbl.share")} label={t("call.share")} on={m.screen} onClick={() => run(toggleScreen())} />,
+    video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam} onClick={() => run(setCam(!m.cam))} />,
+    mute: () => <RowBtn icon={m.mic ? "mic" : "micOff"} text={t("call.lbl.mute")} label={t("call.mic")} on={!m.mic} onClick={() => run(toggleMic())} />,
+    hand: () => a.kind === "rtc" && <RowBtn icon="hand" text={t("call.lbl.hand")} label={t("call.raiseHand")}
+      on={handOf(membershipOf(a.session, a.lk.localParticipant.identity)?.eventId)} onClick={() => run(toggleHand())} />,
+    emoji: () => <RowBtn icon="smile" text={t("call.lbl.emoji")} label={t("msg.react")} on={emojiOn} onClick={onEmoji} />,
+    end: () => <RowBtn icon="hangup" text={t(keys.includes("hand") ? "call.lbl.leave" : "call.end")} label={t("call.end")} danger onClick={() => run(hangup())} />,
+  };
+  return <div className="call-controls call-row" data-n={keys.length}>{keys.map((k) => <span key={k}>{button[k]()}</span>)}</div>;
+}
+
+function RowBtn({ text, ...p }: Parameters<typeof CallBtn>[0] & { text: string }) {
+  return <><CallBtn {...p} /><small aria-hidden>{text}</small></>;
+}
+
+export function CallNoteView({ note }: { note?: CallNote }) {
+  return note ? <div className="call-note" key={note.id} role="status">{note.text}{note.action && <button onClick={note.action.run}>{note.action.label}</button>}</div> : null;
 }

@@ -1,3 +1,6 @@
+import { flipCam } from "../../call.ts";
+import { isNative } from "../../native.ts";
+import { run } from "./parts.tsx";
 import { t } from "../../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { type Room } from "matrix-js-sdk";
@@ -79,6 +82,7 @@ export function Tile({ room, t: td, mirror, focused, stats, onFocus }: { room: R
         {td.quality && QUALITY[td.quality] && <i className={"call-quality " + td.quality} title={QUALITY[td.quality]} />}
         {td.local ? t("common.you") : m?.name ?? td.userId}{td.micOff && <Icon name="micOff" size={14} />}
       </span>
+      {isNative && td.local && !td.screen && video && <button className="call-flip" onClick={() => run(flipCam())} title={t("call.flip")} aria-label={t("call.flip")}><Icon name="flip" size={18} /></button>}
       {stats && td.stats && <StatsBox get={td.stats} local={td.local} />}
       {td.hand && !td.screen && <span className="call-hand" aria-label={t("call.handUp")}>🖐️</span>}
       {td.reaction && !td.screen && <span key={td.reaction} className="call-reaction" aria-hidden>{td.reaction}</span>}

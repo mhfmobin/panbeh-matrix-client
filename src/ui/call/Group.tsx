@@ -1,16 +1,17 @@
 import { t } from "../../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
-import { isDirect } from "../../matrix.ts";
-import { LK, call, flipCam, handOf, hangup, membershipOf, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active } from "../../call.ts";
+import { isDirect, isEncrypted } from "../../matrix.ts";
+import { bottomRow } from "../../callView.ts";
+import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, type Active } from "../../call.ts";
 import { fmtDuration, num } from "../../logic.ts";
 import { isNative, nativeImmersive, nativePip } from "../../native.ts";
 import { pushBack } from "../../back.ts";
 import { Icon } from "../../icons.tsx";
 import { EmojiPanel } from "../Emoji.tsx";
-import { run, CallBtn, useClock } from "./parts.tsx";
+import { run, useClock, CallBg, CallTop, CallMenu, CallRow, CallNoteView, type MenuItem } from "./parts.tsx";
 import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
-import { People, Devices, ROUTE_LABELS, ROUTE_ICONS, Routes } from "./panels.tsx";
+import { People, Devices, Routes } from "./panels.tsx";
 
 const canShare = !isNative && !!navigator.mediaDevices?.getDisplayMedia;
 
@@ -40,7 +41,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
     return () => nativePip(false);
   }, [hasVideo]);
   const [panel, setPanel] = useState<"devices" | "people" | "reactions" | "emoji" | "routes" | null>(null);
-  const toggle = (p: "devices" | "people" | "reactions") => setPanel(panel === p ? null : p);
+  const toggle = (p: "reactions") => setPanel(panel === p ? null : p);
   // a video fills the screen (spotlit, or the other side of a 1:1): edge to edge, controls float over it and hide after a while, a tap brings them back
   const immersive = !!(main ?? (pip ? tiles.find((t) => !t.local) : undefined))?.video;
   const [bare, setBare] = useState(false);
@@ -70,22 +71,22 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
     else if ((e.target as Element).closest("button, [role=button], .call-panel-backdrop, .react-picker")) setPoke((n) => n + 1); // using the controls keeps them up
     else setBare(true);
   };
-  // Android: the audio button shows where call audio goes; with a headset around it opens the list, otherwise it toggles the speaker
   const routes = a.routes?.routes ?? [];
-  const route = routes.find((r) => r.id === a.routes?.current)?.kind ?? (a.speaker ? "speaker" : "earpiece");
-  const headset = routes.some((r) => r.kind === "wired" || r.kind === "bluetooth");
-  const speakerBtn = () => headset ? setPanel(panel === "routes" ? null : "routes") : toggleSpeaker();
+  const menu: MenuItem[] = [
+    ...(group ? [{ icon: "group" as const, label: t("call.participants"), run: () => setPanel("people") }] : []),
+    ...(!isNative ? [{ icon: "settings" as const, label: t("call.devices"), run: () => setPanel("devices") }] : []),
+    ...(isNative && routes.some((r) => r.kind === "wired" || r.kind === "bluetooth") ? [{ icon: "speaker" as const, label: t("call.outputs"), run: () => setPanel("routes") }] : []),
+    { icon: "clock", label: t("call.stats"), checked: stats, run: () => setStats(!stats) },
+    ...(a.kind === "rtc" ? [{ icon: "video" as const, label: t("call.lowData"), checked: !!a.lowData, run: () => run(setLowData(!a.lowData, true)) }] : []),
+  ];
   const tile = (t: TileData, focused = false) =>
     <Tile key={t.key} room={a.room} t={t} mirror={t.local && !t.screen && a.facing === "user"} focused={focused} stats={stats} onFocus={() => setFocus(focused ? null : t.key)} />;
   return (
     <div className={"call-screen" + (closing ? " closing" : "") + (immersive ? " immersive" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("call.call")} onClick={onTap} ref={screen}
       onPointerMove={(e) => { if (bare && e.pointerType === "mouse") setBare(false); }}>
-      <header className="call-head">
-        <button className="icon-btn" onClick={hide} title={t("call.minimize")} aria-label={t("call.minimize")}><Icon name="down" /></button>
-        <div role="button" tabIndex={0} aria-pressed={stats} title={t("call.stats")} onClick={() => setStats(!stats)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setStats(!stats); }}>
-          <b>{a.room.name}</b><span>{status}</span></div>
-        {a.lowData && <button className="call-chip" onClick={() => run(setLowData(false, true))} title={t("call.lowDataOff")}>{t("call.lowData")} ✕</button>}
-      </header>
+      <CallBg state={a.since ? "connected" : "ringing"} tone={hasVideo ? "video" : group ? "group" : "dm"} />
+      <CallTop onMinimize={hide} encrypted={isEncrypted(a.room)} title={a.room.name} status={status} onStatus={() => setStats(!stats)} menu={<CallMenu items={menu} />} />
+      {a.lowData && <button className="call-chip" onClick={() => run(setLowData(false, true))} title={t("call.lowDataOff")}>{t("call.lowData")} ✕</button>}
       {main ? (
         <div className="call-grid focus">
           {tile(main, true)}
@@ -99,19 +100,9 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
           )}
         </div>
       )}
-      {a.note && <div className="call-note" key={a.note.id}>{a.note.text}{a.note.action && <button onClick={a.note.action.run}>{a.note.action.label}</button>}</div>}
-      <div className="call-controls">
-        <CallBtn icon={m.mic ? "mic" : "micOff"} label={t("call.mic")} on={!m.mic} onClick={() => run(toggleMic())} />
-        <CallBtn icon={m.cam ? "video" : "videoOff"} label={t("composer.camera")} on={!m.cam} onClick={() => run(setCam(!m.cam))} />
-        {isNative && m.cam && <CallBtn icon="flip" label={t("call.flip")} onClick={() => run(flipCam())} />}
-        {isNative && <CallBtn icon={ROUTE_ICONS[route]} label={headset ? t("call.output", { route: ROUTE_LABELS[route] }) : t("call.speaker")} on={headset ? panel === "routes" || route !== "earpiece" : a.speaker} onClick={speakerBtn} />}
-        {canShare && <CallBtn icon="screen" label={t("call.share")} on={m.screen} onClick={() => run(toggleScreen())} />}
-        {group && <CallBtn icon="hand" label={t("call.raiseHand")} on={handOf(membershipOf(a.session, a.lk.localParticipant.identity)?.eventId)} onClick={() => run(toggleHand())} />}
-        {a.kind === "rtc" && <CallBtn icon="smile" label={t("msg.react")} on={panel === "reactions"} onClick={() => toggle("reactions")} />}
-        {group && <CallBtn icon="group" label={t("call.participants")} on={panel === "people"} onClick={() => toggle("people")} />}
-        {!isNative && <CallBtn icon="settings" label={t("call.devices")} on={panel === "devices"} onClick={() => toggle("devices")} />}
-        <CallBtn icon="hangup" label={t("call.end")} danger onClick={() => run(hangup())} />
-      </div>
+      <CallNoteView note={a.note} />
+      <CallRow a={a} keys={bottomRow({ native: isNative, group, legacy: a.kind === "legacy", canShare })}
+        emojiOn={panel === "reactions"} onEmoji={() => toggle("reactions")} onRoutes={() => setPanel(panel === "routes" ? null : "routes")} />
       {panel === "emoji" && (
         <div className="react-picker"><EmojiPanel onEmoji={(e) => { setPanel(null); run(react(e)); }} onClose={() => setPanel(null)} /></div>
       )}

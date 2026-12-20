@@ -1,3 +1,4 @@
+import { ROUTE_ICONS, ROUTE_LABELS } from "./parts.tsx";
 import { t } from "../../i18n.ts";
 import { useEffect, useMemo } from "react";
 import { type Room } from "matrix-js-sdk";
@@ -74,9 +75,6 @@ export function Devices() {
       <input type="checkbox" role="switch" checked={d.noiseSuppression ?? true} onChange={(e) => run(setNoiseSuppression(e.target.checked))} /></label>
   </>;
 }
-
-export const ROUTE_LABELS: Record<AudioRoute["kind"], string> = { earpiece: t("route.earpiece"), speaker: t("call.speaker"), wired: t("route.wired"), bluetooth: t("route.bluetooth") };
-export const ROUTE_ICONS: Record<AudioRoute["kind"], IconName> = { earpiece: "phone", speaker: "speaker", wired: "headphones", bluetooth: "bluetooth" };
 
 /** Android: where call audio goes. */
 export function Routes({ routes, current, onPick }: { routes: AudioRoute[]; current: number; onPick: (r: AudioRoute) => void }) {
