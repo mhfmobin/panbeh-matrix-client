@@ -1,6 +1,7 @@
 {
   "0.13.0": {
     "fa": [
+      "صفحهٔ افزودن تصویر به بسته از نو طراحی شد: برگه‌ای از پایین که می‌توان در آن هر تصویر را حذف کرد یا تصویرهای بیشتری افزود، پیشرفت هر بارگذاری را نشان می‌دهد و پیش از کنار گذاشتن می‌پرسد",
       "فهرست گفتگوها ظاهری تازه گرفت: نوار بالا با نام پنبه، جستجویی که با پایین رفتن فهرست جمع می‌شود، زبانه‌های پوشه در یک قاب، و نوار بالای شیشه‌ای",
       "صفحهٔ گفتگو ظاهری تازه گرفت: نوار بالا و پیام سنجاق‌شده شناورند و پیام‌ها زیرشان رد می‌شوند، تماس و جستجو در منوی ⋮ هستند (در گفتگوی دونفره دکمهٔ تماس کنار آن می‌ماند)، واکنش‌ها داخل حباب پیام‌اند و تا سه نفر عکس واکنش‌دهنده‌ها را نشان می‌دهند، حباب‌ها دنباله دارند، و نوار نوشتن شیشه‌ای است",
       "صفحهٔ اطلاعات گفتگو و نمایه از نو طراحی شد: عکس بزرگ که با کشیدن به پایین تمام‌صفحه می‌شود، دکمه‌های بی‌صدا، تماس و جستجو زیر آن، کارت‌های گرد برای اطلاعات و اعضا با نقش هر نفر، دعوت عضو در کارت خودش، و زبانه‌های اعضا، عکس و ویدیو، فایل، پیوند و صدا که با کشیدن به کنار عوض می‌شوند؛ تنظیمات گروه با دکمهٔ ✎ باز می‌شود",
@@ -39,6 +40,7 @@
       "ویرایش نظرسنجی در برگه‌ای از پایین صفحه باز می‌شود و پیش از دور ریختن تغییرها می‌پرسد"
     ],
     "en": [
+      "Adding images to a pack has a new bottom sheet: remove or add files, see each one upload, and it asks before discarding",
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
       "A fresh chat screen: the top bar and the pinned message float, with messages passing under them; calls and search are in the ⋮ menu (one-on-one chats keep a call button beside it); reactions sit inside the bubble and show who reacted while there are three or fewer; bubbles have tails; and the message bar is frosted",
       "Redesigned chat and profile info: a big photo you can pull down to fill the screen, Mute, Call and Search buttons under it, rounded cards for details and members with each person's role, Invite in its own card, and Members, Media, Files, Links and Voice tabs you can swipe between; group settings open from ✎",

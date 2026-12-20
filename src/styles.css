@@ -3015,12 +3015,29 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .pk-sheet-head small { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
 .pk-sheet-head .device-box.pk-pic { width: 140px; height: 140px; margin-bottom: 6px; }
 /* review step before upload */
-.sheet .rv-row { padding-inline: 0; }
-.sheet .rv-row .form { gap: 2px; }
-.sheet .rv-row .form input { min-height: 40px; }
-.sheet .rv-row .form .error { font-size: calc(12px * var(--text-scale)); }
-.sheet .rv-row .device-box { flex: none; width: 56px; height: 56px; border-radius: 12px; }
-.sheet .rv-hint { text-align: start; font-size: calc(13px * var(--text-scale)); }
+.rv-sheet { --ti-sep: color-mix(in srgb, var(--text) 6%, var(--bg)); display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; background: var(--ti-sep); }
+:root[data-theme="dark"] .rv-sheet { --ti-sep: var(--bg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rv-sheet { --ti-sep: var(--bg); } }
+.rv-sheet > .grab { flex: none; }
+.rv-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rv-scroll .ti-card { margin-top: 4px; }
+.rv-row { border-radius: 0; padding-inline: 14px; }
+.rv-row .form { gap: 2px; }
+.rv-row .form input { min-height: 40px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); }
+.rv-row .form .error { margin: 0; font-size: calc(12px * var(--text-scale)); }
+.rv-row .device-box { position: relative; width: 56px; height: 56px; border-radius: 12px; }
+.rv-row .device-box img { padding: 6px; box-sizing: border-box; }
+.rv-mark { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 12px; background: rgb(0 0 0 / 0.4); color: #fff; }
+.rv-mark.done { inset: auto -4px -4px auto; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); }
+.rv-mark .spinner, .rv-foot .spinner { position: static; margin: 0; width: 20px; height: 20px; border-color: rgb(255 255 255 / 0.35); border-top-color: #fff; }
+.rv-foot { flex: none; padding: 8px 12px calc(14px + env(safe-area-inset-bottom)); }
+.rv-foot > button { display: grid; place-items: center; width: 100%; height: 48px; border-radius: 999px; }
+@media (min-width: 701px) {
+  .st-dev-backdrop:has(> .rv-sheet) { align-items: center; }
+  .rv-sheet > .grab { display: none; }
+  .rv-sheet { padding-top: 16px; border-radius: 18px; animation: pop 0.16s var(--ease-out); }
+  .st-dev-backdrop.closing > .rv-sheet { animation: pop-out 0.15s ease-in forwards; }
+}
 
 /* emoji & stickers manager: a card per pack, its first images underneath, a grip to reorder */
 .pk-list { display: contents; }
