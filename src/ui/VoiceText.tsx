@@ -451,6 +451,9 @@ function TextBody({ id, e, ev, term }: { id: string; e: Entry; ev: MatrixEvent; 
   );
 }
 
+/** The text's place coming in, told to the timeline, which keeps the newest message above the composer as it grows. */
+const textCame = (n: HTMLElement | null) => { n?.dispatchEvent(new Event("voicetext", { bubbles: true })); };
+
 /** A voice message in its bubble: the player with the button at its end, and the text under it once asked for (or
  *  saved from before, or worked out by itself). term: the chat search's, marked in the text; found: the search is on
  *  this message, so the text opens where the term is said and the message plays from there. */
@@ -485,7 +488,7 @@ export function VoiceMessage({ ev, term = "", found = false }: { ev: MatrixEvent
     <>
       <AudioPlayer track={trackFor(ev)} end={button || undefined} />
       {e && (e.open || e.text != null) && ( // worked out: kept in place while hidden, so showing and hiding it slide
-        <div className={"voice-reveal" + (e.open ? " open" : "")} aria-hidden={!e.open} inert={!e.open}>
+        <div ref={textCame} className={"voice-reveal" + (e.open ? " open" : "")} aria-hidden={!e.open} inert={!e.open}>
           <div>
             {e.text || e.partial ? <TextBody id={id} e={e} ev={ev} term={term.trim()} /> : !e.busy && (
               <div className="voice-note" dir={rtl ? "rtl" : "ltr"}><Icon name="info" size={15} /><span>{t("voiceText.none")}</span></div>
