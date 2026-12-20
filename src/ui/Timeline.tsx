@@ -363,6 +363,31 @@ export function Timeline({ room, thread, actions, jumpRef, peek }: Props) {
     }, 420);
   }, []);
 
+  // A thread's first page is the SDK's own, asked for once: it empties the thread, asks, and keeps a failed request for
+  // good. The thread then showed its root alone, with no token to page from. So: no replies once the SDK is done, ask here.
+  const noReplies = !!thread && !live.getEvents().some((e) => e.isRelation("m.thread") && !e.status);
+  const firstAsked = useRef<EventTimeline | null>(null); // answered for: a thread that really has none isn't asked again
+  useEffect(() => {
+    if (!thread || !noReplies || paging.current || firstAsked.current === thread.liveTimeline) return;
+    paging.current = true;
+    setLoadingOlder(true);
+    const has = () => thread.liveTimeline.getEvents().some((e) => e.isRelation("m.thread") && !e.status);
+    (async () => {
+      // the SDK's first fetch, if under way (private, no other way to wait on it): ours beside it would double the events
+      const sdk = thread as unknown as { processRootEventPromise?: Promise<unknown>; initalEventFetchProm?: Promise<unknown> };
+      await sdk.processRootEventPromise?.catch(() => {});
+      await sdk.initalEventFetchProm?.catch(() => {});
+      if (!has()) await pageUntil(async () => {
+        const tl = thread.liveTimeline;
+        const ok = await client.paginateEventTimeline(tl, { backwards: true, limit: 40 }).then(() => true, (e) => { console.warn(e); return false; });
+        return has() ? "shown" : !ok ? "failed" : tl.getPaginationToken(EventTimeline.BACKWARDS) ? "hidden" : "start";
+      }, () => alive.current);
+      firstAsked.current = thread.liveTimeline;
+      paging.current = false;
+      if (alive.current) setLoadingOlder(false);
+    })();
+  }, [thread, noReplies, live, loadingOlder]);
+
   // in a window: page newer history in below as the reader nears its end, until it links up with the live timeline.
   // Rows added below the screen don't move it, so no settling is needed; held until decrypted like older pages.
   const pagingNew = useRef(false);
