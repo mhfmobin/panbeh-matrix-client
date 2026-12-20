@@ -1209,10 +1209,12 @@ async function isAnimated(file: File) {
 export async function prepEmote(file: File, use: Usage): Promise<{ data: Blob; w: number; h: number; name: string }> {
   const bmp = await createImageBitmap(file).catch(() => { throw new Error(t("packs.badImage")); });
   let w = bmp.width, h = bmp.height, data: Blob = file;
-  const box = padToRatio(w, h);
+  const box = padToRatio(w, h, use === "emoticon" ? 1 : 2); // emoji sit in a line of text: square
   if (await isAnimated(file)) {
     bmp.close();
-    if (box.w !== w || box.h !== h) throw new Error(t("packs.notSquare"));
+    // can't be padded without losing the animation, so an emoji may be a little off square
+    const fit = padToRatio(w, h, use === "emoticon" ? 1.1 : 2);
+    if (fit.w !== w || fit.h !== h) throw new Error(t("packs.notSquare"));
     if (file.size > ANIM_CAP[use]) throw new Error(t(use === "sticker" ? "packs.stickerAnimCap" : "packs.emojiAnimCap", { count: ANIM_CAP[use] >> 20 }));
   } else {
     const k = Math.min(1, LONGEST[use] / Math.max(box.w, box.h));

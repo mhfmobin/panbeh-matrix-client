@@ -513,6 +513,8 @@ test("image packs: usage falls back image → pack → both; shortcodes from fil
   assert.deepEqual(padToRatio(300, 100), { w: 300, h: 150 });
   assert.deepEqual(padToRatio(100, 250), { w: 125, h: 250 });
   assert.deepEqual(padToRatio(200, 100), { w: 200, h: 100 });
+  assert.deepEqual(padToRatio(300, 100, 1), { w: 300, h: 300 });
+  assert.deepEqual(padToRatio(100, 250, 1), { w: 250, h: 250 });
   assert.equal(freeCode("cat", { cat: 1, cat_2: 1 }), "cat_3");
   assert.equal(freeCode("constructor", {}), "constructor");
 });

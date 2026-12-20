@@ -539,7 +539,7 @@ export function cleanCode(s: string, sep = "") {
 export const codeFrom = (name: string) => cleanCode(name.replace(/\.[^.]*$/, ""), "_").replace(/^_+|_+$/g, "") || "emoji";
 /** How many images a pack may hold (Telegram's numbers). */
 export const PACK_CAP: Record<Usage, number> = { emoticon: 200, sticker: 120 };
-/** Emoji and stickers may be at most 2:1 either way: the size after padding the short side to fit. */
+/** Stickers may be at most 2:1 either way, emoji 1:1: the size after padding the short side to fit. */
 export function padToRatio(w: number, h: number, max = 2) {
   return w > h * max ? { w, h: Math.ceil(w / max) } : h > w * max ? { w: Math.ceil(h / max), h } : { w, h };
 }
