@@ -33,6 +33,7 @@ type Common = {
   reconnecting?: boolean; // network dropped; LiveKit / ICE is trying to get it back
   notice?: string; // "X joined" for a few seconds (groups)
   peerLost?: boolean; // 1:1: the other side's connection dropped, and we're waiting for them
+  rejoining?: { mic: boolean; cam: boolean }; // our connection is gone for good and we're making a new one: what to send again
 };
 export type Active = Common & ({ kind: "rtc"; session: MatrixRTCSession; lk: LkRoom } | { kind: "legacy"; mc: MatrixCall });
 /** ev: the m.rtc.notification or m.call.invite. mc: the SDK's legacy call (not in Android's headless page, which leaves VoIP off). */
@@ -164,19 +165,10 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   const sfu = theirs && isLivekitTransportConfig(theirs) ? theirs : mine;
   if (!sfu) { media.forEach((t) => t.stop()); throw new Error(t("call.noSupport")); }
   const e2ee = isEncrypted(room);
-  const keys = newKeys();
   const p = loadPrefs();
-  const lk = new LK.Room({
-    adaptiveStream: true, dynacast: true,
-    publishDefaults: {
-      audioPreset: { maxBitrate: AUDIO_BPS[p.audioQuality] }, dtx: false,
-      videoEncoding: camPreset().encoding,
-      screenShareEncoding: screenPreset().encoding, screenShareSimulcastLayers: [],
-    },
-    audioCaptureDefaults: audioCapture(d), videoCaptureDefaults: { ...cam(), deviceId: d.videoinput }, audioOutput: { deviceId: d.audiooutput },
-    e2ee: e2ee ? { keyProvider: keys, worker: new Worker(new URL("livekit-client/e2ee-worker", import.meta.url), { type: "module" }) } : undefined,
-  });
-  set({ active: { kind: "rtc", room, session, lk, video, min: false, speaker: video, facing: "user" } });
+  // lk and its keys are replaced if the connection is lost and we join again; wants: what we were sending
+  let lk!: LkRoom, keys: ReturnType<typeof newKeys>, worker: Worker | undefined, over = false;
+  let wants = { mic: true, cam: video };
 
   const onKey = (key: Uint8Array, index: number, _m: unknown, identity: string) => void keys.set(key, index, identity);
   // 1:1: the call is over once the other side has left; a dropped connection gets PEER_WAIT_MS to come back
@@ -199,61 +191,144 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
       patch({ peerLost: false });
     }
   };
+  // low-data mode: tracks that show up later get it too; "auto" follows our own connection (on after 5s poor, off after 15s fine)
+  let lowTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** A new LiveKit room with everything wired to it; it becomes the call's. */
+  const newRoom = () => {
+    keys = newKeys();
+    worker?.terminate();
+    worker = e2ee ? new Worker(new URL("livekit-client/e2ee-worker", import.meta.url), { type: "module" }) : undefined;
+    const r = lk = new LK.Room({
+      adaptiveStream: true, dynacast: true,
+      publishDefaults: {
+        audioPreset: { maxBitrate: AUDIO_BPS[p.audioQuality] }, dtx: false,
+        videoEncoding: camPreset().encoding,
+        screenShareEncoding: screenPreset().encoding, screenShareSimulcastLayers: [],
+      },
+      audioCaptureDefaults: audioCapture(), videoCaptureDefaults: { ...cam(), deviceId: loadDevices().videoinput }, audioOutput: { deviceId: loadDevices().audiooutput },
+      e2ee: worker ? { keyProvider: keys, worker } : undefined,
+    });
+    const onTrack = (t: RemoteTrack) => { // plays even with the call screen minimized
+      if (t.kind === LK.Track.Kind.Audio) document.body.append(Object.assign(t.attach(), { className: "call-audio" }));
+    };
+    const offTrack = (t: RemoteTrack) => t.detach().forEach((el) => el.remove());
+    const onPeople = () => {
+      if (!snap.active?.since && r.remoteParticipants.size) patch({ since: Date.now() });
+      else bump();
+      onMembers();
+    };
+    const said = (key: "call.joined" | "call.left") => (p: Participant) => { if (!isDirect(room)) notice(t(key, { name: nameOf(room, userOf(session, p.identity)) })); };
+    const sending = () => { if (r.state === LK.ConnectionState.Connected) wants = { mic: r.localParticipant.isMicrophoneEnabled, cam: r.localParticipant.isCameraEnabled }; };
+    r.on(LK.RoomEvent.TrackSubscribed, onTrack).on(LK.RoomEvent.TrackUnsubscribed, offTrack)
+      .on(LK.RoomEvent.ParticipantConnected, onPeople).on(LK.RoomEvent.ParticipantDisconnected, bump)
+      .on(LK.RoomEvent.ParticipantDisconnected, (_p, reason) => onMembers(undefined, undefined, reason === undefined ? undefined : LK.DisconnectReason[reason]))
+      .on(LK.RoomEvent.ParticipantConnected, said("call.joined")).on(LK.RoomEvent.ParticipantDisconnected, said("call.left"))
+      .on(LK.RoomEvent.Reconnecting, () => patch({ reconnecting: true })).on(LK.RoomEvent.SignalReconnecting, () => patch({ reconnecting: true }))
+      .on(LK.RoomEvent.Reconnected, () => { patch({ reconnecting: false }); onPeople(); }).on(LK.RoomEvent.ConnectionQualityChanged, bump)
+      .on(LK.RoomEvent.TrackMuted, bump).on(LK.RoomEvent.TrackUnmuted, bump).on(LK.RoomEvent.ActiveSpeakersChanged, bump)
+      .on(LK.RoomEvent.TrackMuted, sending).on(LK.RoomEvent.TrackUnmuted, sending).on(LK.RoomEvent.LocalTrackPublished, sending)
+      .on(LK.RoomEvent.LocalTrackPublished, bump).on(LK.RoomEvent.LocalTrackUnpublished, bump)
+      .on(LK.RoomEvent.ConnectionStateChanged, bump)
+      .on(LK.RoomEvent.Disconnected, (reason) => {
+        if (snap.active?.kind !== "rtc" || snap.active.lk !== r) return;
+        if (!canRejoin(reason === undefined ? undefined : LK.DisconnectReason[reason])) return void hangup("ended");
+        if (joined) void rejoin();
+      })
+      .on(LK.RoomEvent.AudioPlaybackStatusChanged, () => { if (!r.canPlaybackAudio) void r.startAudio(); });
+    const onQuality = (q: ConnectionQuality, who: Participant) => {
+      if (!who.isLocal || loadPrefs().lowData !== "auto" || snap.active?.lowDataOff) return;
+      const poor = q === LK.ConnectionQuality.Poor || q === LK.ConnectionQuality.Lost;
+      clearTimeout(lowTimer);
+      if (poor !== !!snap.active?.lowData) lowTimer = setTimeout(() => void setLowData(poor), poor ? 5000 : 15000);
+    };
+    const reapply = () => { if (snap.active?.lowData) void setLowData(true); };
+    r.on(LK.RoomEvent.ConnectionQualityChanged, onQuality).on(LK.RoomEvent.TrackSubscribed, reapply).on(LK.RoomEvent.LocalTrackPublished, reapply);
+    const a = snap.active;
+    if (a?.kind === "rtc") set({ active: { ...a, lk: r } });
+    else set({ active: { kind: "rtc", room, session, lk: r, video, min: false, speaker: video, facing: "user" } });
+    return r;
+  };
+  /** Connects the current room; false = we hung up meanwhile. */
+  const connect = async (r: LkRoom, url: string, jwt: string) => {
+    await r.connect(url, jwt);
+    if (e2ee) await r.setE2EEEnabled(true);
+    return !over && lk === r;
+  };
+  let joined = false;
+
+  /** LiveKit gave up on the connection: a new one, for half a minute. We stay in the Matrix call meanwhile. */
+  const rejoin = async () => {
+    joined = false;
+    patch({ reconnecting: true, rejoining: wants });
+    document.querySelectorAll("audio.call-audio").forEach((el) => el.remove());
+    const until = Date.now() + PEER_WAIT_MS;
+    for (let wait = 1000; !over && Date.now() < until; wait = Math.min(wait * 2, 8000)) {
+      await new Promise<void>((done) => {
+        const go = () => { clearTimeout(timer); removeEventListener("online", go); done(); };
+        const timer = setTimeout(go, Math.min(wait, Math.max(0, until - Date.now())));
+        addEventListener("online", go);
+      });
+      if (over) return;
+      let r: LkRoom | undefined;
+      try {
+        const { url, jwt } = await sfuToken(sfu, room.roomId);
+        if (over) return;
+        // the server drops us from the call while we're away, and the SDK may have given up putting us back: without a
+        // membership nobody sends us their media keys. So join afresh.
+        await session.leaveRoomSession(5000);
+        if (over) return;
+        joinMatrix(false);
+        r = newRoom();
+        session.reemitEncryptionKeys();
+        if (!await connect(r, url, jwt)) return;
+        const send = snap.active?.rejoining ?? wants;
+        if (send.mic) await r.localParticipant.setMicrophoneEnabled(true);
+        if (send.cam) await r.localParticipant.setCameraEnabled(true, { ...cam(), facingMode: snap.active!.facing, deviceId: loadDevices().videoinput });
+        if (over) return void r.disconnect();
+        joined = true;
+        patch({ reconnecting: false, rejoining: undefined });
+        onMembers();
+        scanHands();
+        return;
+      } catch (e) {
+        console.warn("rejoin failed", e);
+        r?.removeAllListeners();
+        void r?.disconnect();
+      }
+    }
+    if (!over) void hangup("lost");
+  };
+
+  const joinMatrix = (notify: boolean) => {
+    const [userId, deviceId] = [client.getSafeUserId(), client.getDeviceId()!];
+    session.joinRTCSession({ userId, deviceId, memberId: `${userId}:${deviceId}` }, [{ ...(mine ?? sfu), livekit_alias: room.roomId }], undefined, {
+      notificationType: notify ? (isDirect(room) ? "ring" : "notification") : undefined, // the SDK only sends it if we're the first one in
+      callIntent: video ? "video" : "audio",
+      manageMediaKeys: e2ee,
+    });
+  };
+
   session.on(MatrixRTCSessionEvent.EncryptionKeyChanged, onKey);
   session.on(MatrixRTCSessionEvent.MembershipsChanged, onMembers);
   session.on(MatrixRTCSessionEvent.MembershipsChanged, scanHands);
-  const onTrack = (t: RemoteTrack) => { // plays even with the call screen minimized
-    if (t.kind === LK.Track.Kind.Audio) document.body.append(Object.assign(t.attach(), { className: "call-audio" }));
-  };
-  const offTrack = (t: RemoteTrack) => t.detach().forEach((el) => el.remove());
-  const onPeople = () => {
-    if (!snap.active?.since && lk.remoteParticipants.size) patch({ since: Date.now() });
-    else bump();
-    onMembers();
-  };
-  const said = (key: "call.joined" | "call.left") => (p: Participant) => { if (!isDirect(room)) notice(t(key, { name: nameOf(room, userOf(session, p.identity)) })); };
-  lk.on(LK.RoomEvent.TrackSubscribed, onTrack).on(LK.RoomEvent.TrackUnsubscribed, offTrack)
-    .on(LK.RoomEvent.ParticipantConnected, onPeople).on(LK.RoomEvent.ParticipantDisconnected, bump)
-    .on(LK.RoomEvent.ParticipantDisconnected, (_p, r) => onMembers(undefined, undefined, r === undefined ? undefined : LK.DisconnectReason[r]))
-    .on(LK.RoomEvent.ParticipantConnected, said("call.joined")).on(LK.RoomEvent.ParticipantDisconnected, said("call.left"))
-    .on(LK.RoomEvent.Reconnecting, () => patch({ reconnecting: true })).on(LK.RoomEvent.SignalReconnecting, () => patch({ reconnecting: true }))
-    .on(LK.RoomEvent.Reconnected, () => patch({ reconnecting: false })).on(LK.RoomEvent.ConnectionQualityChanged, bump)
-    .on(LK.RoomEvent.TrackMuted, bump).on(LK.RoomEvent.TrackUnmuted, bump).on(LK.RoomEvent.ActiveSpeakersChanged, bump)
-    .on(LK.RoomEvent.LocalTrackPublished, bump).on(LK.RoomEvent.LocalTrackUnpublished, bump)
-    .on(LK.RoomEvent.ConnectionStateChanged, bump).on(LK.RoomEvent.Disconnected, (r) => void hangup(canRejoin(r === undefined ? undefined : LK.DisconnectReason[r]) ? "lost" : "ended"))
-    .on(LK.RoomEvent.AudioPlaybackStatusChanged, () => { if (!lk.canPlaybackAudio) void lk.startAudio(); });
-  // low-data mode: tracks that show up later get it too; "auto" follows our own connection (on after 5s poor, off after 15s fine)
-  let lowTimer: ReturnType<typeof setTimeout> | undefined;
-  const onQuality = (q: ConnectionQuality, p: Participant) => {
-    if (!p.isLocal || loadPrefs().lowData !== "auto" || snap.active?.lowDataOff) return;
-    const poor = q === LK.ConnectionQuality.Poor || q === LK.ConnectionQuality.Lost;
-    clearTimeout(lowTimer);
-    if (poor !== !!snap.active?.lowData) lowTimer = setTimeout(() => void setLowData(poor), poor ? 5000 : 15000);
-  };
-  const reapply = () => { if (snap.active?.lowData) void setLowData(true); };
-  lk.on(LK.RoomEvent.ConnectionQualityChanged, onQuality).on(LK.RoomEvent.TrackSubscribed, reapply).on(LK.RoomEvent.LocalTrackPublished, reapply);
+  newRoom();
   // 1:1 nobody picks up: give up when our ring would have expired anyway
   const noAnswer = ring && isDirect(room) ? setTimeout(() => { if (!snap.active?.since) void hangup("noAnswer"); }, 90_000) : undefined;
   cleanup = [
     () => { session.off(MatrixRTCSessionEvent.EncryptionKeyChanged, onKey); session.off(MatrixRTCSessionEvent.MembershipsChanged, onMembers); session.off(MatrixRTCSessionEvent.MembershipsChanged, scanHands); },
-    () => { clearTimeout(noAnswer); clearTimeout(lowTimer); clearTimeout(peerTimer); },
+    () => { over = true; clearTimeout(noAnswer); clearTimeout(lowTimer); clearTimeout(peerTimer); worker?.terminate(); },
     leaveOnUnload(),
   ];
 
   try {
     const { url, jwt } = await sfuToken(sfu, room.roomId);
-    const now = snap.active;
-    if (now?.kind !== "rtc" || now.lk !== lk) return media.forEach((t) => t.stop()); // hung up meanwhile
-    const [userId, deviceId] = [client.getSafeUserId(), client.getDeviceId()!];
-    session.joinRTCSession({ userId, deviceId, memberId: `${userId}:${deviceId}` }, [{ ...(mine ?? sfu), livekit_alias: room.roomId }], undefined, {
-      notificationType: ring ? (isDirect(room) ? "ring" : "notification") : undefined, // the SDK only sends it if we're the first one in
-      callIntent: video ? "video" : "audio",
-      manageMediaKeys: e2ee,
-    });
+    if (over) return media.forEach((t) => t.stop()); // hung up meanwhile
+    joinMatrix(ring);
     session.reemitEncryptionKeys();
-    await lk.connect(url, jwt);
-    if (e2ee) await lk.setE2EEEnabled(true);
-    onPeople();
+    if (!await connect(lk, url, jwt)) return media.forEach((t) => t.stop());
+    joined = true;
+    if (!snap.active?.since && lk.remoteParticipants.size) patch({ since: Date.now() });
     scanHands();
     for (const t of media) await lk.localParticipant.publishTrack(t);
     if (p.lowData === "on") await setLowData(true);
@@ -314,6 +389,7 @@ function notice(text: string) {
 /** What we're sending, for the control buttons. */
 export function myMedia(a: Active) {
   if (a.kind === "legacy") return { mic: !a.mc.isMicrophoneMuted(), cam: !a.mc.isLocalVideoMuted() && a.mc.hasLocalUserMediaVideoTrack, screen: a.mc.isScreensharing() };
+  if (a.rejoining) return { ...a.rejoining, screen: false };
   const p = a.lk.localParticipant;
   return { mic: p.isMicrophoneEnabled, cam: p.isCameraEnabled, screen: p.isScreenShareEnabled };
 }
@@ -321,12 +397,14 @@ export function myMedia(a: Active) {
 export async function toggleMic() {
   const a = snap.active;
   if (a?.kind === "legacy") await a.mc.setMicrophoneMuted(!a.mc.isMicrophoneMuted());
+  else if (a?.rejoining) patch({ rejoining: { ...a.rejoining, mic: !a.rejoining.mic } });
   else if (a) await a.lk.localParticipant.setMicrophoneEnabled(!a.lk.localParticipant.isMicrophoneEnabled);
   bump();
 }
 export async function toggleCam() {
   const a = snap.active;
   if (a?.kind === "legacy") await a.mc.setLocalVideoMuted(myMedia(a).cam); // unmuting a voice call upgrades it to video
+  else if (a?.rejoining) patch({ rejoining: { ...a.rejoining, cam: !a.rejoining.cam } });
   else if (a) await a.lk.localParticipant.setCameraEnabled(!a.lk.localParticipant.isCameraEnabled, { ...cam(), facingMode: a.facing, deviceId: loadDevices().videoinput });
   if (a && isNative) nativeCallActive(true, myMedia(a).cam); // camera in the background service, proximity sensor off for video
   bump();
