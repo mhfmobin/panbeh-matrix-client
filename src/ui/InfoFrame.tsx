@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n.ts";
 import { Icon, type IconName } from "../icons.tsx";
@@ -106,13 +106,14 @@ export const Item = ({ icon, label, danger, check, onClick }: { icon?: IconName;
 
 
 /** The sheet follows a finger dragging it down, unless what's under the finger can still scroll up; let go far or fast and it closes. */
-function swipeDownClose(sheet: HTMLElement, close: () => void) {
+function swipeDownClose(sheet: HTMLElement, close: () => boolean) {
   let from: { x: number; y: number; at: number } | null = null, dy = 0;
   const start = (e: TouchEvent) => {
     let el = e.target as HTMLElement;
     while (el !== sheet && el.scrollTop <= 0) el = el.parentElement!;
     const atBottom = sheet.getBoundingClientRect().bottom >= innerHeight - 1; // not the centred card of a wide screen
-    from = e.touches.length === 1 && el === sheet && sheet.scrollTop <= 0 && atBottom ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp } : null;
+    from = e.touches.length === 1 && el === sheet && !(e.target as Element).closest(".pe-grip") && // a poll row's grip: its drag is its own
+       sheet.scrollTop <= 0 && atBottom ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp } : null;
     dy = 0;
   };
   const move = (e: TouchEvent) => {
@@ -128,7 +129,7 @@ function swipeDownClose(sheet: HTMLElement, close: () => void) {
     if (!from || !dy) return;
     const shut = e.type === "touchend" && (dy > sheet.offsetHeight / 4 || (dy > 30 && dy / (e.timeStamp - from.at) > 0.4));
     from = null;
-    if (shut) return close(); // the closing animation starts where the finger left it
+    if (shut && close()) return; // the closing animation starts where the finger left it
     sheet.style.transition = "transform 0.2s var(--ease-out)";
     sheet.style.transform = "";
   };
@@ -146,8 +147,18 @@ function swipeDownClose(sheet: HTMLElement, close: () => void) {
 
 /** A bottom sheet with a grab bar and an optional title, portalled to body (the 420px side panel doesn't clip it). Esc, the backdrop
  *  and a swipe down close it. */
-export function BottomSheet({ label, title, className = "", onClose, children }: { label: string; title?: ReactNode; className?: string; onClose: () => void; children: ReactNode }) {
-  const [closing, close] = useDismiss(onClose, 180);
+/** `guard`: asked before a swipe, Esc or outside tap closes the sheet; null = nothing to lose, close at once. */
+export function BottomSheet({ label, title, className = "", onClose, guard, children }: { label: string; title?: ReactNode; className?: string; onClose: () => void; guard?: () => Promise<boolean> | null; children: ReactNode }) {
+  const [closing, dismiss] = useDismiss(onClose, 180);
+  const guardRef = useRef(guard);
+  guardRef.current = guard;
+  /** false: the sheet stays for now (it is asking first) */
+  const close = useCallback(() => {
+    const ask = guardRef.current?.();
+    if (!ask) { dismiss(); return true; }
+    void ask.then((ok) => { if (ok) dismiss(); });
+    return false;
+  }, [dismiss]);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
