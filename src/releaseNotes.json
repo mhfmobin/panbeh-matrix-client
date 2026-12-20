@@ -33,7 +33,8 @@
       "گفتگوها از همان لحظهٔ باز شدن برنامه پر باز می‌شوند، حتی بدون اینترنت: آخرین پیام‌های گفتگوهای اخیر رمزنگاری‌شده روی دستگاه می‌مانند (در تنظیمات، بخش حریم خصوصی، خاموش می‌شود)",
       "صفحهٔ پیوند و کد QR ظاهری تازه گرفت، و حالا می‌توانید کد QR یک فرد یا گفتگو را با دوربین اسکن کنید و همان‌جا پیام بدهید یا بپیوندید",
       "«دیده‌شده توسط» و «واکنش‌ها» یک برگه شدند: از پایین صفحه باز می‌شود و زبانه‌هایش کسانی که پیام شما را دیده‌اند، همهٔ واکنش‌ها و هر اموجی را جدا نشان می‌دهند؛ برای بستن، برگه را به پایین بکشید",
-      "فهرست تماس‌ها به دلایل ایمنی و امنیتی حذف شد؛ تماس‌ها همچنان در هر گفتگو دیده می‌شوند"
+      "فهرست تماس‌ها به دلایل ایمنی و امنیتی حذف شد؛ تماس‌ها همچنان در هر گفتگو دیده می‌شوند",
+      "صفحهٔ دعوت ظاهری تازه گرفت: می‌بینید چه کسی دعوتتان کرده، توضیح گروه و پیام دعوت چیست، و می‌توانید دعوت را رد کنید و فرستنده را مسدود کنید"
     ],
     "en": [
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
@@ -68,7 +69,8 @@
       "Chats open already filled from the moment the app starts, even offline: the latest messages of your recent chats are kept encrypted on the device (can be turned off in Settings, Privacy)",
       "The link and QR code page has a new look, and you can now scan a person's or chat's QR code with the camera to message them or join",
       "\"Seen by\" and \"Reactions\" are now one sheet that opens from the bottom, with tabs for who has seen your message, all reactions, and each emoji; swipe it down to close",
-      "The calls list was removed, for safety and security; calls still show in each chat"
+      "The calls list was removed, for safety and security; calls still show in each chat",
+      "A new invite screen: see who invited you, the group's description and their message, and decline and block the sender"
     ]
   },
   "0.12.2": {

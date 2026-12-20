@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from "react-dom";
 import { reducedMotion } from "./useDismiss.ts";
 import { ClientEvent, KnownMembership, RoomEvent, SyncState, ThreadEvent, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
-import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, type Scheduled } from "../matrix.ts";
+import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, setBlocked, type Scheduled } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
@@ -24,6 +24,7 @@ import { loadThreads, unreadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
 import { WhoSheet } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
+import { Row } from "./InfoFrame.tsx";
 import { ForwardSheet } from "./Forward.tsx";
 import { pendingJump, SearchCtx, SearchList, useChatSearch, type SearchMark } from "./Search.tsx";
 import { MediaViewer, pageAround, timelineMedia } from "./Media.tsx";
@@ -235,7 +236,6 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   const typing = useTyping(room).map((m) => bdi(m.name.split(" ")[0]));
   const subtitle = typing.length
     ? (typing.length > 2 ? t("typing.more", { a: typing[0], b: typing[1], count: typing.length - 2 }) : typing.length === 2 ? t("typing.two", { a: typing[0], b: typing[1] }) : t("typing.single", { a: typing[0] }))
-    : room.getMyMembership() === KnownMembership.Invite ? t("room.invite") // invites carry no member counts
     : seen.text ?? t("room.members", { count: room.getJoinedMemberCount() });
   const panelBack = () => { // a thread opened from the list goes back to it; everything else closes the panel
     if (threadId && fromList.current) setThreadId(null);
@@ -334,14 +334,14 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
         ) : (
         <header className="room-head">
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
-          <button className="room-head-info" onClick={lp.click(() => setInfo(true))} {...lp.handlers} aria-label={t("room.info")}>
+          {room.getMyMembership() !== KnownMembership.Invite && <button className="room-head-info" onClick={lp.click(() => setInfo(true))} {...lp.handlers} aria-label={t("room.info")}>
             <RoomAvatar room={room} size={40} />
             <div className="room-head-text">
               <HeadName name={room.name} />
               {status ? <span className="typing"><SyncLabel status={status} /></span>
                 : <span className={typing.length || seen.online ? "typing" : ""}>{subtitle}{typing.length > 0 && <Dots />}</span>}
             </div>
-          </button>
+          </button>}
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
             <ThreadsButton room={room} onOpen={() => { fromList.current = false; setThreadId(null); setThreadList(true); }} />
             {isDirect(room) && <CallButton room={room} />}
@@ -370,7 +370,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
         </>}
         </div>
         {room.getMyMembership() === KnownMembership.Invite ? (
-          <Invite room={room} />
+          <Invite room={room} onProfile={setProfile} />
         ) : (
           <DropZone onFiles={(f) => (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f])}>
             <SearchCtx.Provider value={mark}>
@@ -452,17 +452,49 @@ function ThreadView({ room, threadId, jumpRef: jumper, view, info, reactions, pr
   );
 }
 
-function Invite({ room }: { room: SdkRoom }) {
+function Invite({ room, onProfile }: { room: SdkRoom; onProfile: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   const act = (fn: () => Promise<unknown>) => { setBusy(true); fn().catch((e) => alertDialog(errText(e))).finally(() => setBusy(false)); };
+  // our own invite event: who sent it and their note (getDMInviter only knows direct invites)
+  const mine = room.getMember(me())?.events.member;
+  const from = mine?.getSender(), reason = mine?.getContent().reason as string | undefined;
+  const dm = !!room.getDMInviter();
+  const inviter = from ? room.getMember(from) : null;
+  // some servers send the invite without the sender's profile: ask for it
+  const [profile, setProfile] = useState<{ displayname?: string; avatar_url?: string }>();
+  useEffect(() => { if (from) client.getProfileInfo(from).then(setProfile, () => {}); }, [from]);
+  const name = profile?.displayname || inviter?.name || from || "";
+  const photo = profile?.avatar_url || inviter?.getMxcAvatarUrl();
+  const title = dm && from ? name : room.name;
+  const topic = !dm && room.currentState.getStateEvents("m.room.topic", "")?.getContent().topic;
+  const block = async () => {
+    if (!(await confirmDialog(t("profile.blockQ", { name: bdi(name) }), { danger: true }))) return;
+    act(async () => { await setBlocked(from!, true); await client.leave(room.roomId); });
+  };
+  const face = (size: number) => <Avatar mxc={photo} name={name} id={from!} size={size} />;
   return (
     <div className="invite">
-      <RoomAvatar room={room} size={88} />
-      <h2>{room.name}</h2>
-      <p>{room.getDMInviter() ? t("invite.by", { name: bdi(room.getDMInviter()!) }) : t("invite.you")}</p>
-      <div className="invite-actions">
-        <button disabled={busy} onClick={() => act(() => client.leave(room.roomId))}>{t("invite.decline")}</button>
-        <button className="primary" disabled={busy} onClick={() => act(() => join(room))}>{t("invite.join")}</button>
+      <div className="invite-scroll">
+        <div className="ti-hero">
+          {dm && from ? face(110) : <RoomAvatar room={room} size={110} />}
+          <h1><bdi>{title}</bdi></h1>
+          {dm && from !== title && <span className="sub invite-id">{from}</span>}
+          {topic && <p dir="auto">{topic}</p>}
+        </div>
+        {((!dm && from) || isEncrypted(room) || reason) && <div className="ti-card">
+          {!dm && from && <button className="ti-row" onClick={() => onProfile(from)}>
+            {face(42)}<span><b dir="auto">{name}</b><small>{t("invite.inviter")}{name !== from && <> · <bdi dir="ltr">{from}</bdi></>}</small></span>
+          </button>}
+          {isEncrypted(room) && <Row icon="lock" title={t("invite.encrypted")} sub={t("invite.encryptedSub")} />}
+          {reason && <Row icon="info" title={<span dir="auto">{reason}</span>} sub={t("invite.message")} />}
+        </div>}
+      </div>
+      <div className="invite-foot">
+        <div className="invite-actions">
+          <button disabled={busy} onClick={() => act(() => client.leave(room.roomId))}>{t("invite.decline")}</button>
+          <button className="primary" disabled={busy} onClick={() => act(() => join(room))}>{t(dm ? "invite.accept" : "invite.join")}</button>
+        </div>
+        {from && <button className="invite-block" disabled={busy} onClick={() => void block()}>{t("invite.block")}</button>}
       </div>
     </div>
   );
