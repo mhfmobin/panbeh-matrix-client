@@ -9,7 +9,8 @@ import { client } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
 import { dropEmptyRow, moveItem, num, POLL_MAX, pollMaxPicks, pollRows, tallyPoll } from "../logic.ts";
 import { Icon, type IconName } from "../icons.tsx";
-import { errText, me, parsePoll, Sheet } from "./common.tsx";
+import { errText, me, parsePoll } from "./common.tsx";
+import { BottomSheet } from "./InfoFrame.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 
 // ponytail: Matrix has no anonymous polls; votes stay signed events, so this only asks clients (ours) not to show names
@@ -29,7 +30,7 @@ const responsesOf = (poll: Poll) => {
 
 /** New poll, or (edit) a replacement for one nobody has voted on yet. Sent with the unstable types, which every client reads.
  *  `head` places the ready «Create» button, so the sheet and the edit page each put it in their own header. */
-export function PollEditor({ room, threadId, edit, onDone, head, autoFocus }: { room: Room; threadId: string | null; edit?: MatrixEvent; onDone: () => void; head: (create: ReactNode) => ReactNode; autoFocus?: boolean }) {
+export function PollEditor({ room, threadId, edit, onDone, head, autoFocus, dirty }: { room: Room; threadId: string | null; edit?: MatrixEvent; onDone: () => void; head: (create: ReactNode) => ReactNode; autoFocus?: boolean; dirty?: { current: boolean } }) {
   const old = edit ? parsePoll(edit) : null;
   const [question, setQuestion] = useState(old?.question.text ?? "");
   const nextId = useRef(0);
@@ -50,6 +51,9 @@ export function PollEditor({ room, threadId, edit, onDone, head, autoFocus }: { 
   useEffect(() => { if (focusAt.current !== null) inputs.current[focusAt.current]?.focus(); focusAt.current = null; }, [items]);
   const opts = rows.map((a) => a.trim()).filter(Boolean);
   const picks = pollMaxPicks(opts.length, picked);
+  const now = JSON.stringify([question.trim(), opts, multi ? picks : 1, hidden]);
+  const initial = useRef(now);
+  if (dirty) dirty.current = now !== initial.current;
 
   async function submit() {
     setBusy(true);
@@ -128,10 +132,13 @@ export function PollEditor({ room, threadId, edit, onDone, head, autoFocus }: { 
 }
 
 export function PollEditPage({ room, edit, onClose }: { room: Room; edit: MatrixEvent; onClose: () => void }) {
+  const dirty = useRef(false);
+  const title = t("poll.editTitle");
   return (
-    <Sheet title={t("poll.editTitle")} onClose={onClose}>
-      <PollEditor room={room} threadId={null} edit={edit} onDone={onClose} head={(c) => <div className="pe-top">{c}</div>} />
-    </Sheet>
+    <BottomSheet className="poll-sheet" label={title} onClose={onClose}
+      guard={() => !dirty.current ? null : confirmDialog(t("poll.discardQ"), { ok: t("edit.discard"), danger: true })}>
+      <PollEditor room={room} threadId={null} edit={edit} onDone={onClose} dirty={dirty} head={(c) => <div className="pe-head"><b>{title}</b>{c}</div>} />
+    </BottomSheet>
   );
 }
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from "react-dom";
 import { reducedMotion } from "./useDismiss.ts";
 import { ClientEvent, KnownMembership, RoomEvent, SyncState, ThreadEvent, type MatrixEvent, type Room as SdkRoom } from "matrix-js-sdk";
-import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, type Scheduled } from "../matrix.ts";
+import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, setBlocked, type Scheduled } from "../matrix.ts";
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
@@ -12,7 +12,7 @@ import { geoClick, isNative } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper, type Place, type TimelineHandle } from "./Timeline.tsx";
-import { PinnedBar } from "./Pinned.tsx";
+import { PinnedBar, PinnedView, PinsHead } from "./Pinned.tsx";
 import { ThreadHead, ThreadList, ThreadQuote } from "./Threads.tsx";
 import { NowPlaying } from "./Voice.tsx";
 import { CallBar, CallButton, useCalls } from "./Call.tsx";
@@ -24,6 +24,7 @@ import { loadThreads, unreadThreads } from "../chats.ts";
 import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
 import { WhoSheet } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
+import { Row } from "./InfoFrame.tsx";
 import { ForwardSheet } from "./Forward.tsx";
 import { pendingJump, SearchCtx, SearchList, useChatSearch, type SearchMark } from "./Search.tsx";
 import { MediaViewer, pageAround, timelineMedia } from "./Media.tsx";
@@ -100,6 +101,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
     const open = (e: Event) => { // detail: a tapped #hashtag
       if (room.getMyMembership() === KnownMembership.Invite) return;
       const d = (e as CustomEvent<string | undefined>).detail;
+      setPins(false); // a tag tapped on the pinned page searches the chat
       if (!isOpen.current) { setScheduled(false); openSearch(d); }
       else if (d) setTermRef.current(d); // already open: a tag replaces the term, Ctrl+F only refocuses
       else inputRef.current?.focus();
@@ -189,6 +191,16 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
     return () => removeEventListener("keydown", onKey);
   }, [!!sel, !!forwarding]);
 
+  const [pins, setPins] = useState(false); // the pinned messages page, a mode like scheduled
+  const showPins = () => { setSearch(null); setSel(null); showScheduled(false); setPins(true); };
+  useEffect(() => { // Esc / Android back leave it
+    if (!pins) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !overlayOpen() && !(e.target as Element | null)?.closest?.(".thread-panel")) { e.preventDefault(); setPins(false); } };
+    addEventListener("keydown", onKey);
+    const off = pushBack(() => (overlayOpen() ? false : setPins(false)));
+    return () => { removeEventListener("keydown", onKey); off(); };
+  }, [pins]);
+
   const actions: Actions = useMemo(() => ({
     reply: (ev: MatrixEvent) => setMode({ kind: "reply", ev }),
     edit: (ev: MatrixEvent) => setMode({ kind: "edit", ev }),
@@ -235,7 +247,6 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   const typing = useTyping(room).map((m) => bdi(m.name.split(" ")[0]));
   const subtitle = typing.length
     ? (typing.length > 2 ? t("typing.more", { a: typing[0], b: typing[1], count: typing.length - 2 }) : typing.length === 2 ? t("typing.two", { a: typing[0], b: typing[1] }) : t("typing.single", { a: typing[0] }))
-    : room.getMyMembership() === KnownMembership.Invite ? t("room.invite") // invites carry no member counts
     : seen.text ?? t("room.members", { count: room.getJoinedMemberCount() });
   const panelBack = () => { // a thread opened from the list goes back to it; everything else closes the panel
     if (threadId && fromList.current) setThreadId(null);
@@ -283,6 +294,10 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
     if (id) requestAnimationFrame(() => void searchJump(id, reply || isEncrypted(room) ? undefined : 50)); // also when it was already current: the user lands on it
   };
   const searchJump = async (id: string, maxPages?: number) => { if (!(await jump(id, maxPages))) alertDialog(t("room.tooOld")); };
+  const pinActions: Actions = useMemo(() => {
+    const go = (id: string) => { setPins(false); requestAnimationFrame(() => void jumpRef.current(id)); }; // after the chat is back
+    return { ...actions, thread: undefined, select: undefined, selection: undefined, jump: go, pinned: { goTo: (ev) => go(ev.getId()!) } };
+  }, [actions]);
   // a result picked in the sidebar: on mount (room just opened) and via event (room already open)
   const jumpRef = useRef(searchJump);
   jumpRef.current = searchJump;
@@ -331,17 +346,19 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
             </div>
           </div>
         </header>
+        ) : pins ? (
+        <PinsHead room={room} onBack={() => setPins(false)} />
         ) : (
         <header className="room-head">
           <button className="icon-btn back" onClick={onBack} aria-label={t("common.back")}><Icon name="back" /></button>
-          <button className="room-head-info" onClick={lp.click(() => setInfo(true))} {...lp.handlers} aria-label={t("room.info")}>
+          {room.getMyMembership() !== KnownMembership.Invite && <button className="room-head-info" onClick={lp.click(() => setInfo(true))} {...lp.handlers} aria-label={t("room.info")}>
             <RoomAvatar room={room} size={40} />
             <div className="room-head-text">
               <HeadName name={room.name} />
               {status ? <span className="typing"><SyncLabel status={status} /></span>
                 : <span className={typing.length || seen.online ? "typing" : ""}>{subtitle}{typing.length > 0 && <Dots />}</span>}
             </div>
-          </button>
+          </button>}
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
             <ThreadsButton room={room} onOpen={() => { fromList.current = false; setThreadId(null); setThreadList(true); }} />
             {isDirect(room) && <CallButton room={room} />}
@@ -350,7 +367,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
         </header>
         )}
         <NowPlaying onJump={(id) => jump(id)} />
-        {room.getMyMembership() !== KnownMembership.Invite && <>
+        {room.getMyMembership() !== KnownMembership.Invite && !pins && <>
             <CallBar room={room} />
             <Predecessor room={room} />
             {(myShare || others.length > 0) && (
@@ -365,30 +382,31 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
                 {myShare && <button onClick={() => stopSharing(client, room.roomId).catch((e) => alertDialog(errText(e)))}>{t("loc.stop")}</button>}
               </div>
             )}
-            <PinnedBar room={room} onJump={jump} />
+            <PinnedBar room={room} onJump={jump} onList={showPins} />
             <IdentityBanner room={room} onVerify={actions.profile} />
         </>}
         </div>
         {room.getMyMembership() === KnownMembership.Invite ? (
-          <Invite room={room} />
+          <Invite room={room} onProfile={setProfile} />
         ) : (
-          <DropZone onFiles={(f) => (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f])}>
+          <DropZone onFiles={(f) => { if (!pins) (scheduled ? setSchedFiles : setFiles)((x) => [...x, ...f]); }}>
             <SearchCtx.Provider value={mark}>
-              <div className={"search-tl" + (scheduled ? " away" : "")} inert={!!search?.list || scheduled}>{/* stays mounted under the list: it keeps its scroll place */}
+              <div className={"search-tl" + (scheduled || pins ? " away" : "")} inert={!!search?.list || scheduled || pins}>{/* stays mounted under the list: it keeps its scroll place */}
                 {saved && <SavedHost saved={saved} />}
                 {(!saved || take.place) && <div className={"live-tl" + (saved ? " under" : "")} inert={!!saved}>
                   <Timeline key={take.n} room={room} actions={actions} jumpRef={jumper} peek={peek || !!saved} openAt={take.place} onStill={take.still} onLost={take.lost} handleRef={take.handle} />
                 </div>}
               </div>
               {search?.list && <SearchList s={cs} onPick={pickRow} />}
+              {pins && <PinnedView room={room} actions={pinActions} onClose={() => setPins(false)} />}
             </SearchCtx.Provider>
             {scheduled && <ScheduledView room={room} list={sched.list} onEdit={(s, ev) => { setEditing(s); setSchedMode({ kind: "edit", ev }); }} />}
             {schedMounted && <div hidden={!scheduled} ref={schedBox}>
               <Upgraded room={room}><Composer room={room} threadId={null} mode={schedMode} setMode={setSchedMode} files={schedFiles} setFiles={setSchedFiles} idle={!scheduled}
                 scheduled={{ edit: editing, doneEditing: () => { setEditing(null); setSchedMode(null); } }} /></Upgraded>
             </div>}
-            <div hidden={!!search || scheduled} ref={composerBox}>{/* stays mounted: the draft and files survive */}
-              <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} idle={scheduled} sched={sched}
+            <div hidden={!!search || scheduled || pins} ref={composerBox}>{/* stays mounted: the draft and files survive */}
+              <Upgraded room={room}><Composer room={room} threadId={null} mode={mode} setMode={setMode} files={files} setFiles={setFiles} idle={scheduled || pins} sched={sched}
                 onOpenScheduled={() => showScheduled(true)} /></Upgraded>
             </div>
             {search && <>
@@ -452,17 +470,49 @@ function ThreadView({ room, threadId, jumpRef: jumper, view, info, reactions, pr
   );
 }
 
-function Invite({ room }: { room: SdkRoom }) {
+function Invite({ room, onProfile }: { room: SdkRoom; onProfile: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   const act = (fn: () => Promise<unknown>) => { setBusy(true); fn().catch((e) => alertDialog(errText(e))).finally(() => setBusy(false)); };
+  // our own invite event: who sent it and their note (getDMInviter only knows direct invites)
+  const mine = room.getMember(me())?.events.member;
+  const from = mine?.getSender(), reason = mine?.getContent().reason as string | undefined;
+  const dm = !!room.getDMInviter();
+  const inviter = from ? room.getMember(from) : null;
+  // some servers send the invite without the sender's profile: ask for it
+  const [profile, setProfile] = useState<{ displayname?: string; avatar_url?: string }>();
+  useEffect(() => { if (from) client.getProfileInfo(from).then(setProfile, () => {}); }, [from]);
+  const name = profile?.displayname || inviter?.name || from || "";
+  const photo = profile?.avatar_url || inviter?.getMxcAvatarUrl();
+  const title = dm && from ? name : room.name;
+  const topic = !dm && room.currentState.getStateEvents("m.room.topic", "")?.getContent().topic;
+  const block = async () => {
+    if (!(await confirmDialog(t("profile.blockQ", { name: bdi(name) }), { danger: true }))) return;
+    act(async () => { await setBlocked(from!, true); await client.leave(room.roomId); });
+  };
+  const face = (size: number) => <Avatar mxc={photo} name={name} id={from!} size={size} />;
   return (
     <div className="invite">
-      <RoomAvatar room={room} size={88} />
-      <h2>{room.name}</h2>
-      <p>{room.getDMInviter() ? t("invite.by", { name: bdi(room.getDMInviter()!) }) : t("invite.you")}</p>
-      <div className="invite-actions">
-        <button disabled={busy} onClick={() => act(() => client.leave(room.roomId))}>{t("invite.decline")}</button>
-        <button className="primary" disabled={busy} onClick={() => act(() => join(room))}>{t("invite.join")}</button>
+      <div className="invite-scroll">
+        <div className="ti-hero">
+          {dm && from ? face(110) : <RoomAvatar room={room} size={110} />}
+          <h1><bdi>{title}</bdi></h1>
+          {dm && from !== title && <span className="sub invite-id">{from}</span>}
+          {topic && <p dir="auto">{topic}</p>}
+        </div>
+        {((!dm && from) || isEncrypted(room) || reason) && <div className="ti-card">
+          {!dm && from && <button className="ti-row" onClick={() => onProfile(from)}>
+            {face(42)}<span><b dir="auto">{name}</b><small>{t("invite.inviter")}{name !== from && <> · <bdi dir="ltr">{from}</bdi></>}</small></span>
+          </button>}
+          {isEncrypted(room) && <Row icon="lock" title={t("invite.encrypted")} sub={t("invite.encryptedSub")} />}
+          {reason && <Row icon="info" title={<span dir="auto">{reason}</span>} sub={t("invite.message")} />}
+        </div>}
+      </div>
+      <div className="invite-foot">
+        <div className="invite-actions">
+          <button disabled={busy} onClick={() => act(() => client.leave(room.roomId))}>{t("invite.decline")}</button>
+          <button className="primary" disabled={busy} onClick={() => act(() => join(room))}>{t(dm ? "invite.accept" : "invite.join")}</button>
+        </div>
+        {from && <button className="invite-block" disabled={busy} onClick={() => void block()}>{t("invite.block")}</button>}
       </div>
     </div>
   );
@@ -561,7 +611,7 @@ export function RoomOpening({ row, saved, onBack }: { row: SnapRow; saved?: Save
             <div className="room-head-text"><HeadName name={row.name} /><span className="typing"><SyncLabel status={status ?? "updating"} /></span></div>
           </div>
         </header>
-        {saved?.room && <PinnedBar room={saved.room} onJump={async () => true} />}
+        {saved?.room && <PinnedBar room={saved.room} onJump={async () => true} onList={() => {}} />}
         </div>
         <div className={"room-opening" + (saved ? " filled" : "")}>
           {saved ? <SavedHost saved={saved} /> : <span className="spinner" />}
