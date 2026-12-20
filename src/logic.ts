@@ -1229,3 +1229,7 @@ export async function pageUntil(step: () => Promise<"shown" | "hidden" | "start"
     if (!wanted()) return;
   }
 }
+
+/** The edit a message shows: the newest one by its own sender. */
+export const latestEdit = <T extends { sender: string; ts: number }>(sender: string, edits: T[]) =>
+  edits.filter((e) => e.sender === sender).sort((a, b) => b.ts - a.ts)[0];

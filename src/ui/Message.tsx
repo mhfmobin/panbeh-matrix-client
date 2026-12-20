@@ -45,6 +45,7 @@ export type Actions = {
   jump?: (eventId: string) => void; // reply quote → the original
   select?: (ev: MatrixEvent) => void; // toggles multi-select membership; absent inside a thread
   selection?: ReadonlySet<string>; // event ids; present = selecting
+  pinned?: { goTo: (ev: MatrixEvent) => void }; // the pinned page: a short menu, a jump arrow, no swipe or quick reaction
   idle?: boolean; // a chat drawn from its saved messages: no menu, swipe or reacting until the live one is there
 };
 
@@ -261,8 +262,10 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const selected = !!actions.selection?.has(ev.getId()!);
   const select = () => items.forEach((e) => e.getId() && actions.select!(e));
   const forward = () => actions.forward(album ?? ev);
-  const live = !actions.idle && !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId(); // same bar as the action bar
-  const swipeOk = live && !selecting;
+  const pins = actions.pinned;
+  // same bar as the action bar; on the pinned page even an undecryptable one opens its menu: it has to be unpinnable
+  const live = pins ? !!ev.getId() : !actions.idle && !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId();
+  const swipeOk = live && !selecting && !pins;
   const text = copyTextOf(ev);
   const copyLink = () => void copyMessages(matrixToLink(room.roomId, ev.getId()!, viaServers(room.getJoinedMembers().map((m) => m.userId))));
   const mentioned = !mine && !!client.getPushActionsForEvent(ev)?.tweaks?.highlight;
@@ -315,7 +318,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
     if (!s.lock) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
       clearTimeout(s.timer);
-      if (dx < 0 && -dx > Math.abs(dy)) {
+      if (!pins && dx < 0 && -dx > Math.abs(dy)) {
         s.lock = true;
         swallow.current = true;
         row.current!.classList.add("swiping");
@@ -351,15 +354,15 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
       onClick={(e) => { // touch: a tap anywhere on the row opens the menu (Telegram's), unless on a link, button or media; two react
         if (!touched || !onBody(e)) return;
         const { clientX: x, clientY: y } = e, p = tap.current;
-        if (quickReaction().off) return openMenu(x, y);
+        if (pins || quickReaction().off) return openMenu(x, y);
         clearTimeout(p?.timer);
         tap.current = null;
         if (p && Math.hypot(x - p.x, y - p.y) < 30) return quick();
         tap.current = { x, y, timer: window.setTimeout(() => { tap.current = null; openMenu(x, y); }, DOUBLE_TAP) };
       }}
       // double-click: on text it selects a word (the browser's); elsewhere on the bubble or row it reacts (Telegram's)
-      onMouseDown={(e) => { if (e.detail === 2 && !touched && !selecting && onBody(e) && !quickReaction().off && !onGlyph(e.clientX, e.clientY)) e.preventDefault(); }}
-      onDoubleClick={(e) => { if (!touched && !selecting && onBody(e) && getSelection()?.isCollapsed !== false) quick(); }}>
+      onMouseDown={(e) => { if (e.detail === 2 && !pins && !touched && !selecting && onBody(e) && !quickReaction().off && !onGlyph(e.clientX, e.clientY)) e.preventDefault(); }}
+      onDoubleClick={(e) => { if (!pins && !touched && !selecting && onBody(e) && getSelection()?.isCollapsed !== false) quick(); }}>
       {selecting && <span className="sel-check" aria-hidden>{selected && <Icon name="check" size={14} />}</span>}
       {swipeOk && <span className="swipe-ico" aria-hidden><Icon name="reply" size={20} /></span>}
       {!mine && group && (
@@ -397,6 +400,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
         {bare && sum && <ThreadRow sum={sum} pill onOpen={() => actions.thread?.(ev)} />}
         {strip && mark && <ThreadStrip hit={strip} term={mark.term} open={mark.open} />}
       </div>
+      {pins && <button className="pin-go" title={t("pinned.goTo")} aria-label={t("pinned.goTo")} onClick={(e) => { e.stopPropagation(); pins.goTo(ev); }}><Icon name="arrowr" size={18} /></button>}
       {failed && (
         <div className="msg-actions">
           <button title={t("msg.resend")} aria-label={t("msg.resend")} onClick={() => client.resendEvent(ev, room).catch(() => {})}><Icon name="send" size={17} /></button>
@@ -406,7 +410,12 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
       )}
       {menu && (
         <MessageMenu {...menu} onClose={() => setMenu(null)} mine={[...new Set(myReactions(room, ev).map((e) => e.getRelation()!.key!))]}
-          onReact={(k) => toggleReaction(room, ev, k)} onMore={setFullPicker} items={[
+          onReact={(k) => toggleReaction(room, ev, k)} onMore={setFullPicker} noReactions={!!pins} items={pins ? [
+          canPin && pinned && { icon: "pin", label: t("msg.unpin"), run: () => togglePin(room, ev.getId()!).catch((e) => alertDialog(errText(e))) },
+          { icon: "arrowr", label: t("pinned.goTo"), run: () => pins.goTo(ev) },
+          text && { icon: "copy", label: t("common.copy"), run: () => void copyMessages(text) },
+          !M_POLL_START.matches(ev.getType()) && !ev.isDecryptionFailure() && { icon: "forward", label: t("msg.forward"), run: forward },
+        ] : [
           { icon: "reply", label: t("msg.reply"), run: () => actions.reply(ev) },
           sel && { icon: "copy", label: t("msg.copySelection"), run: () => void copyMessages(sel) },
           text && { icon: "copy", label: t("common.copy"), run: () => void copyMessages(text) },
@@ -1077,9 +1086,10 @@ export function Ticks({ ev, room }: { ev: MatrixEvent; room: Room }) {
 // ones sent past its end until paging forwards reaches them, and its counts came up short. Those messages ask the server.
 const fetchedReactions = new Map<string, MatrixEvent>(); // reaction id → our copy
 const askedReactions = new Set<string>(); // message ids
-async function fetchReactions(room: Room, ev: MatrixEvent) {
+/** `force`: the event is in no timeline at all (the pinned page's fetched ones), so ask whatever the check below says. */
+export async function fetchReactions(room: Room, ev: MatrixEvent, force?: boolean) {
   const id = ev.getId()!, set = room.getUnfilteredTimelineSet(), tl = set.getTimelineForEvent(id);
-  if (!id.startsWith("$") || !tl || chainOf(tl).at(-1) === room.getLiveTimeline() || askedReactions.has(id)) return;
+  if (!id.startsWith("$") || (!force && (!tl || chainOf(tl).at(-1) === room.getLiveTimeline())) || askedReactions.has(id)) return;
   if (!askedReactions.size) { // our copies aren't in a timeline, so the SDK can't find them to redact: un-reacting left the chip
     client.on(RoomEvent.Timeline, (r, rm) => {
       const x = r.isRedaction() && rm ? fetchedReactions.get(r.getAssociatedId()!) : undefined;
