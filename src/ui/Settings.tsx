@@ -186,7 +186,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
   const settled = useRef(chain.slice(1, -1)); // opened deep: the pages under the top one are already in place, not sliding in
   settled.current = settled.current.filter((v) => chain.includes(v)); // a page that has left the stack slides in again next time
   useTick(client, [ClientEvent.AccountData]); // the blocked count
-  // what the offline packs page has here: voice typing's packs (and the emoji one), or only the Sharp emoji pack
+  // what the offline packs page has here: voice typing's packs (and the emoji one), or only the Emojis pack
   const [offline, setOffline] = useState<"speech" | "emoji" | null>(null);
   useEffect(() => { speechStatus().then((s) => setOffline(s ? "speech" : emojiPackSupported() ? "emoji" : null)); }, []);
   const [devCount, setDevCount] = useState<number | null>(null);
@@ -562,9 +562,9 @@ function DlKindPage(p: DlProps & { kind: DlKind }) {
   );
 }
 
-/** Offline packs: what's kept on the device so features work in an internet shutdown: the Sharp emoji pack, and voice
- *  typing's packs where it works (an Android build with it, a browser or desktop app that can run it), each downloaded and
- *  deleted on its own (download, cancel, delete). The 96px emoji ship inside the app. */
+/** Offline packs: what's kept on the device so features work in an internet shutdown: voice typing's packs where it works
+ *  (an Android build with it, a browser or desktop app that can run it), then the Emojis pack, each downloaded and deleted
+ *  on its own (download, cancel, delete). The 96px emoji without a skin tone ship inside the app. */
 function OfflinePacks() {
   const [s, setS] = useState<SpeechStatus | null | undefined>();
   const [emoji, setEmoji] = useState<EmojiPack | null | undefined>();
@@ -587,18 +587,18 @@ function OfflinePacks() {
           <span><b>{disk ? formatSize(disk) : t("offline.none")}</b><small>{disk ? t("offline.used") : t("offline.noneHint")}</small></span>
         </div>
       </Card>
-      {emoji && <Card title={t("offline.emojiCard")}>
-        <EmojiPackRow pack={emoji} refresh={refresh} />
-      </Card>}
       {s && <Card title={t("dictate.start")}>
         <PackRow pack={packOf(s, "voice")} icon="dictate" title={t("offline.speech")} about={t("offline.voiceNote")} del={t("offline.speechDelete")} delQ={t("offline.speechDeleteQ")} refresh={refresh} />
         <PackRow pack={packOf(s, "lid")} icon="globe" title={t("offline.lid")} about={t("offline.lidAbout")} del={t("offline.lidDelete")} delQ={t("offline.lidDeleteQ")} refresh={refresh} />
+      </Card>}
+      {emoji && <Card>
+        <EmojiPackRow pack={emoji} refresh={refresh} />
       </Card>}
     </>
   );
 }
 
-/** The Sharp emoji pack: its size or progress, and download, cancel or delete, as a voice typing pack's row. */
+/** The Emojis pack: its size or progress, and download, cancel or delete, as a voice typing pack's row. */
 function EmojiPackRow({ pack, refresh }: { pack: EmojiPack; refresh: () => void }) {
   const [pct, setPct] = useState(emojiPackPercent);
   const [failed, setFailed] = useState(false);

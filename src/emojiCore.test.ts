@@ -52,7 +52,7 @@ test("other picture addresses are still dropped from message HTML", () => {
     assert.ok(!isEmojiSrc(s), s);
 });
 
-test("the Sharp emoji pack holds every bundled emoji's 160px picture, and is the file the app checks it against", async () => {
+test("the Emojis pack holds every emoji's 160px picture, skin tones too, and is the file the app checks it against", async () => {
   const { createHash } = await import("node:crypto");
   const pack = readFileSync(new URL("../packs/emoji-apple-160.pack", import.meta.url));
   assert.equal(pack.length, PACK_BYTES);
@@ -60,7 +60,14 @@ test("the Sharp emoji pack holds every bundled emoji's 160px picture, and is the
   const n = packIndexLength(new Uint8Array(pack.subarray(0, 8)));
   assert.ok(n);
   const at = packEntries(new TextDecoder().decode(pack.subarray(8, 8 + n)), n);
-  assert.deepEqual(new Set(at.keys()), files);
+  for (const f of files) assert.ok(at.has(f), f); // every bundled one
+  // and the skin tones Apple's 16.0 set has (newer ones, like 👯🏻, show as the system's emoji)
+  for (const base of ["👍", "👋", "🙏"]) {
+    const tones = picker.find((e) => fileName(e.unicode) === fileName(base))!.skins!;
+    assert.ok(tones.length >= 5, base);
+    for (const s of tones) for (const u of emojiIn(s.unicode)) assert.ok(at.has(fileName(u)), `${s.unicode}: no ${fileName(u)} in the pack`);
+  }
+  assert.equal(at.size, 3783);
   let end = 8 + n;
   for (const [name, [a, b]] of at) {
     assert.ok(a >= end && b > a && b <= pack.length, name);

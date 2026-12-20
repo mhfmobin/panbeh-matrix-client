@@ -5,10 +5,10 @@ import { CDN_160, EMOJI_RE as RE, PACK_CACHE, PACK_KEY, bundledUrl, cdnUrl, fall
 
 /* Apple's emoji wherever text is shown: this is the app's JSX runtime (vite.config's jsxImportSource), and it swaps each
    emoji in an element's text for Apple's picture. The 1,908 without a skin tone ship inside the app (public/assets/
-   emoji-apple-16, 96px, made by tools/emoji-webp.py), so they show with no internet and with no wait; skin-tone ones are
-   fetched from jsDelivr the first time they're shown. The emoji keyboard and emoji-only messages show the 160px ones
-   instead once they're on the device: all at once from the Sharp emoji pack (Settings → Offline packs, emojiPack.ts), or
-   one by one from jsDelivr, fetched in the background as they're shown. Message HTML and the
+   emoji-apple-16, 96px, made by tools/emoji-webp.py), so they show with no internet and with no wait; skin-tone ones come
+   from the Emojis pack (Settings → Offline packs, emojiPack.ts) when it's on the device, else from jsDelivr. The emoji
+   keyboard and emoji-only messages show the 160px ones once they're on the device: all at once from the pack, or one by
+   one from jsDelivr, fetched in the background as they're shown (the keyboard's skin tones too, before they're picked). Message HTML and the
    text boxes (EmoteInput) use emojiSplit / emojiImg themselves. A picture that doesn't load (offline, or an emoji newer
    than Apple's set) becomes the system's emoji, drawn into an SVG. Plain <input>s and native text stay the system's.
    Each fetched picture is then kept in the app's own storage, as the WebView's HTTP cache is too small to hold them (Android's
@@ -26,7 +26,7 @@ const saving = new Set<string>(), queue: string[] = [];
 const failed = new Set<string>();
 addEventListener("online", () => failed.clear());
 let running = 0;
-// the Sharp emoji pack, once it's on the device: the file, and where each emoji's picture is in it (file name → [start, end))
+// the Emojis pack, once it's on the device: the file, and where each emoji's picture is in it (file name → [start, end))
 let pack: { file: Blob; at: Map<string, [number, number]> } | null = null;
 const packUrls = new Map<string, string>(); // a picture's blob URL, made the first time it's shown
 
@@ -43,7 +43,7 @@ function fromPack(u: string) {
   return url;
 }
 
-/** Uses `file` as the Sharp emoji pack (null: none), and moves the big emoji on screen to it. A removed pack's pictures
+/** Uses `file` as the Emojis pack (null: none), and moves the big emoji on screen to it. A removed pack's pictures
  *  aren't revoked: a sticker the photo editor placed may still show one. */
 export async function setEmojiPack(file: Blob | null) {
   let next: typeof pack = null;
@@ -127,10 +127,18 @@ export const emojiUrl = (u: string, big = false): string => {
     keep(sharp);
   }
   if (!notBundled.has(u)) return bundledUrl(u);
+  const packed = fromPack(u); // a skin tone: the pack has those too
+  if (packed) return packed;
   const cdn = cdnUrl(u, big);
   if (gone.has(cdn)) return big ? emojiUrl(u) : fallback(u);
   return ready.get(cdn) ?? cdn;
 };
+
+/** Fetches and keeps the emoji's 160px picture in the background, unless the pack has it: the keyboard's skin tones,
+ *  so they're sharp, and there without the internet, before they're picked. */
+export function prefetch(u: string) {
+  if (!pack?.at.has(fileName(u))) keep(cdnUrl(u, true));
+}
 
 /** The 160px picture, from the pack, kept or from jsDelivr: for the photo editor's stickers, which wait up to 3s for it. */
 export const bigUrl = (u: string): string => {
@@ -179,7 +187,7 @@ document.addEventListener("error", (e) => {
   // only the src changes, never the DOM, so it's safe on the images React made too
   if (!(i instanceof HTMLImageElement && i.classList.contains("emoji") && !i.src.startsWith("data:"))) return;
   if (i.src.includes("/img-apple-160/")) i.src = emojiUrl(i.alt); // the app's 64px one next
-  else if (i.src.includes("/emoji-apple-16/")) { notBundled.add(i.alt); i.src = emojiUrl(i.alt); watch(i); } // a skin tone: jsDelivr
+  else if (i.src.includes("/emoji-apple-16/")) { notBundled.add(i.alt); i.src = emojiUrl(i.alt); watch(i); } // a skin tone: the pack or jsDelivr
   else { if (navigator.onLine) missing.add(i.alt); i.src = fallback(i.alt); }
 }, true);
 

@@ -13,7 +13,7 @@ import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { ContextMenu, errText, formattedPlain, previewText } from "./common.tsx";
 import { openSettings } from "./Settings.tsx";
 import { Icon } from "../icons.tsx";
-import { emojiUrl, keep, watch } from "../jsx/jsx-runtime.ts";
+import { emojiUrl, keep, prefetch, watch } from "../jsx/jsx-runtime.ts";
 
 /** `tones`: the 5 skin-tone versions, light to dark. */
 type Emoji = { u: string; name: string; search: string; custom?: Emote; tones?: string[] };
@@ -285,13 +285,14 @@ const Cells = memo(function Cells({ list, tone, on }: { list: Emoji[]; tone: num
 }, (a, b) => sameCells(a, b) && a.on === b.on);
 
 /** A picker's emoji: the app's own 96px picture straight away (no internet needed; drawn at 36px, ~95 screen pixels on a
- *  phone), the 160px one once it's on the device (the Sharp emoji pack, or kept one by one). */
+ *  phone), the 160px one once it's on the device (the Emojis pack, or kept one by one). */
 const Glyph = ({ u }: { u: string }) => <img decoding="async" className="emoji" src={emojiUrl(u, true)} alt={u} draggable={false} ref={watch} />;
 
 /** One emoji cell. mousedown's default would move focus off the composer: keep its caret where the emoji goes. */
 function EmojiBtn({ e, glyph, onPick, onMenu }: { e: Emoji; glyph: string; onPick: (e: Emoji, u: string) => void; onMenu?: (r: DOMRect) => void }) {
   const el = useRef<HTMLButtonElement>(null);
   const lp = useLongPress(onMenu && (() => onMenu(el.current!.getBoundingClientRect())));
+  if (e.tones) for (const u of e.tones) prefetch(u); // its skin tones' sharp pictures too, kept in the background
   return <button ref={el} title={e.name} aria-label={e.name} onMouseDown={(ev) => ev.preventDefault()} onClick={lp.click(() => onPick(e, glyph))} {...lp.handlers}>
     {e.custom ? <EmoteImg url={e.custom.img.url} alt={e.name} /> : <Glyph u={glyph} />}</button>;
 }

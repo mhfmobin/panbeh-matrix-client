@@ -33,11 +33,11 @@ const OWN_FILE = new RegExp("^" + BUNDLED.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 export const isEmojiSrc = (src: string) =>
   OWN_FILE.test(src) || src.startsWith("https://cdn.jsdelivr.net/") || src.startsWith("blob:") || src.startsWith("data:image/svg+xml,");
 
-/* The Sharp emoji pack (Settings → Offline packs, emojiPack.ts): the 1,908 emoji's 160px pictures, made by
+/* The Emojis pack (Settings → Offline packs, emojiPack.ts): every emoji's 160px picture, skin tones too (3,783), made by
    tools/emoji-webp.py into one file and downloaded from this repository at the commit that added it. Kept in the app's
    storage, apart from the media cache, so clearing that leaves it. */
 export const PACK_CACHE = "panbeh-emoji-pack";
-const PACK_COMMIT = "300552e1b4f10d42df72fa7498e14c8d50f8f275";
+const PACK_COMMIT = "a7c9386e165b7caac965aef963cc7dab4f2b95a4";
 /** Where it's downloaded from, in turn: jsDelivr's copy of GitHub, then GitHub itself. */
 export const PACK_URLS = [
   `https://cdn.jsdelivr.net/gh/mhfmobin/panbeh-matrix-client@${PACK_COMMIT}/packs/emoji-apple-160.pack`,
@@ -45,8 +45,8 @@ export const PACK_URLS = [
 ];
 /** Its key in PACK_CACHE, whichever address it came from. */
 export const PACK_KEY = PACK_URLS[1];
-export const PACK_BYTES = 8319394;
-export const PACK_SHA256 = "44a8975f8f6f5385d605a4854e994a20f51957a12129f4da2058ec369c635c33";
+export const PACK_BYTES = 17617999;
+export const PACK_SHA256 = "1b1d243e95a581305950e5955f4c7b3212944df5c72b7f564fc18d09edbc3f9f";
 
 /** The pack's first 8 bytes: "PEJ1" and the length of the index that follows them; null when it isn't a pack. */
 export function packIndexLength(head: Uint8Array): number | null {

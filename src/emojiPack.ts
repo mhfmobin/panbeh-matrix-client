@@ -1,5 +1,5 @@
-// The Sharp emoji pack (Settings → Offline packs): every emoji's 160px picture in one download, so the emoji keyboard and
-// emoji-only messages are sharp at once, also later without the internet. Without it they turn sharp one by one, as
+// The Emojis pack (Settings → Offline packs): every emoji's 160px picture, skin tones too, in one download, so the emoji
+// keyboard, emoji-only messages and skin-tone emoji are sharp at once, also later without the internet. Without it they turn sharp one by one, as
 // jsx-runtime.ts fetches each from jsDelivr when it's shown. The file (tools/emoji-webp.py) is checked against its
 // SHA-256, kept in cache storage apart from the media cache, and handed to jsx-runtime.ts, whose emojiUrl uses it.
 import { PACK_BYTES, PACK_CACHE, PACK_KEY, PACK_SHA256, PACK_URLS } from "./emojiCore.ts";
