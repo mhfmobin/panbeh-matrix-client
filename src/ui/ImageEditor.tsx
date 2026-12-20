@@ -5,7 +5,7 @@ import { Icon, type IconName } from "../icons.tsx";
 import { pushBack } from "../back.ts";
 import { num, textDir } from "../logic.ts";
 import { mediaUrl } from "../matrix.ts";
-import { emojiUrl } from "../jsx/jsx-runtime.ts";
+import { bigUrl, emojiUrl } from "../jsx/jsx-runtime.ts";
 import { fallbackUrl } from "../emojiCore.ts";
 import { confirmDialog } from "./dialog.tsx";
 import { toast } from "./common.tsx";
@@ -699,7 +699,7 @@ export function ImageEditor({ file, room, avatar, tool: start, done }: { file: F
       filtered: its request hangs, and the sticker never came), else the system's emoji. */
   async function addEmoji(u: string) {
     setPanel(false);
-    for (const src of [emojiUrl(u, true), emojiUrl(u), fallbackUrl(u)]) {
+    for (const src of [bigUrl(u), emojiUrl(u), fallbackUrl(u)]) {
       const img = image(src);
       const ok = await Promise.race([img.decode().then(() => !!img.naturalWidth, () => false), new Promise<false>((r) => setTimeout(r, 3000, false))]);
       if (ok) return addSticker(src);

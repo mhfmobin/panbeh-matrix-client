@@ -5,8 +5,9 @@ import { EMOJI_RE as RE, bundledUrl, cdnUrl, fallbackUrl as fallback } from "../
 
 /* Apple's emoji wherever text is shown: this is the app's JSX runtime (vite.config's jsxImportSource), and it swaps each
    emoji in an element's text for Apple's picture. The 1,908 without a skin tone ship inside the app (public/assets/
-   emoji-apple-16, made by tools/emoji-webp.py), so they show with no internet; skin-tone ones and the big ones for
-   emoji-only messages are fetched from jsDelivr the first time they're shown. Message HTML and the
+   emoji-apple-16, made by tools/emoji-webp.py), so they show with no internet and with no wait; skin-tone ones are fetched
+   from jsDelivr the first time they're shown, and the sharper 160px ones for the emoji keyboard and emoji-only messages
+   replace the app's own once they're kept. Message HTML and the
    text boxes (EmoteInput) use emojiSplit / emojiImg themselves. A picture that doesn't load (offline, or an emoji newer
    than Apple's set) becomes the system's emoji, drawn into an SVG. Plain <input>s and native text stay the system's.
    Each fetched picture is then kept in the app's own storage, as the WebView's HTTP cache is too small to hold them (Android's
@@ -56,14 +57,28 @@ async function save(url: string) {
   if (res.ok) ready.set(url, URL.createObjectURL(blob)); else gone.add(url);
 }
 
-/** The app's own picture, unless it's known not to have one. `big`: the 160px picture, for emoji-only messages (.jumbo),
-    which 64px leaves blurry; it's only in iamcal's git repo, pinned here to v16.0.0's commit, and falls back to the 64px. */
+/** The app's own picture, unless it's known not to have one. `big` (the emoji keyboard and emoji-only messages, .jumbo,
+    which 64px leaves a little soft): the 160px picture once it's kept on the device, and the app's own until then, so
+    nothing waits on jsDelivr; the 160px one is fetched and kept in the background. It's only in iamcal's git repo,
+    pinned here to v16.0.0's commit. */
 export const emojiUrl = (u: string, big = false): string => {
   if (missing.has(u)) return fallback(u);
-  if (!big && !notBundled.has(u)) return bundledUrl(u);
+  if (big) {
+    const sharp = cdnUrl(u, true);
+    keep(sharp);
+    const kept = ready.get(sharp);
+    if (kept) return kept;
+  }
+  if (!notBundled.has(u)) return bundledUrl(u);
   const cdn = cdnUrl(u, big);
   if (gone.has(cdn)) return big ? emojiUrl(u) : fallback(u);
   return ready.get(cdn) ?? cdn;
+};
+
+/** The 160px picture, kept or from jsDelivr: for the photo editor's stickers, which wait up to 3s for it. */
+export const bigUrl = (u: string): string => {
+  const cdn = cdnUrl(u, true);
+  return ready.get(cdn) ?? (gone.has(cdn) ? emojiUrl(u) : cdn);
 };
 
 // every element's text goes through this on every render: the same names, times and labels again and again
