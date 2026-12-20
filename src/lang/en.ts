@@ -126,6 +126,7 @@ export default {
   "archive": "Archive",
   "quick.none": "No chats found",
   "quick.hint": "↑ ↓ to select, Enter to open, Esc to close",
+  "timeline.loading": "Loading earlier messages",
   "timeline.latest": "Latest message",
   "timeline.toLatest": "Jump to the latest message",
   "timeline.unread": "Unread messages",

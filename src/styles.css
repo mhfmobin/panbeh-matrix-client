@@ -579,6 +579,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-item.active .room-preview .draft { color: inherit; font-weight: 600; }
 
 .timeline-wrap { position: relative; flex: 1; min-height: 0; }
+/* loading history: below the floating header, on a disc so it reads over any wallpaper or bubble */
+.spinner.tl-loading { top: calc(var(--top-h, 0px) + 12px); background: var(--panel); box-shadow: 0 0 0 5px var(--panel), 0 1px 8px 5px rgba(0, 0, 0, 0.25); }
 .timeline {
   height: 100%; overflow-x: hidden; /* a swiped row (translateX) mustn't scroll the RTL list sideways */
   scroll-padding-bottom: var(--composer-h, 0px); /* scrollIntoView stops above the composer, not under it */
