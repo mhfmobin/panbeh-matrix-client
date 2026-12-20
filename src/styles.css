@@ -157,27 +157,47 @@ button:disabled { opacity: 0.6; cursor: default; }
 .lv-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column; width: 100%; max-width: 440px; margin: 0 auto; padding: 0 12px 24px; gap: 12px; }
 .lv-scroll::-webkit-scrollbar { display: none; }
 .lv-scroll > * { flex: none; }
+@media (min-width: 701px) { .lv-scroll > :first-child { margin-top: auto; } .lv-scroll > :last-child { margin-bottom: auto; } } /* desktop: the form sits mid-height; auto margins still scroll from the top when it is taller */
 .lv-head { display: grid; justify-items: center; gap: 8px; padding: 4px 0 6px; text-align: center; }
 .lv-head .login-logo { width: 80px; height: 80px; margin: 0; border-radius: 22px; }
 .lv-head h1 { margin: 0; font-size: calc(22px * var(--text-scale)); }
 
-/* tabs: the info pages' pill tabs, as they are (content width, no ripple: ui/ripple.ts SKIP) */
+/* tabs: the info pages' pill tabs, half the width each (no ripple: ui/ripple.ts SKIP) */
 .lv-tabs.ti-tabs { position: relative; top: 0; display: flex; margin: 0; }
+.lv-tabs.ti-tabs button { flex: 1; } /* sign in and sign up: half each */
 
-/* card rows: label over value, inset dividers; every input takes the direction of what is typed (dir="auto") */
-.lv-scroll > .lv-card { margin: 0; padding: 0; } /* .ti-card (later) would inset it 12px, narrower than the tabs and the button */
-.lv-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 20px; }
+/* LangPick's card rows */
+.lv-row { position: relative; }
 .lv-row + .lv-row::before { content: ""; position: absolute; top: 0; inset-inline: 20px 0; height: 1px; background: var(--border); }
-.lv-row > label { flex: 1; min-width: 0; display: grid; gap: 0; color: var(--muted); font-size: calc(13px * var(--text-scale)); }
-.lv-row > label > input { height: 28px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); font-size: max(16px, calc(16px * var(--text-scale))); text-align: start; }
-.lv-row > label > input:focus { outline: none; }
-.lv-row > label > input[dir="rtl"] { direction: rtl; } .lv-row > label > input[dir="ltr"] { direction: ltr; } /* beats the global password rule: the typed text decides */
-.lv-row input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
-.lv-end { flex: none; align-self: flex-end; /* on the typed line, not the row's middle */ display: grid; place-items: center; width: 28px; height: 28px; color: var(--muted); }
+
+/* fields: a filled box, its label inside like a placeholder until the field is focused or filled, then up on the top border; the server check and the password eye sit inside, at the page's end side */
+.lv-fields { display: flex; flex-direction: column; gap: 16px; padding-top: 6px; } /* flex: in a grid the folded block's negative margin can't take back the gap */
+.lv-field { position: relative; }
+/* margin -16 takes back the grid's gap; the inner padding puts it back inside what folds */
+.lv-more { display: grid; grid-template-rows: 0fr; margin-top: -16px; visibility: hidden; transition: grid-template-rows var(--dur-slow) var(--ease-out), visibility var(--dur-slow); }
+.lv-more.on { grid-template-rows: 1fr; visibility: visible; }
+.lv-more > div { min-height: 0; overflow: hidden; } /* a plain box: a fieldset won't fold below its content */
+.lv-more fieldset { display: grid; gap: 16px; min-width: 0; margin: 0; padding: 16px 0 0; border: 0; }
+@media (prefers-reduced-motion: reduce) { .lv-more { transition: none; } }
+.lv-field > label { position: relative; display: block; }
+.lv-field > label > span { position: absolute; z-index: 1; top: 26px; inset-inline-start: 12px; transform: translateY(-50%); padding: 0 6px; border-radius: 6px; line-height: 1.5; color: var(--muted); font-size: calc(16px * var(--text-scale)); pointer-events: none; transition: top var(--dur), font-size var(--dur), color var(--dur); }
+/* half on the ground, half on the box */
+.lv-field > label:is(:focus-within, :has(input:not(:placeholder-shown)), :has(input:autofill)) > span { top: 1px; color: var(--text); font-weight: 500; font-size: calc(13px * var(--text-scale)); background: linear-gradient(var(--ti-sep) 50%, var(--panel) 50%); }
+:root[data-theme="dark"] .lv-field > label:is(:focus-within, :has(input:not(:placeholder-shown)), :has(input:autofill)) > span { background: linear-gradient(var(--ti-sep) 50%, var(--hover) 50%); }
+.lv-field > label:focus-within:focus-within > span { color: var(--accent); } /* doubled: beats the floated label's colour */
+.lv-field input:not(:focus)::placeholder { color: transparent; } /* the label stands there */
+.lv-field > label > input { width: 100%; min-width: 0; height: 52px; padding: 0 16px; border: 2px solid var(--border); border-radius: 14px; background: var(--panel); color: var(--text); font-size: max(16px, calc(16px * var(--text-scale))); text-align: start; }
+:root[data-theme="dark"] .lv-field > label > input { background: var(--hover); border-color: transparent; }
+.lv-field > label > input:focus, :root[data-theme="dark"] .lv-field > label > input:focus { outline: none; border-color: var(--accent); }
+.lv-field > label > input[dir="rtl"] { direction: rtl; } .lv-field > label > input[dir="ltr"] { direction: ltr; } /* beats the global password rule: the typed text decides */
+/* room for the icon: physical sides, as the input's own direction may differ from the page's */
+:root[dir="rtl"] .lv-field:has(> .eye, > .lv-end) input { padding-left: 52px; }
+:root[dir="ltr"] .lv-field:has(> .eye, > .lv-end) input { padding-right: 52px; }
+.lv-field input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.lv-end, .lv-field .eye { position: absolute; bottom: 8px; inset-inline-end: 8px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .lv-end.ok { color: var(--online); }
 .lv-end .spinner.inline { margin: 0; vertical-align: 0; }
-.lv-row .eye { width: 36px; height: 36px; margin-inline-end: -8px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
-.lv-terms { cursor: pointer; }
+.lv-terms { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 20px; border-radius: 14px; background: var(--panel); cursor: pointer; }
 .lv-terms > span { flex: 1; font-size: calc(14px * var(--text-scale)); line-height: 1.6; }
 .lv-terms a { color: var(--accent); }
 .lv-cb { position: absolute; inset-inline-end: 20px; width: 24px; height: 24px; margin: 0; opacity: 0; cursor: pointer; } /* the real checkbox sits over the round one */
@@ -213,6 +233,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .lv-s0 .lv-head { padding-bottom: 14px; }
 .lv-s0 .hint { margin: 0; text-align: center; color: var(--muted); font-size: calc(14px * var(--text-scale)); }
 .lv-s0 .ti-row { min-height: 60px; }
+.lv-s0 > .lv-card { margin: 0; } /* .ti-card would inset it 12px, narrower than the button */
 
 /* ---------- app layout ---------- */
 /* overflow: hidden clips at the padding edge: the app's own top padding (the status bar's height, taken back from #root's) lets
@@ -529,6 +550,15 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-top .room-head-info:hover { background: color-mix(in srgb, var(--hover) 85%, transparent); }
 .room-head-end { flex: none; display: flex; border-radius: 24px; }
 .room-head-end .icon-btn { width: 48px; height: 48px; color: var(--text); }
+.head-threads { position: relative; }
+.head-threads .badge { position: absolute; top: 0; inset-inline-end: 0; pointer-events: none; }
+@media (max-width: 700px) { /* three buttons on a phone: a tighter pill leaves the name its room */
+  .room-top { padding-inline: 6px; }
+  .room-top .room-head { gap: 4px; }
+  .room-top .room-head-info { gap: 8px; padding-inline-end: 6px; }
+  .room-head-end { align-items: center; min-height: 48px; padding-inline: 2px; } /* the pill stays 48 around 40px circles */
+  .room-head-end .icon-btn { width: 40px; height: 40px; }
+}
 .room-top .select-bar > * { border-radius: 24px; min-height: 48px; }
 .room-top .select-bar > .icon-btn { width: 48px; flex: none; }
 .room-top .select-bar > .select-count { display: flex; align-items: center; padding: 0 16px; }
@@ -592,6 +622,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .room-item.active .room-preview .draft { color: inherit; font-weight: 600; }
 
 .timeline-wrap { position: relative; flex: 1; min-height: 0; }
+/* loading history: below the floating header, on a disc so it reads over any wallpaper or bubble */
+.spinner.tl-loading { top: calc(var(--top-h, 0px) + 12px); background: var(--panel); box-shadow: 0 0 0 5px var(--panel), 0 1px 8px 5px rgba(0, 0, 0, 0.25); }
 .timeline {
   height: 100%; overflow-x: hidden; /* a swiped row (translateX) mustn't scroll the RTL list sideways */
   scroll-padding-bottom: var(--composer-h, 0px); /* scrollIntoView stops above the composer, not under it */
@@ -1500,7 +1532,7 @@ div.msg-text blockquote { color: color-mix(in srgb, currentColor 85%, transparen
 /* ---------- media viewer / shared media ---------- */
 .lightbox { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: rgb(0 0 0 / var(--fade, 1)); --panel: #212121; --text: #fff; color: #fff; animation: fade 0.18s; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* its ⋮ menu is portaled to the body: above the viewer (50), dark like it */
-body:has(.lightbox) .chat-menu-backdrop { z-index: 55; --panel: #212121; --hover: #2c2c2c; --text: #fff; --muted: #aaa; color: #fff; }
+body:has(.lightbox) .chat-menu-backdrop:not(.st-dev-backdrop) { z-index: 55; --panel: #212121; --hover: #2c2c2c; --text: #fff; --muted: #aaa; color: #fff; }
 .mv-bar { position: absolute; top: 0; inset-inline: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 12px 28px; background: linear-gradient(rgba(0, 0, 0, 0.55), transparent); }
 .mv-count { position: absolute; z-index: 1; top: calc(60px + env(safe-area-inset-top)); inset-inline: 0; margin-inline: auto; width: max-content; padding: 2px 12px; border-radius: 14px; color: var(--text); font-size: calc(13px * var(--text-scale)); font-variant-numeric: tabular-nums; }
 .mv-foot { position: absolute; bottom: 0; inset-inline: 0; z-index: 1; display: grid; gap: 8px; padding: 28px 12px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); pointer-events: none; }

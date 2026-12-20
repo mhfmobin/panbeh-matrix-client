@@ -1217,3 +1217,15 @@ export function whoTabs(keys: string[], mine: boolean, picked: string): { tabs: 
   const tabs = all.length > 1 ? all : [];
   return { tabs, tab: tabs.includes(picked) ? picked : mine && !keys.length ? "seen" : "all" };
 }
+
+/** Older history, a page at a time (`step`), until one brings something to show or the chat's start: a page of only hidden
+ *  events moves nothing on screen, so nothing would ask for the next. A failed one is retried, ever more slowly. */
+export async function pageUntil(step: () => Promise<"shown" | "hidden" | "start" | "failed">, wanted: () => boolean, sleep = (ms: number) => new Promise<unknown>((r) => setTimeout(r, ms))) {
+  for (let wait = 1000; ;) {
+    const got = await step();
+    if (got === "shown" || got === "start") return;
+    if (got === "failed") { await sleep(wait); wait = Math.min(wait * 2, 15_000); }
+    else wait = 1000;
+    if (!wanted()) return;
+  }
+}

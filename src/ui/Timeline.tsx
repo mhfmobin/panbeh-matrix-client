@@ -5,7 +5,7 @@ import { ClientEvent, EventStatus, EventTimeline, NotificationCountType, RoomEve
 import { askedEvent, cancelUpload, client, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { albumUploads, buildRows, dayLabel, mediaBox, num, type Msg, type Row } from "../logic.ts";
+import { albumUploads, buildRows, dayLabel, mediaBox, num, pageUntil, type Msg, type Row } from "../logic.ts";
 import { Caption, FRAMED_MIN_W, Message, albumSpan, ProgressRing, boxStyle, forgetCleanHtml, type Actions } from "./Message.tsx";
 import { audioDuration, bdi, formatSize, isVoice, me, noticeText } from "./common.tsx";
 import { AudioPlayer } from "./Voice.tsx";
@@ -231,7 +231,10 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   // read point older than what's loaded, with unread messages after it: open the history around it (skeleton meanwhile)
   const [opening] = useState(() => !thread && !saved && !unreadAfter && !resume && readIndex(room, events) < 0 && unreadAfterRead(events, -1)
     && (readPoint(room).receipt ?? readPoint(room).marker ?? null));
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false); // a jump, or a newer page
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [atBottom, setAtBottom] = useState(!unreadAfter && !opening && !resume); // opening at the divider mustn't mark everything read
   const list = useRef<VirtuosoHandle>(null);
   // Pinned to the bottom until the *user* scrolls up; layout changes (thread panel, images, late
@@ -419,26 +422,64 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     return () => clearTimeout(t);
   }, [view.n, mounted]);
   const loadOlder = useCallback(async () => {
-    const first = chainRef.current[0];
     // once settled, only if still near the top: Virtuoso's first range starts at row 0 before it scrolls to where it opens
     if (settling(olderLater, () => { if (nearTop.current) loadOlder(); })) return;
-    if (paging.current || !first.getPaginationToken(EventTimeline.BACKWARDS)) return;
+    if (paging.current || !chainOf(chainRef.current[0])[0].getPaginationToken(EventTimeline.BACKWARDS)) return;
     paging.current = true;
     await whenStill(); // never while a screen slides: decrypting a page took its frames
-    setLoading(true);
+    setLoadingOlder(true);
     pagingUntil.current = Infinity;
-    hold.current = first.getEvents()[0] ?? null;
-    await client.paginateEventTimeline(first, { backwards: true, limit: 40 }).catch(console.warn);
-    const all = chainOf(first).flatMap((t) => t.getEvents()); // the page may have linked up with an older loaded run
-    const page = all.slice(0, Math.max(0, all.indexOf(hold.current!)));
-    await Promise.all(page.map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
-    hold.current = null;
+    await pageUntil(async () => {
+      await whenStill(); // the retries too
+      const first = chainOf(chainRef.current[0])[0];
+      const token = first.getPaginationToken(EventTimeline.BACKWARDS);
+      if (!token) return "start";
+      const oldest = first.getEvents()[0] ?? null;
+      hold.current = oldest;
+      const ok = await client.paginateEventTimeline(first, { backwards: true, limit: 40 }).then(() => true, (e) => { console.warn(e); return false; });
+      const all = chainOf(first).flatMap((t) => t.getEvents()); // the page may have linked up with an older loaded run
+      const page = oldest ? all.slice(0, Math.max(0, all.indexOf(oldest))) : all;
+      await Promise.all(page.map((e) => client.decryptEventIfNeeded(e).catch(() => {})));
+      hold.current = null;
+      if (page.some(shown)) return "shown";
+      // nothing new and nowhere further to ask from: the same request again, but not in a tight loop
+      return ok && (page.length || chainOf(first)[0] !== first || first.getPaginationToken(EventTimeline.BACKWARDS) !== token) ? "hidden" : "failed";
+    }, () => alive.current && (!scroller.current?.isConnected || nearTop.current)); // no list yet (skeleton): keep going
     pagingUntil.current = Date.now() + 400; // Virtuoso re-anchors the prepended rows over the next frames
     paging.current = false;
-    setLoading(false);
-    // opened with few messages (still pinned): settle at the bottom once the page is in
-    setTimeout(() => { if (stuck.current) list.current?.scrollToIndex({ index: "LAST", align: "end" }); }, 420);
+    if (!alive.current) return;
+    setLoadingOlder(false);
+    setTimeout(() => {
+      if (stuck.current) list.current?.scrollToIndex({ index: "LAST", align: "end" }); // opened with few messages: settle at the bottom
+      // a page of only a few rows leaves the reader at the top, where neither startReached nor the range fires again
+      if (alive.current && nearTop.current) loadOlder();
+    }, 420);
   }, []);
+
+  // A thread's first page is the SDK's own, asked for once: it empties the thread, asks, and keeps a failed request for
+  // good. The thread then showed its root alone, with no token to page from. So: no replies once the SDK is done, ask here.
+  const noReplies = !!thread && !live.getEvents().some((e) => e.isRelation("m.thread") && !e.status);
+  const firstAsked = useRef<EventTimeline | null>(null); // answered for: a thread that really has none isn't asked again
+  useEffect(() => {
+    if (!thread || !noReplies || paging.current || firstAsked.current === thread.liveTimeline) return;
+    paging.current = true;
+    setLoadingOlder(true);
+    const has = () => thread.liveTimeline.getEvents().some((e) => e.isRelation("m.thread") && !e.status);
+    (async () => {
+      // the SDK's first fetch, if under way (private, no other way to wait on it): ours beside it would double the events
+      const sdk = thread as unknown as { processRootEventPromise?: Promise<unknown>; initalEventFetchProm?: Promise<unknown> };
+      await sdk.processRootEventPromise?.catch(() => {});
+      await sdk.initalEventFetchProm?.catch(() => {});
+      if (!has()) await pageUntil(async () => {
+        const tl = thread.liveTimeline;
+        const ok = await client.paginateEventTimeline(tl, { backwards: true, limit: 40 }).then(() => true, (e) => { console.warn(e); return false; });
+        return has() ? "shown" : !ok ? "failed" : tl.getPaginationToken(EventTimeline.BACKWARDS) ? "hidden" : "start";
+      }, () => alive.current);
+      firstAsked.current = thread.liveTimeline;
+      paging.current = false;
+      if (alive.current) setLoadingOlder(false);
+    })();
+  }, [thread, noReplies, live, loadingOlder]);
 
   // in a window: page newer history in below as the reader nears its end, until it links up with the live timeline.
   // Rows added below the screen don't move it, so no settling is needed; held until decrypted like older pages.
@@ -463,10 +504,10 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   // events (no overflow = startReached never fires again); one try per event count, so a failing request can't loop.
   const triedAt = useRef(-1);
   useEffect(() => {
-    if (!opened || loading || msgs.length >= FULL || triedAt.current === events.length) return; // not while reopening pages itself
+    if (saved || !opened || loading || loadingOlder || msgs.length >= FULL || triedAt.current === events.length) return; // not while reopening pages itself
     triedAt.current = events.length;
     loadOlder();
-  }, [view.n, events.length, loading, opened]);
+  }, [view.n, events.length, loading, loadingOlder, opened]);
 
   // read receipt for the newest event while someone is looking at it (re-checked when they're back)
   const attentive = useAttentive();
@@ -738,7 +779,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
 
   return (
     <div className="timeline-wrap" data-aiming={(aiming && !openAt) || undefined}>
-    {loading && <span className="spinner" />}
+    {(loading || loadingOlder) && <span className="spinner tl-loading" role="status" aria-label={t("timeline.loading")} />}
     <div className="timeline-fabs">
       {!thread && !saved && <UnreadJumps room={room} actions={actions} />}
       <button className={"tl-fab jump-bottom" + (atBottom && atLive ? " away" : "")} onClick={toBottom} title={t("timeline.latest")} aria-label={t("timeline.toLatest")} inert={atBottom && atLive}>

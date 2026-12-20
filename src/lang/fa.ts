@@ -117,6 +117,7 @@ export default {
   "archive": "بایگانی",
   "quick.none": "گفتگویی پیدا نشد",
   "quick.hint": "↑ ↓ برای انتخاب، Enter برای باز کردن، Esc برای بستن",
+  "timeline.loading": "در حال بارگذاری پیام‌های قبلی",
   "timeline.latest": "آخرین پیام",
   "timeline.toLatest": "رفتن به آخرین پیام",
   "timeline.unread": "پیام‌های خوانده‌نشده",
