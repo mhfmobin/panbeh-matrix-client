@@ -422,7 +422,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 @media (hover: none), (pointer: coarse) { .sidebar [data-viewport-type="element"] > :last-child { min-height: calc(100% + 44px - var(--top-h, 0px)); }
   .empty-scroll > div { min-height: calc(100% + 44px); } }
 .list-swipe .empty-scroll { padding-top: var(--top-h, 0px); }
-.calls-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--top-h, 0px); }
 /* fade the end edge so overflowing tabs read as scrollable; the end padding keeps the last tab clear of it when scrolled */
 .folders button {
   position: relative; z-index: 1; padding: 6px 9px 4px; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: calc(14px * var(--text-scale)); /* with the chat list's text */
@@ -440,7 +439,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 .folders:has(> .on.dragging) .folder-indicator { visibility: hidden; }
 .folders { position: relative; }
 .folder-indicator { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 0; pointer-events: none; }
-.calls-tabs button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); } /* no sliding pill there */
 .folder-indicator.ready { transition: transform var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), opacity var(--dur-fast); }
 .folder-badge, .badge {
   display: inline-grid; place-items: center; min-width: calc(20px * var(--text-scale)); height: calc(20px * var(--text-scale)); padding: 0 6px; border-radius: calc(10px * var(--text-scale));
@@ -1608,12 +1606,6 @@ body:has(.lightbox) .chat-menu-backdrop:not(.st-dev-backdrop) { z-index: 55; --p
 .archive-row small { color: var(--muted); font-weight: 400; }
 .archive-row .badge { margin-inline-start: auto; }
 .archive-title { margin: 4px 20px 6px; font-size: calc(17px * var(--text-scale)); }
-/* calls list (sidebar): a chat row plus a call-back button */
-.calls-tabs { flex: none; }
-.call-row { display: flex; align-items: center; padding-inline-end: 8px; }
-.call-row .room-item { flex: 1; min-width: 0; width: auto; margin-inline-end: 0; }
-.call-missed { color: #e53935; }
-.call-dir { font-size: calc(13px * var(--text-scale)); }
 .chat-menu-backdrop { position: fixed; inset: 0; z-index: 45; touch-action: none; }
 .chat-menu-backdrop, .chat-menu-backdrop * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .chat-menu {
