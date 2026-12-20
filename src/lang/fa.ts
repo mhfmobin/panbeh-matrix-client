@@ -97,6 +97,7 @@ export default {
   "pinned.title": "پیام‌های سنجاق‌شده ({count})",
   "common.loading": "در حال بارگذاری…",
   "msg.unpin": "برداشتن سنجاق",
+  "pinned.goTo": "رفتن به پیام",
   "call.video": "تماس تصویری",
   "call.voice": "تماس صوتی",
   "quick.title": "رفتن به گفتگو",

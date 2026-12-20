@@ -106,6 +106,7 @@ export default {
   "pinned.title": "Pinned messages ({count})",
   "common.loading": "Loading…",
   "msg.unpin": "Unpin",
+  "pinned.goTo": "Go to message",
   "call.video": "Video call",
   "call.voice": "Voice call",
   "quick.title": "Go to chat",
