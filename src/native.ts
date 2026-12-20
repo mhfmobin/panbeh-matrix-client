@@ -62,6 +62,7 @@ interface PanbehPlugin {
   biometricAvailable(): Promise<{ available: boolean }>;
   biometricUnlock(p: { title: string; cancel: string }): Promise<{ ok: boolean }>;
   setSecure(p: { on: boolean }): Promise<void>;
+  keepScreenOn(p: { on: boolean }): Promise<void>;
   metered(): Promise<{ metered: boolean }>;
   wrapKey(p: { raw: string }): Promise<{ data: string | null }>;
   unwrapKey(p: { data: string }): Promise<{ raw: string | null }>;
@@ -249,6 +250,7 @@ export function isMetered() {
 }
 
 /** The app lock's fingerprint/face unlock: whether the phone has one set up, and asking for it. */
+export const nativeKeepScreenOn = (on: boolean) => { if (isNative && !headless) plugin.keepScreenOn({ on }).catch(() => {}); };
 export const biometricAvailable = () => (isNative && !headless ? plugin.biometricAvailable().then((r) => r.available, () => false) : Promise.resolve(false));
 /** Android FLAG_SECURE: blank recents + no screenshots. The lock page keeps it in step with its setting. */
 export const setSecure = (on: boolean) => (isNative && !headless ? plugin.setSecure({ on }).catch(() => {}) : Promise.resolve());

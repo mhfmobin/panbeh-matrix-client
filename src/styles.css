@@ -3100,3 +3100,6 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .lk-step .ti-note { padding-inline: 32px; }
 .lk-off { justify-content: center; color: var(--danger, #e53935); font-weight: 600; min-height: 54px; }
 .lk-menu { display: contents; }
+
+.call-note { align-self: center; max-width: 90%; margin: 6px; padding: 6px 12px; border-radius: 16px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; }
+.call-note button { margin-inline-start: 8px; color: inherit; font-weight: 600; }

@@ -6,7 +6,7 @@ import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
 import type { CallFeed } from "matrix-js-sdk/lib/webrtc/callFeed.js";
 import type { ConnectionQuality, Track, VideoTrack } from "livekit-client";
 import { allowCalls, client, isDirect } from "../matrix.ts";
-import { LK, answer, call, decline, dismissEnded, flipCam, getCall, handOf, hangup, loadDevices, membershipOf, minimize, myMedia, ourTransport, react, reactionOf, REACTIONS, setAudioRoute, setDevice, setLowData, setNoiseSuppression, toggleCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, useCall, type Active, type Ended, type Incoming } from "../call.ts";
+import { LK, answer, call, decline, dismissEnded, flipCam, getCall, handOf, hangup, loadDevices, membershipOf, minimize, myMedia, ourTransport, react, reactionOf, REACTIONS, setAudioRoute, setDevice, setLowData, setCam, setNoiseSuppression, toggleHand, toggleMic, toggleScreen, toggleSpeaker, useCall, type Active, type Ended, type Incoming } from "../call.ts";
 import { usePromise, useTick } from "../hooks.ts";
 import { useExit } from "./useDismiss.ts";
 import { fmtDuration, fmtStats, num, parseStats, type Stats } from "../logic.ts";
@@ -262,9 +262,10 @@ function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
           )}
         </div>
       )}
+      {a.note && <div className="call-note" key={a.note.id}>{a.note.text}{a.note.action && <button onClick={a.note.action.run}>{a.note.action.label}</button>}</div>}
       <div className="call-controls">
         <CallBtn icon={m.mic ? "mic" : "micOff"} label={t("call.mic")} on={!m.mic} onClick={() => run(toggleMic())} />
-        <CallBtn icon={m.cam ? "video" : "videoOff"} label={t("composer.camera")} on={!m.cam} onClick={() => run(toggleCam())} />
+        <CallBtn icon={m.cam ? "video" : "videoOff"} label={t("composer.camera")} on={!m.cam} onClick={() => run(setCam(!m.cam))} />
         {isNative && m.cam && <CallBtn icon="flip" label={t("call.flip")} onClick={() => run(flipCam())} />}
         {isNative && <CallBtn icon={ROUTE_ICONS[route]} label={headset ? t("call.output", { route: ROUTE_LABELS[route] }) : t("call.speaker")} on={headset ? panel === "routes" || route !== "earpiece" : a.speaker} onClick={speakerBtn} />}
         {canShare && <CallBtn icon="screen" label={t("call.share")} on={m.screen} onClick={() => run(toggleScreen())} />}

@@ -953,6 +953,18 @@ public class PanbehPlugin extends Plugin {
         speakerOn = d.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
     }
 
+    /** A video or group call is on screen: don't let it time out. */
+    @PluginMethod
+    public void keepScreenOn(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        Activity a = getActivity();
+        if (a != null) a.runOnUiThread(() -> {
+            if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+        call.resolve();
+    }
+
     /** A video call is on screen: picture-in-picture when the app is left. */
     @PluginMethod
     public void setPip(PluginCall call) {

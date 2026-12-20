@@ -8,9 +8,10 @@ import type { MCallInviteNegotiate } from "matrix-js-sdk/lib/webrtc/callEventTyp
 import { getCallNotificationExpiry, isLivekitTransportConfig, MatrixRTCSessionEvent, type IRTCNotificationContent, type LivekitTransportConfig, type MatrixRTCSession } from "matrix-js-sdk/lib/matrixrtc/index.js";
 import type { ConnectionQuality, LocalAudioTrack, LocalVideoTrack, Participant, RemoteTrack, Room as LkRoom } from "livekit-client";
 import { avatarUrl, client, isDirect, isEncrypted, loadEvent, pastFirstSync } from "./matrix.ts";
-import { callNotice, isMuted, ringtone, waitingTone } from "./notify.ts";
+import { callNotice, isMuted, ringbackTone, ringtone, waitingTone } from "./notify.ts";
+import { watchMutedTalk } from "./callAudio.ts";
 import { senderName } from "./ui/common.tsx";
-import { alertDialog } from "./ui/dialog.tsx";
+import { alertDialog, confirmDialog } from "./ui/dialog.tsx";
 import { ENDED_MS, legacyEnd, PEER_WAIT_MS, peerGone, canRejoin, type EndReason } from "./callView.ts";
 import { isGroupCallAlert, isLegacyRing, isRing, isVideoOffer } from "./logic.ts";
 import { legacyCallsOn, loadPrefs } from "./ui/Settings.tsx";
@@ -32,12 +33,15 @@ type Common = {
   lowData?: boolean; lowDataOff?: boolean; // low-data mode on now; turned off by hand for this call (auto stays out)
   reconnecting?: boolean; // network dropped; LiveKit / ICE is trying to get it back
   notice?: string; // "X joined" for a few seconds (groups)
+  note?: CallNote; // something about our own camera or microphone, for a few seconds
+  listenOnly?: boolean; // no microphone, and we joined anyway
   peerLost?: boolean; // 1:1: the other side's connection dropped, and we're waiting for them
   rejoining?: { mic: boolean; cam: boolean }; // our connection is gone for good and we're making a new one: what to send again
 };
 export type Active = Common & ({ kind: "rtc"; session: MatrixRTCSession; lk: LkRoom } | { kind: "legacy"; mc: MatrixCall });
 /** ev: the m.rtc.notification or m.call.invite. mc: the SDK's legacy call (not in Android's headless page, which leaves VoIP off). */
 export type Incoming = { room: Room; ev: MatrixEvent; video: boolean; mc?: MatrixCall };
+export type CallNote = { id: number; text: string; action?: { label: string; run: () => void } };
 /** A one-on-one call that ended by something other than our own hang-up: said on screen for a moment. */
 export type Ended = { room: Room; video: boolean; legacy: boolean; min: boolean; reason: EndReason; duration?: number };
 type Snap = { active?: Active; incoming?: Incoming; ended?: Ended; tick: number };
@@ -132,6 +136,68 @@ function legacyDevices() {
   void mh.setAudioSettings(audioCapture(d));
 }
 
+// ---------- camera and microphone ----------
+
+let noteTimer: ReturnType<typeof setTimeout> | undefined, noteId = 0;
+function showNote(text: string, action?: CallNote["action"]) {
+  patch({ note: { id: ++noteId, text, action } });
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => patch({ note: undefined }), action ? 8000 : 4000);
+}
+
+/** Microphone and camera for a new call, or what we can get of them: no camera = a voice call, no microphone = listening
+ *  only, where that makes sense (mayListen: a group, or answering). undefined = they'd rather not join just to listen. */
+async function openMedia(video: boolean, mayListen: boolean) {
+  const d = loadDevices();
+  const camera = { ...cam(), facingMode: "user" as const, deviceId: d.videoinput };
+  if (video) {
+    const both = await LK.createLocalTracks({ audio: audioCapture(d), video: camera }).catch(() => undefined);
+    if (both) return { tracks: both, note: undefined, listenOnly: false };
+  }
+  try {
+    return { tracks: await LK.createLocalTracks({ audio: audioCapture(d), video: false }), note: video ? t("call.noCamera") : undefined, listenOnly: false };
+  } catch (e) {
+    if (!mayListen) throw e;
+    if (!await confirmDialog(t("call.listenOnlyQ"), { ok: t("call.listen") })) return;
+    return { tracks: [], note: t("call.listening"), listenOnly: true };
+  }
+}
+
+/** Talking while muted gets a hint. Follows the published microphone, whichever track it is now. */
+function mutedHint(track: MediaStreamTrack) {
+  return watchMutedTalk(track, () => { if (snap.active && !myMedia(snap.active).mic && !snap.active.held) showNote(t("call.mutedHint")); });
+}
+
+/** Computers: a remembered device that comes back is used again; a new one is offered; losing the current one says so. */
+function watchDevices() {
+  if (isNative || !navigator.mediaDevices?.addEventListener) return () => {};
+  let known: MediaDeviceInfo[] | undefined, timer: ReturnType<typeof setTimeout> | undefined;
+  const list = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+  void list().then((l) => { known = l; });
+  const changed = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const before = known, now = known = await list();
+      if (!before || !snap.active) return;
+      const has = (l: MediaDeviceInfo[], d: MediaDeviceInfo) => l.some((x) => x.deviceId === d.deviceId && x.kind === d.kind);
+      const picks = loadDevices();
+      for (const d of now.filter((d) => !has(before, d))) {
+        const kind = d.kind;
+        if (picks[kind] === d.deviceId) await setDevice(kind, d.deviceId).catch(() => {});
+        else if (kind !== "videoinput") showNote(t("call.newDevice", { name: d.label }), { label: t("call.useIt"), run: () => void setDevice(kind, d.deviceId).catch(() => {}) });
+      }
+      const gone = before.find((d) => !has(now, d));
+      if (gone) {
+        const a = snap.active;
+        if (a?.kind === "rtc" && picks[gone.kind] === gone.deviceId) await a.lk.switchActiveDevice(gone.kind, "default").catch(() => {});
+        showNote(t("call.deviceGone", { name: gone.label }));
+      }
+    }, 500);
+  };
+  navigator.mediaDevices.addEventListener("devicechange", changed);
+  return () => { clearTimeout(timer); navigator.mediaDevices.removeEventListener("devicechange", changed); };
+}
+
 // ---------- the call ----------
 
 let cleanup: (() => void)[] = [];
@@ -155,8 +221,10 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   if (legacy) return placeLegacy(room, video);
   LK ??= await import("livekit-client");
   // mic (and camera) first: if they're refused, nobody gets rung for nothing
-  const d = loadDevices();
-  const media = await LK.createLocalTracks({ audio: audioCapture(d), video: video ? { ...cam(), facingMode: "user", deviceId: d.videoinput } : false });
+  const got = await openMedia(video, !isDirect(room) || !ring);
+  if (!got) return;
+  const media = got.tracks;
+  video = media.some((t) => t.kind === LK.Track.Kind.Video);
   const mine = await ourTransport();
   const session = client.matrixRTC.getRoomSession(room);
   // everyone meets on the SFU of whoever was in the call first
@@ -168,7 +236,9 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   const p = loadPrefs();
   // lk and its keys are replaced if the connection is lost and we join again; wants: what we were sending
   let lk!: LkRoom, keys: ReturnType<typeof newKeys>, worker: Worker | undefined, over = false;
-  let wants = { mic: true, cam: video };
+  let wants = { mic: !got.listenOnly, cam: video };
+  let stopHint: (() => void) | undefined, stopTone: (() => void) | undefined;
+  const quiet = () => { stopTone?.(); stopTone = undefined; };
 
   const onKey = (key: Uint8Array, index: number, _m: unknown, identity: string) => void keys.set(key, index, identity);
   // 1:1: the call is over once the other side has left; a dropped connection gets PEER_WAIT_MS to come back
@@ -216,10 +286,19 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
     const onPeople = () => {
       if (!snap.active?.since && r.remoteParticipants.size) patch({ since: Date.now() });
       else bump();
+      if (r.remoteParticipants.size) quiet();
       onMembers();
     };
     const said = (key: "call.joined" | "call.left") => (p: Participant) => { if (!isDirect(room)) notice(t(key, { name: nameOf(room, userOf(session, p.identity)) })); };
     const sending = () => { if (r.state === LK.ConnectionState.Connected) wants = { mic: r.localParticipant.isMicrophoneEnabled, cam: r.localParticipant.isCameraEnabled }; };
+    let heard: MediaStreamTrack | undefined;
+    const listen = () => {
+      const track = r.localParticipant.getTrackPublication(LK.Track.Source.Microphone)?.audioTrack?.mediaStreamTrack;
+      if (track === heard) return;
+      stopHint?.();
+      stopHint = (heard = track) && mutedHint(track);
+    };
+    r.on(LK.RoomEvent.LocalTrackPublished, listen).on(LK.RoomEvent.TrackUnmuted, listen);
     r.on(LK.RoomEvent.TrackSubscribed, onTrack).on(LK.RoomEvent.TrackUnsubscribed, offTrack)
       .on(LK.RoomEvent.ParticipantConnected, onPeople).on(LK.RoomEvent.ParticipantDisconnected, bump)
       .on(LK.RoomEvent.ParticipantDisconnected, (_p, reason) => onMembers(undefined, undefined, reason === undefined ? undefined : LK.DisconnectReason[reason]))
@@ -317,7 +396,8 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   const noAnswer = ring && isDirect(room) ? setTimeout(() => { if (!snap.active?.since) void hangup("noAnswer"); }, 90_000) : undefined;
   cleanup = [
     () => { session.off(MatrixRTCSessionEvent.EncryptionKeyChanged, onKey); session.off(MatrixRTCSessionEvent.MembershipsChanged, onMembers); session.off(MatrixRTCSessionEvent.MembershipsChanged, scanHands); },
-    () => { over = true; clearTimeout(noAnswer); clearTimeout(lowTimer); clearTimeout(peerTimer); worker?.terminate(); },
+    () => { over = true; clearTimeout(noAnswer); clearTimeout(lowTimer); clearTimeout(peerTimer); worker?.terminate(); stopHint?.(); quiet(); },
+    watchDevices(),
     leaveOnUnload(),
   ];
 
@@ -325,12 +405,15 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
     const { url, jwt } = await sfuToken(sfu, room.roomId);
     if (over) return media.forEach((t) => t.stop()); // hung up meanwhile
     joinMatrix(ring);
+    if (ring && isDirect(room)) stopTone = ringbackTone();
     session.reemitEncryptionKeys();
     if (!await connect(lk, url, jwt)) return media.forEach((t) => t.stop());
     joined = true;
     if (!snap.active?.since && lk.remoteParticipants.size) patch({ since: Date.now() });
     scanHands();
     for (const t of media) await lk.localParticipant.publishTrack(t);
+    if (got.listenOnly) patch({ listenOnly: true });
+    if (got.note) showNote(got.note);
     if (p.lowData === "on") await setLowData(true);
     if (isNative) nativeAudioOn(room, video);
   } catch (e) {
@@ -401,12 +484,18 @@ export async function toggleMic() {
   else if (a) await a.lk.localParticipant.setMicrophoneEnabled(!a.lk.localParticipant.isMicrophoneEnabled);
   bump();
 }
-export async function toggleCam() {
+/** pick: which camera, from the preview. */
+export async function setCam(on: boolean, pick?: { deviceId?: string; facing?: "user" | "environment" }) {
   const a = snap.active;
-  if (a?.kind === "legacy") await a.mc.setLocalVideoMuted(myMedia(a).cam); // unmuting a voice call upgrades it to video
-  else if (a?.rejoining) patch({ rejoining: { ...a.rejoining, cam: !a.rejoining.cam } });
-  else if (a) await a.lk.localParticipant.setCameraEnabled(!a.lk.localParticipant.isCameraEnabled, { ...cam(), facingMode: a.facing, deviceId: loadDevices().videoinput });
-  if (a && isNative) nativeCallActive(true, myMedia(a).cam); // camera in the background service, proximity sensor off for video
+  if (!a) return;
+  const facingMode = pick?.facing ?? a.facing, deviceId = pick?.deviceId ?? (pick?.facing ? undefined : loadDevices().videoinput);
+  if (a.kind === "legacy") {
+    if (pick?.deviceId) await client.getMediaHandler().setVideoInput(pick.deviceId);
+    await a.mc.setLocalVideoMuted(!on); // unmuting a voice call upgrades it to video
+  } else if (a.rejoining) patch({ rejoining: { ...a.rejoining, cam: on } });
+  else await a.lk.localParticipant.setCameraEnabled(on, { ...cam(), facingMode, deviceId });
+  if (on && pick?.facing) patch({ facing: pick.facing });
+  if (isNative) nativeCallActive(true, on, a.room); // camera in the background service, proximity sensor off for video
   bump();
 }
 export async function flipCam() {
@@ -577,6 +666,7 @@ function showLegacy(room: Room, mc: MatrixCall, video: boolean) {
   };
   // stuck before connecting (no mic, or ICE finds no way through): say why instead of "connecting…" forever
   let stuck: ReturnType<typeof setTimeout> | undefined;
+  let stopTone: (() => void) | undefined, stopHint: (() => void) | undefined;
   const watch = (s: CallState) => {
     clearTimeout(stuck);
     if ([CallState.InviteSent, CallState.Ringing, CallState.Connected, CallState.Ended].includes(s) || snap.active?.since) return;
@@ -594,6 +684,10 @@ function showLegacy(room: Room, mc: MatrixCall, video: boolean) {
   };
   const onState = (s: CallState) => {
     watch(s);
+    if (s === CallState.InviteSent) stopTone ??= ringbackTone();
+    else if (s === CallState.Connected || s === CallState.Ended) { stopTone?.(); stopTone = undefined; }
+    const mic = mc.localUsermediaStream?.getAudioTracks()[0];
+    if (mic && s === CallState.Connected) stopHint ??= mutedHint(mic);
     if (s === CallState.Connected && !snap.active?.since) patch({ since: Date.now() });
     else if (s === CallState.Ended) end();
     else bump();
@@ -624,7 +718,9 @@ function showLegacy(room: Room, mc: MatrixCall, video: boolean) {
     mc.off(CallEvent.FeedsChanged, onFeeds).off(CallEvent.State, onState).off(CallEvent.Hangup, onHangup).off(CallEvent.Replaced, onReplaced).off(CallEvent.PeerConnectionCreated, onPc);
     pc?.removeEventListener("iceconnectionstatechange", onIce);
     clearTimeout(stuck);
-  }, leaveOnUnload()];
+    stopTone?.();
+    stopHint?.();
+  }, watchDevices(), leaveOnUnload()];
   watch(mc.state);
   onFeeds();
   if (isNative) nativeAudioOn(room, video);
@@ -633,15 +729,28 @@ function showLegacy(room: Room, mc: MatrixCall, video: boolean) {
 /** Android: call audio mode, routed to a headset if there is one, else the speaker for video; then follows the routes as they change. */
 function nativeAudioOn(room: Room, video: boolean) {
   nativeCallActive(true, video, room);
-  cleanup.push(watchAudioRoutes((routes) => patch({ routes, speaker: routes.routes.length ? routes.routes.find((r) => r.id === routes.current)?.kind === "speaker" : !!snap.active?.speaker })));
+  let last: string | undefined;
+  cleanup.push(watchAudioRoutes((routes) => {
+    const now = routes.routes.find((r) => r.id === routes.current);
+    if (last && now && now.kind !== last && (now.kind === "wired" || now.kind === "bluetooth")) showNote(t("call.newDevice", { name: now.name }));
+    last = now?.kind ?? last;
+    patch({ routes, speaker: routes.routes.length ? routes.routes.find((r) => r.id === routes.current)?.kind === "speaker" : !!snap.active?.speaker });
+  }));
 }
 
 async function placeLegacy(room: Room, video: boolean) {
   legacyDevices();
   await withTurn(); // createCall copies the TURN servers we have now
+  let note: string | undefined;
+  if (video) { // no camera, or it's refused: a voice call rather than none
+    const probe = await navigator.mediaDevices.getUserMedia({ video: true }).catch(() => undefined);
+    probe?.getTracks().forEach((track) => track.stop());
+    if (!probe) { video = false; note = t("call.noCamera"); }
+  }
   const mc = client.createCall(room.roomId);
   if (!mc) throw new Error(t("call.noDevice"));
   showLegacy(room, mc, video);
+  if (note) showNote(note);
   try {
     await legacyStart(mc, () => video ? mc.placeVideoCall() : mc.placeVoiceCall()); // the SDK gets mic/camera before inviting
   } catch (e) {
