@@ -154,51 +154,52 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
         {chip && <button type="button" className="lv-chip glass" onClick={() => setEditServer(true)}>
           <Icon name="check" size={18} /><bdi>{server}</bdi><Icon name="edit" size={16} />
         </button>}
-        {rows && <div className="ti-card lv-card">
-          {!chip && <div className="lv-row">
+        {rows && <div className="lv-fields">
+          {!chip && <div className="lv-field">
             <label>
-              {t("login.server")}
+              <span>{t("login.server")}</span>
               <input dir="ltr" value={server} onChange={(e) => { setServer(e.target.value); setError(""); }} placeholder="matrix.example.org:8448" required autoFocus />
             </label>
             {mode === "checking" ? <span className="lv-end"><i className="spinner inline" /></span> : mode ? <span className="lv-end ok"><Icon name="check" size={22} /></span> : null}
           </div>}
           {mode === "password" && <>
-            <div className="lv-row">
+            <div className="lv-field">
               <label>
-                {t("login.user")}
+                <span>{t("login.user")}</span>
                 <input dir="ltr" value={user} onChange={(e) => setUser(e.target.value)} placeholder="ali" autoComplete="username" required autoFocus />
               </label>
             </div>
-            <div className="lv-row">
+            <div className="lv-field">
               <label>
-                {t("login.password")}
-                <input dir="ltr" type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={creating ? "new-password" : "current-password"} required />
+                <span>{t("login.password")}</span>
+                <input dir="ltr" type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={creating ? "new-password" : "current-password"} placeholder=" " required />
               </label>
               <button type="button" className="eye" aria-label={t(showPw ? "login.hidePassword" : "login.showPassword")} aria-pressed={showPw} onClick={() => setShowPw(!showPw)}>
                 <Icon name={showPw ? "eyeoff" : "eye"} size={22} />
               </button>
             </div>
-            {creating && <>
-              <div className="lv-row">
-                <label>
-                  {t("register.confirm")}
-                  <input dir="ltr" type={showPw ? "text" : "password"} value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" required />
-                </label>
-              </div>
-              {info?.flow.includes("m.login.registration_token") && <div className="lv-row">
-                <label>
-                  {t("register.token")}
-                  <input dir={fdir(token)} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" required />
-                </label>
-              </div>}
-              {info?.flow.includes("m.login.terms") && <label className="lv-row lv-terms">
-                <span>{t("register.terms")}{" "}
-                  {info.policies.map(policyText).filter((p) => p?.url).map((p, i) => <span key={i}>{i > 0 && t("list.sep")}<a href={p!.url} target="_blank" rel="noopener">{p!.name || p!.url}</a></span>)}
-                </span>
-                <input type="checkbox" className="lv-cb" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
-                <i className="lv-ck"><Icon name="check" size={16} /></i>
-              </label>}
-            </>}
+            {/* sign-up's fields are always there, folded to nothing while signing in, so switching tabs unfolds them; disabled = not validated, not focusable */}
+            {info && <div className={creating ? "lv-more on" : "lv-more"}><div><fieldset disabled={!creating}>
+                  <div className="lv-field">
+                    <label>
+                      <span>{t("register.confirm")}</span>
+                      <input dir="ltr" type={showPw ? "text" : "password"} value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" placeholder=" " required />
+                    </label>
+                  </div>
+                  {info?.flow.includes("m.login.registration_token") && <div className="lv-field">
+                    <label>
+                      <span>{t("register.token")}</span>
+                      <input dir={fdir(token)} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" placeholder=" " required />
+                    </label>
+                  </div>}
+                  {info?.flow.includes("m.login.terms") && <label className="lv-terms">
+                    <span>{t("register.terms")}{" "}
+                      {info.policies.map(policyText).filter((p) => p?.url).map((p, i) => <span key={i}>{i > 0 && t("list.sep")}<a href={p!.url} target="_blank" rel="noopener">{p!.name || p!.url}</a></span>)}
+                    </span>
+                    <input type="checkbox" className="lv-cb" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
+                    <i className="lv-ck"><Icon name="check" size={16} /></i>
+                  </label>}
+            </fieldset></div></div>}
           </>}
         </div>}
         {error && <p className="error lv-err" role="alert">{error}</p>}
