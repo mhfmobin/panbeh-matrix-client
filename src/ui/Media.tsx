@@ -59,7 +59,7 @@ export const thumbFor = (c: Content) =>
 const fileName = (c: Content) => (c.filename ?? c.body ?? "file").replace(/\.hei[cf]$/i, ".jpg"); // a HEIC photo is shown and saved as a JPEG
 const caption = (c: Content) => (c.filename && c.body && c.body !== c.filename ? c.body : undefined);
 
-const menuOpen = () => !!document.querySelector(".chat-menu-backdrop, .modal-backdrop");
+const menuOpen = () => !!document.querySelector(".chat-menu-backdrop:not(.st-dev-backdrop), .modal-backdrop"); // not a bottom sheet left open under the viewer
 
 type Zoom = { s: number; x: number; y: number };
 const NO_ZOOM: Zoom = { s: 1, x: 0, y: 0 };
