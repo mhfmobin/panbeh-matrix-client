@@ -232,6 +232,18 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     pick(id);
   };
   const tabOf = (id: string) => nav.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) ?? null;
+  // Telegram: the bar scrolls with the pages, the pill near its middle, so the next tabs are in sight before they're reached.
+  // Where the reader had scrolled the bar (off the pill's middle) when the pages set off eases away over that first page.
+  const barFrom = useRef<{ p: number; off: number } | null>(null); // null: the pages are still, the bar is the reader's
+  const barMid = (tab: HTMLElement) => tab.offsetLeft + tab.offsetWidth / 2 - nav.current!.clientWidth / 2; // RTL too: both negative
+  const holdBar = (p: number) => {
+    const tab = folders[p] && tabOf(folders[p].id);
+    barFrom.current = tab ? { p, off: nav.current!.scrollLeft - barMid(tab) } : null;
+  };
+  const barAt = (a: HTMLElement, b: HTMLElement, k: number, gone: number) => {
+    const from = barFrom.current;
+    if (from) nav.current!.scrollLeft = barMid(a) + (barMid(b) - barMid(a)) * k + from.off * (1 - Math.min(1, gone));
+  };
   const pillAt = (a: HTMLElement, b: HTMLElement, k: number) => {
     const ind = indicator.current;
     if (!ind) return;
@@ -244,13 +256,13 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     if (jump.current) { // a far glide: the pill goes straight from the tab left to the one tapped
       const { src, dst } = jump.current, k = Math.max(0, Math.min(1, 1 - Math.abs(Math.abs(el.scrollLeft) / (el.clientWidth || 1) - dst)));
       const a = tabOf(folders[src].id), b = tabOf(folders[dst].id);
-      if (a && b) pillAt(a, b, k);
+      if (a && b) { pillAt(a, b, k); barAt(a, b, k, k); }
       folders.forEach((f, j) => tabOf(f.id)?.style.setProperty("--on", String(j === dst ? k : j === src ? 1 - k : 0)));
       return;
     }
     const p = Math.min(Math.abs(el.scrollLeft) / (el.clientWidth || 1), folders.length - 1), i = Math.floor(p);
     const a = tabOf(folders[i].id), b = folders[i + 1] ? tabOf(folders[i + 1].id) : a;
-    if (a && b) pillAt(a, b, p - i);
+    if (a && b) { pillAt(a, b, p - i); barAt(a, b, p - i, Math.abs(p - (barFrom.current?.p ?? p))); }
     folders.forEach((f, j) => tabOf(f.id)?.style.setProperty("--on", String(Math.max(0, 1 - Math.abs(p - j))))); // the label's color crosses over with the pill
   };
   const glideTo = (i: number) => {
@@ -262,6 +274,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     el.style.scrollSnapType = "none"; // snapping would pull each step back to a page
     // a far tab: the page left moves beside the tapped one (flex order; dst keeps its slot), the view with it, in one frame
     const p = Math.abs(el.scrollLeft) / (el.clientWidth || 1), src = Math.round(p);
+    holdBar(src);
     if (Math.abs(i - src) > 1 && src < folders.length) {
       const dir = i > src ? 1 : -1, pages = el.children as HTMLCollectionOf<HTMLElement>;
       for (let j = 0; j < pages.length; j++) pages[j].style.order = String(j * 2);
@@ -289,6 +302,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     const el = pager.current;
     if (!el) return; // gone meanwhile (a search started)
     syncTabs();
+    barFrom.current = null;
     const f = pageAt(el);
     if (f && f.id !== active) pick(f.id);
   };
@@ -298,6 +312,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     if (!el) return;
     if (!paging.current) {
       paging.current = true;
+      if (!glide.current) holdBar(Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1)));
       // the bar's fold belongs to the bar: the pages beside line up with it before they come into view
       for (const p of el.querySelectorAll<HTMLElement>(".page:not(.cur)")) {
         const sc = p.querySelector<HTMLElement>("[data-virtuoso-scroller], .room-list.scroll"), want = startTop(p.dataset.id!);
