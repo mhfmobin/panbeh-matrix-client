@@ -1,6 +1,7 @@
 {
   "0.13.0": {
     "fa": [
+      "پنجرهٔ هم‌رسانی موقعیت زنده حالا همهٔ صفحه را تار می‌کند، نه فقط بخشی از آن",
       "نگه داشتن انگشت روی یک واکنش زیر پیام، مثل تلگرام، فهرست کسانی را که آن واکنش را داده‌اند باز می‌کند؛ برگه با همان واکنش باز می‌شود و اموجی سفارشی دیگران از همان‌جا به اموجی‌های شما اضافه می‌شود",
       "کشیدن فایل روی گفتگو ظاهری تازه دارد: صفحه کمی تیره می‌شود و کارتی شیشه‌ای ظاهر می‌شود؛ در صفحهٔ پیام‌های سنجاق‌شده که فایلی نمی‌پذیرد دیگر نشان داده نمی‌شود",
       "صفحهٔ افزودن تصویر به بسته از نو طراحی شد: برگه‌ای از پایین که می‌توان در آن هر تصویر را حذف کرد یا تصویرهای بیشتری افزود، پیشرفت هر بارگذاری را نشان می‌دهد و پیش از کنار گذاشتن می‌پرسد",
@@ -43,6 +44,7 @@
       "صفحهٔ راه‌اندازی و صفحهٔ خطای راه‌اندازی از نو طراحی شد: حلقه‌های نرم دور نشان، و در خطا نشانه‌ای روی نشان و جعبه‌ای با پیام خطا که می‌شود کپی‌اش کرد"
     ],
     "en": [
+      "The live-location dialog now blurs the whole page, not just part of it",
       "Holding a reaction under a message shows who gave it, like Telegram: the reactions sheet opens on that emoji, and someone's custom emoji can be added to yours from there",
       "Dragging a file over a chat has a new look: the chat dims and a frosted card appears; it no longer shows on the pinned messages page, which takes no files",
       "Adding images to a pack has a new bottom sheet: remove or add files, see each one upload, and it asks before discarding",
