@@ -823,11 +823,13 @@ function showLegacy(room: Room, mc: MatrixCall, video: boolean) {
 /** Android: call audio mode, routed to a headset if there is one, else the speaker for video; then follows the routes as they change. */
 function nativeAudioOn(room: Room, video: boolean) {
   nativeCallActive(true, video, room);
-  let last: string | undefined;
+  const known = new Set<string>(), start = Date.now(); // headsets that were there when the call began (audio mode may list them a moment late) aren't new
   cleanup.push(watchAudioRoutes((routes) => {
-    const now = routes.routes.find((r) => r.id === routes.current);
-    if (last && now && now.kind !== last && (now.kind === "wired" || now.kind === "bluetooth")) showNote(t("call.newDevice", { name: now.name }));
-    last = now?.kind ?? last;
+    for (const r of routes.routes) {
+      if (r.kind !== "wired" && r.kind !== "bluetooth" || known.has(String(r.id))) continue;
+      known.add(String(r.id));
+      if (Date.now() - start > 3000) showNote(t("call.newDevice", { name: r.name }));
+    }
     patch({ routes, speaker: routes.routes.length ? routes.routes.find((r) => r.id === routes.current)?.kind === "speaker" : !!snap.active?.speaker });
   }));
 }
