@@ -6,9 +6,10 @@ import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
 import { isDirect } from "../../matrix.ts";
 import { fmtDuration } from "../../logic.ts";
 import { LK } from "../../call.ts";
+import { phoneSharing, phoneShareSupported, fakeShare } from "../../phoneShare.ts";
 import { handOf, hangup, membershipOf, myMedia, setAudioRoute, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active, type CallNote } from "../../call.ts";
 import type { RowKey } from "../../callView.ts";
-import { type AudioRoute } from "../../native.ts";
+import { isNative, type AudioRoute } from "../../native.ts";
 import { CameraPreview } from "./CameraPreview.tsx";
 import { alertDialog } from "../dialog.tsx";
 
@@ -85,6 +86,9 @@ export function CallMenu({ items }: { items: MenuItem[] }) {
 export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[]; a: Active; emojiOn: boolean; onEmoji: () => void; onRoutes: () => void }) {
   const m = myMedia(a);
   const [preview, setPreview] = useState(false);
+  const [phoneOk, setPhoneOk] = useState(false); // Android can share its screen (MatrixRTC calls only)
+  useEffect(() => { if (a.kind === "rtc" && (isNative || fakeShare)) void phoneShareSupported().then(setPhoneOk); }, [a.kind]);
+  const phone = phoneSharing();
   const routes = a.routes?.routes ?? [];
   const route = routes.find((r) => r.id === a.routes?.current)?.kind ?? (a.speaker ? "speaker" : "earpiece");
   const headset = routes.some((r) => r.kind === "wired" || r.kind === "bluetooth");
@@ -92,7 +96,7 @@ export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[
     speaker: () => <RowBtn icon={ROUTE_ICONS[route]} text={headset ? ROUTE_LABELS[route] : t("call.speaker")} label={headset ? t("call.output", { route: ROUTE_LABELS[route] }) : t("call.speaker")}
       on={headset ? route !== "earpiece" : a.speaker} onClick={headset ? onRoutes : toggleSpeaker} />,
     share: () => <RowBtn icon="screen" text={t("call.lbl.share")} label={t("call.share")} on={m.screen} onClick={() => run(toggleScreen())} />,
-    video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam} onClick={() => m.cam ? run(setCam(false)) : setPreview(true)} />,
+    video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam || phone} onClick={() => m.cam ? run(setCam(false)) : setPreview(true)} />,
     mute: () => <RowBtn icon={m.mic ? "mic" : "micOff"} text={t("call.lbl.mute")} label={t("call.mic")} on={!m.mic} onClick={() => run(toggleMic())} />,
     hand: () => a.kind === "rtc" && <RowBtn icon="hand" text={t("call.lbl.hand")} label={t("call.raiseHand")}
       on={handOf(membershipOf(a.session, a.lk.localParticipant.identity)?.eventId)} onClick={() => run(toggleHand())} />,
@@ -101,7 +105,8 @@ export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[
   };
   return <>
     <div className="call-controls call-row" data-n={keys.length}>{keys.map((k) => <span key={k}>{button[k]()}</span>)}</div>
-    {preview && <CameraPreview onClose={() => setPreview(false)} onShare={async (pick) => { await setCam(true, pick).catch((e) => alertDialog(errText(e))); setPreview(false); }} />}
+    {preview && <CameraPreview onClose={() => setPreview(false)} sharing={phone}
+      onPhone={phoneOk ? async () => { await toggleScreen(); if (phone === phoneSharing()) return; setPreview(false); } : undefined} onShare={async (pick) => { await setCam(true, pick).catch((e) => alertDialog(errText(e))); setPreview(false); }} />}
   </>;
 }
 
@@ -111,4 +116,9 @@ function RowBtn({ text, ...p }: Parameters<typeof CallBtn>[0] & { text: string }
 
 export function CallNoteView({ note }: { note?: CallNote }) {
   return note ? <div className="call-note" key={note.id} role="status">{note.text}{note.action && <button onClick={note.action.run}>{note.action.label}</button>}</div> : null;
+}
+
+/** While the phone's screen is going out: it is never shown to us, so say so, with a way to stop. */
+export function SharingBar({ onStop }: { onStop: () => void }) {
+  return <div className="call-sharing" role="status"><Icon name="screen" size={18} /><span>{t("call.sharingNow")}</span><button onClick={onStop}>{t("call.stopShare")}</button></div>;
 }

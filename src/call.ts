@@ -15,7 +15,7 @@ import { alertDialog, confirmDialog } from "./ui/dialog.tsx";
 import { ENDED_MS, legacyEnd, PEER_WAIT_MS, peerGone, canRejoin, type EndReason } from "./callView.ts";
 import { isGroupCallAlert, isLegacyRing, isRing, isVideoOffer } from "./logic.ts";
 import { legacyCallsOn, loadPrefs } from "./ui/Settings.tsx";
-import { phoneSharing, phoneShareSupported, republishPhoneShare, startPhoneShare, stopPhoneShare } from "./phoneShare.ts";
+import { fakeShare, phoneSharing, phoneShareSupported, republishPhoneShare, startPhoneShare, stopPhoneShare } from "./phoneShare.ts";
 import { isHeadless, isNative, nativeCallActive, nativeCancelCall, nativeSetAudioRoute, nativeShowCall, nativeSpeaker, toDataUrl, watchAudioRoutes, type CallAction, type Routes } from "./native.ts";
 import { isWindowVisible, showWindow } from "./desktop.ts";
 
@@ -519,7 +519,7 @@ export async function flipCam() {
 export async function toggleScreen() {
   const a = snap.active;
   if (a?.kind === "legacy") await a.mc.setScreensharingEnabled(!a.mc.isScreensharing());
-  else if (a && isNative && await phoneShareSupported()) {
+  else if (a && (isNative || fakeShare) && await phoneShareSupported()) {
     if (phoneSharing()) stopPhoneShare();
     else if (a.rejoining) return; // no new capture while we're between rooms
     else await startPhoneShare(a.lk, phoneOpts(), bump).catch((e) => { if (e?.message !== "refused") console.warn("phone share", e); });

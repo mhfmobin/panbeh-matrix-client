@@ -18,7 +18,18 @@ export function parseChunk(buf: ArrayBuffer): { key: boolean; ts: number; data: 
   return { key: v.getUint8(0) === 1, ts: Number(v.getBigUint64(1)), data: new Uint8Array(buf, 9) };
 }
 
-export const phoneShareSupported = async () =>
+/** Dev only (?fakeShare=1): Chrome pretends to be the phone and shares a moving canvas. Dead code in a production build. */
+export const fakeShare = import.meta.env?.DEV && location.search.includes("fakeShare=1");
+function fakeTrack(): Gen {
+  const c = document.createElement("canvas");
+  c.width = 360; c.height = 780;
+  const g = c.getContext("2d")!;
+  let n = 0;
+  const id = setInterval(() => { if (!gen) return clearInterval(id); g.fillStyle = `hsl(${(n += 3) % 360} 60% 40%)`; g.fillRect(0, 0, 360, 780); }, 100);
+  return c.captureStream(10).getVideoTracks()[0] as Gen;
+}
+
+export const phoneShareSupported = async () => fakeShare ||
   typeof VideoDecoder !== "undefined" && "MediaStreamTrackGenerator" in globalThis && await (await native()).nativeScreenShareSupported();
 
 type Gen = MediaStreamTrack & { writable: WritableStream<VideoFrame> };
@@ -73,6 +84,7 @@ export async function startPhoneShare(lk: LkRoom, opts: TrackPublishOptions, onE
   if (gen) return;
   onEnd = onEnded;
   const my = ++token;
+  if (fakeShare) { gen = fakeTrack(); return publish(lk, opts); }
   gen = new (globalThis as unknown as { MediaStreamTrackGenerator: new (i: { kind: "video" }) => Gen }).MediaStreamTrackGenerator({ kind: "video" });
   writer = gen.writable.getWriter();
   synced = false; codec = undefined;
