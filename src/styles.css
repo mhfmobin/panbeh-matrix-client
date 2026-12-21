@@ -3185,6 +3185,7 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 
 .call-note { align-self: center; max-width: 90%; margin: 6px; padding: 6px 12px; border-radius: 16px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; }
 .call-note button { margin-inline-start: 8px; color: inherit; font-weight: 600; }
+.call-joins { display: flex; flex-direction: column; align-items: center; }
 /* one-on-one with no picture: photo in the upper third */
 .call-person { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 24px 8vh; position: relative; text-align: center; }
 .call-rings { display: grid; place-items: center; border-radius: 50%; margin-bottom: 26px; box-shadow: 0 0 0 12px rgba(255, 255, 255, 0.1), 0 0 0 26px rgba(255, 255, 255, 0.05); }

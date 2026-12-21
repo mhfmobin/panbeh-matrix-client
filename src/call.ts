@@ -12,7 +12,7 @@ import { callNotice, isMuted, ringbackTone, ringtone, waitingTone } from "./noti
 import { watchMutedTalk } from "./callAudio.ts";
 import { senderName } from "./ui/common.tsx";
 import { alertDialog, confirmDialog } from "./ui/dialog.tsx";
-import { ENDED_MS, legacyEnd, PEER_WAIT_MS, peerGone, canRejoin, type EndReason } from "./callView.ts";
+import { batchNotes, ENDED_MS, legacyEnd, PEER_WAIT_MS, peerGone, canRejoin, type EndReason, type NoteEv, type NoteOut } from "./callView.ts";
 import { isGroupCallAlert, isLegacyRing, isRing, isVideoOffer } from "./logic.ts";
 import { legacyCallsOn, loadPrefs } from "./ui/Settings.tsx";
 import { isHeadless, isNative, nativeCallActive, nativeCancelCall, nativeSetAudioRoute, nativeShowCall, nativeSpeaker, toDataUrl, watchAudioRoutes, type CallAction, type Routes } from "./native.ts";
@@ -32,7 +32,7 @@ type Common = {
   held?: { mic: boolean }; // Android: a phone call put ours on hold; whether our mic was on before
   lowData?: boolean; lowDataOff?: boolean; // low-data mode on now; turned off by hand for this call (auto stays out)
   reconnecting?: boolean; // network dropped; LiveKit / ICE is trying to get it back
-  notice?: string; // "X joined" for a few seconds (groups)
+  notes?: { id: number; out: NoteOut }[]; // groups: who joined or left, batched, each for 3 s, at most two at once
   note?: CallNote; // something about our own camera or microphone, for a few seconds
   listenOnly?: boolean; // no microphone, and we joined anyway
   peerLost?: boolean; // 1:1: the other side's connection dropped, and we're waiting for them
@@ -118,6 +118,7 @@ export async function setDevice(kind: MediaDeviceKind, deviceId: string) {
   else if (a && kind === "audioinput") await client.getMediaHandler().setAudioInput(deviceId);
   else if (a && kind === "videoinput") await client.getMediaHandler().setVideoInput(deviceId);
   else if (a) for (const el of document.querySelectorAll<HTMLAudioElement>("audio.call-audio")) await el.setSinkId(deviceId);
+  if (kind === "audiooutput") await sinkOf(boost)?.(deviceId).catch(() => {}); // boosted audio no longer follows the element
   bump();
 }
 
@@ -211,7 +212,8 @@ export function dismissEnded() {
 }
 
 /** Starts (ring = true) or joins the room's call. One call at a time. */
-export async function call(room: Room, video: boolean, ring = true, legacy = false) {
+/** join: the lobby's choice (groups). The microphone is always opened and published, muted if `mic` is off, so unmuting later is instant. */
+export async function call(room: Room, video: boolean, ring = true, legacy = false, join?: { mic: boolean; cam: boolean }) {
   if (snap.active) {
     if (snap.active.room === room) return patch({ min: false });
     await hangup();
@@ -221,6 +223,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   if (legacy) return placeLegacy(room, video);
   LK ??= await import("livekit-client");
   // mic (and camera) first: if they're refused, nobody gets rung for nothing
+  if (join) video = join.cam;
   const got = await openMedia(video, !isDirect(room) || !ring);
   if (!got) return;
   const media = got.tracks;
@@ -236,7 +239,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   const p = loadPrefs();
   // lk and its keys are replaced if the connection is lost and we join again; wants: what we were sending
   let lk!: LkRoom, keys: ReturnType<typeof newKeys>, worker: Worker | undefined, over = false;
-  let wants = { mic: !got.listenOnly, cam: video };
+  let wants = { mic: !got.listenOnly && (join?.mic ?? true), cam: video };
   let stopHint: (() => void) | undefined, stopTone: (() => void) | undefined;
   const quiet = () => { stopTone?.(); stopTone = undefined; };
 
@@ -279,8 +282,13 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
       audioCaptureDefaults: audioCapture(), videoCaptureDefaults: { ...cam(), deviceId: loadDevices().videoinput }, audioOutput: { deviceId: loadDevices().audiooutput },
       e2ee: worker ? { keyProvider: keys, worker } : undefined,
     });
-    const onTrack = (t: RemoteTrack) => { // plays even with the call screen minimized
-      if (t.kind === LK.Track.Kind.Audio) document.body.append(Object.assign(t.attach(), { className: "call-audio" }));
+    const onTrack = (t: RemoteTrack, _pub?: unknown, who?: Participant) => { // plays even with the call screen minimized
+      if (t.kind === LK.Track.Kind.Audio) {
+        const el = Object.assign(t.attach(), { className: "call-audio" });
+        document.body.append(el);
+        if (who) { audioOf.set(el, who.identity); applyVolume(userOf(session, who.identity)); }
+      }
+      applyVisible();
     };
     const offTrack = (t: RemoteTrack) => t.detach().forEach((el) => el.remove());
     const onPeople = () => {
@@ -289,7 +297,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
       if (r.remoteParticipants.size) quiet();
       onMembers();
     };
-    const said = (key: "call.joined" | "call.left") => (p: Participant) => { if (!isDirect(room)) notice(t(key, { name: nameOf(room, userOf(session, p.identity)) })); };
+    const said = (kind: NoteEv["kind"]) => (p: Participant) => { if (!isDirect(room)) addNote({ kind, name: nameOf(room, userOf(session, p.identity)) }); };
     const sending = () => { if (r.state === LK.ConnectionState.Connected) wants = { mic: r.localParticipant.isMicrophoneEnabled, cam: r.localParticipant.isCameraEnabled }; };
     let heard: MediaStreamTrack | undefined;
     const listen = () => {
@@ -299,10 +307,10 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
       stopHint = (heard = track) && mutedHint(track);
     };
     r.on(LK.RoomEvent.LocalTrackPublished, listen).on(LK.RoomEvent.TrackUnmuted, listen);
-    r.on(LK.RoomEvent.TrackSubscribed, onTrack).on(LK.RoomEvent.TrackUnsubscribed, offTrack)
+    r.on(LK.RoomEvent.TrackSubscribed, onTrack).on(LK.RoomEvent.TrackUnsubscribed, offTrack).on(LK.RoomEvent.TrackPublished, applyVisible)
       .on(LK.RoomEvent.ParticipantConnected, onPeople).on(LK.RoomEvent.ParticipantDisconnected, bump)
       .on(LK.RoomEvent.ParticipantDisconnected, (_p, reason) => onMembers(undefined, undefined, reason === undefined ? undefined : LK.DisconnectReason[reason]))
-      .on(LK.RoomEvent.ParticipantConnected, said("call.joined")).on(LK.RoomEvent.ParticipantDisconnected, said("call.left"))
+      .on(LK.RoomEvent.ParticipantConnected, said("join")).on(LK.RoomEvent.ParticipantDisconnected, said("leave"))
       .on(LK.RoomEvent.Reconnecting, () => patch({ reconnecting: true })).on(LK.RoomEvent.SignalReconnecting, () => patch({ reconnecting: true }))
       .on(LK.RoomEvent.Reconnected, () => { patch({ reconnecting: false }); onPeople(); }).on(LK.RoomEvent.ConnectionQualityChanged, bump)
       .on(LK.RoomEvent.TrackMuted, bump).on(LK.RoomEvent.TrackUnmuted, bump).on(LK.RoomEvent.ActiveSpeakersChanged, bump)
@@ -412,6 +420,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
     if (!snap.active?.since && lk.remoteParticipants.size) patch({ since: Date.now() });
     scanHands();
     for (const t of media) await lk.localParticipant.publishTrack(t);
+    if (join && !join.mic && !got.listenOnly) await lk.localParticipant.setMicrophoneEnabled(false); // keeps the track
     if (got.listenOnly) patch({ listenOnly: true });
     if (got.note) showNote(got.note);
     if (p.lowData === "on") await setLowData(true);
@@ -439,6 +448,12 @@ export async function hangup(reason?: EndReason) {
   set({ active: undefined, ended });
   hands.clear();
   reactions.clear();
+  visible = undefined;
+  volumes.clear();
+  void boost?.close();
+  boost = undefined;
+  clearTimeout(noteBatch);
+  pendingNotes = [];
   cleanup.forEach((f) => f());
   cleanup = [];
   if (isNative) nativeCallActive(false, false);
@@ -461,12 +476,18 @@ export const userOf = (session: MatrixRTCSession, identity: string) =>
   membershipOf(session, identity)?.userId ?? identity.slice(0, identity.lastIndexOf(":"));
 const nameOf = (room: Room, userId: string) => room.getMember(userId)?.name ?? userId;
 
-let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-/** Shows `text` in the call's status line for 3s. */
-function notice(text: string) {
-  patch({ notice: text });
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => patch({ notice: undefined }), 3000);
+let pendingNotes: NoteEv[] = [], noteBatch: ReturnType<typeof setTimeout> | undefined, outId = 0;
+/** Join/leave events are collected for 600 ms, then shown as batchNotes says, 3 s each, two at most. */
+function addNote(ev: NoteEv) {
+  pendingNotes.push(ev);
+  if (noteBatch) return;
+  noteBatch = setTimeout(() => {
+    noteBatch = undefined;
+    const added = batchNotes(pendingNotes).map((out) => ({ id: ++outId, out }));
+    pendingNotes = [];
+    patch({ notes: [...(snap.active?.notes ?? []), ...added].slice(-2) });
+    for (const n of added) setTimeout(() => patch({ notes: snap.active?.notes?.filter((x) => x.id !== n.id) }), 3000);
+  }, 600);
 }
 
 /** What we're sending, for the control buttons. */
@@ -531,6 +552,65 @@ export async function setLowData(on: boolean, byUser = false) {
   patch({ lowData: on, ...(byUser ? { lowDataOff: !on } : {}) });
 }
 
+/** Who joined us and when: the membership's time, else LiveKit's, else last. */
+export function joinedAt(a: Active, identity: string): number {
+  if (a.kind !== "rtc") return Infinity;
+  return membershipOf(a.session, identity)?.createdTs() ?? (a.lk.remoteParticipants.get(identity) ?? (a.lk.localParticipant.identity === identity ? a.lk.localParticipant : undefined))?.joinedAt?.getTime() ?? Infinity;
+}
+
+// ponytail: audio of people off screen keeps flowing; only their video is switched off
+let visible: Set<string> | undefined;
+/** Only these people's cameras and screens are received (the tiles on the page); audio is untouched. New publications follow the last set. */
+export function setVisible(identities: Set<string>) {
+  visible = identities;
+  applyVisible();
+}
+function applyVisible() {
+  const a = snap.active;
+  if (a?.kind !== "rtc" || !visible) return;
+  for (const p of a.lk.remoteParticipants.values()) for (const pub of p.trackPublications.values()) {
+    if (pub.kind !== LK.Track.Kind.Video || (pub.source !== LK.Track.Source.Camera && pub.source !== LK.Track.Source.ScreenShare)) continue;
+    const on = visible.has(p.identity);
+    if (pub.isEnabled !== on) pub.setEnabled(on);
+    if (on && a.lowData) pub.setVideoQuality(LK.VideoQuality.LOW);
+  }
+}
+
+/** Volume per person, for this call only: 0-2. Past 1 the audio goes through a gain node, where the browser can pick the speaker. */
+const volumes = new Map<string, number>();
+const audioOf = new WeakMap<HTMLAudioElement, string>(); // a call-audio element → its participant's identity
+const gains = new WeakMap<HTMLAudioElement, GainNode>();
+let boost: AudioContext | undefined;
+const sinkOf = (c?: AudioContext) => (c as (AudioContext & { setSinkId?(id: string): Promise<void> }) | undefined)?.setSinkId?.bind(c);
+export const canBoost = typeof AudioContext !== "undefined" && "setSinkId" in AudioContext.prototype;
+export const volumeOf = (userId: string) => volumes.get(userId) ?? 1;
+export function setVolume(userId: string, v: number) {
+  volumes.set(userId, Math.min(Math.max(v, 0), canBoost ? 2 : 1));
+  applyVolume(userId);
+}
+function applyVolume(userId: string) {
+  const a = snap.active;
+  if (a?.kind !== "rtc") return;
+  const v = volumeOf(userId);
+  for (const p of a.lk.remoteParticipants.values()) {
+    if (userOf(a.session, p.identity) !== userId) continue;
+    let viaGain = false;
+    for (const el of document.querySelectorAll<HTMLAudioElement>("audio.call-audio")) {
+      if (audioOf.get(el) !== p.identity) continue;
+      let g = gains.get(el);
+      if (!g && v > 1) { // an element can only be routed once, and stays routed
+        boost ??= new AudioContext();
+        const out = loadDevices().audiooutput;
+        if (out) void sinkOf(boost)?.(out).catch(() => {});
+        gains.set(el, g = boost.createGain());
+        boost.createMediaElementSource(el).connect(g).connect(boost.destination);
+      }
+      if (g) { g.gain.value = v; viaGain = true; }
+    }
+    p.setVolume(viaGain ? 1 : v);
+  }
+}
+
 /** Android: a phone call put ours on hold (Telecom): mic off and their audio silenced until it gives the call back. */
 export async function hold(on: boolean) {
   const a = snap.active;
@@ -550,10 +630,11 @@ export function toggleSpeaker() {
 // ---------- raised hands and reactions (MatrixRTC; Element Call's events) ----------
 
 /** Raised hands: membership event id → the 🖐️ m.reaction on it. Reactions on screen: membership event id → emoji. */
-const hands = new Map<string, string>();
+const hands = new Map<string, { id: string; ts: number }>();
 const reactions = new Map<string, string>();
 const HAND = "🖐️", REACTION = "io.element.call.reaction";
-export const handOf = (membershipId?: string) => !!membershipId && hands.has(membershipId);
+/** When the hand went up, if it is up. */
+export const handTs = (membershipId?: string) => membershipId ? hands.get(membershipId)?.ts : undefined;
 export const reactionOf = (membershipId?: string) => membershipId ? reactions.get(membershipId) : undefined;
 /** What Element Call offers; name is its key for the reaction's sound. */
 export const REACTIONS: [string, string][] = [["👍", "thumbsup"], ["👏", "clapping"], ["🎉", "party"], ["😄", "laugh"], ["🥰", "heart"], ["👌", "ok"], ["💡", "lightbulb"], ["👎", "thumbsdown"]];
@@ -570,7 +651,7 @@ function scanHands() {
   for (const m of a.session.memberships) {
     const r = rel.getChildEventsForEvent(m.eventId, RelationType.Annotation, EventType.Reaction)?.getRelations()
       .find((e) => !e.isRedacted() && e.getSender() === m.sender && e.getContent()["m.relates_to"]?.key === HAND);
-    if (r) hands.set(m.eventId, r.getId()!);
+    if (r) hands.set(m.eventId, { id: r.getId()!, ts: r.getTs() });
   }
   bump();
 }
@@ -578,9 +659,9 @@ function scanHands() {
 /** Live hands, lowered hands (redactions) and reactions in the room we're calling in. */
 function onCallReaction(ev: MatrixEvent) {
   const rel = ev.getContent()["m.relates_to"];
-  if (ev.getType() === EventType.Reaction && rel?.key === HAND && rel.event_id) hands.set(rel.event_id, ev.getId()!);
+  if (ev.getType() === EventType.Reaction && rel?.key === HAND && rel.event_id) hands.set(rel.event_id, { id: ev.getId()!, ts: ev.getTs() });
   else if (ev.getType() === EventType.RoomRedaction) {
-    for (const [m, r] of hands) if (r === ev.getAssociatedId()) hands.delete(m);
+    for (const [m, r] of hands) if (r.id === ev.getAssociatedId()) hands.delete(m);
   } else if (ev.getType() === REACTION && rel?.event_id && typeof ev.getContent().emoji === "string" && ev.getSender() !== client.getUserId()) {
     showReaction(rel.event_id, [...new Intl.Segmenter().segment(ev.getContent().emoji)][0]?.segment ?? ""); // one emoji, however long the string
   } else return;
@@ -601,11 +682,11 @@ export async function toggleHand() {
   if (up) {
     hands.delete(mine.eventId);
     bump();
-    await client.redactEvent(a.room.roomId, up);
+    await client.redactEvent(a.room.roomId, up.id);
     return;
   }
   const r = await client.sendEvent(a.room.roomId, EventType.Reaction, { "m.relates_to": { rel_type: RelationType.Annotation, event_id: mine.eventId, key: HAND } } as never);
-  hands.set(mine.eventId, r.event_id);
+  hands.set(mine.eventId, { id: r.event_id, ts: Date.now() });
   bump();
 }
 

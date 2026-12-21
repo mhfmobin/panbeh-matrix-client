@@ -4,9 +4,9 @@ import { Icon, type IconName } from "../../icons.tsx";
 import { ContextMenu, errText } from "../common.tsx";
 import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
 import { isDirect } from "../../matrix.ts";
-import { fmtDuration } from "../../logic.ts";
+import { fmtDuration, num } from "../../logic.ts";
 import { LK } from "../../call.ts";
-import { handOf, hangup, membershipOf, myMedia, setAudioRoute, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active, type CallNote } from "../../call.ts";
+import { handTs, hangup, membershipOf, myMedia, setAudioRoute, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active, type CallNote } from "../../call.ts";
 import type { RowKey } from "../../callView.ts";
 import { type AudioRoute } from "../../native.ts";
 import { CameraPreview } from "./CameraPreview.tsx";
@@ -14,7 +14,7 @@ import { alertDialog } from "../dialog.tsx";
 
 /** The line under the name, on the call screen and in the minimized bar: held, reconnecting, ringing, connecting, or the length. */
 export function callStatus(a: Active, now: number, others: boolean) {
-  return a.held ? t("call.held") : a.reconnecting ? t("call.reconnecting") : a.peerLost ? t("call.peerLost") : a.notice ? a.notice : a.kind === "legacy"
+  return a.held ? t("call.held") : a.reconnecting ? t("call.reconnecting") : a.peerLost ? t("call.peerLost") : a.kind === "legacy"
     ? (a.since ? fmtDuration(now - a.since) : a.mc.state === CallState.InviteSent ? t("call.ringing") : t("boot.connecting"))
     : a.lk.state !== LK.ConnectionState.Connected ? t("boot.connecting")
     : !a.since ? (isDirect(a.room) ? t("call.ringing") : t("call.waitingOthers"))
@@ -95,7 +95,7 @@ export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[
     video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam} onClick={() => m.cam ? run(setCam(false)) : setPreview(true)} />,
     mute: () => <RowBtn icon={m.mic ? "mic" : "micOff"} text={t("call.lbl.mute")} label={t("call.mic")} on={!m.mic} onClick={() => run(toggleMic())} />,
     hand: () => a.kind === "rtc" && <RowBtn icon="hand" text={t("call.lbl.hand")} label={t("call.raiseHand")}
-      on={handOf(membershipOf(a.session, a.lk.localParticipant.identity)?.eventId)} onClick={() => run(toggleHand())} />,
+      on={handTs(membershipOf(a.session, a.lk.localParticipant.identity)?.eventId) !== undefined} onClick={() => run(toggleHand())} />,
     emoji: () => <RowBtn icon="smile" text={t("call.lbl.emoji")} label={t("msg.react")} on={emojiOn} onClick={onEmoji} />,
     end: () => <RowBtn icon="hangup" text={t(keys.includes("hand") ? "call.lbl.leave" : "call.end")} label={t("call.end")} danger onClick={() => run(hangup())} />,
   };
@@ -111,4 +111,10 @@ function RowBtn({ text, ...p }: Parameters<typeof CallBtn>[0] & { text: string }
 
 export function CallNoteView({ note }: { note?: CallNote }) {
   return note ? <div className="call-note" key={note.id} role="status">{note.text}{note.action && <button onClick={note.action.run}>{note.action.label}</button>}</div> : null;
+}
+
+/** Who joined or left (groups), a line each. */
+export function CallJoins({ a }: { a: Active }) {
+  return a.notes?.length ? <div className="call-joins">{a.notes.map(({ id, out }) => <div className="call-note" key={id} role="status">{
+    t(out.kind === "join" ? ("name" in out ? "call.joined" : "call.joinedMany") : ("name" in out ? "call.left" : "call.leftMany"), "name" in out ? { name: out.name } : { count: num(out.count) })}</div>)}</div> : null;
 }

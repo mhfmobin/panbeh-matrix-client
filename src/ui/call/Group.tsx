@@ -8,7 +8,7 @@ import { isNative, nativeImmersive, nativePip } from "../../native.ts";
 import { pushBack } from "../../back.ts";
 import { Icon } from "../../icons.tsx";
 import { EmojiPanel } from "../Emoji.tsx";
-import { run, useClock, callStatus, CallBg, CallTop, CallMenu, CallRow, CallNoteView, type MenuItem } from "./parts.tsx";
+import { run, useClock, callStatus, CallBg, CallTop, CallMenu, CallRow, CallNoteView, CallJoins, type MenuItem } from "./parts.tsx";
 import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
 import { People, Devices, Routes } from "./panels.tsx";
 import { OneToOne } from "./OneToOne.tsx";
@@ -102,6 +102,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
           )}
         </div>
       )}
+      <CallJoins a={a} />
       <CallNoteView note={a.note} />
       <CallRow a={a} keys={bottomRow({ native: isNative, group, legacy: a.kind === "legacy", canShare })}
         emojiOn={panel === "reactions"} onEmoji={() => toggle("reactions")} onRoutes={() => setPanel(panel === "routes" ? null : "routes")} />

@@ -159,6 +159,8 @@ export default {
   "call.noSupport": "Your server doesn't support calls",
   "call.joined": "{name} joined",
   "call.left": "{name} left",
+  "call.joinedMany": "{count} people joined",
+  "call.leftMany": "{count} people left",
   "call.noMedia": "The microphone or camera isn't available. Check Panbeh's permission to use them.",
   "call.noTurn": "The call couldn't connect. Your Matrix server probably has no TURN server, or it can't be reached; let your server admin know.",
   "call.noDevice": "This device doesn't support calls",
