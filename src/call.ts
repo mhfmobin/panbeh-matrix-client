@@ -13,7 +13,7 @@ import { senderName } from "./ui/common.tsx";
 import { alertDialog } from "./ui/dialog.tsx";
 import { isGroupCallAlert, isLegacyRing, isRing, isVideoOffer } from "./logic.ts";
 import { legacyCallsOn, loadPrefs } from "./ui/Settings.tsx";
-import { isHeadless, isNative, nativeCallActive, nativeCancelCall, nativeSetAudioRoute, nativeShowCall, nativeSpeaker, toDataUrl, watchAudioRoutes, type CallAction, type Routes } from "./native.ts";
+import { isHeadless, isIOS, isNative, nativeCallActive, nativeCancelCall, nativeSetAudioRoute, nativeShowCall, nativeSpeaker, toDataUrl, watchAudioRoutes, type CallAction, type Routes } from "./native.ts";
 import { isWindowVisible, showWindow } from "./desktop.ts";
 
 /**
@@ -641,7 +641,7 @@ function startRinging(i: Incoming, until: number) {
     void (async () => {
       const icon = await avatarUrl(room.getAvatarFallbackMember()?.getMxcAvatarUrl() ?? room.getMxcAvatarUrl(), 96)?.catch(() => undefined);
       if (snap.incoming?.ev !== ev) return;
-      nativeShowCall({ roomId: room.roomId, eventId: ev.getId()!, caller: room.name, video, timeout: until - Date.now(), icon: icon && await toDataUrl(icon).catch(() => undefined) });
+      nativeShowCall({ roomId: room.roomId, eventId: ev.getId()!, caller: isIOS && loadPrefs().notifyPreview === "none" ? t("app.name") : room.name, video, timeout: until - Date.now(), icon: icon && await toDataUrl(icon).catch(() => undefined) });
     })();
     stopRing.push(() => nativeCancelCall(room.roomId));
     return;

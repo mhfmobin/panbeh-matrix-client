@@ -914,10 +914,10 @@ export function setDlKind(a: AutoDl, net: keyof AutoDl, kind: DlKind, patch: Par
   return { ...a, [net]: { ...a[net], [kind]: { ...a[net][kind], ...patch } } };
 }
 
-export function devicePlatform(name: string | undefined): "android" | "web" | "desktop" | "other" {
+export function devicePlatform(name: string | undefined): "android" | "ios" | "web" | "desktop" | "other" {
   const n = (name ?? "").toLowerCase();
   const has = (...w: string[]) => w.some((x) => n.includes(x));
-  return has("android") ? "android" : has("web", "chrome", "firefox", "safari", "browser") ? "web" : has("desktop", "windows", "mac", "linux", "electron") ? "desktop" : "other";
+  return has("android") ? "android" : has("web", "chrome", "firefox", "safari", "browser") ? "web" : has("ios", "iphone", "ipad") ? "ios" : has("desktop", "windows", "mac", "linux", "electron") ? "desktop" : "other";
 }
 
 /** [root, …, v] following `parent`; a view with no parent hangs off root. */

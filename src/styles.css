@@ -165,6 +165,8 @@ button:disabled { opacity: 0.6; cursor: default; }
   display: flex; flex-direction: column; place-items: stretch; position: relative; padding: 0; background: var(--ti-sep);
 }
 :root[data-theme="dark"] .login.lv-a { --ti-sep: var(--bg); }
+body:has(.login.lv-a) { background: color-mix(in srgb, var(--text) 6%, var(--bg)); } /* the same ground under the status and home bars */
+:root[data-theme="dark"] body:has(.login.lv-a) { background: var(--bg); }
 .lv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; min-height: 60px; /* #root already pads the status bar */ position: relative; z-index: 3; }
 .lv-top .sp { flex: 1; }
 .glass { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }

@@ -112,7 +112,7 @@ npm run desktop:dev    # Electron
 
 </div>
 
-ساخت اندروید در [ANDROID.md](ANDROID.md) و ساخت دسکتاپ در [DESKTOP.md](DESKTOP.md) توضیح داده شده است. نسخه‌ی رسمی هر بار با زدن تگ `v*` در GitHub Actions ساخته می‌شود.
+ساخت اندروید در [ANDROID.md](ANDROID.md)، ساخت آیفون و آیپد در [IOS.md](IOS.md) و ساخت دسکتاپ در [DESKTOP.md](DESKTOP.md) توضیح داده شده است. نسخه‌ی رسمی هر بار با زدن تگ `v*` در GitHub Actions ساخته می‌شود.
 
 ---
 

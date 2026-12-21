@@ -7,7 +7,7 @@ import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVE
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
 import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, handOver, hasGif, isGif, normalizeServer, num, orderPacks, PACK_CAP, packImages, padToRatio, peekJson, roomName, settledAlbums, syncStatusOf, tintOf, withGif, withoutGif, withSticker, withoutSticker, type Gif, type StickerRef, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage, isScheduledType } from "./logic.ts";
-import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
+import { isHeadless, isIOS, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, openAuth, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
 import { CACHE_MAX_FILE, cacheClear, cacheGet, cacheHas, cachePut } from "./mediaCache.ts";
@@ -343,7 +343,7 @@ export async function start(s: Session) {
   return c;
 }
 
-const deviceName = () => isNative ? "Panbeh Android" : isDesktop ? "Panbeh Desktop" : "Panbeh Web";
+const deviceName = () => isIOS ? "Panbeh iOS" : isNative ? "Panbeh Android" : isDesktop ? "Panbeh Desktop" : "Panbeh Web";
 const finish = (baseUrl: string, r: { user_id: string; device_id?: string; access_token?: string }) => {
   const s = { baseUrl, userId: r.user_id, deviceId: r.device_id!, accessToken: r.access_token! };
   return start(save(s));
@@ -431,7 +431,8 @@ export async function loginMode(baseUrl: string) {
   return "password";
 }
 
-/** Registers Panbeh with the server's auth service (once per issuer) and leaves the page for its login screen. */
+/** Registers Panbeh with the server's auth service (once per issuer) and leaves the page for its login screen.
+ *  false: the login screen was closed again (iOS, where it's a sheet over the page). */
 export async function startOAuth(server: string, create = false) {
   const baseUrl = normalizeServer(server);
   const meta = await createClient({ baseUrl }).getAuthMetadata();
@@ -453,7 +454,9 @@ export async function startOAuth(server: string, create = false) {
   // query, not fragment: the hash is the open room
   const url = await o.generateAuthorizationCodeGrantUrl(state, redirectUri(), "query", create ? "create" : undefined);
   if (isDesktop) openExternal(url); // the browser, where the user's password manager and passkeys are
+  else if (isIOS) return openAuth(url);
   else location.href = url;
+  return true;
 }
 
 /** True if this page load is the auth service redirecting back to us. */

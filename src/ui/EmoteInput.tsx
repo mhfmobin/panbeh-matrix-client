@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ClipboardEvent, type HTMLAttributes, type RefObject } from "react";
 import { mediaUrl } from "../matrix.ts";
-import { emoteRe } from "../logic.ts";
+import { isIOS } from "../native.ts";
+import { emoteRe, textDir } from "../logic.ts";
 import { tinted } from "./Emoji.tsx";
 import { emojiImg, emojiSplit } from "../jsx/jsx-runtime.ts";
 
@@ -174,7 +175,7 @@ export function EmoteInput({ value, onChange, onCaret, emotes, placeholder, auto
   }
 
   return (
-    <div {...rest} ref={el} className={"emote-input " + className} contentEditable suppressContentEditableWarning role="textbox" aria-multiline
+    <div dir={isIOS && value ? textDir(value) : undefined /* WebKit draws the caret by the box's direction, not the line's */} {...rest} ref={el} className={"emote-input " + className} contentEditable suppressContentEditableWarning role="textbox" aria-multiline
       data-placeholder={placeholder} aria-placeholder={placeholder}
       onInput={(ev) => { if (!(ev.nativeEvent as InputEvent).isComposing) settle(); else onChange(textOf(el.current!), caretOf(el.current!)[0]); }}
       onCompositionStart={() => { composing.current = true; }}

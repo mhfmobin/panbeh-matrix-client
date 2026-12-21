@@ -16,7 +16,7 @@ type MediaPlugin = {
   pickMore(): Promise<{ state: GalleryState }>;
 };
 
-/** The in-app gallery only exists in the Android app (MediaPlugin.java); the web build uses the file picker. */
+/** The in-app gallery only exists in the phone apps (MediaPlugin.java, MediaPlugin.swift); the web build uses the file picker. */
 // native.ts' isNative && !isHeadless, spelled out: importing native.ts from here made an import cycle (native -> Settings -> Composer -> gallery) that read isNative too early
 const service = !!(window as unknown as { PanbehAndroid?: unknown }).PanbehAndroid;
 export const hasGallery = (service || Capacitor.isNativePlatform()) && !(service && new URLSearchParams(location.search).has("headless"));
@@ -32,7 +32,7 @@ export const galleryList = (o: { album?: string; before?: number; beforeId?: str
 export const galleryOpenSettings = (): Promise<void> => (hasGallery ? plugin.openSettings() : no());
 export const galleryPickMore = (): Promise<GalleryState> => (hasGallery ? plugin.pickMore().then((r) => r.state) : no());
 
-/** Served by MainActivity's WebViewClient from MediaStore (same origin, so <img> just works). */
+/** Served by MainActivity's WebViewClient from MediaStore, on iOS by MediaHandler from the photo library (same origin, so <img> just works). */
 export const thumbUrl = (id: string, px: number): string => `/_media/thumb/${id}?s=${px}`;
 
 export async function fileOf(item: GalleryItem): Promise<File> {

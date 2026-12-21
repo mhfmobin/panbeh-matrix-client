@@ -20,7 +20,7 @@ import { clock, DL_STEPS, dlOn, dlStep, devicePlatform, mergeAutoDl, num, setDlK
 import { decryptKeyFile, encryptKeyFile } from "../keyfile.ts";
 import { showVerification } from "./Verify.tsx";
 import { appVersion, canUpdate, checkUpdate, downloadUpdate, getAutostart, getAutoUpdate, installUpdate, isDesktop, setAutostart, setAutoUpdate, useUpdate, type Update } from "../desktop.ts";
-import { isBazaar, isNative, nativeCancelAll, nativeStatus, openNotifySettings, requestBatteryExemption, requestFullScreen, requestNotifyPermission, saveFile, setBackgroundInterval, setBackgroundService, sysFontScale } from "../native.ts";
+import { isBazaar, isIOS, isNative, nativeCancelAll, nativeStatus, openNotifySettings, requestBatteryExemption, requestFullScreen, requestNotifyPermission, saveFile, setBackgroundInterval, setBackgroundService, sysFontScale } from "../native.ts";
 import { alertDialog, choiceDialog, confirmDialog, editAvatar } from "./dialog.tsx";
 import { LinkSheet } from "./LinkSheet.tsx";
 import { openScanner } from "./ScanLink.tsx";
@@ -53,7 +53,8 @@ const CACHE_MB: [number, string][] = [[250, formatSize(250 << 20)], [500, format
 const LOW_DATA: [Prefs["lowData"], string][] = [["off", t("common.off")], ["auto", t("set.lowDataAuto")], ["on", t("packs.tintAlways")]];
 
 // the Android app defaults to notifying: it asks for permission on first start. The desktop app needs no permission.
-export const loadPrefs = (): Prefs => migrate({ theme: "system", accent: ACCENTS[0], wallpaper: "doodle", notify: isNative || isDesktop, notifyDMs: true, notifyGroups: true, notifyPreview: "all", previews: true, previewsEncrypted: false, shareLastSeen: true, strictDevices: false, searchIndex: true, keepChats: true, dev: false, legacyCalls: false, enterSends: true, askSave: false, voiceTextAuto: false, camQuality: "720", screenQuality: "1080hi", audioQuality: "high", lowData: "off", cacheMB: CACHE_MB_DEFAULT, recordMode: "voice", noteQuality: "640", textSize: TEXT_SIZE.base, spaceLayout: "rail", ...JSON.parse(localStorage.getItem("panbeh.prefs") ?? "{}") });
+// iOS: a notification says only "New message" until the user wants more, so no name or text is handed to the system.
+export const loadPrefs = (): Prefs => migrate({ theme: "system", accent: ACCENTS[0], wallpaper: "doodle", notify: isNative || isDesktop, notifyDMs: true, notifyGroups: true, notifyPreview: isIOS ? "none" : "all", previews: true, previewsEncrypted: false, shareLastSeen: true, strictDevices: false, searchIndex: true, keepChats: true, dev: false, legacyCalls: false, enterSends: true, askSave: false, voiceTextAuto: false, camQuality: "720", screenQuality: "1080hi", audioQuality: "high", lowData: "off", cacheMB: CACHE_MB_DEFAULT, recordMode: "voice", noteQuality: "640", textSize: TEXT_SIZE.base, spaceLayout: "rail", ...JSON.parse(localStorage.getItem("panbeh.prefs") ?? "{}") });
 const migrate = (p: Prefs): Prefs => ({ ...p, autoDl: mergeAutoDl(p.autoDl), // nested: kinds added later get their defaults
   accent: p.accent === "#3390ec" ? ACCENTS[0] : p.accent }); // the old default blue
 
@@ -262,7 +263,7 @@ export function Settings({ start = "main", security, onClose, onSecurityChange }
         <SwitchRow title={t("set.previews")} sub={t("set.previewsHint")} checked={prefs.previews} onChange={(on) => set({ previews: on })} />
         <SwitchRow title={t("set.previewsEncrypted")} sub={t("set.previewsEncryptedHint")} disabled={!prefs.previews} checked={prefs.previews && prefs.previewsEncrypted} onChange={(on) => set({ previewsEncrypted: on })} />
         <SwitchRow title={t("set.enterSends")} sub={t("set.enterSendsHint")} checked={prefs.enterSends} onChange={(on) => set({ enterSends: on })} />
-        {isNative && <SwitchRow title={t("set.askSave")} sub={t("set.askSaveHint")} checked={prefs.askSave} onChange={(on) => set({ askSave: on })} />}
+        {isNative && <SwitchRow title={t("set.askSave")} sub={t(isIOS ? "set.askSaveHintIos" : "set.askSaveHint")} checked={prefs.askSave} onChange={(on) => set({ askSave: on })} />}
         <SwitchRow title={t("set.quickReact")} sub={t("set.quickReactHint")} checked={!quick.off} onChange={(on) => saveQuick({ ...quick, off: !on })} />
         {!quick.off && <ValueRow title={t("set.quickReactEmoji")} value={<span className="quick-emoji"><ReactionKey k={quick.key} /></span>} onClick={(e) => setQuickPick(e.currentTarget.getBoundingClientRect())} />}
       </Card>
@@ -410,7 +411,7 @@ function TextSize({ value, onChange }: { value: number; onChange: (v: number) =>
 }
 
 function Notifications(props: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
-  return isNative ? <AndroidNotifications {...props} /> : <WebNotifications {...props} />;
+  return isNative ? <AppNotifications {...props} /> : <WebNotifications {...props} />;
 }
 
 /** "Chats": which chats notify and what the notification shows; only while notifications are on. */
@@ -426,8 +427,9 @@ const PREVIEWS: [Prefs["notifyPreview"], string][] = [["all", t("set.pvAll")], [
 /** Background check modes: minutes between checks, 0 = real-time. */
 const INTERVALS: [number, string][] = [[0, t("set.realtime")], ...[1, 2, 5, 10, 15, 30].map((m): [number, string] => [m, t("set.everyMin", { count: m })]), [60, t("set.everyHour")]];
 
-/** In the app: Android notifications, delivered by a background service that keeps the client syncing. */
-function AndroidNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
+/** In the app: system notifications. Android's are delivered by a background service that keeps the client syncing; iOS has
+ *  no such thing, so there they come only while the app runs. */
+function AppNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => void }) {
   const [st, setSt] = useState<Awaited<ReturnType<typeof nativeStatus>>>();
   useEffect(() => { // re-read after coming back from Android's settings screens
     const refresh = () => { if (document.visibilityState === "visible") nativeStatus().then(setSt, () => {}); };
@@ -448,11 +450,12 @@ function AndroidNotifications({ prefs, set }: { prefs: Prefs; set: (p: Partial<P
   const on = prefs.notify && st.permission === "granted";
   return (
     <>
-      <Card title={t("notify.title")} hint={!on && st.permission === "denied" ? t("set.notifyDeniedAndroid") : undefined}>
-        <SwitchRow title={t("set.notifyNew")} sub={t("set.notifyNewAndroid")} checked={on} onChange={toggle} />
+      <Card title={t("notify.title")} hint={!on && st.permission === "denied" ? t(isIOS ? "set.notifyDeniedIos" : "set.notifyDeniedAndroid") : undefined}>
+        <SwitchRow title={t("set.notifyNew")} sub={t(isIOS ? "set.notifyNewIos" : "set.notifyNewAndroid")} checked={on} onChange={toggle} />
       </Card>
       {on && <KindCard prefs={prefs} set={set} />}
-      {on && <Card title={t("notify.delivery")} hint={t("set.bgHint")}>
+      {on && isIOS && <Card><Row icon="bell" label={t("set.sound")} hint={t("set.soundHintIos")} onClick={() => void openNotifySettings()} /></Card>}
+      {on && !isIOS && <Card title={t("notify.delivery")} hint={t("set.bgHint")}>
         <Row icon="bell" label={t("set.sound")} hint={t("set.soundHint")} onClick={() => void openNotifySettings()} />
         <SelectRow title={t("set.bg")} value={st.interval} options={INTERVALS} onChange={(m) => { setSt({ ...st, interval: m }); void setBackgroundInterval(m); }} />
         {st.batteryOptimized && <Row icon="info" label={t("set.battery")} hint={t("set.batteryHint")} onClick={() => requestBatteryExemption()} />}
@@ -518,7 +521,7 @@ const putDl = ({ prefs, set, net }: DlProps, kind: DlKind, patch: Parameters<typ
 function DlNetPage({ go, ...p }: DlProps & { go: (v: View) => void }) {
   const { prefs, net } = p;
   return (
-    <Card hint={<>{t("dl.rest")}{net === "wifi" && isNative ? " " + t("dl.meteredAndroid") : ""}{!isNative ? " " + t("dl.desktopWifi") : ""}</>}>
+    <Card hint={<>{t("dl.rest")}{net === "wifi" && isNative ? " " + t(isIOS ? "dl.meteredIos" : "dl.meteredAndroid") : ""}{!isNative ? " " + t("dl.desktopWifi") : ""}</>}>
       {KINDS.map((kind) => {
         const r = prefs.autoDl[net][kind];
         return (
@@ -1025,7 +1028,7 @@ function Encryption({ onChange, children }: { onChange: () => void; children?: R
 }
 
 type Device = { device_id: string; display_name?: string; last_seen_ts?: number; last_seen_ip?: string };
-const PLAT: Record<ReturnType<typeof devicePlatform>, [IconName, string]> = { android: ["phone", "#3fb950"], web: ["globe", "#e0578b"], desktop: ["screen", "#3390ec"], other: ["lock", "#8e8e93"] };
+const PLAT: Record<ReturnType<typeof devicePlatform>, [IconName, string]> = { android: ["phone", "#3fb950"], ios: ["phone", "#8e8e93"], web: ["globe", "#e0578b"], desktop: ["screen", "#3390ec"], other: ["lock", "#8e8e93"] };
 const PlatIcon = ({ d, size = 22 }: { d: Device; size?: number }) => {
   const [icon, c] = PLAT[devicePlatform(d.display_name)];
   return <i className="st-rd" style={{ "--c": c } as CSSProperties}><Icon name={icon} size={size} /></i>;
@@ -1234,7 +1237,7 @@ function Keys() {
       const saved = await saveFile(url, "element-keys.txt").finally(() => setTimeout(() => URL.revokeObjectURL(url), 1000));
       if (!saved) return;
       setPass(""); setAgain("");
-      return saved.where === "downloads" ? t("keys.savedDownloads") : t("keys.saved");
+      return saved.where === "downloads" ? t(isIOS ? "keys.savedFiles" : "keys.savedDownloads") : t("keys.saved");
     });
   };
   const importKeys = (e: FormEvent) => {

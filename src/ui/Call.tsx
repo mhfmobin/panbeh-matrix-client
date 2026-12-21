@@ -10,7 +10,7 @@ import { LK, answer, call, decline, flipCam, getCall, handOf, hangup, loadDevice
 import { usePromise, useTick } from "../hooks.ts";
 import { useExit } from "./useDismiss.ts";
 import { fmtDuration, fmtStats, num, parseStats, type Stats } from "../logic.ts";
-import { isNative, nativeImmersive, nativePip, type AudioRoute } from "../native.ts";
+import { isIOS, isNative, nativeImmersive, nativePip, type AudioRoute } from "../native.ts";
 import { onPickSource, type ShareSource } from "../desktop.ts";
 import { pushBack } from "../back.ts";
 import { Icon, type IconName } from "../icons.tsx";
@@ -165,7 +165,7 @@ function IncomingCall({ room, video }: { room: Room; video: boolean }) {
 
 function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   useEffect(() => pushBack(() => { minimize(true); }), []);
-  const hide = () => { minimize(true); if (!isNative) void enterPip(a); }; // the click is the user gesture PiP needs
+  const hide = () => { minimize(true); if (!isNative || isIOS) void enterPip(a); }; // the click is the user gesture PiP needs
   const now = useClock(!!a.since);
   const { tiles, others } = tilesOf(a);
   const m = myMedia(a);
@@ -335,7 +335,7 @@ function Routes({ routes, current, onPick }: { routes: AudioRoute[]; current: nu
   ))}</>;
 }
 
-/** Desktop/web: the other side's video (a shared screen first) in a floating window while the call is minimized. */
+/** Desktop/web/iOS: the other side's video (a shared screen first) in a floating window while the call is minimized. */
 async function enterPip(a: Active) {
   if (!document.pictureInPictureEnabled) return;
   const remote = tilesOf(a).tiles.filter((t) => t.video && !t.local).sort((x, y) => Number(y.screen) - Number(x.screen))[0]?.video;

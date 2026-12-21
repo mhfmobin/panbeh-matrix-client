@@ -11,7 +11,7 @@ import { startSearchIndex } from "./searchIndex.ts";
 import { startVoiceTextCleanup } from "./voiceTextStore.ts";
 import { startAutoVoiceText } from "./ui/VoiceText.tsx";
 import { startSendQueue } from "./sendQueue.ts";
-import { isHeadless, isNative, setSecure, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
+import { isIOS, isHeadless, isNative, setSecure, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
 import { onNativeCall, startCalls } from "./call.ts";
 import { startBackButton } from "./back.ts";
 import { drainLinks, handleIncomingLink } from "./openTarget.ts";
@@ -157,8 +157,10 @@ function Shell({ started }: { started: boolean }) {
   const room = waits === roomId ? null : ready;
   // phones: a finger down on a chat starts building it off-screen, so the time until the tap lands (~0.1s) is already
   // spent on it. Dropped when the finger scrolls instead (pointercancel) or holds for the menu; it sends no read receipt.
+  // Not on iOS: WebKit takes what appears under a finger for a hover menu and then sends no click, so the chat never opened.
   const [peek, setPeek] = useState<string | null>(null);
   useEffect(() => {
+    if (isIOS) return;
     let t = 0;
     const down = (e: PointerEvent) => {
       const id = (e.target as Element).closest?.<HTMLElement>(".sidebar .room-item")?.dataset.room;

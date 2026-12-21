@@ -3,7 +3,7 @@ import { ClientEvent, EventType, MatrixEventEvent, MsgType, PushRuleActionName, 
 import { avatarUrl, client, pastFirstSync } from "./matrix.ts";
 import { isGroupChat, previewText, senderMember, senderName, roomAvatarMxc } from "./ui/common.tsx";
 import { loadPrefs } from "./ui/Settings.tsx";
-import { isHeadless, isNative, nativeCancel, nativeNotify, nativeReadUpTo, nativeUnnotify, toDataUrl, type NotifyAction } from "./native.ts";
+import { isHeadless, isIOS, isNative, nativeCancel, nativeNotify, nativeReadUpTo, nativeUnnotify, toDataUrl, type NotifyAction } from "./native.ts";
 import { markRead, readByMe, unreadCount } from "./chats.ts";
 import { isAttentive, showWindow } from "./desktop.ts";
 
@@ -212,7 +212,7 @@ export async function onNotifyButton(a: NotifyAction) {
     try {
       await client.sendMessage(room.roomId, { msgtype: MsgType.Text, body: a.text });
     } catch {
-      return void show(room, "", t("notify.replyFailed", { text: a.text }), false, Date.now(), { notice: true });
+      return void show(room, "", t("notify.replyFailed", { text: isIOS && loadPrefs().notifyPreview !== "all" ? "…" : a.text }), false, Date.now(), { notice: true });
     }
   }
   await markRead(room).catch(() => {});

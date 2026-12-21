@@ -1,6 +1,6 @@
 import { lang, t } from "./i18n.ts";
 import { safeFileName } from "./logic.ts";
-import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { Capacitor, registerPlugin, SystemBars, type PluginListenerHandle } from "@capacitor/core";
 import { downloadPath, openDownload, setUpdater, type Update } from "./desktop.ts";
 import { applyPrefs, loadPrefs } from "./ui/Settings.tsx";
 import { toast } from "./ui/common.tsx";
@@ -72,6 +72,7 @@ interface PanbehPlugin {
   bazaarCheck(): Promise<{ newer: boolean }>;
   bazaarAutoUpdate(): Promise<{ on: boolean }>;
   bazaarOpen(p: { page: "details" | "autoupdate" }): Promise<void>;
+  openAuth(p: { url: string }): Promise<{ cancelled: boolean }>; // iOS only
   addListener(e: "openRoom", f: (d: { roomId: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "openLink", f: (d: { link: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "callAction", f: (d: CallAction) => void): Promise<PluginListenerHandle>;
@@ -80,6 +81,7 @@ interface PanbehPlugin {
   addListener(e: "ime", f: (d: ImeRise) => void): Promise<PluginListenerHandle>;
   addListener(e: "imeImage", f: (d: Pick<Shared, "files">) => void): Promise<PluginListenerHandle>;
   addListener(e: "audioRoutes", f: (d: Routes) => void): Promise<PluginListenerHandle>;
+  addListener(e: "back", f: () => void): Promise<PluginListenerHandle>; // iOS only
   addListener(e: "updateProgress", f: (d: { percent: number }) => void): Promise<PluginListenerHandle>;
 }
 type Headless = { showNotification(json: string): void; cancel(roomId: string): void; unnotify?(roomId: string, eventId: string): void; readUpTo?(roomId: string, ts: number): void; stopService(): void; showCall(json: string): void; cancelCall(roomId: string): void; syncState(state: string): void;
@@ -100,8 +102,10 @@ export const unwrapKey = async (data: string): Promise<Uint8Array | null> => {
   } catch { return null; }
 };
 
-/** Running inside the Android app (either WebView). */
+/** Running inside the Android app (either WebView) or the iPhone and iPad one. */
 export const isNative = !!headless || Capacitor.isNativePlatform();
+/** The iPhone and iPad app (ios/): the same plugins, without what iOS has no place for (a background service, updating itself). */
+export const isIOS = Capacitor.getPlatform() === "ios";
 /** The background service's invisible copy of the app: sync and notify only, no UI. */
 export const isHeadless = !!headless && new URLSearchParams(location.search).has("headless");
 // notifications and their channels in the page's language (older app builds: the phone's)
@@ -217,7 +221,7 @@ export function onImeRise(f: (r: ImeRise) => void) {
   return () => { h.then((x) => x.remove()); };
 }
 /** A call's video fills the screen: the system bars hide. */
-export const nativeImmersive = (on: boolean) => { if (!headless) plugin.setImmersive({ on }).catch(() => {}); };
+export const nativeImmersive = (on: boolean) => { if (isIOS) void (on ? SystemBars.hide() : SystemBars.show()).catch(() => {}); else if (!headless) plugin.setImmersive({ on }).catch(() => {}); };
 /** Android 14+: lets the user allow ringing over the lock screen. */
 export const requestFullScreen = () => plugin.requestFullScreen();
 
@@ -275,7 +279,8 @@ const blobToDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
 /** Blob/object URL → data URL, for handing images to native code. */
 export const toDataUrl = async (url: string) => blobToDataUrl(await (await fetch(url)).blob());
 
-/** Where a file is being saved: the browser's download, the phone's Downloads folder, or a place picked in Android's "Save as". */
+/** Where a file is being saved: the browser's download, the phone's Downloads folder (iOS: the app's own in Files), or a place
+ *  picked in "Save as". */
 export type SaveTarget = { name: string; id?: string; where: "browser" | "downloads" | "picked"; uri?: string };
 const CHUNK = 512 * 1024; // per bridge call, so a big file never crosses as one giant base64 string
 
@@ -354,7 +359,8 @@ export function rememberSave(key: string, t: SaveTarget, url: string) {
 }
 
 /** A map link's click: on Android the system "open with" chooser (any map app) instead of the website, which stays the
- *  fallback (an app build without openGeo); elsewhere undefined, the link stays a link. */
+ *  fallback (an app build without openGeo); elsewhere undefined, the link stays a link. Not used on iOS, where that would
+ *  be Apple Maps: a place someone shared isn't Apple's to know. */
 export const geoClick = (lat: number, lon: number, label?: string) => isNative ? (e: { preventDefault(): void; currentTarget: HTMLAnchorElement }) => {
   e.preventDefault();
   const href = e.currentTarget.href;
@@ -447,6 +453,23 @@ export async function clipboardImages(): Promise<File[] | null> {
   }
 }
 
+/** iOS: a swipe in from the edge the back arrow is on. Returns an unsubscribe. */
+export function onBackSwipe(f: () => void) {
+  if (!isIOS) return () => {};
+  const h = plugin.addListener("back", f);
+  // the swipe is the app's: the page would take the same finger for a swipe to reply. A tap there still clicks
+  const edge = (e: PointerEvent | TouchEvent) => {
+    const x = "touches" in e ? e.touches[0].clientX : e.clientX;
+    if ((document.documentElement.dir === "rtl" ? innerWidth - x : x) <= 20) e.stopPropagation(); // 20: as in EdgeSwipe (RootController.swift)
+  };
+  addEventListener("pointerdown", edge, true);
+  addEventListener("touchstart", edge, true);
+  return () => { h.then((x) => x.remove()); removeEventListener("pointerdown", edge, true); removeEventListener("touchstart", edge, true); };
+}
+
+/** iOS: the server's login page in the system's sheet; the page is reloaded with its answer. false: the sheet was closed. */
+export const openAuth = (url: string) => plugin.openAuth({ url }).then((r) => !r.cancelled);
+
 /** An image the keyboard inserted (Gboard's copied-image pill or clipboard screen, a GIF or sticker): see PanbehWebView. */
 export function onImeImage(f: (files: File[]) => void) {
   if (!isNative || headless) return () => {};
@@ -521,7 +544,7 @@ if (isNative && !headless && isBazaar && /^\d+\.\d+\.\d+(-\d+)?$/.test(version))
   });
   void bazaarCheck();
   setInterval(() => void bazaarCheck(), 6 * 60 * 60 * 1000);
-} else if (isNative && !headless && /^\d+\.\d+\.\d+(-\d+)?$/.test(version)) {
+} else if (isNative && !isIOS && !headless && /^\d+\.\d+\.\d+(-\d+)?$/.test(version)) {
   setUpdater({
     state: async () => upd,
     onState: (cb) => { updSubs.add(cb); return () => { updSubs.delete(cb); }; },

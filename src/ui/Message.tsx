@@ -7,7 +7,7 @@ import { matrixToLink, parseMatrixLink, viaServers } from "../uri.ts";
 import { Direction, EventStatus, EventType, M_POLL_START, MatrixEvent, MatrixEventEvent, RelationType, RoomEvent, type Room } from "matrix-js-sdk";
 import { DecryptionFailureCode, EventShieldColour, EventShieldReason, type EventEncryptionInfo } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGif, loadEvent, mediaUrl, pinnedIds, prefetch, quickReaction, seenBy, toggleGif, togglePin } from "../matrix.ts";
-import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
+import { abortSave, geoClick, isIOS, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
 import { chainOf, usePromise, useTick } from "../hooks.ts";
 import { threadSummary } from "../chats.ts";
 import { isPreview, savedRef, savedShield, savedThread } from "../previewRoom.ts";
@@ -998,7 +998,7 @@ export function ProgressRing({ f, label, onClick, icon = "close" }: { f: number;
 
 /** The toast after a save; the browser shows its own download. */
 export function savedToast(to: SaveTarget | null) {
-  if (to?.where === "downloads") toast(t("save.downloads"));
+  if (to?.where === "downloads") toast(t(isIOS ? "save.files" : "save.downloads"));
   else if (to?.where === "picked") toast(t("save.saved"));
 }
 
@@ -1049,7 +1049,7 @@ function LocationCard({ c }: { c: Content }) {
         <b dir="auto">{loc?.description || t("loc.title")}</b>
         <small><bdi dir="ltr">{g.lat.toFixed(5)}, {g.lon.toFixed(5)}</bdi>{g.acc ? " · " + t("msg.locAccuracy", { count: Math.round(g.acc) }) : ""}</small>
         <span className="location-links">
-          {isNative ? <a href={neshanUrl(g.lat, g.lon)} onClick={geoClick(g.lat, g.lon, loc?.description)}>{t("loc.openMap")}</a> : <>
+          {isNative && !isIOS ? <a href={neshanUrl(g.lat, g.lon)} onClick={geoClick(g.lat, g.lon, loc?.description)}>{t("loc.openMap")}</a> : <>
             <a href={neshanUrl(g.lat, g.lon)} target="_blank" rel="noreferrer noopener">{t("loc.neshan")}</a>
             <a href={`https://www.google.com/maps?q=${g.lat},${g.lon}`} target="_blank" rel="noreferrer noopener">{t("loc.google")}</a>
           </>}

@@ -635,6 +635,8 @@ test("setDlKind updates one kind without mutating", () => {
 
 test("devicePlatform guesses from the device name", () => {
   assert.equal(devicePlatform("Panbeh Android"), "android");
+  assert.equal(devicePlatform("Panbeh iOS"), "ios");
+  assert.equal(devicePlatform("app.element.io: Safari on iOS"), "web");
   assert.equal(devicePlatform("Panbeh Web (Chrome, Linux)"), "web");
   assert.equal(devicePlatform("Panbeh Desktop"), "desktop");
   assert.equal(devicePlatform(undefined), "other");
