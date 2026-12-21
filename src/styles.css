@@ -3233,8 +3233,8 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .call-preview-share { align-self: stretch; max-width: 420px; width: 100%; padding: 14px; border-radius: 14px; background: #2e9e5b; color: #fff; font-size: 16px; display: grid; place-items: center; }
 .call-preview-share:disabled { opacity: 0.5; }
 /* minimized bar: one big button and two round ones, never a button in a button */
-.call-bar { padding: 0 5px; min-height: 44px; gap: 6px; }
-.call-bar-main { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 0 8px; color: inherit; text-align: start; font-size: inherit; }
+.call-bar { padding: 0 5px 0 5px; padding-inline: 16px 5px; min-height: 44px; gap: 6px; }
+.call-bar-main { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 0; color: inherit; text-align: start; font-size: inherit; }
 .call-bar-main b { flex: 1; }
 .call-bar-main span { flex: none; font-variant-numeric: tabular-nums; opacity: 0.9; }
 .call-bar-btn { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, 0.18); }
