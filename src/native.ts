@@ -205,6 +205,13 @@ export function watchAudioRoutes(f: (r: Routes) => void) {
   const h = plugin.addListener("audioRoutes", f);
   return () => { h.then((x) => x.remove()); };
 }
+export const nativeScreenShare = (on: boolean) => plugin.screenShare({ on });
+export const nativeScreenShareSupported = () => (headless ? Promise.resolve(false) : plugin.screenShareSupported().then((r) => r.ok, () => false));
+/** The phone's screen share ended without the page asking (the user, the system, an error). Returns an unsubscribe. */
+export function onScreenShareStopped(f: () => void) {
+  const h = plugin.addListener("screenShareStopped", f);
+  return () => { h.then((x) => x.remove()); };
+}
 export const nativeSetAudioRoute = (id: number) => plugin.setAudioRoute({ id });
 /** A video call is on screen: leaving the app shrinks it to picture-in-picture. */
 export const nativePip = (on: boolean) => { if (!headless) plugin.setPip({ on }).catch(() => {}); };

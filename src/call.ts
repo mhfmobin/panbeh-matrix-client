@@ -15,6 +15,7 @@ import { alertDialog, confirmDialog } from "./ui/dialog.tsx";
 import { ENDED_MS, legacyEnd, PEER_WAIT_MS, peerGone, canRejoin, type EndReason } from "./callView.ts";
 import { isGroupCallAlert, isLegacyRing, isRing, isVideoOffer } from "./logic.ts";
 import { legacyCallsOn, loadPrefs } from "./ui/Settings.tsx";
+import { phoneSharing, phoneShareSupported, startPhoneShare, stopPhoneShare } from "./phoneShare.ts";
 import { isHeadless, isNative, nativeCallActive, nativeCancelCall, nativeSetAudioRoute, nativeShowCall, nativeSpeaker, toDataUrl, watchAudioRoutes, type CallAction, type Routes } from "./native.ts";
 import { isWindowVisible, showWindow } from "./desktop.ts";
 
@@ -36,7 +37,7 @@ type Common = {
   note?: CallNote; // something about our own camera or microphone, for a few seconds
   listenOnly?: boolean; // no microphone, and we joined anyway
   peerLost?: boolean; // 1:1: the other side's connection dropped, and we're waiting for them
-  rejoining?: { mic: boolean; cam: boolean }; // our connection is gone for good and we're making a new one: what to send again
+  rejoining?: { mic: boolean; cam: boolean; screen: boolean }; // our connection is gone for good and we're making a new one: what to send again
 };
 export type Active = Common & ({ kind: "rtc"; session: MatrixRTCSession; lk: LkRoom } | { kind: "legacy"; mc: MatrixCall });
 /** ev: the m.rtc.notification or m.call.invite. mc: the SDK's legacy call (not in Android's headless page, which leaves VoIP off). */
@@ -105,6 +106,7 @@ const audioCapture = (d = loadDevices()) => ({ deviceId: d.audioinput, noiseSupp
 
 /** What we send, picked in settings: camera, screen share and audio (calls and voice messages). */
 const camPreset = () => ({ "360": LK.VideoPresets.h360, "540": LK.VideoPresets.h540, "720": LK.VideoPresets.h720, "1080": LK.VideoPresets.h1080 })[loadPrefs().camQuality];
+const phoneOpts = () => ({ source: LK.Track.Source.ScreenShare, simulcast: false, videoEncoding: screenPreset().encoding });
 const screenPreset = () => ({ "720": LK.ScreenSharePresets.h720fps15, "1080": LK.ScreenSharePresets.h1080fps15, "1080hi": LK.ScreenSharePresets.h1080fps30 })[loadPrefs().screenQuality];
 /** LiveKit's AudioPresets speech, music and musicHighQuality; spelled out so voice messages don't pull LiveKit in. */
 export const AUDIO_BPS = { low: 24_000, normal: 48_000, high: 96_000 };
@@ -339,7 +341,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   /** LiveKit gave up on the connection: a new one, for half a minute. We stay in the Matrix call meanwhile. */
   const rejoin = async () => {
     joined = false;
-    patch({ reconnecting: true, rejoining: wants });
+    patch({ reconnecting: true, rejoining: { ...wants, screen: phoneSharing() } });
     document.querySelectorAll("audio.call-audio").forEach((el) => el.remove());
     const until = Date.now() + PEER_WAIT_MS;
     for (let wait = 1000; !over && Date.now() < until; wait = Math.min(wait * 2, 8000)) {
@@ -361,9 +363,10 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
         r = newRoom();
         session.reemitEncryptionKeys();
         if (!await connect(r, url, jwt)) return;
-        const send = snap.active?.rejoining ?? wants;
+        const send = snap.active?.rejoining ?? { ...wants, screen: false };
         if (send.mic) await r.localParticipant.setMicrophoneEnabled(true);
         if (send.cam) await r.localParticipant.setCameraEnabled(true, { ...cam(), facingMode: snap.active!.facing, deviceId: loadDevices().videoinput });
+        if (send.screen) await startPhoneShare(r, phoneOpts(), bump); // the capture never stopped: publish it to the new room
         if (over) return void r.disconnect();
         joined = true;
         patch({ reconnecting: false, rejoining: undefined });
@@ -435,6 +438,7 @@ export async function hangup(reason?: EndReason) {
   if (!a) return;
   const ended = reason && isDirect(a.room) ? { room: a.room, video: a.video, legacy: a.kind === "legacy", min: a.min, reason, duration: a.since ? Date.now() - a.since : undefined } : undefined;
   keepEnded();
+  stopPhoneShare();
   if (ended) endedTimer = setTimeout(dismissEnded, ENDED_MS);
   set({ active: undefined, ended });
   hands.clear();
@@ -472,7 +476,7 @@ function notice(text: string) {
 /** What we're sending, for the control buttons. */
 export function myMedia(a: Active) {
   if (a.kind === "legacy") return { mic: !a.mc.isMicrophoneMuted(), cam: !a.mc.isLocalVideoMuted() && a.mc.hasLocalUserMediaVideoTrack, screen: a.mc.isScreensharing() };
-  if (a.rejoining) return { ...a.rejoining, screen: false };
+  if (a.rejoining) return a.rejoining;
   const p = a.lk.localParticipant;
   return { mic: p.isMicrophoneEnabled, cam: p.isCameraEnabled, screen: p.isScreenShareEnabled };
 }
@@ -515,7 +519,10 @@ export async function flipCam() {
 export async function toggleScreen() {
   const a = snap.active;
   if (a?.kind === "legacy") await a.mc.setScreensharingEnabled(!a.mc.isScreensharing());
-  else if (a) await a.lk.localParticipant.setScreenShareEnabled(!a.lk.localParticipant.isScreenShareEnabled, { audio: true, contentHint: "detail" });
+  else if (a && isNative && await phoneShareSupported()) {
+    if (phoneSharing()) stopPhoneShare();
+    else await startPhoneShare(a.lk, phoneOpts(), bump).catch((e) => { if (e?.message !== "refused") console.warn("phone share", e); });
+  } else if (a) await a.lk.localParticipant.setScreenShareEnabled(!a.lk.localParticipant.isScreenShareEnabled, { audio: true, contentHint: "detail" });
   bump();
 }
 /** Android 12+: call audio to the earpiece, speaker, a wired or a Bluetooth headset (the routes event then updates the button). */
