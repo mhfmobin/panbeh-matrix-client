@@ -4,10 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, type Scheduled, startUpload, type Emote } from "../matrix.ts";
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
-import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, onImeImage } from "../native.ts";
+import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, nativeOwnSelMenu, onImeImage } from "../native.ts";
 import { imeSlide } from "./imeSlide.ts";
 import { Icon, type IconName } from "../icons.tsx";
-import { Avatar, bdi, ContextMenu, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, copyText, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
 import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
@@ -483,7 +483,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     } else focusAt(el);
   }
   // Telegram Desktop's keys, by the physical key so they work on a Persian layout too
-  const FORMAT_KEYS: Record<string, string> = { KeyB: "**", KeyI: "*", KeyU: "__", "shift+KeyX": "~~", "shift+KeyM": "`", "shift+KeyP": "||" };
+  const FORMAT_KEYS: Record<string, string> = { KeyB: "**", KeyI: "*", KeyU: "__", "shift+KeyX": "~~", "shift+KeyM": "`", "shift+KeyP": "||", "shift+Period": "> " };
 
   function onKey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && selEnd > caret) {
@@ -692,8 +692,44 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const lastShown = useRef(mode);
   if (mode) lastShown.current = mode;
   const shownMode = mode ?? (modeShown ? lastShown.current : null);
-  const [fmtMenu, setFmtMenu] = useState<{ x: number; y: number; anchor: DOMRect; a: number; b: number } | null>(null); // a, b: the selection, which the menu taking focus loses
-  const fmtKeys: Record<string, string> = { "**": "Ctrl+B", "*": "Ctrl+I", "__": "Ctrl+U", "~~": "Ctrl+Shift+X", "`": "Ctrl+Shift+M", "||": "Ctrl+Shift+P" }; // shown beside a mouse only (CSS)
+  // Telegram's own selection menu (the system's is switched off while the box has the focus: nativeOwnSelMenu): cut / copy / paste
+  // and a Formatting page. Right-click on a desktop; on a touch screen it comes up above a selection once it has settled
+  type SelMenu = { x: number; y: number; anchor?: DOMRect; a: number; b: number; page: "main" | "fmt" };
+  const [selMenu, setSelMenu] = useState<SelMenu | null>(null);
+  const fmtKeys: Record<string, string> = { "**": "Ctrl+B", "*": "Ctrl+I", "__": "Ctrl+U", "~~": "Ctrl+Shift+X", "`": "Ctrl+Shift+M", "||": "Ctrl+Shift+P", "> ": "Ctrl+Shift+." }; // beside a mouse only (CSS)
+  const coarse = useRef(matchMedia("(pointer: coarse)").matches);
+  useEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    const onCtx = (e: MouseEvent) => { // a mouse: right-click. A finger's long-press is the selection's business (below)
+      if (coarse.current) return;
+      e.preventDefault();
+      const [a, b] = caretOf(el);
+      setSelMenu({ x: e.clientX, y: e.clientY, a, b, page: "main" });
+    };
+    el.addEventListener("contextmenu", onCtx);
+    return () => el.removeEventListener("contextmenu", onCtx);
+  }, []);
+  useEffect(() => {
+    if (!coarse.current) return;
+    if (selEnd <= caret) { setSelMenu(null); return; }
+    setSelMenu(null);
+    const el = ta.current, id = window.setTimeout(() => { // handles being dragged keep moving it: wait for rest
+      const r = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0).getBoundingClientRect() : null;
+      if (!el || !r || !r.width) return;
+      const [a, b] = caretOf(el);
+      setSelMenu({ x: r.left, y: r.top, anchor: r, a, b, page: "main" });
+    }, 300);
+    return () => clearTimeout(id);
+  }, [selEnd, caret]);
+  const selGo = (fn: (a: number, b: number) => void) => { // the menu taking the focus loses the selection: put it back first
+    const m = selMenu!, el = ta.current!;
+    setSelMenu(null);
+    placeCaret(el, m.a, m.b);
+    fn(m.a, m.b);
+  };
+  const selItem = (key: string, icon: ReactNode, label: string, run: () => void, kb?: string, keep = false) =>
+    <button key={key} role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={keep ? run : () => selGo(run)}><span className="fmt-g">{icon}</span>{label}{kb && <span className="kb">{kb}</span>}</button>;
   const bar = (
     <>
       {shownMode && (
@@ -776,10 +812,8 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             onChange={(t, c) => { if (recording) return; endDictation(); setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}
             onCaret={(c, end) => { setCaret(c); setSelEnd(end); }}
             // a keyboard that doesn't resize the page (a browser tab, a hardware one) never closes the panel by itself
-            onFocus={() => { setTall(false); if (DOCK && emoji) backToKb.current = window.setTimeout(() => setEmoji(false), 700); }}
-            onKeyDown={onKey} onPaste={(e) => pasteFiles(e, setFiles)} onBlur={() => { setSelEnd(0); if (typingAt.current) typing(false); }} />
-          {selEnd > caret && <button className="icon-btn fmt-btn" title={t("fmt.bar")} aria-label={t("fmt.bar")} aria-haspopup="menu" onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); const [a, b] = caretOf(ta.current!); setFmtMenu({ x: r.left, y: r.top, anchor: r, a, b }); }}><Icon name="text" /></button>}
+            onFocus={() => { nativeOwnSelMenu(true); setTall(false); if (DOCK && emoji) backToKb.current = window.setTimeout(() => setEmoji(false), 700); }}
+            onKeyDown={onKey} onPaste={(e) => pasteFiles(e, setFiles)} onBlur={() => { nativeOwnSelMenu(false); setSelEnd(0); if (typingAt.current) typing(false); }} />
           <button className="icon-btn emoji-toggle" title={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-label={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-expanded={kbBtn ? undefined : emoji}
             onMouseDown={(e) => e.preventDefault()} /* the keyboard stays up until the panel is in its place */ onClick={toggleEmoji}><Icon name={kbBtn ? "keyboard" : "smile"} /></button>
           {canDictate && !scheduled && (<span className="dictate">
@@ -804,10 +838,18 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
         map={{ canLocate: !noGeo, onPick: (lat, lon) => sendLocation(lat, lon, LocationAssetType.Pin), onPickSelf: (lat, lon, acc) => sendLocation(lat, lon, LocationAssetType.Self, acc),
           onLive: !scheduled && !noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => setLivePick(true) : undefined }}
         onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} onPickPhotos={pickPhotos} editNext={editNext} onEditing={() => setEditNext(null)} />
-      {fmtMenu && (
-        <ContextMenu {...fmtMenu} target=".fmt-btn" onClose={() => setFmtMenu(null)}>
-          {FORMATS.map(([mark, label, glyph]) => <button key={mark} role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => { setFmtMenu(null); placeCaret(ta.current!, fmtMenu.a, fmtMenu.b); format(mark); }}><span className="fmt-g">{glyph}</span>{label}<span className="kb">{fmtKeys[mark]}</span></button>)}
-          <button role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => { setFmtMenu(null); placeCaret(ta.current!, fmtMenu.a, fmtMenu.b); void addLink(); }}><span className="fmt-g"><Icon name="link" size={18} /></span>{t("fmt.link")}<span className="kb">Ctrl+K</span></button>
+      {selMenu && (
+        <ContextMenu key={selMenu.page} {...selMenu} target=".composer-text" onClose={() => setSelMenu(null)}>
+          {selMenu.page === "fmt" ? <>
+            {selItem("back", <Icon name="back" size={18} />, t("common.back"), () => setSelMenu({ ...selMenu, page: "main" }), undefined, true)}
+            {FORMATS.map(([mark, label, glyph]) => selItem(mark, glyph, label, () => format(mark), fmtKeys[mark]))}
+            {selItem("link", <Icon name="link" size={18} />, t("fmt.link"), () => void addLink(), "Ctrl+K")}
+          </> : <>
+            {selMenu.b > selMenu.a && selItem("cut", <Icon name="cut" size={18} />, t("common.cut"), () => { void copyText(text.slice(selMenu.a, selMenu.b)); setText(text.slice(0, selMenu.a) + text.slice(selMenu.b)); setCaret(selMenu.a); requestAnimationFrame(() => placeCaret(ta.current!, selMenu.a)); }, "Ctrl+X")}
+            {selMenu.b > selMenu.a && selItem("copy", <Icon name="copy" size={18} />, t("common.copy"), () => void copyText(text.slice(selMenu.a, selMenu.b)), "Ctrl+C")}
+            {selItem("paste", <Icon name="paste" size={18} />, t("common.paste"), () => void navigator.clipboard.readText().then((c) => c && insert(c)).catch(() => {}), "Ctrl+V")}
+            {selMenu.b > selMenu.a && selItem("fmt", <Icon name="text" size={18} />, t("fmt.bar"), () => setSelMenu({ ...selMenu, page: "fmt" }), undefined, true)}
+          </>}
         </ContextMenu>
       )}
       {sendMenu && (

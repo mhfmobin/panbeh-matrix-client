@@ -867,7 +867,6 @@ div.msg-text blockquote { margin: 4px 0; padding-inline-start: 10px; border-inli
 @media (prefers-reduced-transparency: reduce) { .composer-field { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .composer-field > .composer-mode { grid-column: 1 / -1; }
 /* shown while text in the box is selected: opens the formatting menu (markdown markers around it) */
-.fmt-btn { margin-bottom: 7px; }
 .chat-menu .fmt-g { display: inline-flex; width: 20px; justify-content: center; color: var(--muted); }
 .chat-menu .fmt-g code { font-size: calc(13px * var(--text-scale)); }
 .chat-menu .fmt-spoiler { padding: 0 3px; border-radius: 4px; background: rgba(127, 127, 127, 0.45); }
@@ -1950,7 +1949,7 @@ img.tint {
   .composer-field { border-radius: 23px; }
   .composer-row .composer-text { min-height: 46px; padding: 12px 6px; font-size: calc(15px * var(--text-scale)); line-height: 1.45; }
   .send-btn { width: 46px; height: 46px; }
-  .composer-row .attach, .composer-row .emoji-toggle, .composer-row .dictate-btn, .composer-row .fmt-btn { margin-bottom: 3px; }
+  .composer-row .attach, .composer-row .emoji-toggle, .composer-row .dictate-btn { margin-bottom: 3px; }
   .room-head { gap: 4px; padding: 0 6px; }
   .room-head-info { gap: 10px; padding: 0 4px; }
 }
