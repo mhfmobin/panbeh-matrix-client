@@ -115,7 +115,10 @@ function RowBtn({ text, ...p }: Parameters<typeof CallBtn>[0] & { text: string }
 }
 
 export function CallNoteView({ note }: { note?: CallNote }) {
-  return note ? <div className="call-note" key={note.id} role="status">{note.text}{note.action && <button onClick={note.action.run}>{note.action.label}</button>}</div> : null;
+  const [last, setLast] = useState<CallNote>(); // kept 0.25s after it goes, to fade out
+  useEffect(() => { if (note) { setLast(note); return; } const id = setTimeout(() => setLast(undefined), 250); return () => clearTimeout(id); }, [note]);
+  const n = note ?? last;
+  return n ? <div className={"call-note" + (note ? "" : " out")} key={n.id} role="status">{n.text}{n.action && <button onClick={n.action.run}>{n.action.label}</button>}</div> : null;
 }
 
 /** Who joined or left (groups): quiet lines above the bottom row, each fades out by itself. */
