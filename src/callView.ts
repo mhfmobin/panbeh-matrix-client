@@ -86,7 +86,7 @@ export const voiceCols = (n: number): 2 | 3 => (n <= 4 ? 2 : 3);
 
 /** The tile on the big stage: a pinned tile if it is still here, else the newest screen share that is not ours. */
 export function spotlight(o: { pin?: string; shares: { key: string; since: number; local: boolean }[]; present: string[] }): string | undefined {
-  if (o.pin !== undefined) return o.present.includes(o.pin) ? o.pin : undefined;
+  if (o.pin !== undefined && o.present.includes(o.pin)) return o.pin;
   let best: { key: string; since: number } | undefined;
   for (const s of o.shares) if (!s.local && o.present.includes(s.key) && (!best || s.since > best.since)) best = s;
   return best?.key;

@@ -102,3 +102,7 @@ test("batchNotes: two names, more becomes a count", () => {
   assert.deepEqual(batchNotes(["A", "B", "C", "D", "E"].map((name) => ({ kind: "join" as const, name }))), [{ kind: "join", count: 5 }]);
   assert.deepEqual(batchNotes([{ kind: "join", name: "A" }, { kind: "leave", name: "B" }, { kind: "leave", name: "C" }, { kind: "leave", name: "D" }]), [{ kind: "join", name: "A" }, { kind: "leave", count: 3 }]);
 });
+
+test("spotlight: a pin that left falls back to the newest share", () => {
+  assert.equal(spotlight({ pin: "gone", shares: [{ key: "c:s", since: 1, local: false }], present: ["c:s"] }), "c:s");
+});
