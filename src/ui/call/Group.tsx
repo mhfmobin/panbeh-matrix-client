@@ -1,12 +1,15 @@
 import { t } from "../../i18n.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { type Room } from "matrix-js-sdk";
 import { isDirect, isEncrypted } from "../../matrix.ts";
-import { bottomRow } from "../../callView.ts";
-import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, type Active } from "../../call.ts";
-import { fmtDuration, num } from "../../logic.ts";
+import { bottomRow, offPageSpeaker, pages, PER_PAGE, tileOrder, videoLayout, voiceCols } from "../../callView.ts";
+import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, setVisible, type Active } from "../../call.ts";
+import { fmtDuration } from "../../logic.ts";
 import { isNative, nativeImmersive, nativePip } from "../../native.ts";
 import { pushBack } from "../../back.ts";
 import { Icon } from "../../icons.tsx";
+import { Avatar } from "../common.tsx";
+import { Pages } from "./Pages.tsx";
 import { EmojiPanel } from "../Emoji.tsx";
 import { run, useClock, callStatus, CallBg, CallTop, CallMenu, CallRow, CallNoteView, CallJoins, type MenuItem } from "./parts.tsx";
 import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
@@ -27,9 +30,6 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   const [focus, setFocus] = useState<string | null>(null); // a feed blown up to most of the screen
   const main = tiles.find((t) => t.key === focus); // gone (left, stopped sharing) = back to the grid
   const pip = !main && tiles.length === 2 && others === 1; // 1:1: the other side fills the screen, we're in the corner
-  // big groups: at most 9 tiles, us and whoever is sharing, speaking or has a hand up first; "+N" opens the list
-  const rank = (t: TileData) => (t.local ? 8 : 0) + (t.screen ? 4 : 0) + (t.speaking ? 2 : 0) + (t.hand ? 1 : 0);
-  const grid = tiles.length > MAX_TILES ? [...tiles].sort((x, y) => rank(y) - rank(x)).slice(0, MAX_TILES - 1) : tiles;
   const group = a.kind === "rtc" && !isDirect(a.room);
   const hasVideo = m.cam || tiles.some((t) => t.video && !t.local);
   // one-on-one with no picture of theirs (and nothing shared): their photo, not tiles
@@ -94,12 +94,11 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
           {tile(main, true)}
           <div className="call-strip">{tiles.filter((t) => t !== main).map((t) => tile(t))}</div>
         </div>
+      ) : group ? (
+        <GroupScreen room={a.room} tiles={tiles} tile={(t) => tile(t)} />
       ) : (
-        <div className={"call-grid" + (pip ? " pip" : "")} data-n={grid.length + (grid.length < tiles.length ? 1 : 0)}>
-          {grid.map((t) => tile(t))}
-          {grid.length < tiles.length && (
-            <button className="call-tile call-more" onClick={() => setPanel("people")}>+{num(tiles.length - grid.length)}</button>
-          )}
+        <div className={"call-grid" + (pip ? " pip" : "")} data-n={tiles.length}>
+          {tiles.map((t) => tile(t))}
         </div>
       )}
       <CallJoins a={a} />
@@ -125,5 +124,65 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   );
 }
 
-const MAX_TILES = 9;
+
+/** Tiles in the order they joined: you first, then by join time. Moves only on a join, a leave or a share, never because someone speaks. */
+export function useStableOrder(tiles: TileData[]): string[] {
+  const seen = useRef(new Map<string, number>()); // ponytail: first sighting wins, so a membership arriving late never reshuffles
+  const m = seen.current, live = new Set(tiles.map((t) => t.key));
+  for (const k of m.keys()) if (!live.has(k)) m.delete(k);
+  for (const t of tiles) if (!m.has(t.key)) m.set(t.key, Number.isFinite(t.joined) ? t.joined! : Date.now());
+  const order = tileOrder(tiles.map((t) => ({ key: t.key, joined: m.get(t.key)!, local: t.local })));
+  const last = useRef(order);
+  if (last.current.join("\n") !== order.join("\n")) last.current = order;
+  return last.current;
+}
+
+/** Phones (and narrow windows) get two columns and six tiles a page. */
+const phoneQ = window.matchMedia("(max-width: 700px)");
+const usePhone = () => useSyncExternalStore((cb) => { phoneQ.addEventListener("change", cb); return () => phoneQ.removeEventListener("change", cb); }, () => phoneQ.matches);
+
+/** A group's tiles. No camera or share anywhere: round photos that scroll. Otherwise pages of video tiles. */
+function GroupScreen({ room, tiles, tile }: { room: Room; tiles: TileData[]; tile: (t: TileData) => ReactNode }) {
+  const order = useStableOrder(tiles), phone = usePhone();
+  const byKey = new Map(tiles.map((t) => [t.key, t]));
+  const voice = !tiles.some((t) => t.video);
+  const list = pages(order, phone ? PER_PAGE.phone : PER_PAGE.computer);
+  const [page, setPage] = useState(0);
+  const cur = Math.min(page, list.length - 1);
+  const sig = order.join("\n") + "|" + voice;
+  useEffect(() => { // only the people on this page and its neighbours send us video
+    const ids = new Set<string>();
+    for (const k of voice ? order : list.slice(Math.max(cur - 1, 0), cur + 2).flat()) { const id = byKey.get(k)?.identity; if (id) ids.add(id); }
+    setVisible(ids);
+  }, [cur, sig, phone]);
+  if (voice) {
+    const cols = voiceCols(order.length);
+    return <div className="call-voice" data-cols={cols}>{order.map((k) => <VoiceTile key={k} room={room} t={byKey.get(k)!} size={cols === 2 ? 96 : 72} />)}</div>;
+  }
+  const off = offPageSpeaker(list, cur, tiles.filter((t) => t.speaking && !t.local).map((t) => t.key));
+  const who = off && byKey.get(off.key);
+  const attrs = (keys: string[]) => {
+    const layout = videoLayout(keys.length, phone), cols = layout === "one" ? 1 : layout === "stack" ? 1 : phone || keys.length <= 4 ? 2 : 3;
+    return { "data-layout": layout, "data-cols": cols, style: { "--cols": cols, "--rows": Math.ceil(keys.length / cols) } as React.CSSProperties };
+  };
+  return <Pages list={list} onPage={setPage} attrs={attrs} render={(k) => tile(byKey.get(k)!)}
+    speaker={off && who ? { name: room.getMember(who.userId)?.name ?? who.userId, page: off.page } : undefined} />;
+}
+
+/** One person in a voice call: a round photo, a ring while they speak, badges for muted and hand. */
+function VoiceTile({ room, t: td, size }: { room: Room; t: TileData; size: number }) {
+  const m = room.getMember(td.userId), name = td.local ? t("common.you") : m?.name ?? td.userId;
+  return (
+    <div className={"call-vtile" + (td.speaking ? " speaking" : "")}>
+      <span className="call-vphoto">
+        <Avatar mxc={m?.getMxcAvatarUrl()} name={m?.name ?? td.userId} id={td.userId} size={size} />
+        {td.micOff && <i className="call-vmuted" aria-label={t("call.mic")}><Icon name="micOff" size={14} /></i>}
+        {td.hand && <span className="call-vhand" aria-label={t("call.handUp")}>🖐️</span>}
+        {td.reaction && <span key={td.reaction} className="call-reaction" aria-hidden>{td.reaction}</span>}
+      </span>
+      <span className="call-vname"><bdi>{name}</bdi></span>
+    </div>
+  );
+}
+
 export const QUALITY: Partial<Record<string, string>> = { poor: t("call.poor"), lost: t("call.lost") };
