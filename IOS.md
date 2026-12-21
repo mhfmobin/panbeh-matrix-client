@@ -55,9 +55,29 @@ one will do.
 4. Connect the device, turn on Developer Mode on it (Settings → Privacy & Security), choose it in Xcode and press Run.
 5. If iOS says the developer isn't trusted, trust your Apple ID under Settings → General → VPN & Device Management.
 
-With a free Apple ID the app stops opening after 7 days; press Run again to renew it, and your chats stay. With a paid
-developer account it lasts a year. Signing tells Apple your Apple ID, the device's identifier and the app's, nothing from
-inside the app.
+With a free Apple ID the app stops opening after 7 days; press Run again to renew it, or let `ios/renew.sh` do it (below).
+Your chats stay. With a paid developer account it lasts a year. Signing tells Apple your Apple ID, the device's identifier
+and the app's, nothing from inside the app.
+
+### Renewing it by itself
+
+`ios/renew.sh` builds, signs and installs the app without Xcode's window, and can do it again before the 7 days are over.
+It's off until you turn it on. After steps 1 and 2 above, with Developer Mode on:
+
+1. `ios/renew.sh --devices` lists your teams and the devices paired with the Mac.
+2. Put your own values in `ios/renew.conf`, which git ignores:
+
+   ```sh
+   TEAM=ABCDE12345
+   BUNDLE=com.yourname.panbeh
+   DEVICES="00008150-000000000000001C 00008132-000000000000001C"
+   ```
+3. `ios/renew.sh` installs the app on them. After an update, run step 1 of the list above and this again.
+4. `ios/renew.sh --agent-on` checks every hour and, when less than 3 days are left, signs and installs the same version
+   again. `--agent-off` stops it and `--status` shows how long each device has.
+
+For a renewal the Mac has to be on with its screen unlocked (Xcode can't read your Apple account otherwise), and the
+device on the same Wi-Fi or a cable. It tries every hour and shows a notification on the Mac if less than 36 hours are left.
 
 ## Different from Android
 

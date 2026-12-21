@@ -11,3 +11,7 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# renew.sh: your own signing settings, and what it builds
+renew.conf
+.renew
