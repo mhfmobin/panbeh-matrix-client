@@ -2,6 +2,7 @@
 import { EventTimeline, NotificationCountType, RoomEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { recentSenders, sortThreads, unreadSince } from "./logic.ts";
+import { isMyReceipt, recountUnread } from "./unreadCore.ts";
 
 export const PINNED = "m.favourite"; // Element shows these as Favourites
 export const ARCHIVED = "u.archived"; // user-defined tags must start with "u."
@@ -155,4 +156,13 @@ export async function leaveAndForget(room: Room) {
   await client.forget(room.roomId, true);
   await client.store.save(true); // ponytail: persist now; the next periodic save is minutes away
   if (location.hash.slice(1) === room.roomId) location.hash = "";
+}
+
+/** Encrypted chats: their counts put right on each receipt of mine, from this device or another, as it comes (unreadCore.ts).
+ *  Before the client starts, so the first sync's receipts are caught too. */
+export function startUnreadRecount() {
+  client.on(RoomEvent.Receipt, (ev, room) => {
+    const me = client.getUserId();
+    if (me && isMyReceipt(ev, me)) recountUnread(room, me, (e) => client.getPushActionsForEvent(e));
+  });
 }
