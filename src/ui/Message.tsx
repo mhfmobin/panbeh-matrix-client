@@ -1,3 +1,4 @@
+import { useEntrance } from "./motionHooks.ts";
 import { rtl, t } from "../i18n.ts";
 import { memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -1135,13 +1136,18 @@ function Reactions({ ev, room, onWho }: { ev: MatrixEvent; room: Room; onWho?: (
     if (mine > mineBefore.current) box.current?.scrollIntoView({ block: "nearest" });
     mineBefore.current = mine;
   }, [mine]);
+  // chips that arrive after the message has been up a moment pop in; the ones loaded with it don't
+  const born = useRef(Date.now()), keys = useRef(new Set<string>());
+  const settled = Date.now() - born.current > 1500;
+  const fresh = (k: string) => settled && !keys.current.has(k);
+  useEffect(() => { keys.current = new Set(list?.map(([k]) => k)); });
   if (!list?.length) return null;
   // Telegram's: while the message has 3 reactions or fewer in all, each chip shows who reacted instead of a count
   const faces = list.reduce((n, [, set]) => n + set.size, 0) <= 3;
   return (
     <div className="reactions" ref={box} data-ev={ev.getId()}>
       {list.map(([key, set]) => (
-        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} faces={faces} onWho={onWho && (() => onWho(ev, key))} />
+        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} faces={faces} fresh={fresh(key)} onWho={onWho && (() => onWho(ev, key))} />
       ))}
     </div>
   );
@@ -1149,10 +1155,11 @@ function Reactions({ ev, room, onWho }: { ev: MatrixEvent; room: Room; onWho?: (
 
 /** A tap toggles my reaction. Holding it (touch: the message row's hold timer, which also lets a swipe start here), a
  *  right-click or the context-menu key opens who reacted, on this emoji's tab; custom emoji are added to mine from there. */
-function ReactionChip({ room, ev, emoji, users, faces, onWho }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; faces: boolean; onWho?: () => void }) {
+function ReactionChip({ room, ev, emoji, users, faces, fresh, onWho }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; faces: boolean; fresh: boolean; onWho?: () => void }) {
   const mineToo = users.some((e) => e.getSender() === me());
+  const pop = useEntrance<HTMLButtonElement>(fresh);
   return (
-    <button className={mineToo ? "on" : ""} title={users.map(senderName).join(", ")} data-rx={onWho ? emoji : undefined}
+    <button ref={pop} className={mineToo ? "on" : ""} title={users.map(senderName).join(", ")} data-rx={onWho ? emoji : undefined}
       aria-pressed={mineToo} aria-haspopup={onWho ? "dialog" : undefined}
       onClick={() => { if (!isPreview(room)) void toggleReaction(room, ev, emoji); }}
       onContextMenu={onWho && ((e) => {

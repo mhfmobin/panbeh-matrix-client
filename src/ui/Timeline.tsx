@@ -1,3 +1,4 @@
+import { usePop } from "./motionHooks.ts";
 import { t } from "../i18n.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
@@ -848,6 +849,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   const liveLast = live.getEvents().at(-1);
   useEffect(() => { if (!atLive && liveLast?.status && liveLast.getSender() === me()) toBottom(); }, [liveLast]);
   const unread = thread || !own ? 0 : mainUnread(own); // threads have their own button. Down as it's read, not on the server's word
+  const popJump = usePop<HTMLSpanElement>(unread);
   // Virtuoso mounted with no data stays hidden waiting for its initial "LAST" scroll, so wait for rows
   if (!rows.length || !opened) return (
     <div className="timeline-wrap" aria-busy>
@@ -873,12 +875,12 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
 
   return (
     <div className="timeline-wrap" data-aiming={(aiming && !openAt) || undefined}>
-    {(loading || loadingOlder) && <span className="spinner tl-loading" role="status" aria-label={t("timeline.loading")} />}
+    <span className={"spinner tl-loading" + (loading || loadingOlder ? "" : " gone")} role="status" aria-label={t("timeline.loading")} aria-hidden={!(loading || loadingOlder)} />
     <div className="timeline-fabs">
       {!thread && !saved && <UnreadJumps room={room} actions={actions} />}
       <button className={"tl-fab jump-bottom" + (atBottom && atLive ? " away" : "")} onClick={toBottom} title={t("timeline.latest")} aria-label={t("timeline.toLatest")} inert={atBottom && atLive}>
         <Icon name="down" />
-        {unread > 0 && <span className="badge">{num(unread)}</span>}
+        {unread > 0 && <span ref={popJump} className="badge">{num(unread)}</span>}
       </button>
     </div>
     {floating.label && <div className={"pill date-float" + (floating.show ? " show" : "")} aria-hidden>{floating.label}</div>}
@@ -960,10 +962,12 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
   const [gaveUp, setGaveUp] = useState(false); // the server counts mentions we can't find (read point too far back, or stale)
   const lastThread = useRef(0); // root time of the thread jumped to last: the button cycles on from there
   const threads = unreadThreads(room);
+  const popThreads = usePop<HTMLSpanElement>(threads.length);
   const found = unreadMentions(room);
   const mentions = found.filter((e) => !taken.current.has(e.getId()!));
   // the server's count also has mentions not loaded yet (before what's shown); taken ones stay unread until read
   const left = gaveUp ? mentions.length : Math.max(mentions.length, unreadCount(room, NotificationCountType.Highlight) - (found.length - mentions.length));
+  const popMentions = usePop<HTMLSpanElement>(left);
 
   // scrolls the chat to the thread's root (its replies row shows the unread badge); opening it is up to the reader
   const nextThread = () => {
@@ -995,13 +999,13 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
     {threads.length > 0 && (
       <button className="tl-fab" onClick={nextThread} title={t("timeline.nextThread")} aria-label={t("timeline.nextThread")}>
         <Icon name="thread" />
-        <span className="badge">{num(threads.length)}</span>
+        <span ref={popThreads} className="badge">{num(threads.length)}</span>
       </button>
     )}
     {left > 0 && (
       <button className="tl-fab" onClick={nextMention} disabled={searching} title={t("timeline.nextMention")} aria-label={t("timeline.nextMention")}>
         <Icon name="at" />
-        <span className="badge">{num(left)}</span>
+        <span ref={popMentions} className="badge">{num(left)}</span>
       </button>
     )}
   </>;

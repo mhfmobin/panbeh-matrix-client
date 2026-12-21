@@ -1,3 +1,4 @@
+import { useSwap } from "./motionHooks.ts";
 import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -315,6 +316,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
     return () => window.removeEventListener("panbeh-jump", take);
   }, [room.roomId]);
 
+  useSwap(() => topRef.current?.querySelector(":scope > .room-head"), sel ? "select" : search ? "search" : "chat");
   return (
     <section className={"room" + (thread || showList ? " with-thread" : "") + (sel ? " selecting" : "")}>
       <div className="room-main" ref={mainRef}>
@@ -420,7 +422,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
                   {!cs.ready || !cs.matches ? <span />
                     : cs.more ? <button disabled={cs.paging} onClick={() => void cs.older()}>{cs.paging ? t("search.searching") : t("search.deeper")}</button>
                     : <span className="search-note">{t("search.end")}</span>}
-                  <b>{!cs.ready || !cs.matches ? "" : matches.length ? t("search.counter", { n: num(at + 1), m: num(Math.max(cs.total ?? 0, matches.length)) }) : t("search.noResults")}</b>
+                  {(() => { const c = !cs.ready || !cs.matches ? "" : matches.length ? t("search.counter", { n: num(at + 1), m: num(Math.max(cs.total ?? 0, matches.length)) }) : t("search.noResults"); return <b key={c}>{c}</b>; })()}
                   {tooOld ? <button onClick={() => void jumpCur()}>{t("search.retry")}</button>
                     : matches.length > 0 ? <button onClick={() => setSearch((x) => x && { ...x, list: !x.list })}>{search.list ? t("search.showChat") : t("search.showList")}</button> : <span />}
                 </div>
