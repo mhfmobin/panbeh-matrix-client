@@ -96,7 +96,7 @@ export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[
     speaker: () => <RowBtn icon={ROUTE_ICONS[route]} text={headset ? ROUTE_LABELS[route] : t("call.speaker")} label={headset ? t("call.output", { route: ROUTE_LABELS[route] }) : t("call.speaker")}
       on={headset ? route !== "earpiece" : a.speaker} onClick={headset ? onRoutes : toggleSpeaker} />,
     share: () => <RowBtn icon="screen" text={t("call.lbl.share")} label={t("call.share")} on={m.screen} onClick={() => run(toggleScreen())} />,
-    video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam || phone} onClick={() => m.cam ? run(setCam(false)) : setPreview(true)} />,
+    video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam} onClick={() => m.cam ? run(setCam(false)) : setPreview(true)} />,
     mute: () => <RowBtn icon={m.mic ? "mic" : "micOff"} text={t("call.lbl.mute")} label={t("call.mic")} on={!m.mic} onClick={() => run(toggleMic())} />,
     hand: () => a.kind === "rtc" && <RowBtn icon="hand" text={t("call.lbl.hand")} label={t("call.raiseHand")}
       on={handOf(membershipOf(a.session, a.lk.localParticipant.identity)?.eventId)} onClick={() => run(toggleHand())} />,

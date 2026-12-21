@@ -9,7 +9,7 @@ type Pick = { deviceId?: string; facing?: "user" | "environment" };
 
 /** What the camera sees, before it is shared. Phones choose front or back, computers a camera from a list. Its own stream, stopped before sharing starts. */
 export function CameraPreview({ onShare, onClose, onPhone, sharing }: { onShare: (pick: Pick) => Promise<void>; onClose: () => void; onPhone?: () => Promise<void>; sharing?: boolean }) {
-  const [phone, setPhone] = useState(false); // the third choice: the phone's screen (onPhone given = offered)
+  const [phone, setPhone] = useState(!!sharing); // the third choice: the phone's screen (onPhone given = offered)
   const video = useRef<HTMLVideoElement>(null);
   const [cams, setCams] = useState<MediaDeviceInfo[]>([]);
   const [pick, setPick] = useState<Pick>(isNative ? { facing: "user" } : { deviceId: loadDevices().videoinput });
