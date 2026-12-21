@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { handleIncomingLink } from "../openTarget.ts";
 import { matrixToLink, parseMatrixLink, viaServers } from "../uri.ts";
-import { Direction, EventStatus, EventType, M_POLL_START, MatrixEvent, MatrixEventEvent, RelationType, RoomEvent, type Room } from "matrix-js-sdk";
+import { Direction, EventStatus, EventType, M_POLL_START, M_TEXT, MatrixEvent, MatrixEventEvent, RelationType, RoomEvent, type Room } from "matrix-js-sdk";
 import { DecryptionFailureCode, EventShieldColour, EventShieldReason, type EventEncryptionInfo } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { addToMyPack, avatarUrl, inMyPack, BLURHASH, client, isCached, isSavedGif, loadEvent, mediaUrl, pinnedIds, prefetch, quickReaction, seenBy, toggleGif, togglePin } from "../matrix.ts";
 import { abortSave, geoClick, isMetered, isNative, openSave, openSaved, rememberSave, writeSave, type SaveTarget } from "../native.ts";
@@ -13,7 +13,7 @@ import { chainOf, usePromise, useTick } from "../hooks.ts";
 import { threadSummary } from "../chats.ts";
 import { isPreview, savedRef, savedShield, savedThread } from "../previewRoom.ts";
 import { ThreadRow } from "./Threads.tsx";
-import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
+import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, editVersions, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
 import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, isVoice } from "./common.tsx";
 import { NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
@@ -33,6 +33,7 @@ import { loadPrefs, openSettings } from "./Settings.tsx";
 import { emojiImg, emojiSplit, watch } from "../jsx/jsx-runtime.ts";
 import { isEmojiSrc } from "../emojiCore.ts";
 import { useTrustVersion } from "./Verify.tsx";
+import { BottomSheet } from "./InfoFrame.tsx";
 
 export type Actions = {
   reply: (ev: MatrixEvent) => void;
@@ -236,6 +237,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const openMenu = (x: number, y: number) => { setSel(selectedText(row.current!)); setMenu((m) => m ?? { x, y }); };
   const mine = ev.getSender() === me();
   const [deleting, setDeleting] = useState(false);
+  const [history, setHistory] = useState(false); // its edit history, from "edited" or the menu
   const items = album ?? [ev];
   const remove = () => void confirmDialog(album ? t("msg.deleteN", { count: album.length }) : t("msg.deleteQ"), { danger: true }).then((y) => { // the bubble shrinks away, then the redaction removes the row
     if (!y) return;
@@ -394,7 +396,9 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
           {!media && reactions /* Telegram's: inside the bubble, on the time's line */}
           <span className="msg-meta" dir={rtl ? "rtl" : "ltr"}>
             {pinned && <Icon name="pin" size={12} />}
-            {ev.replacingEvent() && <span>{t("msg.edited")}</span>}
+            {ev.replacingEvent() && (live
+              ? <button className="edited-btn" title={t("msg.editHistory")} onClick={(e) => { e.stopPropagation(); setHistory(true); }}>{t("msg.edited")}</button>
+              : <span>{t("msg.edited")}</span>)}
             {ev.isEncrypted() && <Shield ev={ev} onVerify={actions.profile} />}
             {keptShield !== undefined && <RedShield ev={ev} reason={keptShield} onVerify={actions.profile} />}
             <span>{clock(ev.getTs())}</span>
@@ -437,6 +441,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
             : { icon: "plus", label: t("msg.saveGif"), run: () => toggleGif(content).then(() => toast(t("msg.gifAdded")), (e) => alertDialog(errText(e))) }),
           canPin && { icon: "pin", label: pinned ? t("msg.unpin") : t("msg.pin"), run: () => togglePin(room, ev.getId()!).catch((e) => alertDialog(errText(e))) },
           mine && EDITABLE.includes(content.msgtype ?? "") && { icon: "edit", label: t("msg.edit"), run: () => actions.edit(ev) },
+          ev.replacingEvent() && { icon: "clock", label: t("msg.editHistory"), run: () => setHistory(true) },
           mine && { icon: "info", label: t("msg.seenBy"), run: () => actions.info(ev) },
           reacted && { icon: "smile", label: t("reactions.title"), run: () => actions.reactions(ev) },
           actions.select && !touched && { icon: "select", label: t("msg.select"), run: select }, // touch selects by holding
@@ -444,6 +449,7 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
           canDelete && { icon: "trash", label: t("common.delete"), danger: true, run: remove },
         ]} />
       )}
+      {history && <EditHistory ev={ev} room={room} onUser={actions.profile} onClose={() => setHistory(false)} />}
       {fullPicker && createPortal(
         <div className="react-picker" style={pickerAt(fullPicker)}>
           <EmojiPanel room={room} onEmoji={(k, custom) => { toggleReaction(room, ev, custom?.img.url ?? k, custom && k); setFullPicker(null); }} onClose={() => setFullPicker(null)} />
@@ -1222,4 +1228,71 @@ export function toggleReaction(room: Room, ev: MatrixEvent, key: string, shortco
     "m.relates_to": { rel_type: RelationType.Annotation, event_id: ev.getId()!, key },
     ...(shortcode && { "com.beeper.reaction.shortcode": shortcode }),
   });
+}
+
+const HISTORY_PAGES = 5; // of 50 edits: more than any message has; a runaway bot's edits stop there
+const MEDIA_TYPES = ["m.image", "m.video", "m.file", "m.audio"];
+
+/** One version of a message in its edit history: the text, the caption for media, the question and answers for a poll. */
+function VersionText({ c, room, onUser }: { c: Content; room: Room; onUser: (id: string) => void }) {
+  const media = MEDIA_TYPES.includes(c.msgtype);
+  if (media && !captionOf(c)) return <p className="msg-text hist-text muted">{t("history.noCaption")}</p>;
+  if (!c.msgtype) { // a poll: its text fallback lists the answers
+    const text = String(M_TEXT.findIn<string>(c) ?? c.body ?? "");
+    return <Plain text={text} dir={textDir(text)} className="msg-text hist-text">{text}</Plain>;
+  }
+  const body = media ? captionOf(c) : stripReplyFallback(String(c.body ?? ""));
+  const rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
+  return rich !== null ? <div className="msg-text hist-text" dir={textDir(body)}><Html html={rich} room={room} onUser={onUser} /></div>
+    : <Plain text={body} dir={textDir(body)} className="msg-text hist-text">{linkify(body, room, onUser)}</Plain>;
+}
+
+/** Every version an edited message has had, newest first (Element's and WhatsApp's "edited"). The edits in the loaded
+ *  chat show at once; all of them then come from the server, decrypted in an encrypted chat. Offline, the loaded ones,
+ *  with a line saying so. */
+function EditHistory({ ev, room, onUser, onClose }: { ev: MatrixEvent; room: Room; onUser: (id: string) => void; onClose: () => void }) {
+  const id = ev.getId()!, type = ev.getType();
+  useTick(room, [RoomEvent.Timeline, RoomEvent.Redaction]); // an edit or a redaction while it's open
+  useTick(client, [MatrixEventEvent.Decrypted, MatrixEventEvent.Replaced], (e?: MatrixEvent) => e?.getRoomId() === room.roomId);
+  const [fetched, setFetched] = useState<MatrixEvent[] | null>(null);
+  const [partial, setPartial] = useState(false);
+  useEffect(() => {
+    let on = true;
+    void (async () => {
+      const all: MatrixEvent[] = [];
+      let from: string | undefined;
+      for (let i = 0; i < HISTORY_PAGES; i++) { // the SDK asks for m.room.encrypted in an encrypted chat and decrypts them
+        const r = await client.relations(room.roomId, id, RelationType.Replace, type, { dir: Direction.Backward, limit: 50, from });
+        all.push(...r.events);
+        if (!r.nextBatch) break;
+        from = r.nextBatch;
+      }
+      return all;
+    })().then((all) => { if (on) setFetched(all); }, () => { if (on) setPartial(true); });
+    return () => { on = false; };
+  }, [room, id, type]);
+  const local = room.relations.getChildEventsForEvent(id, RelationType.Replace, type)?.getRelations() ?? [];
+  const latest = ev.replacingEvent();
+  const edits = [...local, ...(fetched ?? []), ...(latest ? [latest] : [])].map((e) => ({
+    id: e.getId()!, sender: e.getSender()!, ts: e.getTs(),
+    content: e.isRedacted() || e.isDecryptionFailure() ? null : e.getContent()["m.new_content"] as Content | undefined,
+  }));
+  const versions = editVersions({ ts: ev.getTs(), sender: ev.getSender()!, content: ev.getOriginalContent() as Content }, edits);
+  const title = t("msg.editHistory");
+  return (
+    <BottomSheet className="who-sheet hist-sheet" label={title} title={title} onClose={onClose}>
+      <div className="who-body">
+        {partial && <p className="hist-note">{t("history.partial")}</p>}
+        {fetched === null && !partial && <p className="hist-note">{t("common.loading")}</p>}
+        <div className="ti-card">
+          {versions.map((v, i) => (
+            <div key={v.key} className="hist-item">
+              <small className="hist-when">{i === 0 ? <b>{t("history.current")}</b> : v.original && <b>{t("history.original")}</b>}<span>{stamp(v.ts)}</span></small>
+              <VersionText c={v.content} room={room} onUser={onUser} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </BottomSheet>
+  );
 }

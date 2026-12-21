@@ -3060,6 +3060,18 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .who-empty { display: grid; justify-items: center; gap: 12px; padding: 36px 24px 28px; color: var(--muted); text-align: center; }
 .who-empty > i { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .who-empty > p { margin: 0; }
+/* edit history (Message.tsx): each version as its text, under when it was sent */
+.hist-item { position: relative; display: grid; gap: 3px; padding: 9px 16px; }
+.hist-item + .hist-item::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); }
+.hist-when { display: flex; gap: 6px; color: var(--muted); font-size: calc(12px * var(--text-scale)); }
+.hist-when > b { color: var(--accent); font-weight: 600; }
+.hist-item > .msg-text { margin: 0; overflow-wrap: anywhere; }
+.hist-item > .msg-text::after { display: none; } /* no time to make room for */
+.hist-note { margin: 0 16px 8px; color: var(--muted); font-size: calc(13px * var(--text-scale)); text-align: center; }
+/* "edited" in a message's time opens its history: a bigger target than the word */
+.edited-btn { position: relative; color: inherit; font-size: inherit; }
+.edited-btn::after { content: ""; position: absolute; inset: -10px -4px; }
+.edited-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 @media (min-width: 701px) {
   .st-dev-backdrop:has(> .who-sheet) { align-items: center; }
   .who-sheet > .grab { display: none; }
