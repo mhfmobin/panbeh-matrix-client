@@ -3241,3 +3241,9 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .call-bar-btn:last-child { background: #e53935; }
 .call-bar-btn[aria-pressed="true"] { background: #fff; color: #2e9e5b; }
 .call-bar[role="status"] { padding: 12px 14px; }
+/* the bar grows in and shrinks out (height by grid rows, so nothing is measured) */
+.call-bar-wrap { display: grid; grid-template-rows: 1fr; animation: call-bar-in 0.22s var(--ease-out); transition: grid-template-rows 0.22s var(--ease-out), opacity 0.18s; }
+.call-bar-wrap > div { min-height: 0; overflow: hidden; }
+.call-bar-wrap.closing { grid-template-rows: 0fr; opacity: 0; }
+@keyframes call-bar-in { from { grid-template-rows: 0fr; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .call-bar-wrap, .call-bar-wrap.closing { animation: none; transition: none; } }

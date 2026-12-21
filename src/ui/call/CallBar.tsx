@@ -1,4 +1,6 @@
 import { t } from "../../i18n.ts";
+import { useRef } from "react";
+import { useExit } from "../useDismiss.ts";
 import { type Room } from "matrix-js-sdk";
 import { MatrixRTCSessionEvent } from "matrix-js-sdk/lib/matrixrtc/index.js";
 import { client } from "../../matrix.ts";
@@ -11,6 +13,15 @@ import { start } from "./start.tsx";
 
 /** Thin bar under the header: back to a minimized call, or join the one going on in this room. */
 export function CallBar({ room }: { room?: Room }) {
+  const bar = useBar(room);
+  const [shown, closing] = useExit(!!bar, 220);
+  const last = useRef(bar);
+  if (bar) last.current = bar;
+  if (!shown || !last.current) return null;
+  return <div className={"call-bar-wrap" + (closing ? " closing" : "")}><div>{last.current}</div></div>;
+}
+
+function useBar(room?: Room) {
   const { active, ended } = useCall();
   const session = room ? client.matrixRTC.getRoomSession(room) : undefined;
   useTick(session, [MatrixRTCSessionEvent.MembershipsChanged]);
