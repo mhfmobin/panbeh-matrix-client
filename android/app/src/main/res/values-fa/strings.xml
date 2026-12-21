@@ -20,4 +20,7 @@
     <string name="notify_mute">بی‌صدا ۸ ساعت</string>
     <string name="notify_failed">پاسخ شما ارسال نشد؛ برای ارسال، پنبه را باز کنید</string>
     <string name="open_with">باز کردن با</string>
+    <string name="channel_share">اشتراک صفحه</string>
+    <string name="share_text">در حال اشتراک صفحه در تماس</string>
+    <string name="share_stop">توقف</string>
 </resources>

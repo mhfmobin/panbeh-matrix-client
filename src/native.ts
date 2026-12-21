@@ -42,6 +42,9 @@ interface PanbehPlugin {
   audioRoutes(): Promise<Routes>;
   setAudioRoute(p: { id: number }): Promise<void>;
   setPip(p: { on: boolean }): Promise<void>;
+  /** The phone's screen into the call (Android 10+); rejects "refused" / "unsupported". Frames arrive on window.panbehShare. */
+  screenShare(p: { on: boolean; diag?: boolean }): Promise<void>;
+  screenShareSupported(): Promise<{ ok: boolean }>;
   holdIme(p: { on: boolean }): Promise<void>;
   slideIme(p: { on: boolean }): Promise<void>;
   setImmersive(p: { on: boolean }): Promise<void>;
@@ -77,6 +80,7 @@ interface PanbehPlugin {
   addListener(e: "openLink", f: (d: { link: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "callAction", f: (d: CallAction) => void): Promise<PluginListenerHandle>;
   addListener(e: "notifyAction", f: (d: NotifyAction) => void): Promise<PluginListenerHandle>;
+  addListener(e: "screenShareStopped", f: (d: { reason: "user" | "system" | "error" }) => void): Promise<PluginListenerHandle>;
   addListener(e: "share", f: (d: Shared) => void): Promise<PluginListenerHandle>;
   addListener(e: "ime", f: (d: ImeRise) => void): Promise<PluginListenerHandle>;
   addListener(e: "imeImage", f: (d: Pick<Shared, "files">) => void): Promise<PluginListenerHandle>;
@@ -199,6 +203,13 @@ export function watchAudioRoutes(f: (r: Routes) => void) {
   if (headless) return () => {};
   plugin.audioRoutes().then(f, () => {});
   const h = plugin.addListener("audioRoutes", f);
+  return () => { h.then((x) => x.remove()); };
+}
+export const nativeScreenShare = (on: boolean) => plugin.screenShare({ on });
+export const nativeScreenShareSupported = () => (headless ? Promise.resolve(false) : plugin.screenShareSupported().then((r) => r.ok, () => false));
+/** The phone's screen share ended without the page asking (the user, the system, an error). Returns an unsubscribe. */
+export function onScreenShareStopped(f: () => void) {
+  const h = plugin.addListener("screenShareStopped", f);
   return () => { h.then((x) => x.remove()); };
 }
 export const nativeSetAudioRoute = (id: number) => plugin.setAudioRoute({ id });

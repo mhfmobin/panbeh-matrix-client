@@ -24,4 +24,7 @@
     <string name="notify_mute">Mute for 8 hours</string>
     <string name="notify_failed">Your reply wasn\'t sent; open Panbeh to send it</string>
     <string name="open_with">Open with</string>
+    <string name="channel_share">Screen sharing</string>
+    <string name="share_text">Sharing your screen in a call</string>
+    <string name="share_stop">Stop</string>
 </resources>

@@ -6,9 +6,10 @@ import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
 import { isDirect } from "../../matrix.ts";
 import { fmtDuration, num } from "../../logic.ts";
 import { LK } from "../../call.ts";
+import { phoneSharing, phoneShareSupported, fakeShare } from "../../phoneShare.ts";
 import { handTs, hangup, membershipOf, myMedia, setAudioRoute, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active, type CallNote } from "../../call.ts";
 import type { RowKey } from "../../callView.ts";
-import { type AudioRoute } from "../../native.ts";
+import { isNative, type AudioRoute } from "../../native.ts";
 import { CameraPreview } from "./CameraPreview.tsx";
 import { alertDialog } from "../dialog.tsx";
 
@@ -85,6 +86,9 @@ export function CallMenu({ items }: { items: MenuItem[] }) {
 export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[]; a: Active; emojiOn: boolean; onEmoji: () => void; onRoutes: () => void }) {
   const m = myMedia(a);
   const [preview, setPreview] = useState(false);
+  const [phoneOk, setPhoneOk] = useState(false); // Android can share its screen (MatrixRTC calls only)
+  useEffect(() => { if (a.kind === "rtc" && (isNative || fakeShare)) void phoneShareSupported().then(setPhoneOk); }, [a.kind]);
+  const phone = phoneSharing();
   const routes = a.routes?.routes ?? [];
   const route = routes.find((r) => r.id === a.routes?.current)?.kind ?? (a.speaker ? "speaker" : "earpiece");
   const headset = routes.some((r) => r.kind === "wired" || r.kind === "bluetooth");
@@ -101,7 +105,8 @@ export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[
   };
   return <>
     <div className="call-controls call-row" data-n={keys.length}>{keys.map((k) => <span key={k}>{button[k]()}</span>)}</div>
-    {preview && <CameraPreview onClose={() => setPreview(false)} onShare={async (pick) => { await setCam(true, pick).catch((e) => alertDialog(errText(e))); setPreview(false); }} />}
+    {preview && <CameraPreview onClose={() => setPreview(false)} sharing={phone}
+      onPhone={phoneOk ? async () => { await toggleScreen(); if (phone === phoneSharing()) return; setPreview(false); } : undefined} onShare={async (pick) => { await setCam(true, pick).catch((e) => alertDialog(errText(e))); setPreview(false); }} />}
   </>;
 }
 

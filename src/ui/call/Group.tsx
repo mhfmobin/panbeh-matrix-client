@@ -5,6 +5,7 @@ import { isDirect, isEncrypted } from "../../matrix.ts";
 import { bottomRow, offPageSpeaker, pages, PER_PAGE, spotlight, stripOf, tileOrder, videoLayout, voiceCols } from "../../callView.ts";
 import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, setVisible, toggleScreen, type Active } from "../../call.ts";
 import { fmtDuration } from "../../logic.ts";
+import { phoneSharing } from "../../phoneShare.ts";
 import { isNative, nativeImmersive, nativePip } from "../../native.ts";
 import { pushBack } from "../../back.ts";
 import { Icon } from "../../icons.tsx";
@@ -104,7 +105,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
           {tiles.map((t) => tile(t))}
         </div>
       )}
-      {group && m.screen && (
+      {((group && m.screen) || phoneSharing()) && (
         <SharingBar onStop={() => run(toggleScreen())} />
       )}
       <CallNotes a={a} />

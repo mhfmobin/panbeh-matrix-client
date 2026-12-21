@@ -33,16 +33,18 @@ export function useCamPreview(pick: Pick, on: boolean) {
 }
 
 /** What the camera sees, before it is shared. Phones choose front or back, computers a camera from a list. Its own stream, stopped before sharing starts. */
-export function CameraPreview({ onShare, onClose }: { onShare: (pick: Pick) => Promise<void>; onClose: () => void }) {
+export function CameraPreview({ onShare, onClose, onPhone, sharing }: { onShare: (pick: Pick) => Promise<void>; onClose: () => void; onPhone?: () => Promise<void>; sharing?: boolean }) {
+  const [phone, setPhone] = useState(!!sharing); // the third choice: the phone's screen (onPhone given = offered)
   const [pick, setPick] = useState<Pick>(defaultPick);
   const [busy, setBusy] = useState(false);
-  const { video, failed, cams, stop, current } = useCamPreview(pick, true);
+  const { video, failed, cams, stop, current } = useCamPreview(pick, !phone);
   useEffect(() => pushBack(onClose), []);
   const share = async () => {
     setBusy(true);
     stop(); // Android lets one user have the camera
-    try { await onShare(pick); } finally { setBusy(false); }
+    try { await (phone ? onPhone!() : onShare(pick)); } finally { setBusy(false); }
   };
+  const label = phone ? t(sharing ? "call.stopShare" : "call.shareScreen") : t("call.shareVideo");
   const mirror = isNative ? pick.facing === "user" : true;
   return (
     <div className="call-preview" role="dialog" aria-label={t("call.previewTitle")}>
@@ -50,10 +52,12 @@ export function CameraPreview({ onShare, onClose }: { onShare: (pick: Pick) => P
         <button className="icon-btn" onClick={onClose} title={t("common.close")} aria-label={t("common.close")}><Icon name="close" /></button>
         <b>{t("call.previewTitle")}</b>
       </header>
-      {failed ? <p className="call-preview-msg">{t("call.previewFailed")}</p>
+      {phone ? <p className="call-preview-msg">{t("call.phoneNote")}</p>
+        : failed ? <p className="call-preview-msg">{t("call.previewFailed")}</p>
         : <video ref={video} className={mirror ? "mirror" : ""} autoPlay playsInline muted />}
-      <CamPick pick={pick} setPick={setPick} cams={cams} current={current} />
-      <button className="call-preview-share" aria-label={t("call.shareVideo")} disabled={failed || busy} onClick={share}>{busy ? <span className="spinner inline" /> : t("call.shareVideo")}</button>
+      <CamPick pick={phone ? {} : pick} setPick={(p) => { setPhone(false); setPick(p); }} cams={cams} current={current} />
+      {onPhone && <div className="call-preview-pick"><button className={phone ? "on" : ""} onClick={() => setPhone(true)}>{t("call.phoneScreen")}</button></div>}
+      <button className="call-preview-share" aria-label={label} disabled={(failed && !phone) || busy} onClick={share}>{busy ? <span className="spinner inline" /> : label}</button>
     </div>
   );
 }
