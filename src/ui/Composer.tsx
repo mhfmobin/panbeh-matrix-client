@@ -692,16 +692,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   const lastShown = useRef(mode);
   if (mode) lastShown.current = mode;
   const shownMode = mode ?? (modeShown ? lastShown.current : null);
-  const [formatShown, formatClosing] = useExit(selEnd > caret, 200);
+  const [fmtMenu, setFmtMenu] = useState<{ x: number; y: number; anchor: DOMRect; a: number; b: number } | null>(null); // a, b: the selection, which the menu taking focus loses
+  const fmtKeys: Record<string, string> = { "**": "Ctrl+B", "*": "Ctrl+I", "__": "Ctrl+U", "~~": "Ctrl+Shift+X", "`": "Ctrl+Shift+M", "||": "Ctrl+Shift+P" }; // shown beside a mouse only (CSS)
   const bar = (
     <>
-      {formatShown && (
-        // onMouseDown: focus (the phone's keyboard, the selection) stays in the text box
-        <div className={"format-bar" + (formatClosing ? " leaving" : "")} role="toolbar" aria-label={t("fmt.bar")} onMouseDown={(e) => e.preventDefault()}>
-          {FORMATS.map(([mark, label, glyph]) => <button key={mark} className="icon-btn" title={label} aria-label={label} onClick={() => format(mark)}>{glyph}</button>)}
-          <button className="icon-btn" title={t("fmt.link")} aria-label={t("fmt.link")} onClick={addLink}><Icon name="link" /></button>
-        </div>
-      )}
       {shownMode && (
         // onMouseDown: closing the reply keeps the focus and the selection, so the format bar stays put
         <div className={"composer-mode" + (modeClosing ? " leaving" : "")} onMouseDown={(e) => e.preventDefault()}>
@@ -784,6 +778,8 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             // a keyboard that doesn't resize the page (a browser tab, a hardware one) never closes the panel by itself
             onFocus={() => { setTall(false); if (DOCK && emoji) backToKb.current = window.setTimeout(() => setEmoji(false), 700); }}
             onKeyDown={onKey} onPaste={(e) => pasteFiles(e, setFiles)} onBlur={() => { setSelEnd(0); if (typingAt.current) typing(false); }} />
+          {selEnd > caret && <button className="icon-btn fmt-btn" title={t("fmt.bar")} aria-label={t("fmt.bar")} aria-haspopup="menu" onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); const [a, b] = caretOf(ta.current!); setFmtMenu({ x: r.left, y: r.top, anchor: r, a, b }); }}><Icon name="text" /></button>}
           <button className="icon-btn emoji-toggle" title={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-label={kbBtn ? t("composer.keyboard") : t("packs.both")} aria-expanded={kbBtn ? undefined : emoji}
             onMouseDown={(e) => e.preventDefault()} /* the keyboard stays up until the panel is in its place */ onClick={toggleEmoji}><Icon name={kbBtn ? "keyboard" : "smile"} /></button>
           {canDictate && !scheduled && (<span className="dictate">
@@ -808,6 +804,12 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
         map={{ canLocate: !noGeo, onPick: (lat, lon) => sendLocation(lat, lon, LocationAssetType.Pin), onPickSelf: (lat, lon, acc) => sendLocation(lat, lon, LocationAssetType.Self, acc),
           onLive: !scheduled && !noGeo && room.currentState.maySendStateEvent(M_BEACON_INFO.name, me()) ? () => setLivePick(true) : undefined }}
         onCamera={takePhoto} onPickSystem={isNative ? pickPhotos : () => fileInput.current?.click()} onPickPhotos={pickPhotos} editNext={editNext} onEditing={() => setEditNext(null)} />
+      {fmtMenu && (
+        <ContextMenu {...fmtMenu} target=".fmt-btn" onClose={() => setFmtMenu(null)}>
+          {FORMATS.map(([mark, label, glyph]) => <button key={mark} role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => { setFmtMenu(null); placeCaret(ta.current!, fmtMenu.a, fmtMenu.b); format(mark); }}><span className="fmt-g">{glyph}</span>{label}<span className="kb">{fmtKeys[mark]}</span></button>)}
+          <button role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => { setFmtMenu(null); placeCaret(ta.current!, fmtMenu.a, fmtMenu.b); void addLink(); }}><span className="fmt-g"><Icon name="link" size={18} /></span>{t("fmt.link")}<span className="kb">Ctrl+K</span></button>
+        </ContextMenu>
+      )}
       {sendMenu && (
         <ContextMenu {...sendMenu} target=".send-btn" onClose={() => setSendMenu(null)}>
           <button role="menuitem" onClick={() => { setSendMenu(null); (document.activeElement as HTMLElement | null)?.blur(); setPicking(true); }}><Icon name="calendar" /> {t("schedule.title")}</button>
