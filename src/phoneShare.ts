@@ -84,7 +84,10 @@ export async function startPhoneShare(lk: LkRoom, opts: TrackPublishOptions, onE
   if (gen) return;
   onEnd = onEnded;
   const my = ++token;
-  if (fakeShare) { gen = fakeTrack(); return publish(lk, opts); }
+  if (fakeShare) { // the rig can fire what native's screenShareStopped does
+    (window as unknown as Record<string, unknown>).__fakeShareStop = () => { const f = onEnd; stopPhoneShare(); f?.(); };
+    gen = fakeTrack(); return publish(lk, opts);
+  }
   gen = new (globalThis as unknown as { MediaStreamTrackGenerator: new (i: { kind: "video" }) => Gen }).MediaStreamTrackGenerator({ kind: "video" });
   writer = gen.writable.getWriter();
   synced = false; codec = undefined;
