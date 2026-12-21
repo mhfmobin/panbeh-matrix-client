@@ -46,6 +46,7 @@ interface PanbehPlugin {
   screenShare(p: { on: boolean; diag?: boolean }): Promise<void>;
   screenShareSupported(): Promise<{ ok: boolean }>;
   holdIme(p: { on: boolean }): Promise<void>;
+  ownSelMenu(p: { on: boolean }): Promise<void>;
   slideIme(p: { on: boolean }): Promise<void>;
   setImmersive(p: { on: boolean }): Promise<void>;
   requestFullScreen(): Promise<void>;
@@ -217,6 +218,8 @@ export const nativeSetAudioRoute = (id: number) => plugin.setAudioRoute({ id });
 export const nativePip = (on: boolean) => { if (!headless) plugin.setPip({ on }).catch(() => {}); };
 /** The emoji panel stands in for the keyboard: the page keeps its height until a rising keyboard has covered the panel. */
 export const nativeHoldIme = (on: boolean) => { if (isNative && !headless) plugin.holdIme({ on }).catch(() => {}); };
+/** The message box has the focus: the app draws its own selection menu, so the system's is switched off (MainActivity.ownSelMenu). */
+export const nativeOwnSelMenu = (on: boolean) => { if (isNative && !headless) plugin.ownSelMenu({ on }).catch(() => {}); };
 /** A chat's composer is taking or has the focus: a rising keyboard leaves the page's height alone until it has arrived,
  *  and says how it moves meanwhile (onImeRise). */
 export const nativeSlideIme = (on: boolean) => { if (isNative && !headless) plugin.slideIme({ on }).catch(() => {}); };

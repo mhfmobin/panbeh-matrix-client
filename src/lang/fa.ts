@@ -383,6 +383,8 @@ export default {
   "common.copy": "کپی",
   "msg.forward": "هدایت",
   "common.back": "بازگشت",
+  "common.cut": "برش",
+  "common.paste": "چسباندن",
   "common.more": "بیشتر",
   "room.info": "اطلاعات گفتگو",
   "room.more": "بیشتر",

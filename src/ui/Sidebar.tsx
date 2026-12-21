@@ -1,3 +1,4 @@
+import { useFlipList } from "./motionHooks.ts";
 import { rtl, t } from "../i18n.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKey, type RefObject } from "react";
 import { Virtuoso } from "react-virtuoso";
@@ -123,6 +124,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
     return () => cancelAnimationFrame(raf);
   }, [listKey, curSpace, typing, searchList]);
   const shown = listed.filter((r) => (q ? normalize(nameOf(r)).includes(q) : inF(r, inArchiveView ? "archive" : active)));
+  useFlipList(() => top.current?.parentElement, shown.map((r) => r.id).join(), listKey + q);
   const unreadIn = (id: string) => listed.filter((r) => isUnread(r) && inF(r, id)).length;
   const unreadAll = (id: string) => listed.filter((r) => isUnread(r) && inFolder(r, id)).length; // the spaces sidebar's badges
   const unreadChats = listed.filter((r) => isUnread(r) && !r.muted).length;

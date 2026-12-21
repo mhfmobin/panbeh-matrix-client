@@ -1010,6 +1010,13 @@ public class PanbehPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The message box has the focus: see MainActivity.ownSelMenu. */
+    @PluginMethod
+    public void ownSelMenu(PluginCall call) {
+        MainActivity.ownSelMenu = call.getBoolean("on", false);
+        call.resolve();
+    }
+
     /** A chat's composer is about to take or has the focus: see MainActivity.slideIme. */
     @PluginMethod
     public void slideIme(PluginCall call) {
