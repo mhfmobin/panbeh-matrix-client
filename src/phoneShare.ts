@@ -35,7 +35,7 @@ const share = () => (window as unknown as { panbehShare: { postMessage(m: string
 function configure(c: string) {
   if (decoder && decoder.state !== "closed") decoder.close();
   decoder = new VideoDecoder({
-    output: (f) => { void writer!.write(f).catch(() => {}).finally(() => f.close()); },
+    output: (f) => { if (!writer) return f.close(); void writer.write(f).catch(() => {}).finally(() => f.close()); },
     error: () => { synced = false; codec = undefined; }, // wait for the next key frame, which configures a fresh decoder
   });
   decoder.configure({ codec: c, optimizeForLatency: true });
@@ -50,7 +50,8 @@ function onFrame(e: { data: ArrayBuffer }) {
       const c = codecOf(data);
       if (c !== codec || decoder?.state !== "configured") configure(c);
       synced = true;
-    } else if (!synced || decoder?.state !== "configured" || decoder.decodeQueueSize > MAX_QUEUE) return; // behind: the next key frame catches up
+    } else if (!synced || decoder?.state !== "configured") return;
+    else if (decoder.decodeQueueSize > MAX_QUEUE) { synced = false; return; } // behind: later deltas lack their reference, so wait for the next key frame
     decoder!.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: ts, data }));
   } catch { synced = false; codec = undefined; }
 }
@@ -100,7 +101,8 @@ export function stopPhoneShare() {
   if (track) { try { lk?.localParticipant.unpublishTrack(track, true).catch(() => {}); } catch { /* room gone */ } track.stop(); }
   if (decoder && decoder.state !== "closed") decoder.close();
   decoder = undefined;
-  writer?.releaseLock(); writer = undefined;
+  try { writer?.releaseLock(); } catch { /* older WebViews */ }
+  writer = undefined;
   gen.stop(); gen = undefined;
   offStop?.(); offStop = undefined;
   try { share().onmessage = null; } catch { /* page without the listener */ }
