@@ -2,6 +2,7 @@
   "0.13.0": {
     "fa": [
       "صفحهٔ تماس از نو طراحی شد: پس‌زمینهٔ رنگی که پس از برقراری سبز می‌شود، دکمه‌های برچسب‌دار، صفحهٔ تماس ورودی با پاسخ و رد، پیش‌نمایش دوربین پیش از ارسال تصویر، دلیل پایان تماس با «تماس دوباره»، پیوستن دوباره پس از قطع اینترنت، و بی‌صدا کردن و قطع تماس از نوار کوچک‌شده (کلیدهای M و V در رایانه)",
+      "تماس گروهی از نو طراحی شد: صفحهٔ پیش از پیوستن، شبکهٔ عکس‌ها در تماس صوتی، کاشی‌های تصویری با صفحه‌های ثابت، بزرگ شدن صفحهٔ به‌اشتراک‌گذاشته‌شده و سنجاق کردن، فهرست افراد با ترتیب دست‌ها و صدای هر نفر، یادداشت‌های آرام ورود و خروج، و نشانهٔ تماس در فهرست گفتگوها؛ نوار «تماس در جریان» پس از پایان تماس دیگر نمی‌ماند",
       "کشیدن فایل روی گفتگو ظاهری تازه دارد: صفحه کمی تیره می‌شود و کارتی شیشه‌ای ظاهر می‌شود؛ در صفحهٔ پیام‌های سنجاق‌شده که فایلی نمی‌پذیرد دیگر نشان داده نمی‌شود",
       "صفحهٔ افزودن تصویر به بسته از نو طراحی شد: برگه‌ای از پایین که می‌توان در آن هر تصویر را حذف کرد یا تصویرهای بیشتری افزود، پیشرفت هر بارگذاری را نشان می‌دهد و پیش از کنار گذاشتن می‌پرسد",
       "فهرست گفتگوها ظاهری تازه گرفت: نوار بالا با نام پنبه، جستجویی که با پایین رفتن فهرست جمع می‌شود، زبانه‌های پوشه در یک قاب، و نوار بالای شیشه‌ای",
@@ -43,6 +44,7 @@
     ],
     "en": [
       "The call screen is redesigned: a coloured background that turns green on connecting, labelled buttons, an incoming call screen with answer and decline, a camera preview before sharing video, the reason a call ended with \"Call again\", rejoining after a lost connection, and mute and hang up from the minimized bar (M and V keys on computers)",
+      "Group calls are redesigned: a page before joining, a photo grid for voice calls, video tiles in steady pages, a shared screen that comes up big (tap to pin), a people list with hand order and volume per person, quiet join and leave notes, and a call mark in the chat list; the \"call in progress\" bar no longer stays after the call ends",
       "Dragging a file over a chat has a new look: the chat dims and a frosted card appears; it no longer shows on the pinned messages page, which takes no files",
       "Adding images to a pack has a new bottom sheet: remove or add files, see each one upload, and it asks before discarding",
       "A fresh chat list: a top bar with the Panbeh name, search that tucks away as you scroll, folder tabs in a pill, and a frosted top",
