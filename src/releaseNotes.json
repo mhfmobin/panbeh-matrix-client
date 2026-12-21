@@ -39,7 +39,8 @@
       "فهرست تماس‌ها به دلایل ایمنی و امنیتی حذف شد؛ تماس‌ها همچنان در هر گفتگو دیده می‌شوند",
       "صفحهٔ دعوت ظاهری تازه گرفت: می‌بینید چه کسی دعوتتان کرده، توضیح گروه و پیام دعوت چیست، و می‌توانید دعوت را رد کنید و فرستنده را مسدود کنید",
       "پیام‌های سنجاق‌شده صفحهٔ خودشان را دارند: حباب‌های واقعی به ترتیب تاریخ، دکمهٔ رفتن به پیام کنار هرکدام، منوی نگه‌داشتن، و «برداشتن سنجاق همه»",
-      "ویرایش نظرسنجی در برگه‌ای از پایین صفحه باز می‌شود و پیش از دور ریختن تغییرها می‌پرسد"
+      "ویرایش نظرسنجی در برگه‌ای از پایین صفحه باز می‌شود و پیش از دور ریختن تغییرها می‌پرسد",
+      "صفحهٔ راه‌اندازی و صفحهٔ خطای راه‌اندازی از نو طراحی شد: حلقه‌های نرم دور نشان، و در خطا نشانه‌ای روی نشان و جعبه‌ای با پیام خطا که می‌شود کپی‌اش کرد"
     ],
     "en": [
       "Holding a reaction under a message shows who gave it, like Telegram: the reactions sheet opens on that emoji, and someone's custom emoji can be added to yours from there",
@@ -80,7 +81,8 @@
       "The calls list was removed, for safety and security; calls still show in each chat",
       "A new invite screen: see who invited you, the group's description and their message, and decline and block the sender",
       "Pinned messages have their own page: real bubbles by date, a jump button beside each, a long-press menu and \"Unpin all\"",
-      "Editing a poll opens as a bottom sheet and asks before discarding your changes"
+      "Editing a poll opens as a bottom sheet and asks before discarding your changes",
+      "The start-up screen and the start-up error screen are redesigned: soft rings around the logo, and on an error a badge on the logo and a box with the error message you can copy"
     ]
   },
   "0.12.2": {

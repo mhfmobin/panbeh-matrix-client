@@ -139,7 +139,25 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* ---------- login / splash ---------- */
 .login, .splash { height: 100%; display: grid; place-items: center; padding: 16px; }
 .splash { place-content: center; gap: 12px; color: var(--muted); text-align: center; }
-.boot-error { max-width: min(480px, 90vw); overflow-wrap: anywhere; }
+.splash-logo { position: relative; width: 104px; height: 104px; }
+.splash-logo .login-logo { position: relative; z-index: 1; width: 100%; height: 100%; border-radius: 26%; box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 40%, transparent); }
+.splash-logo > i { position: absolute; inset: 0; border-radius: 30%; border: 2px solid var(--accent); opacity: 0; animation: splash-ring 2.6s ease-out infinite; }
+.splash-logo > i + i { animation-delay: 1.3s; }
+.splash-name { margin-top: 18px; font-size: 30px; font-weight: 800; color: var(--text); }
+.splash-bar { width: 104px; height: 4px; margin-top: 10px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.splash-bar > i { display: block; width: 40%; height: 100%; border-radius: 2px; background: var(--accent); animation: splash-slide 1.3s ease-in-out infinite; }
+.splash-err { gap: 0; }
+.splash-err .splash-logo { width: 84px; height: 84px; }
+.splash-err .login-logo { box-shadow: none; filter: grayscale(0.55) opacity(0.85); }
+.splash-badge { position: absolute; z-index: 2; top: -8px; right: -8px; width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 0 0 4px var(--chat-bg); } /* physical right: the logo's corner, in both directions */
+.splash-err h1 { margin: 26px 0 8px; font-size: calc(23px * var(--text-scale)); font-weight: 800; color: var(--text); }
+.splash-err p { margin: 0 0 22px; max-width: 320px; font-size: calc(14.5px * var(--text-scale)); }
+.boot-det { display: flex; align-items: center; gap: 10px; width: min(320px, 100%); box-sizing: border-box; padding: 10px 6px 10px 14px; border-radius: 14px; text-align: start; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.boot-det > span { flex: 1; min-width: 0; }
+.boot-det b { display: block; margin-bottom: 2px; font-size: calc(12px * var(--text-scale)); font-weight: 600; color: var(--muted); }
+.boot-det code { display: block; font: calc(12.5px * var(--text-scale))/1.5 ui-monospace, "SF Mono", Menlo, monospace; text-align: start; overflow-wrap: anywhere; user-select: text; }
+.splash-err button.primary { width: min(320px, 100%); height: 48px; margin-top: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; }
+.splash-err button.danger { width: auto; height: 44px; margin-top: 6px; background: none; }
 .login-logo { width: 72px; height: 72px; margin: 0 auto; display: block; }
 /* Login + LangPick (Login.tsx): Settings' ground with one rounded card of rows; the pills are the frosted glass of the header pills */
 .login.lv-a {
@@ -2119,7 +2137,7 @@ img.tint {
   button.ti-row:active, .ti-actions button:active, .st-pick:has(.select.plain:active), .st-sr .st-mn:active { background: var(--hover); filter: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
   .spinner, .rec-dot { animation-duration: 1s !important; animation-iteration-count: infinite !important; } /* progress, not decoration */
-  .skeleton, .dots i, .splash .login-logo, .incoming .call-who .avatar { animation: none !important; } /* decorative loops just stop */
+  .skeleton, .dots i, .splash .login-logo, .splash-logo > i, .splash-bar > i, .incoming .call-who .avatar { animation: none !important; } /* decorative loops just stop */
 }
 
 /* ---------- motion, round 2 ---------- */
@@ -2129,7 +2147,9 @@ img.tint {
 @keyframes check-in { from { transform: scale(0); opacity: 0; } }
 @keyframes slide-item { from { opacity: 0; transform: translateX(calc(var(--fwd) * var(--dir, 1) * 70px)); } }
 @keyframes zoom-out { to { opacity: 0; transform: scale(0.94); } }
-@keyframes logo-pulse { 50% { transform: scale(1.08); } }
+@keyframes splash-breathe { 50% { transform: scale(1.05); } }
+@keyframes splash-ring { from { transform: scale(1); opacity: 0.45; } to { transform: scale(2.1); opacity: 0; } }
+@keyframes splash-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes skeleton-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* menus and popups leave the way they came */
@@ -2169,7 +2189,8 @@ img.tint {
 .skeleton-timeline .skeleton { height: 44px; border-radius: 16px; animation: shimmer 1.2s infinite, skeleton-in 0.4s var(--ease-out) both; }
 .skeleton-timeline .skeleton.mine { justify-self: right; } /* sent bubbles are on the right in both directions */
 .login, .splash { animation: fade 0.25s; }
-.splash .login-logo { animation: logo-pulse 1.8s ease-in-out infinite; }
+.splash:not(.splash-err) .login-logo { animation: splash-breathe 2.6s ease-in-out infinite; }
+[dir="rtl"] .splash-bar > i { animation-direction: reverse; }
 
 /* messages */
 .msg.deleting .bubble, .msg.deleting .reactions { animation: msg-out 0.2s ease-in forwards; transform-origin: center; }
