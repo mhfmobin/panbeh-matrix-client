@@ -7,6 +7,7 @@ import { client } from "../../matrix.ts";
 import { hangup, minimize, myMedia, toggleMic, useCall } from "../../call.ts";
 import { useTick } from "../../hooks.ts";
 import { Icon } from "../../icons.tsx";
+import { Avatar, bdi } from "../common.tsx";
 import { tilesOf } from "./Tile.tsx";
 import { run, useClock, callStatus } from "./parts.tsx";
 import { start } from "./start.tsx";
@@ -41,10 +42,15 @@ function useBar(room?: Room) {
     );
   }
   if (!room || active || !session?.memberships.length) return null;
+  const ids = [...new Set(session.memberships.map((m) => m.userId))];
+  const who = ids.map((id) => ({ id, name: room.getMember(id)?.name ?? id, mxc: room.getMember(id)?.getMxcAvatarUrl() }));
+  const [a, b, c] = who.map((w) => bdi(w.name));
+  const names = ids.length === 1 ? t("call.whoSolo", { a }) : ids.length === 2 ? t("call.whoTwo", { a, b }) : ids.length === 3 ? t("call.whoThree", { a, b, c }) : t("call.whoMore", { a, b, count: ids.length - 2 });
   return (
     <button className="call-bar" onClick={() => run(start(room, false, false))}>
-      <Icon name="phone" size={18} /> <b>{t("call.ongoing")}</b>
-      <span>{t("call.peopleJoin", { count: new Set(session.memberships.map((m) => m.userId)).size })}</span>
+      <i className="call-bar-faces">{who.slice(0, 3).map((w) => <Avatar key={w.id} mxc={w.mxc} name={w.name} id={w.id} size={26} />)}</i>
+      <b>{names}</b>
+      <span className="call-bar-join">{t("call.join")}</span>
     </button>
   );
 }

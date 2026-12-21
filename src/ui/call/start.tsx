@@ -1,8 +1,8 @@
 import { t } from "../../i18n.ts";
 import { useRef, useState } from "react";
 import { EventType, type Room } from "matrix-js-sdk";
-import { allowCalls, isDirect } from "../../matrix.ts";
-import { call, getCall, ourTransport } from "../../call.ts";
+import { allowCalls, client, isDirect } from "../../matrix.ts";
+import { call, getCall, openJoin, ourTransport } from "../../call.ts";
 import { usePromise } from "../../hooks.ts";
 import { useExit } from "../useDismiss.ts";
 import { Icon } from "../../icons.tsx";
@@ -24,6 +24,8 @@ export async function start(room: Room, video: boolean, legacy?: boolean) {
     if (!(await confirmDialog(t("call.enableQ")))) return;
     await allowCalls(room.roomId);
   }
+  // a group with people in it: the join page first; nothing is opened until Join
+  if (!legacy && !isDirect(room) && !(active?.room === room) && client.matrixRTC.getRoomSession(room).memberships.length) return openJoin(room);
   await call(room, video, true, legacy);
 }
 

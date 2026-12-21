@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Room } from "matrix-js-sdk";
 import type { CallFeed } from "matrix-js-sdk/lib/webrtc/callFeed.js";
 import type { ConnectionQuality, Track, VideoTrack } from "livekit-client";
-import { LK, call, handOf, membershipOf, reactionOf, type Active } from "../../call.ts";
+import { LK, call, handTs, joinedAt, membershipOf, reactionOf, type Active } from "../../call.ts";
 import { fmtStats, parseStats, type Stats } from "../../logic.ts";
 import { Icon } from "../../icons.tsx";
 import { Avatar, me } from "../common.tsx";
@@ -29,7 +29,8 @@ export const leavePip = () => document.pictureInPictureElement ? document.exitPi
 /** One feed on the call screen: a camera or a shared screen, from LiveKit (track) or a legacy call (stream). */
 export type TileData = {
   key: string; userId: string; local: boolean; screen: boolean; video?: VideoTrack | MediaStream; micOff: boolean; speaking: boolean;
-  hand?: boolean; reaction?: string; quality?: ConnectionQuality; // group calls
+  identity?: string; joined?: number; // group calls: LiveKit identity, and when they joined (ordering)
+  hand?: boolean; handAt?: number; reaction?: string; quality?: ConnectionQuality; // group calls
   stats?: () => Promise<RTCStatsReport | undefined>; // for the stats overlay: this feed's video, else its audio
 };
 
@@ -52,7 +53,7 @@ export function tilesOf(a: Active): { tiles: TileData[]; others: number } {
     const m = membershipOf(a.session, p.identity);
     const userId = m?.userId ?? p.identity.slice(0, p.identity.lastIndexOf(":"));
     const video = (src: Track.Source) => { const pub = p.getTrackPublication(src); return pub && !pub.isMuted ? pub.videoTrack : undefined; };
-    const t = { userId, local: p.isLocal, micOff: !p.isMicrophoneEnabled, speaking: p.isSpeaking, hand: handOf(m?.eventId), reaction: reactionOf(m?.eventId), quality: p.connectionQuality };
+    const t = { userId, identity: p.identity, joined: joinedAt(a, p.identity), local: p.isLocal, micOff: !p.isMicrophoneEnabled, speaking: p.isSpeaking, hand: handTs(m?.eventId) !== undefined, handAt: handTs(m?.eventId), reaction: reactionOf(m?.eventId), quality: p.connectionQuality };
     const cam = video(LK.Track.Source.Camera), mic = p.getTrackPublication(LK.Track.Source.Microphone)?.audioTrack, screen = video(LK.Track.Source.ScreenShare);
     return [{ ...t, key: p.identity + LK.Track.Source.Camera, screen: false, video: cam, stats: async () => (cam ?? mic)?.getRTCStatsReport() }]
       .concat(p.isScreenShareEnabled ? [{ ...t, key: p.identity + LK.Track.Source.ScreenShare, screen: true, video: screen, stats: async () => screen?.getRTCStatsReport() }] : []);
