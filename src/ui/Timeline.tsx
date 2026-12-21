@@ -278,6 +278,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   // floating date: label of the topmost visible row while scrolling, hidden 1.2s after it stops
   const [floating, setFloating] = useState<{ label: string; show: boolean }>({ label: "", show: false });
   const topLabel = useRef(""); // the topmost visible row's day; "" while a day pill itself is on top (no double pill)
+  const topLabelRef = useRef((): string => ""); // same, read off the screen at each scroll event: rangeChanged's range includes the rows rendered above it
   const topKey = useRef<string | null>(null); // the topmost visible non-day row: what must stay put when rows change above it
   const bottomRef = useRef(false); // Virtuoso's at-bottom, for the scroll handler: reading scroll sizes there forced a layout per event
   const scroller = useRef<HTMLElement | null>(null);
@@ -293,7 +294,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       clearTimeout(saveT.current);
       saveT.current = window.setTimeout(() => savePosRef.current(), 250);
       if (bottomRef.current) return; // at the very bottom (incl. new-message follow): nothing to show
-      const label = topLabel.current;
+      const label = topLabelRef.current();
       setFloating((f) => (f.show && f.label === label ? f : { label, show: !!label }));
       clearTimeout(hideT);
       hideT = window.setTimeout(() => setFloating((f) => ({ ...f, show: false })), 1200);
@@ -368,6 +369,14 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     putResume(me(), room.roomId, pos);
   };
   savePosRef.current = savePos;
+  topLabelRef.current = () => {
+    const sc = scroller.current;
+    if (!sc) return "";
+    const top = sc.getBoundingClientRect().top + topInset(thread, sc);
+    const n = [...sc.querySelectorAll<HTMLElement>("[data-index]")].find((x) => x.getBoundingClientRect().bottom > top);
+    const r = n && rows[Number(n.dataset.index)];
+    return !r || r.type === "day" ? "" : r.type === "unread" ? topLabel.current : dayLabel(byId.get(r.id)!.getTs());
+  };
   useEffect(() => {
     if (thread || saved) return; // a thread shares the room: its close mustn't clear the main timeline's pointer
     return () => { // the chat closes: keep (or clear) the pointer at once, not half a second later
