@@ -1,5 +1,5 @@
 import { t } from "../i18n.ts";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EventTimeline, EventType, RoomEvent, RoomStateEvent, Visibility, type Room, type RoomMember } from "matrix-js-sdk";
 import { addToSpace, client, removeFromSpace, spaceChildren } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
@@ -372,6 +372,19 @@ export function RoomDetails({ room, onLeave }: { room: Room; onLeave: () => void
 
 // ---------- room upgrades ----------
 
+/** Stands where the composer would: the same floating frosted pill, and the timeline leaves room for it like for the composer. */
+function Notice({ children }: { children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current!, host = el.closest<HTMLElement>(".drop-zone");
+    if (!host) return;
+    const ro = new ResizeObserver(() => host.style.setProperty("--composer-h", el.offsetHeight + "px"));
+    ro.observe(el);
+    return () => { ro.disconnect(); host.style.removeProperty("--composer-h"); };
+  }, []);
+  return <div className="composer" ref={root}><div className="composer-field notice">{children}</div></div>;
+}
+
 /** A tombstoned room takes no messages: the composer becomes a link to the new room. A room where I may not post gets a notice instead. */
 export function Upgraded({ room, children }: { room: Room; children: ReactNode }) {
   useTick(client, STATE);
@@ -379,7 +392,7 @@ export function Upgraded({ room, children }: { room: Room; children: ReactNode }
   const ev = room.currentState.getStateEvents(EventType.RoomTombstone, "");
   if (!ev) {
     if (room.currentState.maySendEvent(EventType.RoomMessage, me())) return children;
-    return <div className="upgraded"><span>{t("admin.adminsOnly")}</span></div>;
+    return <Notice><span>{t("admin.adminsOnly")}</span></Notice>;
   }
   const to: string | undefined = ev.getContent().replacement_room;
   const go = async () => {
@@ -388,10 +401,10 @@ export function Upgraded({ room, children }: { room: Room; children: ReactNode }
     location.hash = to!;
   };
   return (
-    <div className="upgraded">
+    <Notice>
       <span>{t("admin.upgraded")}</span>
-      {to && <button className="primary" disabled={busy} onClick={() => act(go)}>{t("admin.toNew")}</button>}
-    </div>
+      {to && <button disabled={busy} onClick={() => act(go)}>{t("admin.toNew")}</button>}
+    </Notice>
   );
 }
 
