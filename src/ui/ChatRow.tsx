@@ -1,3 +1,4 @@
+import { usePop } from "./motionHooks.ts";
 import { memo } from "react";
 import { NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { t } from "../i18n.ts";
@@ -57,6 +58,7 @@ function RowView({ row, className, onClick, press, picked }: { row: RoomRow | Sn
   const saved = live ? live.kept?.ticks : !kept!.draft && kept!.ticks;
   const muted = !!row.muted;
   const mentioned = room ? row.unread > 0 && unreadCount(room, NotificationCountType.Highlight) > 0 : kept!.mention;
+  const pop = usePop<HTMLSpanElement>(row.invite ? "!" : row.unread);
   return (
     <button className={className} data-room={row.id} onClick={onClick} {...press} {...(picked === undefined ? {} : { role: "checkbox", "aria-checked": picked })}>
       <span className="avatar-wrap"><Avatar mxc={room ? roomAvatarMxc(room) : kept!.avatar} name={nameOf(row)} id={row.id} size={52} />{room && row.isDM && !row.invite && <OnlineDot room={room} />}{picked && <span className="pick-badge" aria-hidden><Icon name="check" size={12} /></span>}</span>
@@ -69,7 +71,7 @@ function RowView({ row, className, onClick, press, picked }: { row: RoomRow | Sn
         <div className="room-item-bottom">
           <span className={"room-preview" + (typing.length ? " typing" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
           {mentioned && <span className="badge">@</span>}
-          {(row.unread > 0 || row.invite) ? <span className={"badge" + (muted ? " muted" : "")}>{row.invite ? "!" : num(row.unread)}</span>
+          {(row.unread > 0 || row.invite) ? <span ref={pop} className={"badge" + (muted ? " muted" : "")}>{row.invite ? "!" : num(row.unread)}</span>
             : row.marked && <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />}
         </div>
       </div>
