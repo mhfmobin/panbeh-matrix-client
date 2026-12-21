@@ -10,7 +10,7 @@ import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
 import { clock, heldTab, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
 import { geoClick, isNative } from "../native.ts";
-import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel, HeadName } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper, type Place, type TimelineHandle } from "./Timeline.tsx";
 import { PinnedBar, PinnedView, PinsHead } from "./Pinned.tsx";
@@ -691,16 +691,4 @@ function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
   );
 }
 
-/** The header's name: a long one fades out at its own end (Telegram's) instead of an ellipsis. */
-function HeadName({ name }: { name: string }) {
-  const ref = useRef<HTMLElement>(null);
-  const [long, setLong] = useState(false);
-  useEffect(() => {
-    const el = ref.current!;
-    const ro = new ResizeObserver(() => setLong(el.scrollWidth > el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [name]);
-  return <b ref={ref} dir={textDir(name)} className={long ? "long" : undefined}>{name}</b>;
-}
 
