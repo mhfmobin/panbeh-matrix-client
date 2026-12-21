@@ -77,7 +77,7 @@ export function Tile({ room, t: td, mirror, focused, stats, onFocus }: { room: R
   }, [video]);
   const m = room.getMember(td.userId);
   return (
-    <div className={"call-tile" + (td.local ? " local" : "") + (td.speaking ? " speaking" : "") + (focused ? " main" : "")}>
+    <div className={"call-tile" + (td.local ? " local" : "") + (td.speaking ? " speaking" : "") + (focused ? " big" : "")}>
       {video ? <video ref={ref} autoPlay playsInline muted className={(td.screen || focused ? "contain" : "") + (mirror ? " mirror" : "")} />
         : <Avatar mxc={m?.getMxcAvatarUrl()} name={m?.name ?? td.userId} id={td.userId} size={88} />}
       <span className="call-name">
