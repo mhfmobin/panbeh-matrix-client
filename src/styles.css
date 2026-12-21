@@ -2010,6 +2010,16 @@ body:has(> #root .call-screen) > .chat-menu-backdrop, body:has(.call-screen) > .
 .call-focus { position: absolute; top: 8px; inset-inline-end: 8px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(0, 0, 0, 0.5); color: #fff; opacity: 0; transition: opacity 0.15s; }
 .call-tile:hover .call-focus, .call-tile.main .call-focus, .call-focus:focus-visible { opacity: 1; }
 @media (hover: none) { .call-focus { opacity: 1; } } /* touch: no hover to reveal it */
+.call-grid.group .call-strip { overflow: hidden; }
+.call-grid.group .call-strip .call-tile { flex: 1 1 0; min-width: 0; width: auto; height: 96px; }
+.call-grid.group.side { flex-direction: row; }
+.call-grid.group.side .call-strip { flex-direction: column; width: 200px; overflow-y: auto; }
+.call-grid.group.side .call-strip .call-tile { flex: none; width: 100%; height: auto; aspect-ratio: 16 / 10; }
+.call-flip { z-index: 1; }
+.call-page .call-focus { inset: 0; width: auto; height: auto; border-radius: 0; background: none; opacity: 0; } /* a tap anywhere on the tile pins it */
+.call-sharing { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 12px 4px; padding: 8px 12px; border-radius: 12px; background: rgba(46, 158, 91, 0.25); font-size: 14px; }
+.call-sharing span { min-width: 0; flex: 1; }
+.call-sharing button { flex: none; padding: 6px 14px; border-radius: 10px; background: #e53935; color: #fff; font-size: 14px; white-space: nowrap; }
 .call-strip .call-focus { inset: 0; width: auto; height: auto; border-radius: 0; background: none; opacity: 0; } /* the whole thumbnail swaps */
 .call-controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; padding: 16px 12px 28px; }
 /* group extras: hands, reactions, connection, the participant list, "+N" */

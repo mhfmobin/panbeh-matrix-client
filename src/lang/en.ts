@@ -1041,6 +1041,8 @@ export default {
   "route.bluetooth": "Bluetooth",
   "call.backToAll": "Back to everyone",
   "call.focus": "Focus",
+  "call.sharingNow": "You are sharing your screen",
+  "call.stopSharing": "Stop",
   "msg.copied": "Copied",
   "msg.inStickers": "Already in your stickers",
   "msg.inEmoji": "Already in your emoji",

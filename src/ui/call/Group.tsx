@@ -2,8 +2,8 @@ import { t } from "../../i18n.ts";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { type Room } from "matrix-js-sdk";
 import { isDirect, isEncrypted } from "../../matrix.ts";
-import { bottomRow, offPageSpeaker, pages, PER_PAGE, tileOrder, videoLayout, voiceCols } from "../../callView.ts";
-import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, setVisible, type Active } from "../../call.ts";
+import { bottomRow, offPageSpeaker, pages, PER_PAGE, spotlight, stripOf, tileOrder, videoLayout, voiceCols } from "../../callView.ts";
+import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, setVisible, toggleScreen, type Active } from "../../call.ts";
 import { fmtDuration } from "../../logic.ts";
 import { isNative, nativeImmersive, nativePip } from "../../native.ts";
 import { pushBack } from "../../back.ts";
@@ -16,6 +16,7 @@ import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
 import { People, Devices, Routes } from "./panels.tsx";
 import { OneToOne } from "./OneToOne.tsx";
 
+const group_ = (a: Active) => a.kind === "rtc" && !isDirect(a.room);
 const canShare = !isNative && !!navigator.mediaDevices?.getDisplayMedia;
 
 export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
@@ -28,7 +29,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   const one = a.kind === "legacy" || isDirect(a.room);
   const [stats, setStats] = useState(false); // tap the status line: numbers on every feed
   const [focus, setFocus] = useState<string | null>(null); // a feed blown up to most of the screen
-  const main = tiles.find((t) => t.key === focus); // gone (left, stopped sharing) = back to the grid
+  const main = group_(a) ? undefined : tiles.find((t) => t.key === focus); // groups pin instead (GroupScreen) // gone (left, stopped sharing) = back to the grid
   const pip = !main && tiles.length === 2 && others === 1; // 1:1: the other side fills the screen, we're in the corner
   const group = a.kind === "rtc" && !isDirect(a.room);
   const hasVideo = m.cam || tiles.some((t) => t.video && !t.local);
@@ -78,8 +79,8 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
     { icon: "clock", label: t("call.stats"), checked: stats, run: () => setStats(!stats) },
     ...(a.kind === "rtc" ? [{ icon: "video" as const, label: t("call.lowData"), checked: !!a.lowData, run: () => run(setLowData(!a.lowData, true)) }] : []),
   ];
-  const tile = (t: TileData, focused = false) =>
-    <Tile key={t.key} room={a.room} t={t} mirror={t.local && !t.screen && a.facing === "user"} focused={focused} stats={stats} onFocus={() => setFocus(focused ? null : t.key)} />;
+  const tile = (t: TileData, focused = false, onFocus: (() => void) | null = () => setFocus(focused ? null : t.key)) =>
+    <Tile key={t.key} room={a.room} t={t} mirror={t.local && !t.screen && a.facing === "user"} focused={focused} stats={stats} onFocus={onFocus ?? undefined} />;
   return (
     <div className={"call-screen" + (one ? " one" : "") + (closing ? " closing" : "") + (immersive ? " immersive" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("call.call")} onClick={onTap} ref={screen}
       onPointerMove={(e) => { if (bare && e.pointerType === "mouse") setBare(false); }}>
@@ -95,11 +96,14 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
           <div className="call-strip">{tiles.filter((t) => t !== main).map((t) => tile(t))}</div>
         </div>
       ) : group ? (
-        <GroupScreen room={a.room} tiles={tiles} tile={(t) => tile(t)} />
+        <GroupScreen room={a.room} tiles={tiles} tile={tile} />
       ) : (
         <div className={"call-grid" + (pip ? " pip" : "")} data-n={tiles.length}>
           {tiles.map((t) => tile(t))}
         </div>
+      )}
+      {group && m.screen && (
+        <div className="call-sharing"><span>{t("call.sharingNow")}</span><button onClick={() => run(toggleScreen())}>{t("call.stopSharing")}</button></div>
       )}
       <CallJoins a={a} />
       <CallNoteView note={a.note} />
@@ -142,19 +146,35 @@ const phoneQ = window.matchMedia("(max-width: 700px)");
 const usePhone = () => useSyncExternalStore((cb) => { phoneQ.addEventListener("change", cb); return () => phoneQ.removeEventListener("change", cb); }, () => phoneQ.matches);
 
 /** A group's tiles. No camera or share anywhere: round photos that scroll. Otherwise pages of video tiles. */
-function GroupScreen({ room, tiles, tile }: { room: Room; tiles: TileData[]; tile: (t: TileData) => ReactNode }) {
+function GroupScreen({ room, tiles, tile }: { room: Room; tiles: TileData[]; tile: (t: TileData, focused?: boolean, onFocus?: (() => void) | null) => ReactNode }) {
   const order = useStableOrder(tiles), phone = usePhone();
   const byKey = new Map(tiles.map((t) => [t.key, t]));
   const voice = !tiles.some((t) => t.video);
   const list = pages(order, phone ? PER_PAGE.phone : PER_PAGE.computer);
   const [page, setPage] = useState(0);
   const cur = Math.min(page, list.length - 1);
-  const sig = order.join("\n") + "|" + voice;
-  useEffect(() => { // only the people on this page and its neighbours send us video
+  const [pin, setPin] = useState<string>();
+  const since = useRef(new Map<string, number>()); // when each share was first seen: the newest one is big
+  const live = new Set(order);
+  for (const k of since.current.keys()) if (!live.has(k)) since.current.delete(k);
+  const shares = tiles.filter((t) => t.screen).map((t) => { if (!since.current.has(t.key)) since.current.set(t.key, Date.now()); return { key: t.key, since: since.current.get(t.key)!, local: t.local }; });
+  const big = spotlight({ pin, shares, present: order });
+  const talker = tiles.find((t) => t.speaking && !t.local && !t.screen)?.key;
+  const strip = big ? stripOf(order, big, talker, phone ? 3 : 4) : [];
+  useEffect(() => { if (pin && !live.has(pin)) setPin(undefined); }, [order.join("\n"), pin]); // the pinned one left
+  const sig = order.join("\n") + "|" + voice + "|" + big + "|" + strip.join("\n");
+  useEffect(() => { // only the people on screen (the big tile and its strip, else this page and its neighbours) send us video
     const ids = new Set<string>();
-    for (const k of voice ? order : list.slice(Math.max(cur - 1, 0), cur + 2).flat()) { const id = byKey.get(k)?.identity; if (id) ids.add(id); }
+    for (const k of big ? [big, ...strip] : voice ? order : list.slice(Math.max(cur - 1, 0), cur + 2).flat()) { const id = byKey.get(k)?.identity; if (id) ids.add(id); }
     setVisible(ids);
   }, [cur, sig, phone]);
+  const pinTo = (k: string) => (byKey.get(k)?.local && byKey.get(k)?.screen ? null : () => setPin(k)); // your own share can't be pinned
+  if (big) return (
+    <div className={"call-grid focus group" + (phone ? "" : " side")}>
+      {tile(byKey.get(big)!, true, () => setPin(undefined))}
+      <div className="call-strip">{strip.map((k) => tile(byKey.get(k)!, false, pinTo(k)))}</div>
+    </div>
+  );
   if (voice) {
     const cols = voiceCols(order.length);
     return <div className="call-voice" data-cols={cols}>{order.map((k) => <VoiceTile key={k} room={room} t={byKey.get(k)!} size={cols === 2 ? 96 : 72} />)}</div>;
@@ -165,7 +185,7 @@ function GroupScreen({ room, tiles, tile }: { room: Room; tiles: TileData[]; til
     const layout = videoLayout(keys.length, phone), cols = layout === "one" ? 1 : layout === "stack" ? 1 : phone || keys.length <= 4 ? 2 : 3;
     return { "data-layout": layout, "data-cols": cols, style: { "--cols": cols, "--rows": Math.ceil(keys.length / cols) } as React.CSSProperties };
   };
-  return <Pages list={list} onPage={setPage} attrs={attrs} render={(k) => tile(byKey.get(k)!)}
+  return <Pages list={list} onPage={setPage} attrs={attrs} render={(k) => tile(byKey.get(k)!, false, pinTo(k))}
     speaker={off && who ? { name: room.getMember(who.userId)?.name ?? who.userId, page: off.page } : undefined} />;
 }
 

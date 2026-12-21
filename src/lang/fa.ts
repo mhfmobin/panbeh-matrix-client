@@ -999,6 +999,8 @@ export default {
   "route.bluetooth": "بلوتوث",
   "call.backToAll": "بازگشت به همه",
   "call.focus": "بزرگ‌نمایی",
+  "call.sharingNow": "صفحهٔ شما در حال اشتراک است",
+  "call.stopSharing": "توقف",
   "msg.copied": "کپی شد",
   "msg.inStickers": "در استیکرهای شما هست",
   "msg.inEmoji": "در اموجی‌های شما هست",
