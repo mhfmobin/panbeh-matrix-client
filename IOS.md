@@ -37,10 +37,27 @@ npm ci && npm run build && npx cap sync ios
 xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -packageAuthorizationProvider netrc build
 ```
 
-Or open `ios/App/App.xcodeproj` in Xcode and press Run. For a real device, pick your team under Signing & Capabilities.
+Or open `ios/App/App.xcodeproj` in Xcode and press Run.
 Run `npm run build && npx cap sync ios` again after every change to the web code.
 `-packageAuthorizationProvider netrc` keeps xcodebuild from waiting for Keychain access it doesn't need: the packages
 are public. Before an upload to App Store Connect, answer its export compliance question: Panbeh has end-to-end encryption.
+
+## Installing it on your own iPhone or iPad
+
+There is no App Store or TestFlight version: everyone builds the app on a Mac and signs it with their own Apple ID. A free
+one will do.
+
+1. Run `npm ci && npm run build && npx cap sync ios`, then open `ios/App/App.xcodeproj` in Xcode.
+2. In Xcode's settings, under Apple Accounts, sign in with your Apple ID.
+3. Under the App target's Signing & Capabilities, pick your team and change the bundle identifier to one of your own, such
+   as `com.yourname.panbeh`. Leave `ir.panbeh.app` to the project: an identifier belongs to the first team that registers it.
+   Don't commit either change.
+4. Connect the device, turn on Developer Mode on it (Settings → Privacy & Security), choose it in Xcode and press Run.
+5. If iOS says the developer isn't trusted, trust your Apple ID under Settings → General → VPN & Device Management.
+
+With a free Apple ID the app stops opening after 7 days; press Run again to renew it, and your chats stay. With a paid
+developer account it lasts a year. Signing tells Apple your Apple ID, the device's identifier and the app's, nothing from
+inside the app.
 
 ## Different from Android
 
