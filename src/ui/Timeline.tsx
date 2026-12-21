@@ -12,7 +12,7 @@ import { AudioPlayer } from "./Voice.tsx";
 import { albumOf } from "./Media.tsx";
 import { captionOf } from "./Composer.tsx";
 import { useAttentive } from "../desktop.ts";
-import { clearLocalUnread, threadSummary, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
+import { clearLocalUnread, mainUnread, recountLocalUnread, threadSummary, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
 import { whenStill } from "../motion.ts";
@@ -59,9 +59,9 @@ function unreadAnchor(room: Room, events: MatrixEvent[], thread?: Thread) {
   for (let i = read; i >= 0; i--) if (shown(events[i])) return rowId(events[i]);
 }
 
-// The reader reached the end of a chat's saved copy (Saved.tsx): read, as at the live chat's end, not only once the live one has
-// taken over. The receipt goes on the chat's own event, once the chat is loaded and has it: never one older than its read point.
-// Kept per chat (the newest) until then, for a minute; the live chat sends its own when it's there.
+// Read up to a message: by scrolling past it, or reaching the end of a chat's saved copy (Saved.tsx), not only once the live one
+// has taken over. The receipt goes on the chat's own event, once the chat is loaded and has it: never one older than its read
+// point. Kept per chat (the newest) until then, for a minute; the live chat sends its own when it's there.
 const seenSaved = new Map<string, { id: string; until: number }>();
 let seenOn: typeof client | null = null; // the client listened to while some are waiting
 function sendSeen() {
@@ -72,15 +72,17 @@ function sendSeen() {
     seenSaved.delete(roomId);
     if (room.getMyMembership() !== "join") continue;
     const evs = room.getLiveTimeline().getEvents(), at = evs.indexOf(ev);
+    if (ev.getSender() !== me() && !room.hasUserReadEvent(me(), id)) {
+      client.sendReadReceipt(ev).catch(() => {}); // its echo is in at once: what's counted below is what's left after it
+      client.setRoomReadMarkers(roomId, id).catch(() => {});
+    }
     if (at >= 0 && !unreadAfterRead(evs, at)) clearLocalUnread(room); // its newest: nothing left to count
-    if (ev.getSender() === me() || room.hasUserReadEvent(me(), id)) continue;
-    client.sendReadReceipt(ev).catch(() => {});
-    client.setRoomReadMarkers(roomId, id).catch(() => {});
+    else recountLocalUnread(room);
   }
   if (seenSaved.size && !seenOn) { seenOn = client; client.on(ClientEvent.Sync, sendSeen); client.on(ClientEvent.Room, sendSeen); }
   else if (!seenSaved.size && seenOn) { seenOn.off(ClientEvent.Sync, sendSeen); seenOn.off(ClientEvent.Room, sendSeen); seenOn = null; }
 }
-export function readSaved(roomId: string, id: string) {
+export function readUpTo(roomId: string, id: string) {
   if (seenOn && seenOn !== client) sendSeen(); // the last account's go first
   seenSaved.set(roomId, { id, until: Date.now() + 60_000 });
   sendSeen();
@@ -254,7 +256,8 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   if (held > 0) events = events.slice(held);
   // placed once on open and left there while the chat stays open
   // ponytail: a thread still fetching its first page on open gets no divider; re-anchor on its TimelineReset if that bites
-  const [unreadAfter, setUnreadAfter] = useState(() => openAt?.divider ?? unreadAnchor(room, events, thread));
+  // taking over from a saved chat: its line, or none if it had none (the reader's been reading under it)
+  const [unreadAfter, setUnreadAfter] = useState(() => openAt ? openAt.divider : unreadAnchor(room, events, thread));
   // reopen where the reader left off (their last scroll-up position); threads aren't kept, and a link jump wins
   const [resumePos] = useState(() => saved ? savedAt ?? undefined : openAt ? openAt.pos : (!thread && pendingJump.current?.roomId !== room.roomId ? getResume(me(), room.roomId) : undefined));
   const resume = resumePos?.id;
@@ -280,11 +283,13 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   const bottomRef = useRef(false); // Virtuoso's at-bottom, for the scroll handler: reading scroll sizes there forced a layout per event
   const scroller = useRef<HTMLElement | null>(null);
   const savePosRef = useRef(() => {}), saveT = useRef(0);
+  const readScreenRef = useRef(() => {}); // read up to what's on screen, once the scrolling stops
   const scrollerRef = useCallback((el: HTMLElement | Window | null) => {
     if (!(el instanceof HTMLElement)) return;
     scroller.current = el;
     let hideT = 0;
     const onScroll = () => {
+      readScreenRef.current();
       // where the reader is, once the scrolling pauses: not on range changes, which scrolling within a tall row has none of
       clearTimeout(saveT.current);
       saveT.current = window.setTimeout(() => savePosRef.current(), 250);
@@ -394,7 +399,6 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
         if (openAt) { // the saved chat's screen must be whole here, or it stays up
           if (!tl) return onLost?.(false);
           await widen(tl, resume, 40);
-          if (!openAt.divider) setUnreadAfter(unreadAnchor(room, chainOf(tl).flatMap((t) => t.getEvents())));
           stuck.current = atEnd(openAt);
           setAtBottom(stuck.current);
         }
@@ -596,8 +600,8 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     setTarget(id);
     return true;
   };
-  const latest = useRef({ rows, byId });
-  latest.current = { rows, byId };
+  const latest = useRef({ rows, byId, events });
+  latest.current = { rows, byId, events };
   const indexOf = (id: string) => latest.current.rows.findIndex((r) => rowEvents(r).some((x) => latest.current.byId.get(x)?.getId() === id));
   // a new text size (Settings) resizes every row and Virtuoso keeps the scroll offset, so the reader's place drifts:
   // put the row at the top back where it was once they're measured. Pinned to the bottom: totalListHeightChanged keeps it there.
@@ -756,10 +760,29 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     return () => { cancelAnimationFrame(f); seenRef.current = null; el.removeEventListener("scroll", on); el.removeEventListener("touchstart", down); el.removeEventListener("touchend", up); el.removeEventListener("touchcancel", up); };
   }, [mounted]);
   useEffect(() => { seenRef.current?.(); }, [rows.length, more]); // more of it drawn, or a message came (the loaded chat drawn plain)
+  // read a screen at a time, as it's scrolled: the newest message wholly on screen (above the composer) once the scrolling stops,
+  // when the read point is among what's shown (nothing skipped over unseen). Not while the list is still settling where it opens
+  const readT = useRef(0), canRead = useRef(false);
+  canRead.current = !peek && !thread && attentive && (saved || (settled && opened));
+  readScreenRef.current = () => {
+    clearTimeout(readT.current);
+    readT.current = window.setTimeout(() => {
+      const sc = scroller.current;
+      if (!alive.current || !canRead.current || !sc || (!saved && Date.now() < jumpingUntil.current)) return;
+      const bottom = sc.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(sc).getPropertyValue("--composer-h")) || 0);
+      const rs = latest.current.rows;
+      let best = -1, id: string | undefined;
+      sc.querySelectorAll<HTMLElement>("[data-index]").forEach((n) => { const i = Number(n.dataset.index); if (i > best && rs[i] && n.getBoundingClientRect().bottom <= bottom + 1) best = i; });
+      for (let i = best; i >= 0 && !id; i--) id = idsIn(rs[i]).at(-1);
+      if (id && readIndex(room, latest.current.events) >= 0) readUpTo(room.roomId, id);
+    }, 400);
+  };
+  useEffect(() => { readScreenRef.current(); }, [peek, attentive, settled, opened, rows.length]);
+  useEffect(() => () => clearTimeout(readT.current), []);
   useEffect(() => { // read in the saved chat (its end on screen): as at the live one's end, without waiting for that one
     if (!saved || peek || !atBottom || !attentive) return;
     const id = lastShown();
-    if (id) readSaved(room.roomId, id);
+    if (id) readUpTo(room.roomId, id);
   }, [saved, peek, atBottom, attentive, rows.length]);
   if (handleRef) handleRef.current = {
     place: () => {
@@ -816,7 +839,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   // sending from a window: go to the message just sent
   const liveLast = live.getEvents().at(-1);
   useEffect(() => { if (!atLive && liveLast?.status && liveLast.getSender() === me()) toBottom(); }, [liveLast]);
-  const unread = thread || !own ? 0 : own.getRoomUnreadNotificationCount(NotificationCountType.Total); // threads have their own button
+  const unread = thread || !own ? 0 : mainUnread(own); // threads have their own button. Down as it's read, not on the server's word
   // Virtuoso mounted with no data stays hidden waiting for its initial "LAST" scroll, so wait for rows
   if (!rows.length || !opened) return (
     <div className="timeline-wrap" aria-busy>

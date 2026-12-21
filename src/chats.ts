@@ -107,6 +107,25 @@ export function unreadMentions(room: Room) {
   return [...main, ...inThreads].filter(isMention).sort((a, b) => a.getTs() - b.getTs());
 }
 
+/** The chat's own unread count (its threads' aside), counted from what's loaded when its read point is: as a receipt moves a
+ *  screen at a time, it goes down at once. The server's comes later (and in an encrypted chat the SDK keeps its own higher one).
+ *  Else the server's. */
+export function mainUnread(room: Room, type = NotificationCountType.Total) {
+  const me = client.getUserId()!, at = room.getEventReadUpTo(me);
+  const counts = type === NotificationCountType.Highlight ? isMention : (e: MatrixEvent) => e.getSender() !== me && !!client.getPushActionsForEvent(e)?.notify;
+  return unreadSince(room.getLiveTimeline().getEvents(), (e) => e.getId() === at || e.getSender() === me, counts, false) ?? room.getRoomUnreadNotificationCount(type);
+}
+
+/** After a receipt of ours: in an encrypted chat the SDK's count (the chat list's) down to what's left after it. It ignores the
+ *  server's count there unless it's zero, so a chat read halfway would keep its first count. Never up. */
+export function recountLocalUnread(room: Room) {
+  if (!room.hasEncryptionStateEvent()) return;
+  for (const type of [NotificationCountType.Total, NotificationCountType.Highlight]) {
+    const now = room.getRoomUnreadNotificationCount(type), left = mainUnread(room, type);
+    if (left < now) room.setUnreadNotificationCount(type, left);
+  }
+}
+
 /** Zero the SDK's own count (the thread's, with `threadId`) in an encrypted chat. There it counts decrypted events itself, some
  *  already read, and only the server saying zero resets it; but no receipt goes out for what's already read. Elsewhere the
  *  server's count stands (on Conduit it includes thread replies the chat view doesn't show). */
