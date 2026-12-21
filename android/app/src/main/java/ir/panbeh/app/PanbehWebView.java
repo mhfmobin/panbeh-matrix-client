@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.OpenableColumns;
 import android.util.AttributeSet;
+import android.view.ActionMode;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import androidx.core.view.inputmethod.EditorInfoCompat;
@@ -24,6 +25,17 @@ public class PanbehWebView extends CapacitorWebView {
 
     public PanbehWebView(Context context, AttributeSet attrs) {
         super(context, attrs);
+    }
+
+    /** Telegram's way: no system toolbar over a selection in the message box (the page shows its own); everywhere else it stays. */
+    @Override
+    public ActionMode startActionMode(ActionMode.Callback cb) {
+        return MainActivity.ownSelMenu ? null : super.startActionMode(cb);
+    }
+
+    @Override
+    public ActionMode startActionMode(ActionMode.Callback cb, int type) {
+        return MainActivity.ownSelMenu ? null : super.startActionMode(cb, type);
     }
 
     @Override

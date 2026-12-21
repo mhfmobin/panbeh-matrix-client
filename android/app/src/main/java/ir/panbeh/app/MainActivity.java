@@ -9,9 +9,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
-import android.view.ActionMode;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.animation.Interpolator;
@@ -82,13 +79,6 @@ public class MainActivity extends BridgeActivity {
         WebView w = bridge.getWebView();
         // the app's own sizes are the source of truth; don't let the system font scale inflate the UI
         w.getSettings().setTextZoom(100);
-        // Telegram's way: no system toolbar over a selection in the message box (the page shows its own); everywhere else it stays
-        w.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
-            @Override public boolean onCreateActionMode(ActionMode m, Menu menu) { return !ownSelMenu; }
-            @Override public boolean onPrepareActionMode(ActionMode m, Menu menu) { return false; }
-            @Override public boolean onActionItemClicked(ActionMode m, MenuItem item) { return false; }
-            @Override public void onDestroyActionMode(ActionMode m) {}
-        });
         // no grey ▶ placeholder on a <video> that has no frame yet (camera starting, upload previews): a transparent one
         w.setWebChromeClient(new BridgeWebChromeClient(bridge) {
             @Override
