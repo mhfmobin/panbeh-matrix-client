@@ -2116,7 +2116,7 @@ body:has(> #root .call-screen) > .chat-menu-backdrop, body:has(.call-screen) > .
 /* a video filling the screen (spotlit, or the other side of a 1:1): edge to edge, the rest floats over it and fades out after a while */
 .call-screen.immersive { padding: 0; }
 .call-screen.immersive .call-grid { padding: 0; }
-.call-screen.immersive .call-grid > .call-tile, .call-screen.immersive .call-tile.main { border-radius: 0; outline: none; }
+.call-screen.immersive .call-grid > .call-tile:not(.local), .call-screen.immersive .call-tile.main { border-radius: 0; outline: none; }
 .call-screen.immersive :is(.call-head, .call-controls, .call-strip, .call-focus, .call-name) { transition: opacity 0.25s; }
 .call-screen.immersive :is(.call-head, .call-controls) { position: absolute; z-index: 2; left: 0; right: 0; } /* 2: over .call-tile.main, which phones' .main pane rule lifts to 1 */
 .call-screen.immersive .call-head { top: 0; padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 28px calc(12px + env(safe-area-inset-left)); background: linear-gradient(rgba(0, 0, 0, 0.55), transparent); }
