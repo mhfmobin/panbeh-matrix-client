@@ -725,6 +725,7 @@ export default {
   "seen.none": "Nobody has seen it yet",
   "reactions.title": "Reactions",
   "reactions.none": "No reactions",
+  "reactions.addEmoji": "Add to your emoji",
   "composer.tagUses": "used {count} times",
   "composer.tagUses.one": "used once",
   "composer.scheduledFor": "Scheduled for {when}",

@@ -7,7 +7,7 @@ import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, setBlocked
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
-import { clock, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
+import { clock, heldTab, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
 import { geoClick, isNative } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
@@ -79,8 +79,9 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   const [viewing, setViewing] = useState<MatrixEvent | null>(null);
   const [info, setInfo] = useState(false);
   const [infoTab, setInfoTab] = useState<MediaKind>();
-  const [who, setWho] = useState<{ ev: MatrixEvent; start: "all" | "seen" } | null>(null); // who reacted to / has seen a message
-  const showSeen = useCallback((ev: MatrixEvent) => setWho({ ev, start: "seen" }), []), showReactions = useCallback((ev: MatrixEvent) => setWho({ ev, start: "all" }), []);
+  const [who, setWho] = useState<{ ev: MatrixEvent; start: string } | null>(null); // who reacted to / has seen a message; start: its first tab
+  const showSeen = useCallback((ev: MatrixEvent) => setWho({ ev, start: "seen" }), []);
+  const showReactions = useCallback((ev: MatrixEvent, key?: string) => setWho({ ev, start: key ? heldTab(key) : "all" }), []); // a key: a held pill
   const [profile, setProfile] = useState<string | null>(null);
   const [forwarding, setForwarding] = useState<MatrixEvent[] | null>(null);
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null); // multi-select: event ids of the main timeline
@@ -439,7 +440,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
         </aside>
       )}
       {info && <RoomInfo room={room} tab={infoTab} forward={forward1} onClose={() => { setInfo(false); setInfoTab(undefined); }} onSearch={openSearch} />}
-      {who && <WhoSheet room={room} ev={who.ev} start={who.start} onClose={() => setWho(null)} />}
+      {who && <WhoSheet key={who.ev.getId() + who.start} room={room} ev={who.ev} start={who.start} onClose={() => setWho(null)} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}
       {forwarding && <ForwardSheet evs={forwarding} onClose={() => setForwarding(null)} onSent={() => setSel(null)} />}
       {viewing && <MediaViewer items={() => timelineMedia(room, viewing)} load={(older) => pageAround(room, viewing, older)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} actions={{ reply: !viewing.threadRootId || viewing.isThreadRoot ? actions.reply : undefined, forward: forward1, showAll: () => { setViewing(null); setInfoTab("media"); setInfo(true); } }} />}
@@ -447,7 +448,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   );
 }
 
-type ThreadProps = { room: SdkRoom; threadId: string; jumpRef: RefObject<Jumper | null>; view: (ev: MatrixEvent) => void; info: (ev: MatrixEvent) => void; reactions: (ev: MatrixEvent) => void; profile: (id: string) => void; forward: (ev: MatrixEvent | MatrixEvent[]) => void };
+type ThreadProps = { room: SdkRoom; threadId: string; jumpRef: RefObject<Jumper | null>; view: (ev: MatrixEvent) => void; info: (ev: MatrixEvent) => void; reactions: (ev: MatrixEvent, key?: string) => void; profile: (id: string) => void; forward: (ev: MatrixEvent | MatrixEvent[]) => void };
 function ThreadView({ room, threadId, jumpRef: jumper, view, info, reactions, profile, forward }: ThreadProps) {
   const [mode, setMode] = useState<Mode>(null);
   const [files, setFiles] = useState<File[]>([]);

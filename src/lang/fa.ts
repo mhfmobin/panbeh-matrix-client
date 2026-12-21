@@ -688,6 +688,7 @@ export default {
   "seen.none": "هنوز کسی ندیده",
   "reactions.title": "واکنش‌ها",
   "reactions.none": "واکنشی نیست",
+  "reactions.addEmoji": "افزودن به اموجی‌های شما",
   "composer.tagUses": "{count} بار",
   "composer.scheduledFor": "برای {when} زمان‌بندی شد",
   "loc.body": "موقعیت مکانی {url}",

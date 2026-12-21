@@ -2911,6 +2911,9 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .who-sheet > .ti-tabs button { display: inline-flex; align-items: center; gap: 5px; }
 .who-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .who-body > .ti-card { margin-top: 0; }
+.who-body > .who-add + .ti-card { margin-top: 8px; }
+.who-add .ti-row > svg:first-child { color: var(--accent); margin-inline: 10px; }
+.who-add .ti-row b { color: var(--accent); }
 .who-body .ti-row { position: relative; gap: 14px; padding: 7px 16px; min-height: 56px; }
 .who-body .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px; border-top: 1px solid var(--border); }
 .who-body .ti-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: var(--start); }
