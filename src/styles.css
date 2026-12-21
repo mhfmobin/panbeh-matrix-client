@@ -1177,6 +1177,34 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .modal input:not([role]) { height: 48px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); }
 .modal input:not([role]):focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
 
+/* the 1.0.0 what's-new card (ui/ReleaseCard.tsx): the app's modal with a sky header, three points and a button that asks to be tapped */
+.modal.relcard { padding: 0; gap: 0; overflow: hidden; animation: pop 0.3s var(--ease-spring); }
+.modal-backdrop.closing .modal.relcard { animation: pop-out 0.15s ease-in forwards; }
+.rc-sky { position: relative; isolation: isolate; overflow: hidden; text-align: center; color: #fff; padding: 30px 20px 40px; background: linear-gradient(170deg, #007ded 0%, #3aa3f5 55%, #9fd5fb 100%); }
+.rc-sky::after { content: ""; position: absolute; inset: auto 0 -1px; height: 34px; background: var(--panel); --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 34' preserveAspectRatio='none'%3E%3Cpath d='M0 20c60-18 130-24 200-10s130 14 200-2V34H0z'/%3E%3C/svg%3E"); -webkit-mask: var(--wave) center / 100% 100% no-repeat; mask: var(--wave) center / 100% 100% no-repeat; }
+.rc-logo { display: block; margin: 0 auto; width: 68px; height: 68px; border-radius: 18px; filter: drop-shadow(0 8px 18px rgb(0 40 90 / 0.3)); animation: rc-rise 0.5s 0.08s var(--ease-out) both; }
+.modal.relcard h2 { margin-top: 10px; font-size: 56px; font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; text-shadow: 0 4px 24px rgb(0 40 90 / 0.25); }
+.rc-ver { margin-top: 4px; font-size: calc(15px * var(--text-scale)); font-weight: 700; letter-spacing: 0.04em; opacity: 0.92; }
+.rc-body { display: flex; flex-direction: column; gap: 12px; padding: 6px 20px 20px; }
+.rc-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rc-body li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; animation: rc-rise 0.45s var(--ease-out) both; }
+.rc-body li:nth-child(1) { animation-delay: 0.18s; } .rc-body li:nth-child(2) { animation-delay: 0.26s; } .rc-body li:nth-child(3) { animation-delay: 0.34s; } .rc-body li:nth-child(4) { animation-delay: 0.42s; } .rc-body li:nth-child(5) { animation-delay: 0.5s; }
+.rc-body li i { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.rc-body li b { display: block; font-size: calc(15px * var(--text-scale)); font-weight: 700; line-height: 1.35; }
+.rc-body li small { display: block; margin-top: 1px; color: var(--muted); font-size: calc(13px * var(--text-scale)); line-height: 1.45; }
+.rc-gowrap { position: relative; margin-top: 2px; }
+.rc-ring { position: absolute; inset: 0; border-radius: 999px; background: var(--accent); opacity: 0; pointer-events: none; animation: rc-ring 2.4s 1.4s infinite; } /* a ring that swells and fades: transform + opacity only, so it never repaints */
+.rc-go { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 54px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(16px * var(--text-scale)); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; animation: rc-rise 0.45s 0.58s var(--ease-out) both; }
+.rc-go::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.38) 50%, transparent 70%); animation: rc-shine 3.2s 1.6s infinite; }
+.rc-go svg { animation: rc-nudge 1.6s 1.4s ease-in-out infinite; }
+:root[dir="rtl"] .rc-go svg { transform: scaleX(-1); } /* the chevron points the way the text reads */
+.rc-close { align-self: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: var(--muted); font-weight: 600; font-size: calc(14.5px * var(--text-scale)); animation: rc-rise 0.45s 0.66s var(--ease-out) both; }
+@keyframes rc-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes rc-ring { 0% { opacity: 0.45; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.12, 1.4); } }
+@keyframes rc-shine { 0% { transform: translateX(calc(-130% * var(--fwd))); } 45%, 100% { transform: translateX(calc(130% * var(--fwd))); } }
+@keyframes rc-nudge { 0%, 100% { translate: 0; } 50% { translate: calc(4px * var(--fwd)) 0; } }
+@media (prefers-reduced-motion: reduce) { .relcard *, .modal.relcard { animation: none !important; } .rc-go::after, .rc-ring { display: none; } }
+
 /* ---------- attach menu / mention list ---------- */
 .attach { position: relative; flex: none; display: flex; width: 40px; margin-bottom: 7px; transition: width var(--dur) var(--ease-out), opacity var(--dur), transform var(--dur) var(--ease-out); }
 .attach.away { width: 0; opacity: 0; transform: scale(0.6); visibility: hidden; pointer-events: none;
