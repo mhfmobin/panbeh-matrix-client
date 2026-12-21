@@ -30,7 +30,7 @@ export const leavePip = () => document.pictureInPictureElement ? document.exitPi
 export type TileData = {
   key: string; userId: string; local: boolean; screen: boolean; video?: VideoTrack | MediaStream; micOff: boolean; speaking: boolean;
   identity?: string; joined?: number; // group calls: LiveKit identity, and when they joined (ordering)
-  hand?: boolean; reaction?: string; quality?: ConnectionQuality; // group calls
+  hand?: boolean; handAt?: number; reaction?: string; quality?: ConnectionQuality; // group calls
   stats?: () => Promise<RTCStatsReport | undefined>; // for the stats overlay: this feed's video, else its audio
 };
 
@@ -53,7 +53,7 @@ export function tilesOf(a: Active): { tiles: TileData[]; others: number } {
     const m = membershipOf(a.session, p.identity);
     const userId = m?.userId ?? p.identity.slice(0, p.identity.lastIndexOf(":"));
     const video = (src: Track.Source) => { const pub = p.getTrackPublication(src); return pub && !pub.isMuted ? pub.videoTrack : undefined; };
-    const t = { userId, identity: p.identity, joined: joinedAt(a, p.identity), local: p.isLocal, micOff: !p.isMicrophoneEnabled, speaking: p.isSpeaking, hand: handTs(m?.eventId) !== undefined, reaction: reactionOf(m?.eventId), quality: p.connectionQuality };
+    const t = { userId, identity: p.identity, joined: joinedAt(a, p.identity), local: p.isLocal, micOff: !p.isMicrophoneEnabled, speaking: p.isSpeaking, hand: handTs(m?.eventId) !== undefined, handAt: handTs(m?.eventId), reaction: reactionOf(m?.eventId), quality: p.connectionQuality };
     const cam = video(LK.Track.Source.Camera), mic = p.getTrackPublication(LK.Track.Source.Microphone)?.audioTrack, screen = video(LK.Track.Source.ScreenShare);
     return [{ ...t, key: p.identity + LK.Track.Source.Camera, screen: false, video: cam, stats: async () => (cam ?? mic)?.getRTCStatsReport() }]
       .concat(p.isScreenShareEnabled ? [{ ...t, key: p.identity + LK.Track.Source.ScreenShare, screen: true, video: screen, stats: async () => screen?.getRTCStatsReport() }] : []);

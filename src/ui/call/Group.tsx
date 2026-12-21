@@ -13,7 +13,7 @@ import { Pages } from "./Pages.tsx";
 import { EmojiPanel } from "../Emoji.tsx";
 import { run, useClock, callStatus, CallBg, CallTop, CallMenu, CallRow, CallNoteView, CallJoins, type MenuItem } from "./parts.tsx";
 import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
-import { People, Devices, Routes } from "./panels.tsx";
+import { People, Devices, Routes, useWide } from "./panels.tsx";
 import { OneToOne } from "./OneToOne.tsx";
 
 const group_ = (a: Active) => a.kind === "rtc" && !isDirect(a.room);
@@ -22,6 +22,7 @@ const canShare = !isNative && !!navigator.mediaDevices?.getDisplayMedia;
 export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   useEffect(() => pushBack(() => { minimize(true); }), []);
   const hide = () => { minimize(true); if (!isNative) void enterPip(a); }; // the click is the user gesture PiP needs
+  const wide = useWide();
   const now = useClock(!!a.since);
   const { tiles, others } = tilesOf(a);
   const m = myMedia(a);
@@ -40,6 +41,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
     nativePip(true);
     return () => nativePip(false);
   }, [hasVideo]);
+  const [pin, setPin] = useState<string>(); // a pinned tile (group calls), also set from the people list
   const [panel, setPanel] = useState<"devices" | "people" | "reactions" | "emoji" | "routes" | null>(null);
   const toggle = (p: "reactions") => setPanel(panel === p ? null : p);
   // a video fills the screen (spotlit, or the other side of a 1:1): edge to edge, controls float over it and hide after a while, a tap brings them back
@@ -82,7 +84,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   const tile = (t: TileData, focused = false, onFocus: (() => void) | null = () => setFocus(focused ? null : t.key)) =>
     <Tile key={t.key} room={a.room} t={t} mirror={t.local && !t.screen && a.facing === "user"} focused={focused} stats={stats} onFocus={onFocus ?? undefined} />;
   return (
-    <div className={"call-screen" + (one ? " one" : "") + (closing ? " closing" : "") + (immersive ? " immersive" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("call.call")} onClick={onTap} ref={screen}
+    <div className={"call-screen" + (panel === "people" && wide ? " side-open" : "") + (one ? " one" : "") + (closing ? " closing" : "") + (immersive ? " immersive" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("call.call")} onClick={onTap} ref={screen}
       onPointerMove={(e) => { if (bare && e.pointerType === "mouse") setBare(false); }}>
       <CallBg state={a.since ? "connected" : "ringing"} tone={hasVideo && !person ? "video" : group ? "group" : "dm"} />
       <CallTop onMinimize={hide} encrypted={isEncrypted(a.room)} title={person ? undefined : a.room.name} status={status} onStatus={() => setStats(!stats)} menu={<CallMenu items={menu} />} />
@@ -96,7 +98,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
           <div className="call-strip">{tiles.filter((t) => t !== main).map((t) => tile(t))}</div>
         </div>
       ) : group ? (
-        <GroupScreen room={a.room} tiles={tiles} tile={tile} />
+        <GroupScreen room={a.room} tiles={tiles} tile={tile} pin={pin} setPin={setPin} />
       ) : (
         <div className={"call-grid" + (pip ? " pip" : "")} data-n={tiles.length}>
           {tiles.map((t) => tile(t))}
@@ -112,11 +114,11 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
       {panel === "emoji" && (
         <div className="react-picker"><EmojiPanel onEmoji={(e) => { setPanel(null); run(react(e)); }} onClose={() => setPanel(null)} /></div>
       )}
-      {panel && panel !== "emoji" && (
+      {panel === "people" && <People room={a.room} tiles={tiles} pin={pin} onPin={setPin} onClose={() => setPanel(null)} />}
+      {panel && panel !== "emoji" && panel !== "people" && (
         <div className="call-panel-backdrop" onClick={() => setPanel(null)}>
           <div className="call-panel" onClick={(e) => e.stopPropagation()}>
             {panel === "devices" ? <Devices />
-              : panel === "people" ? <People room={a.room} tiles={tiles} />
               : panel === "reactions" ? <div className="call-reactions">{REACTIONS.map(([emoji, name]) => (
                 <button key={name} onClick={() => { setPanel(null); run(react(emoji, name)); }} aria-label={emoji}>{emoji}</button>
               ))}<button onClick={() => setPanel("emoji")} title={t("call.allEmoji")} aria-label={t("call.allEmoji")}><Icon name="plus" /></button></div>
@@ -146,14 +148,13 @@ const phoneQ = window.matchMedia("(max-width: 700px)");
 const usePhone = () => useSyncExternalStore((cb) => { phoneQ.addEventListener("change", cb); return () => phoneQ.removeEventListener("change", cb); }, () => phoneQ.matches);
 
 /** A group's tiles. No camera or share anywhere: round photos that scroll. Otherwise pages of video tiles. */
-function GroupScreen({ room, tiles, tile }: { room: Room; tiles: TileData[]; tile: (t: TileData, focused?: boolean, onFocus?: (() => void) | null) => ReactNode }) {
+function GroupScreen({ room, tiles, tile, pin, setPin }: { room: Room; tiles: TileData[]; pin?: string; setPin: (k: string | undefined) => void; tile: (t: TileData, focused?: boolean, onFocus?: (() => void) | null) => ReactNode }) {
   const order = useStableOrder(tiles), phone = usePhone();
   const byKey = new Map(tiles.map((t) => [t.key, t]));
   const voice = !tiles.some((t) => t.video);
   const list = pages(order, phone ? PER_PAGE.phone : PER_PAGE.computer);
   const [page, setPage] = useState(0);
   const cur = Math.min(page, list.length - 1);
-  const [pin, setPin] = useState<string>();
   const since = useRef(new Map<string, number>()); // when each share was first seen: the newest one is big
   const live = new Set(order);
   for (const k of since.current.keys()) if (!live.has(k)) since.current.delete(k);

@@ -586,10 +586,11 @@ const audioOf = new WeakMap<HTMLAudioElement, string>(); // a call-audio element
 const gains = new WeakMap<HTMLAudioElement, GainNode>();
 let boost: AudioContext | undefined;
 const sinkOf = (c?: AudioContext) => (c as (AudioContext & { setSinkId?(id: string): Promise<void> }) | undefined)?.setSinkId?.bind(c);
-export const canBoost = typeof AudioContext !== "undefined" && "setSinkId" in AudioContext.prototype;
+// a function: native.ts and this file import each other, so isNative isn't there yet at load. ponytail: no boost on the phone app until the owner tries the CI build
+export const canBoost = () => !isNative && typeof AudioContext !== "undefined" && "setSinkId" in AudioContext.prototype;
 export const volumeOf = (userId: string) => volumes.get(userId) ?? 1;
 export function setVolume(userId: string, v: number) {
-  volumes.set(userId, Math.min(Math.max(v, 0), canBoost ? 2 : 1));
+  volumes.set(userId, Math.min(Math.max(v, 0), canBoost() ? 2 : 1));
   applyVolume(userId);
 }
 function applyVolume(userId: string) {
