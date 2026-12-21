@@ -22,19 +22,20 @@ export const phoneShareSupported = async () =>
   typeof VideoDecoder !== "undefined" && "MediaStreamTrackGenerator" in globalThis && await (await native()).nativeScreenShareSupported();
 
 type Gen = MediaStreamTrack & { writable: WritableStream<VideoFrame> };
-let gen: Gen | undefined, decoder: VideoDecoder | undefined, codec: string | undefined, synced = false;
-let pub: { lk: LkRoom; track: MediaStreamTrack; p?: LocalTrackPublication } | undefined;
+let gen: Gen | undefined, writer: WritableStreamDefaultWriter<VideoFrame> | undefined, decoder: VideoDecoder | undefined, codec: string | undefined, synced = false;
+let pub: { lk: LkRoom; track: MediaStreamTrack } | undefined;
 let offStop: (() => void) | undefined, onEnd: (() => void) | undefined;
+let token = 0; // one per capture: a start or publish still in flight when it was stopped sees the number changed
+const MAX_QUEUE = 10;
 
 export const phoneSharing = () => !!gen;
 
 const share = () => (window as unknown as { panbehShare: { postMessage(m: string): void; onmessage: ((e: { data: ArrayBuffer }) => void) | null } }).panbehShare;
 
 function configure(c: string) {
-  decoder?.close();
-  const writer = gen!.writable.getWriter();
+  if (decoder && decoder.state !== "closed") decoder.close();
   decoder = new VideoDecoder({
-    output: (f) => { void writer.write(f).catch(() => {}).finally(() => f.close()); },
+    output: (f) => { void writer!.write(f).catch(() => {}).finally(() => f.close()); },
     error: () => { synced = false; codec = undefined; }, // wait for the next key frame, which configures a fresh decoder
   });
   decoder.configure({ codec: c, optimizeForLatency: true });
@@ -43,45 +44,63 @@ function configure(c: string) {
 
 function onFrame(e: { data: ArrayBuffer }) {
   if (!gen || !(e.data instanceof ArrayBuffer)) return;
-  const { key, ts, data } = parseChunk(e.data);
-  if (key) {
-    const c = codecOf(data);
-    if (c !== codec || decoder?.state !== "configured") configure(c);
-    synced = true;
-  } else if (!synced || decoder?.state !== "configured") return;
-  decoder!.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: ts, data }));
+  try {
+    const { key, ts, data } = parseChunk(e.data);
+    if (key) {
+      const c = codecOf(data);
+      if (c !== codec || decoder?.state !== "configured") configure(c);
+      synced = true;
+    } else if (!synced || decoder?.state !== "configured" || decoder.decodeQueueSize > MAX_QUEUE) return; // behind: the next key frame catches up
+    decoder!.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: ts, data }));
+  } catch { synced = false; codec = undefined; }
 }
 
 async function publish(lk: LkRoom, opts: TrackPublishOptions) {
+  const my = token;
   const track = gen!.clone(); // the room stops what it publishes when it disconnects; the capture goes on for the next room
   pub = { lk, track };
-  pub.p = await lk.localParticipant.publishTrack(track, opts);
+  try { await lk.localParticipant.publishTrack(track, opts); } catch (e) { if (pub?.track === track) pub = undefined; track.stop(); throw e; }
+  if (token !== my || pub?.track !== track) { // stopped meanwhile
+    lk.localParticipant.unpublishTrack(track, true).catch(() => {});
+    track.stop();
+  }
 }
 
-/** Android's consent, then the phone's screen decoded and published as the call's screen share. Already sharing: publishes it to `lk` (a rejoin).
+/** Android's consent, then the phone's screen decoded and published as the call's screen share.
  *  opts: LiveKit publish options (source ScreenShare, no simulcast, the quality preset). onEnd: it stopped on its own (the user, the system, an error). */
-export async function startPhoneShare(lk: LkRoom, opts: TrackPublishOptions, ended: () => void): Promise<void> {
-  onEnd = ended;
-  if (!gen) {
-    gen = new (globalThis as unknown as { MediaStreamTrackGenerator: new (i: { kind: "video" }) => Gen }).MediaStreamTrackGenerator({ kind: "video" });
-    synced = false; codec = undefined;
-    const s = share();
-    s.onmessage = onFrame;
-    s.postMessage("hello"); // native gets its way back to the page from the first message
-    const n = await native();
-    offStop = n.onScreenShareStopped(() => { const f = onEnd; stopPhoneShare(); f?.(); });
-    try { await n.nativeScreenShare(true); } catch (e) { stopPhoneShare(); throw e; }
-  }
-  if (gen) await publish(lk, opts); // (stopped while the consent was up: nothing to publish)
+export async function startPhoneShare(lk: LkRoom, opts: TrackPublishOptions, onEnded: () => void): Promise<void> {
+  if (gen) return;
+  onEnd = onEnded;
+  const my = ++token;
+  gen = new (globalThis as unknown as { MediaStreamTrackGenerator: new (i: { kind: "video" }) => Gen }).MediaStreamTrackGenerator({ kind: "video" });
+  writer = gen.writable.getWriter();
+  synced = false; codec = undefined;
+  const s = share();
+  s.onmessage = onFrame;
+  s.postMessage("hello"); // native gets its way back to the page from the first message
+  const n = await native();
+  if (token !== my) return;
+  offStop = n.onScreenShareStopped(() => { const f = onEnd; stopPhoneShare(); f?.(); });
+  try { await n.nativeScreenShare(true); } catch (e) { if (token === my) stopPhoneShare(); throw e; }
+  if (token !== my) return void n.nativeScreenShare(false).catch(() => {}); // stopped while the consent was up: native ignored that, so stop it now
+  await publish(lk, opts);
+}
+
+/** A rejoin: the capture is still running, so publish it to the new room. Never starts one. */
+export async function republishPhoneShare(lk: LkRoom, opts: TrackPublishOptions): Promise<void> {
+  if (gen) await publish(lk, opts);
 }
 
 /** Idempotent. Not for a rejoin: that republishes from the still-running capture. */
 export function stopPhoneShare() {
   if (!gen) return;
+  token++;
   const { track, lk } = pub ?? {};
   pub = undefined;
-  if (track) { lk?.localParticipant.unpublishTrack(track, true)?.catch(() => {}); track.stop(); }
-  decoder?.close(); decoder = undefined;
+  if (track) { try { lk?.localParticipant.unpublishTrack(track, true).catch(() => {}); } catch { /* room gone */ } track.stop(); }
+  if (decoder && decoder.state !== "closed") decoder.close();
+  decoder = undefined;
+  writer?.releaseLock(); writer = undefined;
   gen.stop(); gen = undefined;
   offStop?.(); offStop = undefined;
   try { share().onmessage = null; } catch { /* page without the listener */ }

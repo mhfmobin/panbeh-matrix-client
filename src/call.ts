@@ -15,7 +15,7 @@ import { alertDialog, confirmDialog } from "./ui/dialog.tsx";
 import { ENDED_MS, legacyEnd, PEER_WAIT_MS, peerGone, canRejoin, type EndReason } from "./callView.ts";
 import { isGroupCallAlert, isLegacyRing, isRing, isVideoOffer } from "./logic.ts";
 import { legacyCallsOn, loadPrefs } from "./ui/Settings.tsx";
-import { phoneSharing, phoneShareSupported, startPhoneShare, stopPhoneShare } from "./phoneShare.ts";
+import { phoneSharing, phoneShareSupported, republishPhoneShare, startPhoneShare, stopPhoneShare } from "./phoneShare.ts";
 import { isHeadless, isNative, nativeCallActive, nativeCancelCall, nativeSetAudioRoute, nativeShowCall, nativeSpeaker, toDataUrl, watchAudioRoutes, type CallAction, type Routes } from "./native.ts";
 import { isWindowVisible, showWindow } from "./desktop.ts";
 
@@ -366,7 +366,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
         const send = snap.active?.rejoining ?? { ...wants, screen: false };
         if (send.mic) await r.localParticipant.setMicrophoneEnabled(true);
         if (send.cam) await r.localParticipant.setCameraEnabled(true, { ...cam(), facingMode: snap.active!.facing, deviceId: loadDevices().videoinput });
-        if (send.screen) await startPhoneShare(r, phoneOpts(), bump); // the capture never stopped: publish it to the new room
+        await republishPhoneShare(r, phoneOpts()); // the capture never stopped (unless it ended meanwhile): publish it to the new room
         if (over) return void r.disconnect();
         joined = true;
         patch({ reconnecting: false, rejoining: undefined });
@@ -476,7 +476,7 @@ function notice(text: string) {
 /** What we're sending, for the control buttons. */
 export function myMedia(a: Active) {
   if (a.kind === "legacy") return { mic: !a.mc.isMicrophoneMuted(), cam: !a.mc.isLocalVideoMuted() && a.mc.hasLocalUserMediaVideoTrack, screen: a.mc.isScreensharing() };
-  if (a.rejoining) return a.rejoining;
+  if (a.rejoining) return { ...a.rejoining, screen: phoneSharing() };
   const p = a.lk.localParticipant;
   return { mic: p.isMicrophoneEnabled, cam: p.isCameraEnabled, screen: p.isScreenShareEnabled };
 }
@@ -521,6 +521,7 @@ export async function toggleScreen() {
   if (a?.kind === "legacy") await a.mc.setScreensharingEnabled(!a.mc.isScreensharing());
   else if (a && isNative && await phoneShareSupported()) {
     if (phoneSharing()) stopPhoneShare();
+    else if (a.rejoining) return; // no new capture while we're between rooms
     else await startPhoneShare(a.lk, phoneOpts(), bump).catch((e) => { if (e?.message !== "refused") console.warn("phone share", e); });
   } else if (a) await a.lk.localParticipant.setScreenShareEnabled(!a.lk.localParticipant.isScreenShareEnabled, { audio: true, contentHint: "detail" });
   bump();
