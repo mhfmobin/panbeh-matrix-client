@@ -88,8 +88,8 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
     <div className={"call-screen" + (panel === "people" && wide ? " side-open" : "") + (one ? " one" : "") + (closing ? " closing" : "") + (immersive ? " immersive" : "") + (bare ? " bare" : "")} role="dialog" aria-label={t("call.call")} onClick={onTap} ref={screen}
       onPointerMove={(e) => { if (bare && e.pointerType === "mouse") setBare(false); }}>
       <CallBg state={a.since ? "connected" : "ringing"} tone={hasVideo && !person ? "video" : group ? "group" : "dm"} />
-      <CallTop onMinimize={hide} encrypted={isEncrypted(a.room)} title={person ? undefined : a.room.name} status={status} onStatus={() => setStats(!stats)} menu={<CallMenu items={menu} />} />
-      {a.lowData && <button className="call-chip" onClick={() => run(setLowData(false, true))} title={t("call.lowDataOff")}>{t("call.lowData")} ✕</button>}
+      <CallTop onMinimize={hide} encrypted={isEncrypted(a.room)} title={person ? undefined : a.room.name} status={status} onStatus={() => setStats(!stats)} menu={<CallMenu items={menu} />}
+        chip={a.lowData && <button className="call-chip" onClick={(e) => { e.stopPropagation(); run(setLowData(false, true)); }} title={t("call.lowDataOff")}>{t("call.lowData")} ✕</button>} />
       {person ? (
         <OneToOne room={a.room} them={tiles.find((t) => !t.local)} mine={tiles.find((t) => t.local)} status={status} timer={!!a.since && status === fmtDuration(now - a.since)}
           mirror={a.facing === "user"} stats={stats} />

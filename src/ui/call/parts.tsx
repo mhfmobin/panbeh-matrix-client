@@ -52,14 +52,15 @@ export function CallBg({ state, tone = "dm" }: { state: "ringing" | "connected";
 }
 
 /** Minimize, then the lock or the name and status, then ⋮. onStatus: a tap on the status line. */
-export function CallTop({ onMinimize, encrypted, title, status, onStatus, menu }:
-  { onMinimize: () => void; encrypted: boolean; title?: string; status?: string; onStatus?: () => void; menu?: ReactNode }) {
+export function CallTop({ onMinimize, encrypted, title, status, onStatus, menu, chip }:
+  { onMinimize: () => void; encrypted: boolean; title?: string; status?: string; onStatus?: () => void; menu?: ReactNode; chip?: ReactNode }) {
   const lock = encrypted && <span className="call-lock" title={t("call.encrypted")} role="img" aria-label={t("call.encrypted")}><Icon name="lock" size={14} /></span>;
   return (
     <header className="call-head">
       <button className="icon-btn" onClick={onMinimize} title={t("call.minimize")} aria-label={t("call.minimize")}><Icon name="shrink" /></button>
       <div className="call-top-mid" onClick={onStatus}>
         {title ? <><b><bdi>{title}</bdi> {lock}</b><span>{status}</span></> : lock}
+        {chip}
       </div>
       <span className="call-top-end">{menu}</span>
     </header>
