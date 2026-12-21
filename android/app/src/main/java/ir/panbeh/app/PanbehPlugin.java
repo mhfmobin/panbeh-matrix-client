@@ -191,6 +191,7 @@ public class PanbehPlugin extends Plugin {
     @Override
     public void load() {
         instance = this;
+        ScreenShareService.listen(getBridge().getWebView(), getBridge().getScheme() + "://" + getBridge().getHost());
         // cold start: the launch intent never goes through handleOnNewIntent
         Intent launch = getActivity().getIntent();
         dispatchLink(launch);
@@ -203,6 +204,7 @@ public class PanbehPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         if (instance == this) instance = null;
+        ScreenShareService.end("system");
         super.handleOnDestroy();
     }
 
@@ -963,6 +965,34 @@ public class PanbehPlugin extends Plugin {
             else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         });
         call.resolve();
+    }
+
+    /** The phone's screen into the call: on asks for Android's consent, then starts ScreenShareService. Rejects "refused" / "unsupported". */
+    @PluginMethod
+    public void screenShare(PluginCall call) {
+        if (!call.getBoolean("on", false)) {
+            ScreenShareService.end(null);
+            call.resolve();
+        } else if (!ScreenShareService.supported()) {
+            call.reject("unsupported");
+        } else {
+            startActivityForResult(call, getContext().getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(), "screenShareConsent");
+        }
+    }
+
+    @ActivityCallback
+    private void screenShareConsent(PluginCall call, ActivityResult result) {
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            call.reject("refused");
+            return;
+        }
+        ScreenShareService.begin(getContext(), result.getResultCode(), result.getData(), call.getBoolean("diag", false));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void screenShareSupported(PluginCall call) {
+        call.resolve(new JSObject().put("ok", ScreenShareService.supported()));
     }
 
     /** A video call is on screen: picture-in-picture when the app is left. */
