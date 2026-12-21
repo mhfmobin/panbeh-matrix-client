@@ -1680,6 +1680,7 @@ body:has(.lightbox) .chat-menu-backdrop:not(.st-dev-backdrop) { z-index: 55; --p
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18); animation: pop 0.14s;
 }
 .react-picker .emoji-panel { position: fixed; top: var(--top); left: var(--left); bottom: auto; width: min(360px, calc(100vw - 32px)); height: min(380px, calc(100vh - 16px)); } /* under the button that opened it */
+.call-screen .react-picker .emoji-panel { top: auto; left: 0; right: 0; bottom: calc(var(--controls-h, 110px) + 8px + env(safe-area-inset-bottom)); margin: 0 auto; width: min(360px, calc(100vw - 24px)); height: min(380px, 55dvh); z-index: 3; transform-origin: bottom center; } /* in a call: above the button row, no --top/--left to hang from */
 .over-sheet .menu-backdrop, .over-sheet .emoji-panel { z-index: 46; } /* opened from settings */
 .quick-emoji { font-size: 24px; line-height: 1; color: var(--text); }
 .emoji-panel .muted { margin: 0; padding: 16px; text-align: center; }
