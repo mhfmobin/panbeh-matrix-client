@@ -11,7 +11,7 @@ import { Icon } from "../../icons.tsx";
 import { Avatar } from "../common.tsx";
 import { Pages } from "./Pages.tsx";
 import { EmojiPanel } from "../Emoji.tsx";
-import { run, useClock, callStatus, CallBg, CallTop, CallMenu, CallRow, CallNoteView, CallJoins, type MenuItem } from "./parts.tsx";
+import { run, useClock, callStatus, CallBg, CallTop, CallMenu, CallRow, CallNoteView, CallNotes, type MenuItem } from "./parts.tsx";
 import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
 import { People, Devices, Routes, useWide } from "./panels.tsx";
 import { OneToOne } from "./OneToOne.tsx";
@@ -107,7 +107,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
       {group && m.screen && (
         <div className="call-sharing"><span>{t("call.sharingNow")}</span><button onClick={() => run(toggleScreen())}>{t("call.stopSharing")}</button></div>
       )}
-      <CallJoins a={a} />
+      <CallNotes a={a} />
       <CallNoteView note={a.note} />
       <CallRow a={a} keys={bottomRow({ native: isNative, group, legacy: a.kind === "legacy", canShare })}
         emojiOn={panel === "reactions"} onEmoji={() => toggle("reactions")} onRoutes={() => setPanel(panel === "routes" ? null : "routes")} />

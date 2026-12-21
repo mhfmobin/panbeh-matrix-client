@@ -113,8 +113,8 @@ export function CallNoteView({ note }: { note?: CallNote }) {
   return note ? <div className="call-note" key={note.id} role="status">{note.text}{note.action && <button onClick={note.action.run}>{note.action.label}</button>}</div> : null;
 }
 
-/** Who joined or left (groups), a line each. */
-export function CallJoins({ a }: { a: Active }) {
-  return a.notes?.length ? <div className="call-joins">{a.notes.map(({ id, out }) => <div className="call-note" key={id} role="status">{
-    t(out.kind === "join" ? ("name" in out ? "call.joined" : "call.joinedMany") : ("name" in out ? "call.left" : "call.leftMany"), "name" in out ? { name: out.name } : { count: num(out.count) })}</div>)}</div> : null;
+/** Who joined or left (groups): quiet lines above the bottom row, each fades out by itself. */
+export function CallNotes({ a }: { a: Active }) {
+  return a.notes?.length ? <div className="call-joins">{a.notes.map(({ id, out }) => <div className="call-join-note" key={id} role="status">{
+    "name" in out ? t(out.kind === "join" ? "call.joinedOne" : "call.leftOne", { name: out.name }) : t(out.kind === "join" ? "call.joinedMany" : "call.leftMany", { count: num(out.count) })}</div>)}</div> : null;
 }

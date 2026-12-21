@@ -3236,7 +3236,10 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 
 .call-note { align-self: center; max-width: 90%; margin: 6px; padding: 6px 12px; border-radius: 16px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; }
 .call-note button { margin-inline-start: 8px; color: inherit; font-weight: 600; }
-.call-joins { display: flex; flex-direction: column; align-items: center; }
+.call-joins { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 6px; pointer-events: none; }
+.call-join-note { max-width: 90%; padding: 3px 10px; border-radius: 12px; background: rgba(0, 0, 0, .35); color: rgba(255, 255, 255, .85); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: call-join-note 3s linear forwards; }
+@keyframes call-join-note { 0% { opacity: 0; transform: translateY(6px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .call-join-note { animation-name: call-join-fade; } @keyframes call-join-fade { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } } }
 /* one-on-one with no picture: photo in the upper third */
 .call-person { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 24px 8vh; position: relative; text-align: center; }
 .call-rings { display: grid; place-items: center; border-radius: 50%; margin-bottom: 26px; box-shadow: 0 0 0 12px rgba(255, 255, 255, 0.1), 0 0 0 26px rgba(255, 255, 255, 0.05); }
