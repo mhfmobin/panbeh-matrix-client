@@ -1,3 +1,4 @@
+import { useSwap } from "./motionHooks.ts";
 import { rtl, t } from "../i18n.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -9,7 +10,7 @@ import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
 import { clock, heldTab, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
 import { geoClick, isNative } from "../native.ts";
-import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
+import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel, HeadName } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
 import { Timeline, type Jumper, type Place, type TimelineHandle } from "./Timeline.tsx";
 import { PinnedBar, PinnedView, PinsHead } from "./Pinned.tsx";
@@ -315,8 +316,9 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
     return () => window.removeEventListener("panbeh-jump", take);
   }, [room.roomId]);
 
+  useSwap(() => topRef.current?.querySelector(":scope > .room-head"), sel ? "select" : search ? "search" : "chat");
   return (
-    <section className={"room" + (thread || showList ? " with-thread" : "") + (sel ? " selecting" : "")}>
+    <section className={"room" + (thread || showList ? " with-thread" : "") + (threadClosing ? " thread-leaving" : "") + (sel ? " selecting" : "")}>
       <div className="room-main" ref={mainRef}>
         <div className="room-top" ref={topRef}>
         {sel ? (
@@ -361,7 +363,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
             </div>
           </button>}
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
-            <ThreadsButton room={room} onOpen={() => { fromList.current = false; setThreadId(null); setThreadList(true); }} />
+            <ThreadsButton room={room} onOpen={() => { fromList.current = false; setThreadId(null); setThreadList(!panelOpen); }} /* a toggle: open, or close whatever the panel shows */ />
             {isDirect(room) && <CallButton room={room} />}
             <MoreMenu room={room} onSearch={openSearch} />
           </div>}
@@ -420,7 +422,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
                   {!cs.ready || !cs.matches ? <span />
                     : cs.more ? <button disabled={cs.paging} onClick={() => void cs.older()}>{cs.paging ? t("search.searching") : t("search.deeper")}</button>
                     : <span className="search-note">{t("search.end")}</span>}
-                  <b>{!cs.ready || !cs.matches ? "" : matches.length ? t("search.counter", { n: num(at + 1), m: num(Math.max(cs.total ?? 0, matches.length)) }) : t("search.noResults")}</b>
+                  {(() => { const c = !cs.ready || !cs.matches ? "" : matches.length ? t("search.counter", { n: num(at + 1), m: num(Math.max(cs.total ?? 0, matches.length)) }) : t("search.noResults"); return <b key={c}>{c}</b>; })()}
                   {tooOld ? <button onClick={() => void jumpCur()}>{t("search.retry")}</button>
                     : matches.length > 0 ? <button onClick={() => setSearch((x) => x && { ...x, list: !x.list })}>{search.list ? t("search.showChat") : t("search.showList")}</button> : <span />}
                 </div>
@@ -689,16 +691,4 @@ function MoreMenu({ room, onSearch }: { room: SdkRoom; onSearch: () => void }) {
   );
 }
 
-/** The header's name: a long one fades out at its own end (Telegram's) instead of an ellipsis. */
-function HeadName({ name }: { name: string }) {
-  const ref = useRef<HTMLElement>(null);
-  const [long, setLong] = useState(false);
-  useEffect(() => {
-    const el = ref.current!;
-    const ro = new ResizeObserver(() => setLong(el.scrollWidth > el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [name]);
-  return <b ref={ref} dir={textDir(name)} className={long ? "long" : undefined}>{name}</b>;
-}
 
