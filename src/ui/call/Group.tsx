@@ -1,6 +1,5 @@
 import { t } from "../../i18n.ts";
 import { useEffect, useRef, useState } from "react";
-import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
 import { isDirect, isEncrypted } from "../../matrix.ts";
 import { bottomRow } from "../../callView.ts";
 import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, type Active } from "../../call.ts";
@@ -9,7 +8,7 @@ import { isNative, nativeImmersive, nativePip } from "../../native.ts";
 import { pushBack } from "../../back.ts";
 import { Icon } from "../../icons.tsx";
 import { EmojiPanel } from "../Emoji.tsx";
-import { run, useClock, CallBg, CallTop, CallMenu, CallRow, CallNoteView, type MenuItem } from "./parts.tsx";
+import { run, useClock, callStatus, CallBg, CallTop, CallMenu, CallRow, CallNoteView, type MenuItem } from "./parts.tsx";
 import { enterPip, TileData, tilesOf, Tile } from "./Tile.tsx";
 import { People, Devices, Routes } from "./panels.tsx";
 import { OneToOne } from "./OneToOne.tsx";
@@ -22,11 +21,7 @@ export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   const now = useClock(!!a.since);
   const { tiles, others } = tilesOf(a);
   const m = myMedia(a);
-  const status = a.held ? t("call.held") : a.reconnecting ? t("call.reconnecting") : a.peerLost ? t("call.peerLost") : a.notice ? a.notice : a.kind === "legacy"
-    ? (a.since ? fmtDuration(now - a.since) : a.mc.state === CallState.InviteSent ? t("call.ringing") : t("boot.connecting"))
-    : a.lk.state !== LK.ConnectionState.Connected ? t("boot.connecting")
-    : !a.since ? (isDirect(a.room) ? t("call.ringing") : t("call.waitingOthers"))
-    : !others ? t("call.alone") : fmtDuration(now - a.since);
+  const status = callStatus(a, now, !!others);
   const one = a.kind === "legacy" || isDirect(a.room);
   const [stats, setStats] = useState(false); // tap the status line: numbers on every feed
   const [focus, setFocus] = useState<string | null>(null); // a feed blown up to most of the screen

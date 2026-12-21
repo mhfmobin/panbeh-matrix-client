@@ -2,11 +2,24 @@ import { t } from "../../i18n.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons.tsx";
 import { ContextMenu, errText } from "../common.tsx";
+import { CallState } from "matrix-js-sdk/lib/webrtc/call.js";
+import { isDirect } from "../../matrix.ts";
+import { fmtDuration } from "../../logic.ts";
+import { LK } from "../../call.ts";
 import { handOf, hangup, membershipOf, myMedia, setAudioRoute, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active, type CallNote } from "../../call.ts";
 import type { RowKey } from "../../callView.ts";
 import { type AudioRoute } from "../../native.ts";
 import { CameraPreview } from "./CameraPreview.tsx";
 import { alertDialog } from "../dialog.tsx";
+
+/** The line under the name, on the call screen and in the minimized bar: held, reconnecting, ringing, connecting, or the length. */
+export function callStatus(a: Active, now: number, others: boolean) {
+  return a.held ? t("call.held") : a.reconnecting ? t("call.reconnecting") : a.peerLost ? t("call.peerLost") : a.notice ? a.notice : a.kind === "legacy"
+    ? (a.since ? fmtDuration(now - a.since) : a.mc.state === CallState.InviteSent ? t("call.ringing") : t("boot.connecting"))
+    : a.lk.state !== LK.ConnectionState.Connected ? t("boot.connecting")
+    : !a.since ? (isDirect(a.room) ? t("call.ringing") : t("call.waitingOthers"))
+    : !others ? t("call.alone") : fmtDuration(now - a.since);
+}
 
 export const run = (p: Promise<unknown> | void) => { p?.catch((e) => alertDialog(errText(e))); };
 

@@ -4,9 +4,9 @@ import { MatrixRTCSessionEvent } from "matrix-js-sdk/lib/matrixrtc/index.js";
 import { client } from "../../matrix.ts";
 import { hangup, minimize, myMedia, toggleMic, useCall } from "../../call.ts";
 import { useTick } from "../../hooks.ts";
-import { fmtDuration } from "../../logic.ts";
 import { Icon } from "../../icons.tsx";
-import { run, useClock } from "./parts.tsx";
+import { tilesOf } from "./Tile.tsx";
+import { run, useClock, callStatus } from "./parts.tsx";
 import { start } from "./start.tsx";
 
 /** Thin bar under the header: back to a minimized call, or join the one going on in this room. */
@@ -22,7 +22,7 @@ export function CallBar({ room }: { room?: Room }) {
       <div className="call-bar">
         <button className="call-bar-main" onClick={() => minimize(false)}>
           <Icon name="phone" size={18} /> <b>{active.room.name}</b>
-          <span>{active.since ? fmtDuration(now - active.since) : t("boot.connecting")}</span>
+          <span>{callStatus(active, now, !!tilesOf(active).others)}</span>
         </button>
         <button className="call-bar-btn" onClick={() => run(toggleMic())} title={t("call.mic")} aria-label={t("call.mic")} aria-pressed={!mic}><Icon name={mic ? "mic" : "micOff"} size={18} /></button>
         <button className="call-bar-btn" onClick={() => run(hangup())} title={t("call.end")} aria-label={t("call.end")}><Icon name="hangup" size={18} /></button>
