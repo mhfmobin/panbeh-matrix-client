@@ -1,13 +1,13 @@
 import { LOCALE, t } from "./i18n.ts";
 import { useSyncExternalStore } from "react";
-import { AutoDiscovery, CallEvent, CallFeedEvent, createNewMatrixCall, EventType, MatrixEventEvent, RelationType, RoomEvent, type IRoomTimelineData, type MatrixCall, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { AutoDiscovery, RoomState, CallEvent, CallFeedEvent, createNewMatrixCall, EventType, MatrixEventEvent, RelationType, RoomEvent, type IRoomTimelineData, type MatrixCall, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { CallErrorCode, CallState } from "matrix-js-sdk/lib/webrtc/call.js";
 import { CallEventHandlerEvent } from "matrix-js-sdk/lib/webrtc/callEventHandler.js";
 import type { CallFeed } from "matrix-js-sdk/lib/webrtc/callFeed.js";
 import type { MCallInviteNegotiate } from "matrix-js-sdk/lib/webrtc/callEventTypes.js";
-import { getCallNotificationExpiry, isLivekitTransportConfig, MatrixRTCSessionEvent, type IRTCNotificationContent, type LivekitTransportConfig, type MatrixRTCSession } from "matrix-js-sdk/lib/matrixrtc/index.js";
+import { MatrixRTCSessionManagerEvents, getCallNotificationExpiry, isLivekitTransportConfig, MatrixRTCSessionEvent, type IRTCNotificationContent, type LivekitTransportConfig, type MatrixRTCSession } from "matrix-js-sdk/lib/matrixrtc/index.js";
 import type { ConnectionQuality, LocalAudioTrack, LocalVideoTrack, Participant, RemoteTrack, Room as LkRoom } from "livekit-client";
-import { avatarUrl, client, isDirect, isEncrypted, loadEvent, pastFirstSync } from "./matrix.ts";
+import { avatarUrl, client, isDirect, isEncrypted, loadEvent, pastFirstSync, whenSynced } from "./matrix.ts";
 import { callNotice, isMuted, ringbackTone, ringtone, waitingTone } from "./notify.ts";
 import { watchMutedTalk } from "./callAudio.ts";
 import { senderName } from "./ui/common.tsx";
@@ -1058,3 +1058,40 @@ export async function onNativeCall(a: CallAction) {
   if (legacy) ringLegacy(room, ev, mc); // tapped: show the ring screen
   else ring(room, ev);
 }
+
+/**
+ * Rooms with someone in a call, for the chat list: one store for every row, no listener per row.
+ * Filled from the SDK's SessionStarted/SessionEnded, plus one scan after the first sync (sessions
+ * that were already going on are not announced).
+ */
+const inCall = new Set<string>(), inCallSubs = new Set<() => void>();
+let inCallWired = false;
+function setInCall(id: string, on: boolean) {
+  if (on === inCall.has(id)) return;
+  if (on) inCall.add(id); else inCall.delete(id);
+  inCallSubs.forEach((f) => f());
+}
+function wireInCall() {
+  if (inCallWired) return;
+  inCallWired = true;
+  const rtc = client.matrixRTC;
+  rtc.on(MatrixRTCSessionManagerEvents.SessionStarted, (id, s) => setInCall(id, s.memberships.length > 0));
+  rtc.on(MatrixRTCSessionManagerEvents.SessionEnded, (id) => setInCall(id, false));
+  void whenSynced().then(() => {
+    for (const room of client.getRooms()) if (room.currentState.getStateEvents(EventType.GroupCallMemberPrefix).length) setInCall(room.roomId, rtc.getRoomSession(room).memberships.length > 0);
+  });
+}
+export function useRoomInCall(roomId: string): boolean {
+  return useSyncExternalStore((f) => { wireInCall(); inCallSubs.add(f); return () => { inCallSubs.delete(f); }; }, () => inCall.has(roomId));
+}
+
+/**
+ * Synapse can answer two near-simultaneous state changes in two syncs, the second one's `state` block
+ * still holding the first one's old value; the SDK then puts that old value back over the newer one.
+ * For call memberships that left a finished call looking alive ("1 person · Join" forever).
+ * So a call membership never replaces a newer one.
+ */
+const setStateEvents = RoomState.prototype.setStateEvents;
+RoomState.prototype.setStateEvents = function (this: RoomState, evs: MatrixEvent[], ...rest: [never?]) {
+  return setStateEvents.call(this, evs.filter((e) => e.getType() !== EventType.GroupCallMemberPrefix || (this.getStateEvents(e.getType(), e.getStateKey()!)?.getTs() ?? 0) <= e.getTs()), ...rest);
+};
