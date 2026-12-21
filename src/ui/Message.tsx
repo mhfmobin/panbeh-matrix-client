@@ -39,7 +39,7 @@ export type Actions = {
   thread?: (ev: MatrixEvent) => void; // absent inside a thread
   view: (ev: MatrixEvent) => void; // media viewer
   info: (ev: MatrixEvent) => void; // who has seen it
-  reactions: (ev: MatrixEvent) => void; // who reacted with what
+  reactions: (ev: MatrixEvent, key?: string) => void; // who reacted with what; a key opens on that emoji's tab
   profile: (userId: string) => void;
   forward: (ev: MatrixEvent | MatrixEvent[]) => void; // several: an album
   jump?: (eventId: string) => void; // reply quote → the original
@@ -180,7 +180,7 @@ export const lastHtml = (html: string) => lastPass.sanitize(html, LAST);
 const EMOTES_ONLY = /^(\s*<span class="emote"[^>]*>[^<]*<\/span>){1,3}\s*$/;
 
 /** Someone's custom emoji or sticker into mine. */
-function grab(code: string, url: string, use: Usage, info?: Record<string, unknown>) {
+export function grab(code: string, url: string, use: Usage, info?: Record<string, unknown>) {
   if (inMyPack(url, use)) return toast(use === "sticker" ? t("msg.inStickers") : t("msg.inEmoji"));
   void confirmDialog(t(use === "sticker" ? "msg.addStickerQ" : "msg.addEmojiQ", { code }), { ok: t("common.add") }).then((y) => {
     if (y) addToMyPack(code, { url, info }, use).then(() => toast(use === "sticker" ? t("msg.addedSticker") : t("msg.addedEmoji")), (e) => alertDialog(errText(e)));
@@ -236,7 +236,6 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   const mine = ev.getSender() === me();
   const [deleting, setDeleting] = useState(false);
   const items = album ?? [ev];
-  const reactions = items.map((e) => <Reactions key={e.getTxnId() ?? e.getId()} ev={e} room={room} />);
   const remove = () => void confirmDialog(album ? t("msg.deleteN", { count: album.length }) : t("msg.deleteQ"), { danger: true }).then((y) => { // the bubble shrinks away, then the redaction removes the row
     if (!y) return;
     setDeleting(true);
@@ -266,6 +265,8 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
   // same bar as the action bar; on the pinned page even an undecryptable one opens its menu: it has to be unpinnable
   const live = pins ? !!ev.getId() : !actions.idle && !failed && !ev.isDecryptionFailure() && ev.status == null && !!ev.getId();
   const swipeOk = live && !selecting && !pins;
+  // after `live`: map() runs at once, so reading it before its line throws (a blank screen on opening any chat)
+  const reactions = items.map((e) => <Reactions key={e.getTxnId() ?? e.getId()} ev={e} room={room} onWho={live ? actions.reactions : undefined} />);
   const text = copyTextOf(ev);
   const copyLink = () => void copyMessages(matrixToLink(room.roomId, ev.getId()!, viaServers(room.getJoinedMembers().map((m) => m.userId))));
   const mentioned = !mine && !!client.getPushActionsForEvent(ev)?.tweaks?.highlight;
@@ -303,12 +304,16 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
     textSel.current = !!s && !s.isCollapsed && !!s.anchorNode?.parentElement?.closest(".msg.selected");
     if (!inside(e) || e.pointerType !== "touch" || !live || selecting || (e.target as HTMLElement).closest("input,video,audio")) return;
     const { clientX: x, clientY: y } = e;
+    // holding a reaction pill shows who reacted with it (Telegram's), not the message's selection or menu
+    const pill = (e.target as HTMLElement).closest<HTMLElement>(".reactions button[data-rx]");
+    const pillEv = pill && items.find((i) => i.getId() === pill.closest<HTMLElement>(".reactions")!.dataset.ev);
     clearTimeout(g.current?.timer);
     g.current = { id: e.pointerId, x, y, lock: false, px: 0, crossed: false, timer: window.setTimeout(() => {
       g.current = null; // held: no swipe after this
-      swallow.current = true;
+      swallow.current = true; // and no toggle from the pill's tap
       navigator.vibrate?.(15);
-      if (actions.select) { setHeld(true); select(); } else openMenu(x, y); // a thread has no selection: its hold still opens the menu
+      if (pillEv) actions.reactions(pillEv, pill.dataset.rx);
+      else if (actions.select) { setHeld(true); select(); } else openMenu(x, y); // a thread has no selection: its hold still opens the menu
     }, LONG_PRESS) };
   };
   const move = (e: PointerEvent) => {
@@ -1117,7 +1122,7 @@ export async function fetchReactions(room: Room, ev: MatrixEvent, force?: boolea
   }
 }
 
-function Reactions({ ev, room }: { ev: MatrixEvent; room: Room }) {
+function Reactions({ ev, room, onWho }: { ev: MatrixEvent; room: Room; onWho?: (ev: MatrixEvent, key: string) => void }) {
   const [, fetched] = useState(0); // fetched ones aren't timeline events: nothing else re-renders this message for them
   useEffect(() => { void fetchReactions(room, ev).then((got) => { if (got) fetched((n) => n + 1); }); }, [room, ev]);
   const rel = room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction);
@@ -1134,19 +1139,26 @@ function Reactions({ ev, room }: { ev: MatrixEvent; room: Room }) {
   // Telegram's: while the message has 3 reactions or fewer in all, each chip shows who reacted instead of a count
   const faces = list.reduce((n, [, set]) => n + set.size, 0) <= 3;
   return (
-    <div className="reactions" ref={box}>
+    <div className="reactions" ref={box} data-ev={ev.getId()}>
       {list.map(([key, set]) => (
-        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} faces={faces} />
+        <ReactionChip key={key} room={room} ev={ev} emoji={key} users={[...set]} faces={faces} onWho={onWho && (() => onWho(ev, key))} />
       ))}
     </div>
   );
 }
 
-function ReactionChip({ room, ev, emoji, users, faces }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; faces: boolean }) {
+/** A tap toggles my reaction. Holding it (touch: the message row's hold timer, which also lets a swipe start here), a
+ *  right-click or the context-menu key opens who reacted, on this emoji's tab; custom emoji are added to mine from there. */
+function ReactionChip({ room, ev, emoji, users, faces, onWho }: { room: Room; ev: MatrixEvent; emoji: string; users: MatrixEvent[]; faces: boolean; onWho?: () => void }) {
   const mineToo = users.some((e) => e.getSender() === me());
   return (
-    <button className={mineToo ? "on" : ""} title={users.map(senderName).join(", ")} onClick={() => { if (!isPreview(room)) void toggleReaction(room, ev, emoji); }}
-      onContextMenu={emoji.startsWith("mxc://") ? (e) => { e.preventDefault(); e.stopPropagation(); grab(shortcodeOf(users[0]) || "emoji", emoji, "emoticon"); } : undefined}>
+    <button className={mineToo ? "on" : ""} title={users.map(senderName).join(", ")} data-rx={onWho ? emoji : undefined}
+      aria-pressed={mineToo} aria-haspopup={onWho ? "dialog" : undefined}
+      onClick={() => { if (!isPreview(room)) void toggleReaction(room, ev, emoji); }}
+      onContextMenu={onWho && ((e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (!touched) onWho(); // a finger's long-press: the row's hold timer opens it
+      })}>
       <ReactionKey k={emoji} ev={users[0]} />
       {faces ? <i className="rx-faces">{users.map((e) => <Avatar key={e.getId() ?? e.getTxnId()} mxc={senderMember(e)?.getMxcAvatarUrl()} name={senderName(e)} id={e.getSender()!} size={22} />)}</i>
         : users.length > 1 && <> <span>{num(users.length)}</span></>}
@@ -1161,7 +1173,7 @@ async function report(room: Room, ev: MatrixEvent) {
   client.reportEvent(room.roomId, ev.getId()!, -100, reason).then(() => toast(t("msg.reported")), (e) => alertDialog(errText(e)));
 }
 
-const shortcodeOf = (reaction?: MatrixEvent) => String(reaction?.getContent()["com.beeper.reaction.shortcode"] ?? "");
+export const shortcodeOf = (reaction?: MatrixEvent) => String(reaction?.getContent()["com.beeper.reaction.shortcode"] ?? "");
 
 const myReactions = (room: Room, ev: MatrixEvent) => [...(room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction)
   ?.getAnnotationsBySender()?.[me()] ?? [])].filter((e) => !e.isRedacted());

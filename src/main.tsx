@@ -17,7 +17,7 @@ import { startBackButton } from "./back.ts";
 import { drainLinks, handleIncomingLink } from "./openTarget.ts";
 import { isDesktop, onDesktopLink } from "./desktop.ts";
 import { parseMatrixHash } from "./uri.ts";
-import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
+import { isMarkedUnread, setMarkedUnread, startUnreadRecount } from "./chats.ts";
 import { startMotionWatch, whenStill } from "./motion.ts";
 import { startWarm } from "./warm.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
@@ -37,7 +37,7 @@ import { VerificationListener } from "./ui/Verify.tsx";
 import { ScanLayer } from "./ui/ScanLink.tsx";
 import { CallBar, CallLayer } from "./ui/Call.tsx";
 import { alertDialog } from "./ui/dialog.tsx";
-import { errText } from "./ui/common.tsx";
+import { copyText, errText, toast } from "./ui/common.tsx";
 import { Icon } from "./icons.tsx";
 import { LockScreen } from "./ui/Lock.tsx";
 import { lockConf, lockSeq, useLocked, useLockPhase } from "./lock.ts";
@@ -56,6 +56,7 @@ import logo from "./logo.svg";
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
 beforeStart(startChatCache); // the background page's too
+beforeStart(startUnreadRecount); // encrypted chats' counts, in both pages
 applyPrefs();
 // the website opens offline too (the Android and desktop apps load from their own files)
 if (import.meta.env.PROD && !isNative && !isDesktop && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -89,15 +90,7 @@ function App() {
     const s = isOAuthCallback() ? null : savedSession();
     if (!s || !loadSnapshot(s.userId)) return <Splash text={t("boot.starting")} />;
   }
-  if (phase === "error") return (
-    <div className="splash wallpaper">
-      <img className="login-logo" src={logo} alt="" />
-      {t("boot.failed")}
-      {bootError !== undefined && <small className="muted boot-error" dir="auto">{errText(bootError)}</small>}
-      <button className="primary" onClick={() => location.reload()}>{t("common.retry")}</button>
-      <button className="danger" onClick={() => logout()}>{t("common.signOut")}</button>
-    </div>
-  );
+  if (phase === "error") return <BootError error={bootError} />;
   return <Shell started={phase === "ready"} />;
 }
 
@@ -272,7 +265,7 @@ function Shell({ started }: { started: boolean }) {
       <main className="main wallpaper" inert={!target && !!(shown || firstRow)}>
         {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} saved={saved?.id === shown.roomId ? saved : null} landed={landed} onTaken={() => taken(saved)} />
           : firstRow ? <RoomOpening key={firstRow.id} row={firstRow} saved={saved?.id === firstRow.id ? saved : null} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
-        {saved && <SavedTimeline key={"saved:" + saved.id} saved={saved} />}
+        {saved && <SavedTimeline key={"saved:" + saved.id} saved={saved} reading={here && landed && roomId === saved.id} />}
       </main>
       {share && started && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
       {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
@@ -287,7 +280,29 @@ function Shell({ started }: { started: boolean }) {
 
 const Splash = ({ text }: { text: string }) => (
   <div className="splash wallpaper">
-    <img className="login-logo" src={logo} alt="" /><span className="spinner inline" /> {text}
+    <div className="splash-logo"><i /><i /><img className="login-logo" src={logo} alt="" /></div>
+    <div className="splash-name">{t("app.name")}</div>
+    <div className="splash-bar"><i /></div>
+    <span className="muted">{text}</span>
+  </div>
+);
+
+/** The app couldn't start (the saved session is kept: see the effect above). The real message is in a box you can copy. */
+const BootError = ({ error }: { error: unknown }) => (
+  <div className="splash splash-err wallpaper">
+    <div className="splash-logo"><img className="login-logo" src={logo} alt="" />
+      <svg className="splash-badge" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="12" fill="#e53935" stroke="none" /><path d="M12 6.5v7M12 17.5v.01" /></svg>
+    </div>
+    <h1>{t("boot.failed")}</h1>
+    <p className="muted">{t("boot.failedHint")}</p>
+    {error !== undefined && (
+      <div className="boot-det">
+        <span><b>{t("boot.details")}</b><code dir="auto">{errText(error)}</code></span>
+        <button className="icon-btn" aria-label={t("common.copy")} onClick={() => copyText(errText(error)).then(() => toast(t("msg.copied")), () => {})}><Icon name="copy" size={18} /></button>
+      </div>
+    )}
+    <button className="primary" onClick={() => location.reload()}><Icon name="reset" size={20} />{t("common.retry")}</button>
+    <button className="danger" onClick={() => logout()}>{t("common.signOut")}</button>
   </div>
 );
 

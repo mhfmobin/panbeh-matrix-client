@@ -45,8 +45,9 @@ export function useSaved(id: string | undefined, live: SdkRoom | null, slides: b
 const nothing = () => {};
 const IDLE: Actions = { idle: true, reply: nothing, edit: nothing, thread: nothing, view: nothing, info: nothing, reactions: nothing, profile: nothing, forward: nothing, jump: nothing };
 
-export const SavedTimeline = ({ saved }: { saved: Saved }) => saved.room
-  && createPortal(<Timeline room={saved.room} saved savedAt={saved.at} savedWin={saved.win} actions={IDLE} handleRef={saved.handle} />, saved.host);
+/** reading: the chat is open and has slid in. Before (drawn ahead of the tap, or sliding), reaching its end doesn't read it. */
+export const SavedTimeline = ({ saved, reading }: { saved: Saved; reading: boolean }) => saved.room
+  && createPortal(<Timeline room={saved.room} saved savedAt={saved.at} savedWin={saved.win} actions={IDLE} handleRef={saved.handle} peek={!reading} />, saved.host);
 
 /** Where the saved chat's timeline goes. Moving an element loses its scroll: put back before anything is painted. */
 export function SavedHost({ saved }: { saved: Saved }) {

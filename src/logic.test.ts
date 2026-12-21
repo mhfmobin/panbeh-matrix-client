@@ -963,6 +963,25 @@ test("who reacted / who has seen: which tabs there are, and the open one", () =>
   assert.equal(whoTabs(["seen", "all"], true, "k:seen").tab, "k:seen"); // reactions can be words
 });
 
+import { heldTab, shownCustomKey } from "./logic.ts";
+test("holding a reaction pill: the sheet opens on that emoji's tab", () => {
+  assert.equal(whoTabs(["👍", "❤️"], false, heldTab("❤️")).tab, "k:❤️");
+  assert.equal(whoTabs(["👍", "❤️"], true, heldTab("👍")).tab, "k:👍"); // not Seen, on my own message
+  assert.equal(whoTabs(["👍"], true, heldTab("👍")).tab, "all"); // the only reaction: All is its list (no tab of its own)
+  assert.equal(whoTabs(["👍"], false, heldTab("👍")).tab, "all");
+  assert.equal(whoTabs(["👍", "❤️"], false, heldTab("🔥")).tab, "all"); // it went away as the finger was down
+});
+
+test("who reacted: the custom emoji the sheet offers to add", () => {
+  const cat = "mxc://x.org/cat";
+  assert.equal(shownCustomKey(["👍", cat], "k:" + cat), cat);
+  assert.equal(shownCustomKey(["👍", cat], "k:👍"), null);
+  assert.equal(shownCustomKey(["👍", cat], "all"), null); // two emoji: All isn't one of them
+  assert.equal(shownCustomKey([cat], "all"), cat); // the only one: All is its list
+  assert.equal(shownCustomKey([cat], "seen"), null);
+  assert.equal(shownCustomKey(["👍"], "k:" + cat), null); // gone
+});
+
 import { pageUntil } from "./logic.ts";
 test("older history: pages on past hidden-only and failed pages, until something shows or nobody waits", async () => {
   const run = async (results: ("shown" | "hidden" | "start" | "failed")[], stopAfter = Infinity) => {
