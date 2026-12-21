@@ -1218,6 +1218,16 @@ export function whoTabs(keys: string[], mine: boolean, picked: string): { tabs: 
   return { tabs, tab: tabs.includes(picked) ? picked : mine && !keys.length ? "seen" : "all" };
 }
 
+/** The tab a held reaction pill opens the who-reacted sheet on: that emoji's own. */
+export const heldTab = (key: string) => "k:" + key;
+
+/** The one custom (mxc) emoji the who-reacted sheet is showing, if any: the open emoji tab's, or the message's only reaction
+ *  on the All tab. The sheet offers to add it to my emoji, as right-clicking its pill used to. */
+export function shownCustomKey(keys: string[], tab: string): string | null {
+  const k = tab.startsWith("k:") ? tab.slice(2) : tab === "all" && keys.length === 1 ? keys[0] : null;
+  return k?.startsWith("mxc://") && keys.includes(k) ? k : null;
+}
+
 /** Older history, a page at a time (`step`), until one brings something to show or the chat's start: a page of only hidden
  *  events moves nothing on screen, so nothing would ask for the next. A failed one is retried, ever more slowly. */
 export async function pageUntil(step: () => Promise<"shown" | "hidden" | "start" | "failed">, wanted: () => boolean, sleep = (ms: number) => new Promise<unknown>((r) => setTimeout(r, ms))) {

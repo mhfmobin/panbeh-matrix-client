@@ -1,4 +1,5 @@
 import { t } from "../i18n.ts";
+import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, type Scheduled, startUpload, type Emote } from "../matrix.ts";
@@ -850,7 +851,7 @@ function LiveLocationPicker({ room, onClose }: { room: Room; onClose: () => void
       (e) => alertDialog(errText(e)),
     );
   };
-  return (
+  return createPortal( // out of the composer's stacking context, so the blur covers the sidebar and header too
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" role="dialog" aria-label={t("loc.shareLive")} onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === "Escape" && onClose()}>
@@ -864,6 +865,7 @@ function LiveLocationPicker({ room, onClose }: { room: Room; onClose: () => void
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
