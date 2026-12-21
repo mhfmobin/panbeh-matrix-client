@@ -2,6 +2,7 @@
 import { EventTimeline, NotificationCountType, RoomEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { recentSenders, sortThreads, unreadSince } from "./logic.ts";
+import { isMyReceipt, loadedUnread, recountUnread } from "./unreadCore.ts";
 
 export const PINNED = "m.favourite"; // Element shows these as Favourites
 export const ARCHIVED = "u.archived"; // user-defined tags must start with "u."
@@ -108,22 +109,12 @@ export function unreadMentions(room: Room) {
 }
 
 /** The chat's own unread count (its threads' aside), counted from what's loaded when its read point is: as a receipt moves a
- *  screen at a time, it goes down at once. The server's comes later (and in an encrypted chat the SDK keeps its own higher one).
- *  Else the server's. */
+ *  screen at a time, it goes down at once. The server's comes later (and in an encrypted chat the SDK keeps its own, put right
+ *  by startUnreadRecount). Else the SDK's. */
 export function mainUnread(room: Room, type = NotificationCountType.Total) {
-  const me = client.getUserId()!, at = room.getEventReadUpTo(me);
+  const me = client.getUserId()!;
   const counts = type === NotificationCountType.Highlight ? isMention : (e: MatrixEvent) => e.getSender() !== me && !!client.getPushActionsForEvent(e)?.notify;
-  return unreadSince(room.getLiveTimeline().getEvents(), (e) => e.getId() === at || e.getSender() === me, counts, false) ?? room.getRoomUnreadNotificationCount(type);
-}
-
-/** After a receipt of ours: in an encrypted chat the SDK's count (the chat list's) down to what's left after it. It ignores the
- *  server's count there unless it's zero, so a chat read halfway would keep its first count. Never up. */
-export function recountLocalUnread(room: Room) {
-  if (!room.hasEncryptionStateEvent()) return;
-  for (const type of [NotificationCountType.Total, NotificationCountType.Highlight]) {
-    const now = room.getRoomUnreadNotificationCount(type), left = mainUnread(room, type);
-    if (left < now) room.setUnreadNotificationCount(type, left);
-  }
+  return loadedUnread(room, me, counts) ?? room.getRoomUnreadNotificationCount(type);
 }
 
 /** Zero the SDK's own count (the thread's, with `threadId`) in an encrypted chat. There it counts decrypted events itself, some
@@ -174,4 +165,13 @@ export async function leaveAndForget(room: Room) {
   await client.forget(room.roomId, true);
   await client.store.save(true); // ponytail: persist now; the next periodic save is minutes away
   if (location.hash.slice(1) === room.roomId) location.hash = "";
+}
+
+/** Encrypted chats: their counts put right on each receipt of mine, from this device or another, as it comes (unreadCore.ts).
+ *  Before the client starts, so the first sync's receipts are caught too. */
+export function startUnreadRecount() {
+  client.on(RoomEvent.Receipt, (ev, room) => {
+    const me = client.getUserId();
+    if (me && isMyReceipt(ev, me)) recountUnread(room, me, (e) => client.getPushActionsForEvent(e));
+  });
 }

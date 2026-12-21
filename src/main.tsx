@@ -17,7 +17,7 @@ import { startBackButton } from "./back.ts";
 import { drainLinks, handleIncomingLink } from "./openTarget.ts";
 import { isDesktop, onDesktopLink } from "./desktop.ts";
 import { parseMatrixHash } from "./uri.ts";
-import { isMarkedUnread, setMarkedUnread } from "./chats.ts";
+import { isMarkedUnread, setMarkedUnread, startUnreadRecount } from "./chats.ts";
 import { startMotionWatch, whenStill } from "./motion.ts";
 import { startWarm } from "./warm.ts";
 import { LangPick, Login } from "./ui/Login.tsx";
@@ -56,6 +56,7 @@ import logo from "./logo.svg";
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
 beforeStart(startChatCache); // the background page's too
+beforeStart(startUnreadRecount); // encrypted chats' counts, in both pages
 applyPrefs();
 // the website opens offline too (the Android and desktop apps load from their own files)
 if (import.meta.env.PROD && !isNative && !isDesktop && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

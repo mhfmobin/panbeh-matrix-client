@@ -12,7 +12,7 @@ import { AudioPlayer } from "./Voice.tsx";
 import { albumOf } from "./Media.tsx";
 import { captionOf } from "./Composer.tsx";
 import { useAttentive } from "../desktop.ts";
-import { clearLocalUnread, mainUnread, recountLocalUnread, threadSummary, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
+import { clearLocalUnread, mainUnread, threadSummary, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
 import { whenStill } from "../motion.ts";
@@ -73,11 +73,10 @@ function sendSeen() {
     if (room.getMyMembership() !== "join") continue;
     const evs = room.getLiveTimeline().getEvents(), at = evs.indexOf(ev);
     if (ev.getSender() !== me() && !room.hasUserReadEvent(me(), id)) {
-      client.sendReadReceipt(ev).catch(() => {}); // its echo is in at once: what's counted below is what's left after it
+      client.sendReadReceipt(ev).catch(() => {}); // its echo, at once, brings an encrypted chat's count down (startUnreadRecount)
       client.setRoomReadMarkers(roomId, id).catch(() => {});
     }
     if (at >= 0 && !unreadAfterRead(evs, at)) clearLocalUnread(room); // its newest: nothing left to count
-    else recountLocalUnread(room);
   }
   if (seenSaved.size && !seenOn) { seenOn = client; client.on(ClientEvent.Sync, sendSeen); client.on(ClientEvent.Room, sendSeen); }
   else if (!seenSaved.size && seenOn) { seenOn.off(ClientEvent.Sync, sendSeen); seenOn.off(ClientEvent.Room, sendSeen); seenOn = null; }
