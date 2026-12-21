@@ -5,7 +5,7 @@ import { ClientEvent, EventStatus, EventTimeline, NotificationCountType, RoomEve
 import { askedEvent, cancelUpload, client, type Upload } from "../matrix.ts";
 import { chainOf, isMessage, useTick, useUploads } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
-import { albumUploads, buildRows, dayLabel, mediaBox, num, pageUntil, pastSaved, type Msg, type Row } from "../logic.ts";
+import { albumUploads, buildRows, dayLabel, mediaBox, num, pageUntil, type Msg, type Row } from "../logic.ts";
 import { Caption, FRAMED_MIN_W, Message, albumSpan, ProgressRing, boxStyle, forgetCleanHtml, type Actions } from "./Message.tsx";
 import { audioDuration, bdi, formatSize, isVoice, me, noticeText } from "./common.tsx";
 import { AudioPlayer } from "./Voice.tsx";
@@ -776,19 +776,13 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     aim: (p) => { want.current = p; stuck.current = atEnd(p); aimAt(); },
     arrived: () => {
       jumpingUntil.current = Date.now() + 300;
-      const p = want.current;
       want.current = undefined;
       setSettled(true);
       // it was opened at the saved chat's place: where the reader is from now on is what's kept. At the end: nothing
       if (stuck.current) readPos.current = null;
       saveT.current = window.setTimeout(() => savePosRef.current(), 350);
-      if (!p?.bottom || stuck.current) return;
-      // messages came that the saved chat didn't have: down to them, or, more than a screen of them, to the first (the unread line
-      // if it's among them). Never back up to an unread line the reader has already read past in the saved one
-      const sc = scroller.current, rs = latest.current.rows, after = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight : 0;
-      const to = pastSaved(rs.findIndex((r) => r.type === "unread"), rowOfEvent(p.last), !sc || after <= sc.clientHeight * 0.7);
-      if (to !== "end") list.current?.scrollToIndex({ index: to, align: "start", offset: -topInset(thread, sc), behavior: "smooth" });
-      else { stuck.current = true; list.current?.scrollToIndex({ index: "LAST", align: "end", behavior: "smooth" }); }
+      // that's all: it was swapped in under the reader, exactly where they are. Messages the saved chat didn't have wait below,
+      // counted on the ↓ button, however far the reader had got: never scrolled to, which moved the chat under them
     },
   };
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, latestEdit, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType, pastSaved } from "./logic.ts";
+import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, latestEdit, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -982,13 +982,4 @@ test("latestEdit: the newest by the same sender", () => {
   const e = (sender: string, ts: number) => ({ sender, ts });
   assert.deepEqual(latestEdit("@a", [e("@a", 2), e("@a", 5), e("@b", 9), e("@a", 3)]), e("@a", 5));
   assert.equal(latestEdit("@a", [e("@b", 1)]), undefined);
-});
-
-test("taking over from the saved chat: down to what it didn't have, never back up to a line already read past", () => {
-  assert.equal(pastSaved(5, 20, true), "end"); // under a screen of new ones: followed down
-  assert.equal(pastSaved(5, 20, false), 21); // the unread line is above the reader: the first new message, not the line
-  assert.equal(pastSaved(21, 20, false), 21); // the line right after what the saved chat had: there
-  assert.equal(pastSaved(-1, 20, false), 21); // no line: the first new message, not the very end past them
-  assert.equal(pastSaved(7, -1, false), 7); // the saved one's last message is gone: the line, as before
-  assert.equal(pastSaved(-1, -1, false), "end");
 });

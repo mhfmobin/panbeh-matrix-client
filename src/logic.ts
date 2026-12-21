@@ -1233,12 +1233,3 @@ export async function pageUntil(step: () => Promise<"shown" | "hidden" | "start"
 /** The edit a message shows: the newest one by its own sender. */
 export const latestEdit = <T extends { sender: string; ts: number }>(sender: string, edits: T[]) =>
   edits.filter((e) => e.sender === sender).sort((a, b) => b.ts - a.ts)[0];
-
-/** Where a chat scrolls as the live one takes over from its saved copy (ui/Saved.tsx), which stood at its end, and has messages
- *  that one didn't. fits: they're under a screen. "end": down to them. Else the row to put at the top: the unread line (line) if
- *  it's after the saved one's last message's row (last), the first row after it if not (the reader has read past the line). */
-export function pastSaved(line: number, last: number, fits: boolean): number | "end" {
-  if (fits) return "end";
-  if (last >= 0) return line > last ? line : last + 1;
-  return line >= 0 ? line : "end";
-}
