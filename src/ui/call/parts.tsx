@@ -5,6 +5,7 @@ import { ContextMenu, errText } from "../common.tsx";
 import { handOf, hangup, membershipOf, myMedia, setAudioRoute, setCam, toggleHand, toggleMic, toggleScreen, toggleSpeaker, type Active, type CallNote } from "../../call.ts";
 import type { RowKey } from "../../callView.ts";
 import { type AudioRoute } from "../../native.ts";
+import { CameraPreview } from "./CameraPreview.tsx";
 import { alertDialog } from "../dialog.tsx";
 
 export const run = (p: Promise<unknown> | void) => { p?.catch((e) => alertDialog(errText(e))); };
@@ -70,6 +71,7 @@ export function CallMenu({ items }: { items: MenuItem[] }) {
 /** The bottom row, a label under each button. routes: Android's outputs; with a headset around the speaker button opens them. */
 export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[]; a: Active; emojiOn: boolean; onEmoji: () => void; onRoutes: () => void }) {
   const m = myMedia(a);
+  const [preview, setPreview] = useState(false);
   const routes = a.routes?.routes ?? [];
   const route = routes.find((r) => r.id === a.routes?.current)?.kind ?? (a.speaker ? "speaker" : "earpiece");
   const headset = routes.some((r) => r.kind === "wired" || r.kind === "bluetooth");
@@ -77,14 +79,17 @@ export function CallRow({ keys, a, emojiOn, onEmoji, onRoutes }: { keys: RowKey[
     speaker: () => <RowBtn icon={ROUTE_ICONS[route]} text={headset ? ROUTE_LABELS[route] : t("call.speaker")} label={headset ? t("call.output", { route: ROUTE_LABELS[route] }) : t("call.speaker")}
       on={headset ? route !== "earpiece" : a.speaker} onClick={headset ? onRoutes : toggleSpeaker} />,
     share: () => <RowBtn icon="screen" text={t("call.lbl.share")} label={t("call.share")} on={m.screen} onClick={() => run(toggleScreen())} />,
-    video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam} onClick={() => run(setCam(!m.cam))} />,
+    video: () => <RowBtn icon={m.cam ? "video" : "videoOff"} text={t("call.lbl.video")} label={t("composer.camera")} on={m.cam} onClick={() => m.cam ? run(setCam(false)) : setPreview(true)} />,
     mute: () => <RowBtn icon={m.mic ? "mic" : "micOff"} text={t("call.lbl.mute")} label={t("call.mic")} on={!m.mic} onClick={() => run(toggleMic())} />,
     hand: () => a.kind === "rtc" && <RowBtn icon="hand" text={t("call.lbl.hand")} label={t("call.raiseHand")}
       on={handOf(membershipOf(a.session, a.lk.localParticipant.identity)?.eventId)} onClick={() => run(toggleHand())} />,
     emoji: () => <RowBtn icon="smile" text={t("call.lbl.emoji")} label={t("msg.react")} on={emojiOn} onClick={onEmoji} />,
     end: () => <RowBtn icon="hangup" text={t(keys.includes("hand") ? "call.lbl.leave" : "call.end")} label={t("call.end")} danger onClick={() => run(hangup())} />,
   };
-  return <div className="call-controls call-row" data-n={keys.length}>{keys.map((k) => <span key={k}>{button[k]()}</span>)}</div>;
+  return <>
+    <div className="call-controls call-row" data-n={keys.length}>{keys.map((k) => <span key={k}>{button[k]()}</span>)}</div>
+    {preview && <CameraPreview onClose={() => setPreview(false)} onShare={async (pick) => { await setCam(true, pick).catch((e) => alertDialog(errText(e))); setPreview(false); }} />}
+  </>;
 }
 
 function RowBtn({ text, ...p }: Parameters<typeof CallBtn>[0] & { text: string }) {
