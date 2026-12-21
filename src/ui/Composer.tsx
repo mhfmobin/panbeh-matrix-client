@@ -686,21 +686,28 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
 
   const FORMATS: [string, string, ReactNode][] = [["**", t("fmt.bold"), <b>B</b>], ["*", t("fmt.italic"), <i>I</i>], ["__", t("fmt.underline"), <u>U</u>],
     ["~~", t("fmt.strike"), <s>S</s>], ["`", t("fmt.code"), <code>{"</>"}</code>], ["||", t("fmt.spoiler"), <span className="fmt-spoiler">S</span>], ["> ", t("fmt.quote"), "”"]];
+  // the reply / edit bar stays for its way out, showing what it last showed
+  const [modeShown, modeClosing] = useExit(!!mode, 200);
+  const lastShown = useRef(mode);
+  if (mode) lastShown.current = mode;
+  const shownMode = mode ?? (modeShown ? lastShown.current : null);
+  const [formatShown, formatClosing] = useExit(selEnd > caret, 200);
   const bar = (
     <>
-      {selEnd > caret && (
+      {formatShown && (
         // onMouseDown: focus (the phone's keyboard, the selection) stays in the text box
-        <div className="format-bar" role="toolbar" aria-label={t("fmt.bar")} onMouseDown={(e) => e.preventDefault()}>
+        <div className={"format-bar" + (formatClosing ? " leaving" : "")} role="toolbar" aria-label={t("fmt.bar")} onMouseDown={(e) => e.preventDefault()}>
           {FORMATS.map(([mark, label, glyph]) => <button key={mark} className="icon-btn" title={label} aria-label={label} onClick={() => format(mark)}>{glyph}</button>)}
           <button className="icon-btn" title={t("fmt.link")} aria-label={t("fmt.link")} onClick={addLink}><Icon name="link" /></button>
         </div>
       )}
-      {mode && (
-        <div className="composer-mode">
-          <Icon name={mode.kind === "edit" ? "edit" : "reply"} />
+      {shownMode && (
+        // onMouseDown: closing the reply keeps the focus and the selection, so the format bar stays put
+        <div className={"composer-mode" + (modeClosing ? " leaving" : "")} onMouseDown={(e) => e.preventDefault()}>
+          <Icon name={shownMode.kind === "edit" ? "edit" : "reply"} />
           <div>
-            <b>{mode.kind === "edit" ? t("composer.editing") : t("composer.replyTo", { name: bdi(senderName(mode.ev)) })}</b>
-            <span><PreviewText ev={mode.ev} /></span>
+            <b>{shownMode.kind === "edit" ? t("composer.editing") : t("composer.replyTo", { name: bdi(senderName(shownMode.ev)) })}</b>
+            <span><PreviewText ev={shownMode.ev} /></span>
           </div>
           <button className="icon-btn" aria-label={t("common.cancel")} onClick={() => setMode(null)}><Icon name="close" /></button>
         </div>
@@ -811,19 +818,23 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   );
 }
 
-/** Wraps the chat column; dropping files anywhere on it hands them to `onFiles`. */
-export function DropZone({ onFiles, children }: { onFiles: (f: File[]) => void; children: ReactNode }) {
+/** Wraps the chat column; dropping files anywhere on it hands them to `onFiles`. `off`: the view on top takes no files. */
+export function DropZone({ onFiles, off, children }: { onFiles: (f: File[]) => void; off?: boolean; children: ReactNode }) {
   const [over, setOver] = useState(false);
+  const [shown, closing] = useExit(over && !off);
   const depth = useRef(0);
   const has = (e: DragEvent) => e.dataTransfer.types.includes("Files");
   return (
     <div className="drop-zone"
       onDragEnter={(e) => { if (has(e)) { depth.current++; setOver(true); } }}
       onDragLeave={(e) => { if (has(e) && --depth.current <= 0) { depth.current = 0; setOver(false); } }}
-      onDragOver={(e) => has(e) && e.preventDefault()}
-      onDrop={(e) => { if (!has(e)) return; e.preventDefault(); depth.current = 0; setOver(false); onFiles([...e.dataTransfer.files]); }}>
+      // still cancelled when off: otherwise the browser opens the dropped file in place of the app
+      onDragOver={(e) => { if (!has(e)) return; e.preventDefault(); if (off) e.dataTransfer.dropEffect = "none"; }}
+      onDrop={(e) => { if (!has(e)) return; e.preventDefault(); depth.current = 0; setOver(false); if (!off) onFiles([...e.dataTransfer.files]); }}>
       {children}
-      {over && <div className="drop-overlay"><Icon name="attach" size={40} />{t("composer.drop")}</div>}
+      {shown && <div className={"drop-overlay" + (closing ? " closing" : "")}>
+        <div className="drop-card glass"><span><Icon name="attach" size={28} /></span>{t("composer.drop")}</div>
+      </div>}
     </div>
   );
 }

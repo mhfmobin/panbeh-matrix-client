@@ -20,12 +20,12 @@ import type { ChatRecord, SavedPos } from "../chatCacheCore.ts";
 import { recordOf } from "../previewRoom.ts";
 
 // from the room itself, so other chats' traffic doesn't re-render this one
-const ROOM_EVENTS = [
+export const ROOM_EVENTS = [
   RoomEvent.Timeline, RoomEvent.TimelineReset, RoomEvent.LocalEchoUpdated, RoomEvent.Redaction, RoomEvent.RedactionCancelled, RoomEvent.Receipt,
   RoomEvent.UnreadNotifications, ThreadEvent.Update, ThreadEvent.NewReply,
   RoomStateEvent.Members, // late-loaded profiles
 ];
-const EVENT_EVENTS = ["Event.decrypted", "Event.replaced", "Event.status"]; // only the client re-emits these: filtered to this room
+export const EVENT_EVENTS = ["Event.decrypted", "Event.replaced", "Event.status"]; // only the client re-emits these: filtered to this room
 const CLIENT_EVENTS = [ClientEvent.AccountData]; // block list
 const THREAD_EVENTS = [RoomEvent.Timeline, RoomEvent.TimelineReset, ThreadEvent.Update, ThreadEvent.NewReply];
 const START = 1_000_000_000;
@@ -847,7 +847,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
 /** Each message row's version, for Message's memo: counted up for an event when it, or something on it (a reaction, an edit,
  *  its thread, the message it quotes), changes; for every row when something they all show may have (names, pins, the
  *  block list, a redaction, a reset). The SDK changes events in place, so the events themselves can't say. */
-function useRowVersions(room: Room) {
+export function useRowVersions(room: Room) {
   const ref = useRef({ all: 0, by: new Map<string, number>() });
   useEffect(() => {
     const V = ref.current;
