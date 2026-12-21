@@ -3181,3 +3181,9 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .call-preview-pick button.on { background: #fff; color: #111418; }
 .call-preview-share { align-self: stretch; max-width: 420px; width: 100%; padding: 14px; border-radius: 14px; background: #2e9e5b; color: #fff; font-size: 16px; display: grid; place-items: center; }
 .call-preview-share:disabled { opacity: 0.5; }
+/* minimized bar: one big button and two small ones, never a button in a button */
+.call-bar { padding: 0; }
+.call-bar-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 14px; color: inherit; text-align: start; font-size: inherit; }
+.call-bar-btn { width: 40px; align-self: stretch; display: grid; place-items: center; color: #fff; }
+.call-bar-btn[aria-pressed="true"] { background: rgba(0, 0, 0, 0.2); }
+.call-bar[role="status"] { padding: 8px 14px; }
