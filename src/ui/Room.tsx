@@ -318,7 +318,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
 
   useSwap(() => topRef.current?.querySelector(":scope > .room-head"), sel ? "select" : search ? "search" : "chat");
   return (
-    <section className={"room" + (thread || showList ? " with-thread" : "") + (sel ? " selecting" : "")}>
+    <section className={"room" + (thread || showList ? " with-thread" : "") + (threadClosing ? " thread-leaving" : "") + (sel ? " selecting" : "")}>
       <div className="room-main" ref={mainRef}>
         <div className="room-top" ref={topRef}>
         {sel ? (
@@ -363,7 +363,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
             </div>
           </button>}
           {room.getMyMembership() !== KnownMembership.Invite && <div className="room-head-end">
-            <ThreadsButton room={room} onOpen={() => { fromList.current = false; setThreadId(null); setThreadList(true); }} />
+            <ThreadsButton room={room} onOpen={() => { fromList.current = false; setThreadId(null); setThreadList(!panelOpen); }} /* a toggle: open, or close whatever the panel shows */ />
             {isDirect(room) && <CallButton room={room} />}
             <MoreMenu room={room} onSearch={openSearch} />
           </div>}
