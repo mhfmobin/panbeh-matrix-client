@@ -28,6 +28,8 @@ function Card({ done }: { done: () => void }) {
             <Point icon="bolt" title={t("card.fast")} sub={t("card.fastSub")} />
             <Point icon="brush" title={t("card.look")} sub={t("card.lookSub")} />
             <Point icon="dictate" title={t("card.voice")} sub={t("card.voiceSub")} />
+            <Point icon="image" title={t("card.photo")} sub={t("card.photoSub")} />
+            <Point icon="lock" title={t("card.safe")} sub={t("card.safeSub")} />
           </ul>
           <div className="rc-gowrap">
             <i className="rc-ring" aria-hidden="true" />

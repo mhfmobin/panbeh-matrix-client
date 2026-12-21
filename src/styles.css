@@ -1182,20 +1182,20 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .rc-logo { display: block; margin: 0 auto; width: 68px; height: 68px; border-radius: 18px; filter: drop-shadow(0 8px 18px rgb(0 40 90 / 0.3)); animation: rc-rise 0.5s 0.08s var(--ease-out) both; }
 .modal.relcard h2 { margin-top: 10px; font-size: 56px; font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; text-shadow: 0 4px 24px rgb(0 40 90 / 0.25); }
 .rc-ver { margin-top: 4px; font-size: calc(15px * var(--text-scale)); font-weight: 700; letter-spacing: 0.04em; opacity: 0.92; }
-.rc-body { display: flex; flex-direction: column; gap: 14px; padding: 6px 20px 20px; }
-.rc-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rc-body { display: flex; flex-direction: column; gap: 12px; padding: 6px 20px 20px; }
+.rc-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .rc-body li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; animation: rc-rise 0.45s var(--ease-out) both; }
-.rc-body li:nth-child(1) { animation-delay: 0.18s; } .rc-body li:nth-child(2) { animation-delay: 0.26s; } .rc-body li:nth-child(3) { animation-delay: 0.34s; }
+.rc-body li:nth-child(1) { animation-delay: 0.18s; } .rc-body li:nth-child(2) { animation-delay: 0.26s; } .rc-body li:nth-child(3) { animation-delay: 0.34s; } .rc-body li:nth-child(4) { animation-delay: 0.42s; } .rc-body li:nth-child(5) { animation-delay: 0.5s; }
 .rc-body li i { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .rc-body li b { display: block; font-size: calc(15px * var(--text-scale)); font-weight: 700; line-height: 1.35; }
 .rc-body li small { display: block; margin-top: 1px; color: var(--muted); font-size: calc(13px * var(--text-scale)); line-height: 1.45; }
 .rc-gowrap { position: relative; margin-top: 2px; }
 .rc-ring { position: absolute; inset: 0; border-radius: 999px; background: var(--accent); opacity: 0; pointer-events: none; animation: rc-ring 2.4s 1.4s infinite; } /* a ring that swells and fades: transform + opacity only, so it never repaints */
-.rc-go { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 54px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(16px * var(--text-scale)); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; animation: rc-rise 0.45s 0.42s var(--ease-out) both; }
+.rc-go { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 54px; border-radius: 999px; background: var(--accent); color: #fff; font-size: calc(16px * var(--text-scale)); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; animation: rc-rise 0.45s 0.58s var(--ease-out) both; }
 .rc-go::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.38) 50%, transparent 70%); animation: rc-shine 3.2s 1.6s infinite; }
 .rc-go svg { animation: rc-nudge 1.6s 1.4s ease-in-out infinite; }
 :root[dir="rtl"] .rc-go svg { transform: scaleX(-1); } /* the chevron points the way the text reads */
-.rc-close { align-self: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: var(--muted); font-weight: 600; font-size: calc(14.5px * var(--text-scale)); animation: rc-rise 0.45s 0.5s var(--ease-out) both; }
+.rc-close { align-self: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: var(--muted); font-weight: 600; font-size: calc(14.5px * var(--text-scale)); animation: rc-rise 0.45s 0.66s var(--ease-out) both; }
 @keyframes rc-rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes rc-ring { 0% { opacity: 0.45; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.12, 1.4); } }
 @keyframes rc-shine { 0% { transform: translateX(calc(-130% * var(--fwd))); } 45%, 100% { transform: translateX(calc(130% * var(--fwd))); } }
