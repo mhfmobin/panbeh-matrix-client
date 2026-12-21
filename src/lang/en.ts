@@ -391,6 +391,8 @@ export default {
   "common.copy": "Copy",
   "msg.forward": "Forward",
   "common.back": "Back",
+  "common.cut": "Cut",
+  "common.paste": "Paste",
   "common.more": "More",
   "room.info": "Chat info",
   "room.more": "More",
