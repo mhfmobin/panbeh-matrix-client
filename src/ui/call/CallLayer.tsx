@@ -10,10 +10,11 @@ import { EndedCall } from "./Ended.tsx";
 import { leavePip } from "./Tile.tsx";
 import { SourcePicker } from "./panels.tsx";
 import { CallScreen } from "./Group.tsx";
+import { JoinCall } from "./JoinCall.tsx";
 
 /** The incoming ring and the call screen; mounted once by the app shell. */
 export function CallLayer() {
-  const { active, incoming, ended } = useCall();
+  const { active, incoming, ended, joining } = useCall();
   const showing = !!active && !active.min;
   const [screenShown, screenClosing] = useExit(showing, 220);
   const lastActive = useRef(active);
@@ -46,6 +47,7 @@ export function CallLayer() {
   if (!active && ended && !ended.min) return <EndedCall e={ended} />;
   return <>
     {screenShown && lastActive.current && <CallScreen a={lastActive.current} closing={screenClosing} />}
+    {joining && !active && <JoinCall room={joining} />}
     {active && incoming && <Waiting i={incoming} />}
     {pick && <SourcePicker sources={pick.sources} onDone={(id) => { pick.done(id); setPick(null); }} />}
   </>;

@@ -44,7 +44,7 @@ export type Incoming = { room: Room; ev: MatrixEvent; video: boolean; mc?: Matri
 export type CallNote = { id: number; text: string; action?: { label: string; run: () => void } };
 /** A one-on-one call that ended by something other than our own hang-up: said on screen for a moment. */
 export type Ended = { room: Room; video: boolean; legacy: boolean; min: boolean; reason: EndReason; duration?: number };
-type Snap = { active?: Active; incoming?: Incoming; ended?: Ended; tick: number };
+type Snap = { active?: Active; incoming?: Incoming; ended?: Ended; joining?: Room; tick: number };
 
 let snap: Snap = { tick: 0 };
 const subs = new Set<() => void>();
@@ -54,6 +54,9 @@ const bump = () => set({});
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 export const useCall = () => useSyncExternalStore(subscribe, () => snap);
 export const getCall = () => snap;
+/** The page before joining a group call: nothing is opened in Matrix until Join. */
+export const openJoin = (room: Room) => set({ joining: room });
+export const closeJoin = () => { if (snap.joining) set({ joining: undefined }); };
 
 // ---------- finding the SFU ----------
 
@@ -226,6 +229,7 @@ export async function call(room: Room, video: boolean, ring = true, legacy = fal
   if (join) video = join.cam;
   const got = await openMedia(video, !isDirect(room) || !ring);
   if (!got) return;
+  closeJoin();
   const media = got.tracks;
   video = media.some((t) => t.kind === LK.Track.Kind.Video);
   const mine = await ourTransport();
