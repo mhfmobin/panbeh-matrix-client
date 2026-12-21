@@ -2,7 +2,7 @@
 import { EventTimeline, NotificationCountType, RoomEvent, type MatrixEvent, type Room, type Thread } from "matrix-js-sdk";
 import { client } from "./matrix.ts";
 import { recentSenders, sortThreads, unreadSince } from "./logic.ts";
-import { isMyReceipt, recountUnread } from "./unreadCore.ts";
+import { isMyReceipt, loadedUnread, recountUnread } from "./unreadCore.ts";
 
 export const PINNED = "m.favourite"; // Element shows these as Favourites
 export const ARCHIVED = "u.archived"; // user-defined tags must start with "u."
@@ -106,6 +106,15 @@ export function unreadMentions(room: Room) {
   const main = room.getUnfilteredTimelineSet().getTimelines().flatMap((t) => t.getEvents()).filter((e) => !room.hasUserReadEvent(me, e.getId()!));
   const inThreads = room.getThreads().flatMap((th) => repliesOf(th).filter((e) => !replyRead(th, e)));
   return [...main, ...inThreads].filter(isMention).sort((a, b) => a.getTs() - b.getTs());
+}
+
+/** The chat's own unread count (its threads' aside), counted from what's loaded when its read point is: as a receipt moves a
+ *  screen at a time, it goes down at once. The server's comes later (and in an encrypted chat the SDK keeps its own, put right
+ *  by startUnreadRecount). Else the SDK's. */
+export function mainUnread(room: Room, type = NotificationCountType.Total) {
+  const me = client.getUserId()!;
+  const counts = type === NotificationCountType.Highlight ? isMention : (e: MatrixEvent) => e.getSender() !== me && !!client.getPushActionsForEvent(e)?.notify;
+  return loadedUnread(room, me, counts) ?? room.getRoomUnreadNotificationCount(type);
 }
 
 /** Zero the SDK's own count (the thread's, with `threadId`) in an encrypted chat. There it counts decrypted events itself, some

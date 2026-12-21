@@ -273,7 +273,7 @@ function Shell({ started }: { started: boolean }) {
       <main className="main wallpaper" inert={!target && !!(shown || firstRow)}>
         {shown ? <Room key={shown.roomId + ":" + shareN} room={shown} peek={!room} onBack={() => open()} saved={saved?.id === shown.roomId ? saved : null} landed={landed} onTaken={() => taken(saved)} />
           : firstRow ? <RoomOpening key={firstRow.id} row={firstRow} saved={saved?.id === firstRow.id ? saved : null} onBack={() => open()} /> : <div className="pill center">{t("main.pick")}</div>}
-        {saved && <SavedTimeline key={"saved:" + saved.id} saved={saved} />}
+        {saved && <SavedTimeline key={"saved:" + saved.id} saved={saved} reading={here && landed && roomId === saved.id} />}
       </main>
       {share && started && <ShareSheet onClose={() => setShare(null)} onPick={(id) => { shareInto(id, share.text, share.files); setShare(null); setShareN((n) => n + 1); open(id); }} />}
       {settings && <Settings start={settings} security={security} onClose={() => setSettings(null)} onSecurityChange={refreshSecurity} />}
