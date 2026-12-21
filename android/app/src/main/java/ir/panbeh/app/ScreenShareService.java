@@ -95,7 +95,12 @@ public class ScreenShareService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(i.getAction())) {
-            stop("user");
+            if (live == this) stop("user");
+            else stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (stopped) {
+            stopSelf();
             return START_NOT_STICKY;
         }
         if (projection != null) return START_NOT_STICKY;
@@ -105,10 +110,10 @@ public class ScreenShareService extends Service {
             new NotificationChannel(CHANNEL, ctx.getString(R.string.channel_share), NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, ScreenShareService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, CHANNEL).setSmallIcon(getApplicationInfo().icon)
+        Notification n = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_panbeh)
             .setContentTitle(ctx.getString(R.string.app_name)).setContentText(ctx.getString(R.string.share_text))
             .setOngoing(true).setContentIntent(open)
-            .addAction(new Notification.Action.Builder(Icon.createWithResource(this, getApplicationInfo().icon), ctx.getString(R.string.share_stop), stop).build()).build();
+            .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat_panbeh), ctx.getString(R.string.share_stop), stop).build()).build();
         // consent -> startForeground -> getMediaProjection: the projection needs the foreground service first
         startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         try {
@@ -149,7 +154,7 @@ public class ScreenShareService extends Service {
         measure();
         encoder();
         display = projection.createVirtualDisplay("panbehshare", width, height, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null);
-        Log.i(TAG, "PBDIAG share started " + width + "x" + height);
+        if (diag) Log.i(TAG, "PBDIAG share started " + width + "x" + height);
         if (diag) main.postDelayed(report, 5000);
     }
 
@@ -171,6 +176,10 @@ public class ScreenShareService extends Service {
             public void onOutputBufferAvailable(MediaCodec cc, int index, MediaCodec.BufferInfo info) {
                 if (cc != codec) return;
                 ByteBuffer out = cc.getOutputBuffer(index);
+                if (out == null) {
+                    cc.releaseOutputBuffer(index, false);
+                    return;
+                }
                 byte[] chunk = new byte[info.size];
                 out.position(info.offset);
                 out.get(chunk);
@@ -190,6 +199,7 @@ public class ScreenShareService extends Service {
 
             @Override
             public void onError(MediaCodec cc, MediaCodec.CodecException e) {
+                if (cc != codec) return;
                 Log.i(TAG, "PBDIAG share encoder error " + e.getDiagnosticInfo());
                 stop("error");
             }
@@ -197,9 +207,15 @@ public class ScreenShareService extends Service {
             @Override
             public void onOutputFormatChanged(MediaCodec cc, MediaFormat format) {}
         }, main);
-        c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        Surface s = c.createInputSurface();
-        c.start();
+        Surface s;
+        try {
+            c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            s = c.createInputSurface();
+            c.start();
+        } catch (Exception e) {
+            c.release();
+            throw e;
+        }
         MediaCodec oldCodec = codec;
         Surface oldSurface = surface;
         codec = c;
@@ -247,7 +263,7 @@ public class ScreenShareService extends Service {
         if (projection != null) projection.stop();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
-        Log.i(TAG, "PBDIAG share stopped " + reason);
+        if (diag) Log.i(TAG, "PBDIAG share stopped " + reason);
         if (reason != null) PanbehPlugin.deliver("screenShareStopped", new JSObject().put("reason", reason));
     }
 
