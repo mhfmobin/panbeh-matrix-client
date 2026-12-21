@@ -1,17 +1,30 @@
+import { useEffect } from "react";
 import { t } from "../../i18n.ts";
-import { call, dismissEnded, type Ended } from "../../call.ts";
+import { dismissEnded, keepEnded, type Ended } from "../../call.ts";
 import { fmtDuration } from "../../logic.ts";
-import { RoomAvatar } from "../common.tsx";
+import { pushBack } from "../../back.ts";
+import { HeadName, RoomAvatar } from "../common.tsx";
+import { ENDED_MS } from "../../callView.ts";
+import { CallBg, CallBtn } from "./parts.tsx";
+import { start } from "./start.tsx";
+import { run } from "./parts.tsx";
 
-// plain for now: the Telegram layout with "call again" comes with the incoming screen
+/** Why a one-on-one call ended, for 2 s; a touch keeps it so "call again" can be reached. */
 export function EndedCall({ e }: { e: Ended }) {
+  useEffect(() => pushBack(() => { dismissEnded(); }), []);
   return (
-    <div className="call-screen incoming call-ended" role="status" onClick={dismissEnded}>
-      <div className="call-who">
-        <RoomAvatar room={e.room} size={112} />
-        <h2>{e.room.name}</h2>
-        <span>{t(`call.end.${e.reason}`)}{e.reason === "ended" && e.duration ? " · " + fmtDuration(e.duration) : ""}</span>
+    <div className="call-screen call-ended" role="status" onPointerDown={keepEnded}>
+      <CallBg state="ringing" />
+      <div className="call-person">
+        <div className="call-rings"><RoomAvatar room={e.room} size={150} /></div>
+        <HeadName name={e.room.name} as="h2" />
+        <p>{t(`call.end.${e.reason}`)}{e.reason === "ended" && e.duration ? " · " + fmtDuration(e.duration) : ""}</p>
       </div>
+      <div className="call-controls call-incoming-row">
+        <span><CallBtn icon="close" label={t("common.close")} onClick={dismissEnded} /><small aria-hidden>{t("common.close")}</small></span>
+        <span><CallBtn icon={e.video ? "video" : "phone"} label={t("call.again")} ok onClick={() => { dismissEnded(); run(start(e.room, e.video, e.legacy)); }} /><small aria-hidden>{t("call.again")}</small></span>
+      </div>
+      <i className="call-ended-bar" style={{ animationDuration: ENDED_MS + "ms" }} />
     </div>
   );
 }

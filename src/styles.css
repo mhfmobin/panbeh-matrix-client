@@ -3156,3 +3156,17 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 /* one-on-one video: their name is in the top bar and they already fill the screen; only "mic off" stays, above the controls */
 .call-screen.one .call-grid.pip .call-tile:not(.local) :is(.call-focus, .call-name:not(:has(svg))) { display: none; }
 .call-screen.one.immersive .call-grid.pip .call-tile:not(.local) .call-name { bottom: calc(var(--controls-h, 120px) + 4px); }
+/* incoming and ended: Decline at the physical left, Answer at the physical right, in both languages */
+.call-incoming-row { direction: ltr; justify-content: space-between; align-items: flex-start; padding-inline: 48px; }
+.call-incoming-row span { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 120px; text-align: center; }
+.call-incoming-row .call-btn { width: 72px; height: 72px; }
+.call-incoming-row small { font-size: 13px; color: rgba(255, 255, 255, 0.85); }
+.call-incoming-row .answer .call-btn { position: relative; }
+.call-incoming-row .answer .call-btn::before, .call-incoming-row .answer .call-btn::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #3fc28a; animation: call-ring 1.8s ease-out infinite; pointer-events: none; }
+.call-incoming-row .answer .call-btn::after { animation-delay: 0.9s; }
+@keyframes call-ring { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.8); opacity: 0; } }
+.call-pill { align-self: center; padding: 10px 22px; border-radius: 22px; background: rgba(255, 255, 255, 0.18); color: #fff; font-size: 15px; }
+.call-ended-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.6); transform-origin: left; animation: call-shrink linear forwards; }
+:root[dir="rtl"] .call-ended-bar { transform-origin: right; }
+@keyframes call-shrink { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .call-incoming-row .answer .call-btn::before, .call-incoming-row .answer .call-btn::after { animation: none; } }
