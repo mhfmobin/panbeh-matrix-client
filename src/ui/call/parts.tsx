@@ -118,3 +118,8 @@ export function CallNotes({ a }: { a: Active }) {
   return a.notes?.length ? <div className="call-joins">{a.notes.map(({ id, out }) => <div className="call-join-note" key={id} role="status">{
     "name" in out ? t(out.kind === "join" ? "call.joinedOne" : "call.leftOne", { name: out.name }) : t(out.kind === "join" ? "call.joinedMany" : "call.leftMany", { count: num(out.count) })}</div>)}</div> : null;
 }
+
+/** "You are sharing your screen" with Stop. */
+export function SharingBar({ onStop }: { onStop: () => void }) {
+  return <div className="call-sharing"><span>{t("call.sharingNow")}</span><button onClick={onStop}>{t("call.stopSharing")}</button></div>;
+}
