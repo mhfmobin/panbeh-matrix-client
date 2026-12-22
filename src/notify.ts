@@ -47,7 +47,7 @@ const clear = (roomId: string) => { if (isNative) nativeCancel(roomId); else ope
 
 /** I read or wrote in this chat in the last ACTIVE_MS, on any device: I may be reading it there right now. */
 const ACTIVE_MS = 2 * 60_000;
-/** How long a notification then waits for that device's read receipt. */
+/** How long a notification then waits for that device's read receipt. Android's CHECK_TAIL_MS (SyncService.java) must outlast it. */
 const HOLD_MS = 5000;
 function activeLately(room: Room) {
   const me = client.getUserId()!, since = Date.now() - ACTIVE_MS;
