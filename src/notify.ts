@@ -7,6 +7,7 @@ import { isHeadless, isIOS, isNative, nativeCancel, nativeNotify, nativeReadUpTo
 import { led } from "./logic.ts";
 import { markRead, readByMe, unreadCount } from "./chats.ts";
 import { isAttentive, showWindow } from "./desktop.ts";
+import { addNotified, loadNotified } from "./notifiedCore.ts";
 
 /** Muted = a room or override rule for this room that doesn't notify (ours, or Element's). */
 export function isMuted(room: Room) {
@@ -39,14 +40,17 @@ const unmuteExpired = () => {
 /** The notification button's mute. */
 const MUTE_BUTTON_MS = 8 * 3600_000;
 
-const shown = new Set<string>();
+/** Messages already notified, by this page or one before it. */
+let shown = new Set<string>();
+/** Being put up right now: not saved yet, so if the page goes before they're up, the next one still notifies. */
+const posting = new Set<string>();
 /** Browser/desktop notifications on screen, per chat, so reading or deleting can close them. */
 const open = new Map<string, { n: Notification; eventId?: string }>();
 const clear = (roomId: string) => { if (isNative) nativeCancel(roomId); else open.get(roomId)?.n.close(); };
 
 /** I read or wrote in this chat in the last ACTIVE_MS, on any device: I may be reading it there right now. */
 const ACTIVE_MS = 2 * 60_000;
-/** How long a notification then waits for that device's read receipt. */
+/** How long a notification then waits for that device's read receipt. Android's CHECK_TAIL_MS (SyncService.java) must outlast it. */
 const HOLD_MS = 5000;
 function activeLately(room: Room) {
   const me = client.getUserId()!, since = Date.now() - ACTIVE_MS;
@@ -71,15 +75,18 @@ const decrypted = (ev: MatrixEvent) => ev.getType() === EventType.RoomMessageEnc
  *  A chat with several unread notifies once, for its newest. */
 async function decide(room: Room, evs: MatrixEvent[]) {
   await Promise.all(evs.map(decrypted));
-  const ev = evs.filter((e) => wants(e, room) && !readByMe(room, e)).at(-1);
+  const news = evs.filter((e) => wants(e, room) && !readByMe(room, e)), ev = news.at(-1);
   if (!ev) return;
   // being read on another device right now: its receipt is a sync behind the message
-  if (activeLately(room) && await readWithin(room, ev, HOLD_MS)) return;
-  await notify(ev, room);
+  const ids = news.map((e) => e.getId()!);
+  // kept as notified too: read here, its receipt may never reach the server, and after a restart it would look unread
+  if (activeLately(room) && await readWithin(room, ev, HOLD_MS)) return addNotified(localStorage, client.getUserId()!, shown, ids);
+  await notify(ev, room, ids);
 }
 
 /** Notifications for new messages: desktop ones while the tab is open, Android ones in the app. Returns an unsubscribe. */
 export function startNotifications() {
+  shown = loadNotified(localStorage, client.getUserId()!);
   let batch = new Map<Room, MatrixEvent[]>();
   const onTimeline = (ev: MatrixEvent, room: Room | undefined, toStart: boolean | undefined, _removed: boolean, data: IRoomTimelineData) => {
     if (toStart || !data?.liveEvent || !room || !pastFirstSync() || ev.getSender() === client.getUserId() || client.isUserIgnored(ev.getSender()!)) return;
@@ -114,15 +121,18 @@ export function startNotifications() {
     else if (open.get(room.roomId)?.eventId === id) clear(room.roomId);
   };
   const onHash = () => { if (location.hash.length > 1) clear(location.hash.slice(1)); };
+  // the next page couldn't close these once they're read (Android keeps its own, not in `open`)
+  const onHide = () => { for (const { n } of open.values()) n.close(); };
   const mutes = setInterval(unmuteExpired, 60_000);
   client.on(RoomEvent.Timeline, onTimeline);
   client.on(ClientEvent.Sync, onSync);
   client.on(RoomEvent.Receipt, onReceipt);
   client.on(RoomEvent.Redaction, onRedaction);
   addEventListener("hashchange", onHash);
+  addEventListener("pagehide", onHide);
   return () => {
     client.off(RoomEvent.Timeline, onTimeline); client.off(ClientEvent.Sync, onSync); client.off(RoomEvent.Receipt, onReceipt); client.off(RoomEvent.Redaction, onRedaction);
-    removeEventListener("hashchange", onHash); clearInterval(mutes);
+    removeEventListener("hashchange", onHash); removeEventListener("pagehide", onHide); clearInterval(mutes);
   };
 }
 
@@ -130,7 +140,7 @@ export function startNotifications() {
 function wants(ev: MatrixEvent, room: Room) {
   if (/^m\.call\.|\.rtc\./.test(ev.getType())) return false; // call.ts rings for calls (and .m.rule.call would turn every invite into a message)
   const prefs = loadPrefs();
-  if (!prefs.notify || shown.has(ev.getId()!)) return false;
+  if (!prefs.notify || shown.has(ev.getId()!) || posting.has(ev.getId()!)) return false;
   if (!isNative && (!("Notification" in window) || Notification.permission !== "granted")) return false;
   const actions = client.getPushActionsForEvent(ev, true); // server push rules: mute, mentions, keywords, edits…
   if (!actions?.notify) return false;
@@ -138,14 +148,17 @@ function wants(ev: MatrixEvent, room: Room) {
   return !!actions.tweaks?.highlight || (isGroupChat(room) ? prefs.notifyGroups : prefs.notifyDMs);
 }
 
-async function notify(ev: MatrixEvent, room: Room) {
+/** ids: all the messages this notification stands for. Were only ev's kept, a restart would notify the one before it. */
+async function notify(ev: MatrixEvent, room: Room, ids: string[]) {
   const id = ev.getId()!;
   if (!wants(ev, room)) return; // again: settings may have changed while it waited
   const actions = client.getPushActionsForEvent(ev, true)!;
-  shown.add(id);
+  ids.forEach((i) => posting.add(i));
   const group = isGroupChat(room);
   await show(room, group ? senderName(ev) : "", previewText(ev), !!actions.tweaks?.sound, ev.getTs(),
     { eventId: id, mention: !!actions.tweaks?.highlight, senderMxc: group ? senderMember(ev)?.getMxcAvatarUrl() : undefined });
+  addNotified(localStorage, client.getUserId()!, shown, ids);
+  ids.forEach((i) => posting.delete(i));
 }
 
 /** A notification about a call that didn't ring (missed, or a group call starting). group: obeys the group switch. */

@@ -3,6 +3,7 @@ import { EventTimeline, NotificationCountType, RoomEvent, type MatrixEvent, type
 import { client } from "./matrix.ts";
 import { recentSenders, sortThreads, unreadSince } from "./logic.ts";
 import { isMyReceipt, loadedUnread, recountUnread } from "./unreadCore.ts";
+import { sendRead } from "./unsentReads.ts";
 
 export const PINNED = "m.favourite"; // Element shows these as Favourites
 export const ARCHIVED = "u.archived"; // user-defined tags must start with "u."
@@ -133,7 +134,7 @@ export async function markRead(room: Room) {
   const last = room.getLiveTimeline().getEvents().filter((e) => !e.status).at(-1);
   const unread = room.getThreads().filter((th) => threadUnread(th, undefined, true) > 0);
   const threads = unread.map((th) => repliesOf(th).filter((e) => !e.status).at(-1));
-  await Promise.all([last, ...threads].map((e) => e && client.sendReadReceipt(e)));
+  await Promise.all([last, ...threads].map((e) => e && sendRead(client, e)));
   clearLocalUnread(room);
   unread.forEach((th) => clearLocalUnread(room, th.id));
   if (isMarkedUnread(room)) await setMarkedUnread(room, false);
