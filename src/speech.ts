@@ -1,4 +1,4 @@
-// Voice typing: on-device speech recognition (tinyasr). In the Android app it's SpeechPlugin.java; on the web and the
+// Voice typing: on-device speech recognition (tinyasr). In the Android app it's SpeechPlugin.java; on the web, iOS and the
 // desktop app the same engine as WebAssembly (speechWeb.ts). Its packs are downloaded on first use, each on its own:
 // "voice" (the recognizer, needed) and "lid" (tells Persian from English; without it the switch above the button does).
 // Recognized words arrive as tinyasr's events, which `Transcript` turns into the text to show. The same engine turns
@@ -33,7 +33,7 @@ export interface SpeechEngine {
   addListener(e: "speechEnd", f: (d: { error?: string }) => void): Promise<Handle | PluginListenerHandle>;
 }
 
-const native = Capacitor.isNativePlatform();
+const native = Capacitor.getPlatform() === "android";
 // Always boxed: a Capacitor plugin answers every property, `then` too, so a promise must never resolve to one (nor an
 // async function return one, nor `await` one). It would call the plugin's "then", which never answers, and hang.
 let engine: Promise<{ e: SpeechEngine } | null> | null = null;

@@ -6,7 +6,7 @@ import { bottomRow, offPageSpeaker, pages, PER_PAGE, spotlight, stripOf, tileOrd
 import { LK, call, minimize, myMedia, react, REACTIONS, setAudioRoute, setLowData, setVisible, toggleScreen, type Active } from "../../call.ts";
 import { fmtDuration } from "../../logic.ts";
 import { phoneSharing } from "../../phoneShare.ts";
-import { isNative, nativeImmersive, nativePip } from "../../native.ts";
+import { isIOS, isNative, nativeImmersive, nativePip } from "../../native.ts";
 import { pushBack } from "../../back.ts";
 import { Icon } from "../../icons.tsx";
 import { Avatar } from "../common.tsx";
@@ -22,7 +22,7 @@ const canShare = !isNative && !!navigator.mediaDevices?.getDisplayMedia;
 
 export function CallScreen({ a, closing }: { a: Active; closing?: boolean }) {
   useEffect(() => pushBack(() => { minimize(true); }), []);
-  const hide = () => { minimize(true); if (!isNative) void enterPip(a); }; // the click is the user gesture PiP needs
+  const hide = () => { minimize(true); if (!isNative || isIOS) void enterPip(a); }; // the click is the user gesture PiP needs
   const wide = useWide();
   const now = useClock(!!a.since);
   const { tiles, others } = tilesOf(a);

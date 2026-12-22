@@ -1,7 +1,7 @@
 import { App } from "@capacitor/app";
-import { isNative } from "./native.ts";
+import { isNative, onBackSwipe } from "./native.ts";
 
-// Android back button: a LIFO of handlers for things that are open, then Esc for overlays we don't track,
+// Android back button (iOS: a swipe from the edge): a LIFO of handlers for things that are open, then Esc for overlays we don't track,
 // then "leave the chat" (hash), then low-priority handlers (e.g. sidebar folder/archive), else minimize.
 type Handler = () => boolean | void; // false = not consumed
 const normal: Handler[] = [], low: Handler[] = [];
@@ -40,7 +40,8 @@ export function goBack(): boolean {
 export function startBackButton() {
   if (!isNative) return () => {};
   const h = App.addListener("backButton", () => { if (!goBack()) App.minimizeApp(); });
-  return () => { h.then((x) => x.remove()); };
+  const off = onBackSwipe(() => void goBack()); // nothing left to close: it does nothing, as iOS apps don't minimize
+  return () => { h.then((x) => x.remove()); off(); };
 }
 
 (window as unknown as { __panbehBack: unknown }).__panbehBack = goBack; // for testing

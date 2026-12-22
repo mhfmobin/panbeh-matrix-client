@@ -13,7 +13,7 @@ import { Icon } from "../../icons.tsx";
 import { Avatar, me } from "../common.tsx";
 import { QUALITY } from "./Group.tsx";
 
-/** Desktop/web: the other side's video (a shared screen first) in a floating window while the call is minimized. */
+/** Desktop/web/iOS: the other side's video (a shared screen first) in a floating window while the call is minimized. */
 export async function enterPip(a: Active) {
   if (!document.pictureInPictureEnabled) return;
   const remote = tilesOf(a).tiles.filter((t) => t.video && !t.local).sort((x, y) => Number(y.screen) - Number(x.screen))[0]?.video;

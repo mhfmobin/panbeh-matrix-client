@@ -1,11 +1,12 @@
 import { usePop } from "./motionHooks.ts";
 import { memo } from "react";
+import { Capacitor } from "@capacitor/core";
 import { NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { t } from "../i18n.ts";
 import { client, dmPeer, emoteMap } from "../matrix.ts";
 import { isCallStart, useTick, useTyping, type RoomRow } from "../hooks.ts";
 import { unreadCount } from "../chats.ts";
-import { listTime, num } from "../logic.ts";
+import { led, listTime, num } from "../logic.ts";
 import { type SnapRow } from "../listSnapshot.ts";
 import { Icon } from "../icons.tsx";
 import { Avatar, bdi, Dots, formattedPlain, me, noticeText, previewText, roomAvatarMxc, senderName } from "./common.tsx";
@@ -66,12 +67,12 @@ function RowView({ row, className, onClick, press, picked }: { row: RoomRow | Sn
       <span className="avatar-wrap"><Avatar mxc={room ? roomAvatarMxc(room) : kept!.avatar} name={nameOf(row)} id={row.id} size={52} />{room && row.isDM && !row.invite && <OnlineDot room={room} />}{inCall && !picked && <span className="call-mark" role="img" aria-label={t("call.ongoing")}><Icon name="phone" size={11} /></span>}{picked && <span className="pick-badge" aria-hidden><Icon name="check" size={12} /></span>}</span>
       <div className="room-item-body">
         <div className="room-item-top">
-          <span className="room-name">{nameOf(row)}</span>
+          <span className="room-name">{led(nameOf(row))}</span>
           {muted && <span className="room-muted" aria-label={t("chat.muted")}><Icon name="bellOff" size={14} /></span>}
           <span className={"room-time" + (row.pinned ? " pinned" : "")}>{row.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{mine ? <Ticks ev={last} room={room} /> : saved && <SavedTicks seen={saved === "seen"} />}{listTime(row.ts)}</span>
         </div>
         <div className="room-item-bottom">
-          <span className={"room-preview" + (typing.length ? " typing" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
+          <span className={"room-preview" + (typing.length ? " typing" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={led(preview)} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
           {mentioned && <span className="badge">@</span>}
           {(row.unread > 0 || row.invite) ? <span ref={pop} className={"badge" + (muted ? " muted" : "")}>{row.invite ? "!" : num(row.unread)}</span>
             : row.marked && <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />}
@@ -99,5 +100,6 @@ const SavedTicks = ({ seen }: { seen: boolean }) =>
 
 
 export const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
-/** Phones show the open chat over the list: no accent fill on its row there, only the tap's ripple and press shade (desktop keeps it) */
-const HILITE = !TOUCH;
+/** Phones show the open chat over the list: no accent fill on its row there, only the tap's ripple and press shade (desktop keeps it).
+ *  iOS marks it, gray, as its split views do: an iPad shows both (on an iPhone no chat is open while the list shows) */
+const HILITE = !TOUCH || Capacitor.getPlatform() === "ios";

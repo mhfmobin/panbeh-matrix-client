@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, type Scheduled, startUpload, type Emote } from "../matrix.ts";
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
-import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, nativeOwnSelMenu, onImeImage } from "../native.ts";
+import { isIOS, isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativeHoldIme, nativeOwnSelMenu, onImeImage } from "../native.ts";
 import { imeSlide } from "./imeSlide.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
@@ -726,12 +726,18 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
     if (!coarse.current) return;
     if (selEnd <= caret) { setSelMenu(null); return; }
     setSelMenu(null);
-    const el = ta.current, id = window.setTimeout(() => { // handles being dragged keep moving it: wait for rest
+    const el = ta.current, show = (page: SelMenu["page"]) => {
       const r = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0).getBoundingClientRect() : null;
       if (!el || !r || !r.width) return;
       const [a, b] = caretOf(el);
-      setSelMenu({ x: r.left, y: r.top, anchor: r, a, b, page: "main" });
-    }, 300);
+      setSelMenu({ x: r.left, y: r.top, anchor: r, a, b, page });
+    };
+    if (isIOS) { // from the system's own menu
+      const w = window as unknown as { panbehFormat?: () => void };
+      w.panbehFormat = () => show("fmt");
+      return () => { delete w.panbehFormat; };
+    }
+    const id = window.setTimeout(() => show("main"), 300); // handles being dragged keep moving it: wait for rest
     return () => clearTimeout(id);
   }, [selEnd, caret]);
   const selGo = (fn: (a: number, b: number) => void) => { // the menu taking the focus loses the selection: put it back first

@@ -98,7 +98,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
     try {
       localStorage.setItem("panbeh.lastServer", server);
       if (mode === "oauth") {
-        await startOAuth(server, creating); // navigates away; the desktop app opens the browser and stays
+        if (!await startOAuth(server, creating)) return setBusy(false); // navigates away; the desktop app opens the browser and stays
         if (isDesktop) { setInBrowser(true); setBusy(false); }
         return;
       }
@@ -158,7 +158,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
           {!chip && <div className="lv-field">
             <label>
               <span>{t("login.server")}</span>
-              <input dir="ltr" value={server} onChange={(e) => { setServer(e.target.value); setError(""); }} placeholder="matrix.example.org:8448" required autoFocus />
+              <input dir="ltr" value={server} onChange={(e) => { setServer(e.target.value); setError(""); }} placeholder="matrix.example.org:8448" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} required autoFocus />
             </label>
             {mode === "checking" ? <span className="lv-end"><i className="spinner inline" /></span> : mode ? <span className="lv-end ok"><Icon name="check" size={22} /></span> : null}
           </div>}
@@ -166,7 +166,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
             <div className="lv-field">
               <label>
                 <span>{t("login.user")}</span>
-                <input dir="ltr" value={user} onChange={(e) => setUser(e.target.value)} placeholder="ali" autoComplete="username" required autoFocus />
+                <input dir="ltr" value={user} onChange={(e) => setUser(e.target.value)} placeholder="ali" autoComplete="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} required autoFocus />
               </label>
             </div>
             <div className="lv-field">
@@ -189,7 +189,7 @@ export function Login({ onDone, initialError, onCancel }: { onDone: () => void; 
                   {info?.flow.includes("m.login.registration_token") && <div className="lv-field">
                     <label>
                       <span>{t("register.token")}</span>
-                      <input dir={fdir(token)} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" placeholder=" " required />
+                      <input dir={fdir(token)} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder=" " required />
                     </label>
                   </div>}
                   {info?.flow.includes("m.login.terms") && <label className="lv-terms">

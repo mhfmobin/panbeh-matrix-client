@@ -7,7 +7,7 @@ import { ClientEvent, RoomStateEvent, createClient, UNSTABLE_MSC4140_DELAYED_EVE
 import { AllDevicesIsolationMode, CryptoEvent, DecryptionFailureCode, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase, OnlySignedDevicesIsolationMode } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
 import { blurhashEncode, cleanCode, cleanRecoveryKey, endpointOf, fitSize, fmtSpan, freeCode, handOver, hasGif, isGif, normalizeServer, num, orderPacks, PACK_CAP, packImages, padToRatio, peekJson, roomName, settledAlbums, syncStatusOf, tintOf, withGif, withoutGif, withSticker, withoutSticker, type Gif, type StickerRef, type PackContent, type PackImage, type SyncStatus, type Tint, type Usage, isScheduledType } from "./logic.ts";
-import { isHeadless, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, setBackgroundService } from "./native.ts";
+import { isHeadless, isIOS, isNative, nativeCancelAll, nativeLog, nativeSyncState, onKick, openAuth, setBackgroundService } from "./native.ts";
 import { isDesktop, isWindowVisible, onWindowVisibility, openExternal } from "./desktop.ts";
 import { confirmDialog } from "./ui/dialog.tsx";
 import { CACHE_MAX_FILE, cacheClear, cacheGet, cacheHas, cachePut } from "./mediaCache.ts";
@@ -173,13 +173,31 @@ function askTargets(syncUrl: string, init: RequestInit | undefined, body: { room
     }
   }
 }
+/** iOS, back in the app: connections may have died meanwhile without WebKit knowing, and it sends the next requests on them.
+ *  So each gets a small one: with no answer soon it's aborted, which closes the connection, and what waits goes out on a new
+ *  one. Six to a server; those with a token (and the preflight before each) don't share all of theirs with the rest. */
+let swept = 0;
+const sweep = () => {
+  const stop = new AbortController(), token = client.getAccessToken(); // AbortSignal.timeout needs iOS 16
+  const ask = (path: string, headers?: HeadersInit) => fetch(client.baseUrl + "/_matrix/client/" + path, { cache: "no-store", credentials: "omit", headers, signal: stop.signal }).catch(() => {});
+  for (let i = 0; i < 6; i++) {
+    if (token) void ask("v3/account/whoami?n=" + ++swept, { Authorization: "Bearer " + token }); // n: a preflight of its own, as each /sync has
+    void ask("versions");
+  }
+  setTimeout(() => stop.abort(), 1500);
+};
+
 const plainFetch = (url: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-  const res = fetch(input, init);
+  const sync = /\/sync\?.*since=/.test(url), past = isIOS && /\/rooms\/[^/]+\/(messages|context)\b/.test(url); // a chat's history sleeps with the app too
+  const stop = isIOS && (sync || past) ? new AbortController() : null, theirs = init?.signal; // so that kick() closes its connection
+  if (stop && theirs) { if (theirs.aborted) stop.abort(theirs.reason); else theirs.addEventListener("abort", () => stop.abort(theirs.reason), { once: true, signal: stop.signal }); }
+  const res = fetch(input, stop ? { ...init, signal: stop.signal } : init);
   if (devOn()) res.then((r) => count(url, r), () => {});
-  if (!/\/sync\?.*since=/.test(url)) return res; // not an incremental sync; the initial one may rightly take minutes
+  if (!sync && !past) return res; // the initial sync may rightly take minutes
   return new Promise((resolve, reject) => {
-    syncs.set(reject, Date.now());
-    res.then(resolve, reject).finally(() => syncs.delete(reject));
+    const fail = (e: Error) => { reject(e); stop?.abort(e); };
+    syncs.set(fail, Date.now());
+    res.then(resolve, reject).finally(() => syncs.delete(fail));
   });
 };
 
@@ -228,10 +246,11 @@ if (!isHeadless) {
 /** Native nudge (network back, watchdog, interval alarm): reconnect now rather than when the frozen timers get to it.
  *  newNetwork: a pending /sync went out on the old network and will never answer, however young it is. */
 function kick(newNetwork = false) {
+  if (isIOS && newNetwork) sweep();
   if (client.retryImmediately()) return; // was waiting to retry
   const stalled = [...syncs].filter(([, t]) => newNetwork || Date.now() - t > STALL_MS);
   if (!stalled.length) return;
-  // ponytail: the dead request isn't aborted, only abandoned; its socket is gone anyway
+  // ponytail: Android's dead request isn't aborted, only abandoned; its socket is gone anyway
   for (const [reject] of stalled) reject(new TypeError("stalled /sync"));
   setTimeout(() => client.retryImmediately()); // after the SDK has scheduled its reconnect
 }
@@ -323,6 +342,8 @@ export async function start(s: Session) {
   if (isNative) {
     c.on(ClientEvent.Sync, (state) => nativeSyncState(state));
     onKick(kick);
+    // Android's service has a watchdog for a /sync that will never answer; iOS has no service, so the page looks itself
+    if (isIOS) setInterval(() => { if ([...syncs.values()].some((t) => Date.now() - t > STALL_MS)) kick(); }, 10_000);
   }
   if (!isHeadless) { syncDrafts(); startHistoryCache(); } // before startClient: the cached and first-sync data come in during it
   starters.forEach((f) => f());
@@ -345,7 +366,7 @@ export async function start(s: Session) {
   return c;
 }
 
-const deviceName = () => isNative ? "Panbeh Android" : isDesktop ? "Panbeh Desktop" : "Panbeh Web";
+const deviceName = () => isIOS ? "Panbeh iOS" : isNative ? "Panbeh Android" : isDesktop ? "Panbeh Desktop" : "Panbeh Web";
 const finish = (baseUrl: string, r: { user_id: string; device_id?: string; access_token?: string }) => {
   const s = { baseUrl, userId: r.user_id, deviceId: r.device_id!, accessToken: r.access_token! };
   return start(save(s));
@@ -433,7 +454,8 @@ export async function loginMode(baseUrl: string) {
   return "password";
 }
 
-/** Registers Panbeh with the server's auth service (once per issuer) and leaves the page for its login screen. */
+/** Registers Panbeh with the server's auth service (once per issuer) and leaves the page for its login screen.
+ *  false: the login screen was closed again (iOS, where it's a sheet over the page). */
 export async function startOAuth(server: string, create = false) {
   const baseUrl = normalizeServer(server);
   const meta = await createClient({ baseUrl }).getAuthMetadata();
@@ -455,7 +477,9 @@ export async function startOAuth(server: string, create = false) {
   // query, not fragment: the hash is the open room
   const url = await o.generateAuthorizationCodeGrantUrl(state, redirectUri(), "query", create ? "create" : undefined);
   if (isDesktop) openExternal(url); // the browser, where the user's password manager and passkeys are
+  else if (isIOS) return openAuth(url);
   else location.href = url;
+  return true;
 }
 
 /** True if this page load is the auth service redirecting back to us. */

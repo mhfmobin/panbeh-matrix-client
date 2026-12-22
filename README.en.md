@@ -87,6 +87,7 @@ npm run desktop:dev   # Electron against the dev server
 
 - `src/` holds the app, shared by all platforms. `src/native.ts` and `src/desktop.ts` are the only platform-specific parts.
 - `android/` is the Capacitor project. See [ANDROID.md](ANDROID.md).
+- `ios/` is the iPhone and iPad one. See [IOS.md](IOS.md).
 - `desktop/` is the Electron shell. See [DESKTOP.md](DESKTOP.md).
 - UI strings live in `src/lang/fa.ts` and `src/lang/en.ts`. Persian is the source language.
 

@@ -6,7 +6,7 @@ import { PollStartEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollStart
 import { avatarUrl, client, isDirect } from "../matrix.ts";
 import { usePromise } from "../hooks.ts";
 import { getCallNotificationExpiry, type IRTCNotificationContent } from "matrix-js-sdk/lib/matrixrtc/index.js";
-import { errorText, fitMenu, fmtDuration, HISTORY, isGif, isVideoOffer, JOIN_RULES, legacyOutcome, levelChanges, num, roleLabel, rtcOutcome, textDir, type CallEv, type CallOutcome } from "../logic.ts";
+import { errorText, fitMenu, fmtDuration, HISTORY, isGif, isVideoOffer, JOIN_RULES, led, legacyOutcome, levelChanges, num, roleLabel, rtcOutcome, textDir, type CallEv, type CallOutcome } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { useBackdropHold } from "./useBackdropHold.ts";
@@ -384,5 +384,5 @@ export function HeadName({ name, as: Tag = "b" }: { name: string; as?: "b" | "h2
     ro.observe(el);
     return () => ro.disconnect();
   }, [name]);
-  return <Tag ref={ref as never} dir={textDir(name)} className={long ? "long" : undefined}>{name}</Tag>;
+  return <Tag ref={ref as never} dir={textDir(name)} className={long ? "long" : undefined}>{led(name)}</Tag>;
 }

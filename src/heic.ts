@@ -1,5 +1,5 @@
-// HEIC/HEIF photos (iPhones, recent Android cameras): no engine we run in (Chromium, Android's WebView, Electron) decodes
-// them, so libheif does, as wasm, loaded the first time one turns up.
+// HEIC/HEIF photos (iPhones, recent Android cameras): no engine we run in but iOS' (Chromium, Android's WebView, Electron)
+// decodes them, so libheif does, as wasm, loaded the first time one turns up.
 import { svgViewable } from "./svg.ts";
 
 /** By the file's own header (its ftyp brands), not its name or stated type: pickers and other clients often give none.

@@ -770,12 +770,22 @@ export function fitSize(w: number, h: number, max = 1280) {
   return { w: Math.round(w * k), h: Math.round(h * k) };
 }
 
-/** Direction of a message's text the way dir=auto picks it (first letter), but the same everywhere: WebViews disagree on text
- *  with no letters (numbers, emoji), and the time/ticks have to sit on the side the text leaves free. */
+const RTL = "\\p{Script=Arabic}\\p{Script=Hebrew}\\p{Script=Syriac}\\p{Script=Thaana}\\p{Script=Nko}";
+const RTL_WORD = new RegExp(`[${RTL}][${RTL}\\p{M}\\u200c]*`, "gu"), WORD = /\p{L}[\p{L}\p{M}\u200c]*/gu;
+/** Direction of a message's text: its first letter's, as dir=auto has it, or right to left when it only starts with a Latin
+ *  name ("iPhone جدید معرفی شد"): at least two words, and no fewer than the Latin ones. The same everywhere: WebViews disagree
+ *  on text with no letters (numbers, emoji), and the time/ticks have to sit on the side the text leaves free. */
 export function textDir(s: string): "rtl" | "ltr" {
-  const letter = /\p{L}/u.exec(noMxids(s))?.[0]; // an ID in the text is Latin whatever the sentence is
-  return letter && /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(letter) ? "rtl" : "ltr";
+  const own = noMxids(s).replace(new RegExp(LINK_SRC, "giu"), " "); // an ID or a link in the text is Latin whatever the sentence is
+  const words = own.match(WORD) ?? [], rtl = own.match(RTL_WORD)?.length ?? 0;
+  if (!rtl) return "ltr";
+  return new RegExp(`^[${RTL}]`, "u").test(words[0] ?? "") || (rtl >= 2 && rtl >= words.length - rtl) ? "rtl" : "ltr";
 }
+/** Text for where its first letter would decide its direction (unicode-bidi: plaintext, a notification), led by a mark when that's not textDir's. */
+export const led = (s: string) => (textDir(s) === "rtl" ? "\u200f" + s : s);
+/** A message's lines, those that read the other way than the message marked: their full stop goes to their own end. */
+export const linesOf = (s: string, dir: "rtl" | "ltr"): { text: string; dir?: "rtl" | "ltr" }[] =>
+  !s.includes("\n") ? [{ text: s }] : s.split(/(?<=\n)/).map((text) => { const d = textDir(text); return d !== dir && /\p{L}/u.test(text) ? { text, dir: d } : { text }; });
 
 type RingContent = { notification_type?: string; "m.mentions"?: { room?: boolean; user_ids?: string[] } };
 /** An m.rtc.notification (MSC4075) that should ring `me` now: a "ring" (not a group "notification"), aimed at us or the room, before `until`. */
@@ -931,10 +941,10 @@ export function setDlKind(a: AutoDl, net: keyof AutoDl, kind: DlKind, patch: Par
   return { ...a, [net]: { ...a[net], [kind]: { ...a[net][kind], ...patch } } };
 }
 
-export function devicePlatform(name: string | undefined): "android" | "web" | "desktop" | "other" {
+export function devicePlatform(name: string | undefined): "android" | "ios" | "web" | "desktop" | "other" {
   const n = (name ?? "").toLowerCase();
   const has = (...w: string[]) => w.some((x) => n.includes(x));
-  return has("android") ? "android" : has("web", "chrome", "firefox", "safari", "browser") ? "web" : has("desktop", "windows", "mac", "linux", "electron") ? "desktop" : "other";
+  return has("android") ? "android" : has("web", "chrome", "firefox", "safari", "browser") ? "web" : has("ios", "iphone", "ipad") ? "ios" : has("desktop", "windows", "mac", "linux", "electron") ? "desktop" : "other";
 }
 
 /** [root, …, v] following `parent`; a view with no parent hangs off root. */

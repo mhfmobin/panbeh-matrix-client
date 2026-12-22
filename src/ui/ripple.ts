@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { reducedMotion } from "./useDismiss.ts";
 
 // Telegram-style tap ripple on every button (and Settings switch rows). Small round buttons ripple from their centre, everything else from the finger.
@@ -7,7 +8,7 @@ import { reducedMotion } from "./useDismiss.ts";
 const SKIP = ".reactions button, .emoji-grid button, .gif-grid button, .call-controls button, .mv-nav, .note-flip, .emoji-bksp, .note, .lv-tabs button";
 const TOUCH_DELAY = 80, GROW = 350, FADE = 250;
 
-addEventListener("pointerdown", (e) => {
+if (Capacitor.getPlatform() !== "ios") addEventListener("pointerdown", (e) => { // iOS has no ripple: a press shades the row (styles.css)
   if (e.button || !e.isPrimary || reducedMotion()) return;
   const host = (e.target as Element).closest?.<HTMLElement>("button, [role=button], label.st-switch");
   if (!host || host.matches(":disabled") || host.closest(SKIP)) return;

@@ -21,7 +21,7 @@ const PARENT: Partial<Record<View, View>> = { "group-2": "group", "space-2": "sp
  *  `onOpen(id, true)` = a space: shown as a folder, not opened as a chat. */
 export function NewChat({ activeSpace, onOpen, request }: { activeSpace?: string; onOpen: (roomId: string, space: boolean) => void;
   /** Opened from elsewhere (the spaces sidebar's +) straight at a new space or joining one; `n` counts the asks. */
-  request?: { first: "space" | "join"; n: number } }) {
+  request?: { first: "new" | "space" | "join"; n: number } }) {
   const [open, setOpen] = useState<false | "new" | "space" | "join">(false);
   useEffect(() => { if (request?.n) setOpen(request.first); }, [request?.n]);
   return (

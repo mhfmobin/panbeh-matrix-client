@@ -165,6 +165,8 @@ button:disabled { opacity: 0.6; cursor: default; }
   display: flex; flex-direction: column; place-items: stretch; position: relative; padding: 0; background: var(--ti-sep);
 }
 :root[data-theme="dark"] .login.lv-a { --ti-sep: var(--bg); }
+body:has(.login.lv-a) { background: color-mix(in srgb, var(--text) 6%, var(--bg)); } /* the same ground under the status and home bars */
+:root[data-theme="dark"] body:has(.login.lv-a) { background: var(--bg); }
 .lv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; min-height: 60px; /* #root already pads the status bar */ position: relative; z-index: 3; }
 .lv-top .sp { flex: 1; }
 .glass { background: color-mix(in srgb, var(--panel) var(--glass-fill), transparent); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); }
@@ -625,6 +627,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* a chat drawn from its saved messages (Saved.tsx), and the live one behind it until it stands in the same place */
 .search-tl { position: relative; }
 .timeline.plain { height: 100%; overflow-y: auto; outline: none; position: relative; overflow-anchor: none; }
+.timeline.rev { display: flex; flex-direction: column-reverse; } /* scrolls from its end (RevList.tsx) */
+.timeline.rev > .plain-body { flex: none; }
 .plain-body { min-height: 100%; display: flex; flex-direction: column; } /* as Virtuoso's: a few messages sit at the end */
 .plain-body > :first-child { margin-bottom: auto; }
 .plain-body > * { flex: none; }
@@ -3300,6 +3304,99 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 .lk-off { justify-content: center; color: var(--danger, #e53935); font-weight: 600; min-height: 54px; }
 .lk-menu { display: contents; }
 
+/* ---------- iOS (native.ts sets :root.ios) ----------
+   The same app drawn the way iOS draws its own: the system font, the whole screen's height (the home indicator floats
+   over it), iOS switches, alerts, menus and plain lists, grouped Settings with gray headers and chevrons, and a press
+   that shades or dims instead of Android's ripple (ripple.ts is off). */
+:root.ios {
+  --ios-sep: rgb(60 60 67 / 0.29); --ios-fill: rgb(120 120 128 / 0.16); --ios-green: #34c759; --ios-red: #ff3b30; --ios-field: var(--panel);
+}
+@media (prefers-color-scheme: dark) { :root.ios:not([data-theme="light"]) { --ios-sep: rgb(84 84 88 / 0.65); --ios-fill: rgb(120 120 128 / 0.32); --ios-green: #30d158; --ios-red: #ff453a; --ios-field: var(--hover); } }
+:root.ios[data-theme="dark"] { --ios-sep: rgb(84 84 88 / 0.65); --ios-fill: rgb(120 120 128 / 0.32); --ios-green: #30d158; --ios-red: #ff453a; --ios-field: var(--hover); }
+:root.ios body { font-family: "Panbeh Own", system-ui, -apple-system, sans-serif; } /* its own: main.tsx, if the build has one */
+:root.ios .emote-input[dir] { unicode-bidi: isolate; } /* what's typed reads as it will once sent (textDir) */
+:root.ios .pill { background: rgb(0 0 0 / 0.45); -webkit-backdrop-filter: none; backdrop-filter: none; } /* a blur in each day's chip, redrawn on every frame of a scroll */
+
+/* the whole height: what sits at the bottom pads itself over the home indicator (with the keyboard up it is 0) */
+:root.ios #root { padding-bottom: 0; }
+:root.ios :is(.room-main, .thread-panel) { height: calc(100dvh - env(safe-area-inset-top)); }
+:root.ios .composer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+:root.ios .list-end { height: env(safe-area-inset-bottom); }
+:root.ios .room-list.scroll { padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 700px) { :root.ios .sidebar { border-inline-end: 0; } } /* its edge showed down the side of the screen */
+:root.ios .ti-scroll { padding-bottom: env(safe-area-inset-bottom); }
+
+/* the chat list: the title large, no logo; new chat is in the header, not a floating button */
+:root.ios .sidebar-head .logo, :root.ios .sidebar > .fab { display: none; }
+:root.ios .sidebar-title { font-size: calc(28px * var(--text-scale)); font-weight: 700; letter-spacing: -0.01em; }
+:root.ios .sidebar-head .icon-btn { color: var(--accent); }
+/* plain rows edge to edge, a hairline under the text as in Messages and Mail */
+:root.ios .room-item { width: 100%; margin: 0; padding-block: 0; padding-inline: 16px 0; border-radius: 0; gap: 12px; }
+:root.ios .room-item > .avatar, :root.ios .room-item > :first-child { margin-block: 9px; }
+:root.ios .room-item-body { align-self: stretch; align-content: center; padding-block: 8px; padding-inline-end: 16px; border-bottom: 0.5px solid var(--ios-sep); }
+:root.ios .room-item.active .room-item-body { border-bottom-color: transparent; }
+:root.ios .room-item.active { background: var(--ios-fill); color: var(--text); }
+:root.ios .room-item.active :is(.room-time, .room-preview) { color: var(--muted); }
+:root.ios .room-item.active .badge { background: var(--accent); color: #fff; }
+
+/* a press: rows shade, buttons dim (no ink) */
+:root.ios :is(.ti-row, .room-item, .chat-menu button, .select-menu button) { transition: background 0.1s; -webkit-touch-callout: none; }
+:root.ios :is(.ti-row, .room-item, .chat-menu button, .select-menu button):active { background: var(--ios-fill); transition: none; }
+:root.ios :is(.icon-btn, button.primary, .modal-actions button, .fab, .lv-end, .eye):active { opacity: 0.4; transition: opacity 0s; }
+:root.ios :is(.icon-btn, button.primary, .modal-actions button, .fab, .lv-end, .eye) { transition: opacity 0.25s; }
+:root.ios .icon-btn:hover { background: none; }
+
+/* buttons: iOS 26 capsules */
+:root.ios button.primary { height: 50px; border-radius: 25px; font-size: calc(17px * var(--text-scale)); }
+
+/* switches: iOS's, green when on */
+:root.ios input[role="switch"] { width: 51px; height: 31px; border-radius: 16px; background: var(--ios-fill); transition: background 0.25s; }
+:root.ios input[role="switch"]::before { top: 2px; inset-inline-start: 2px; width: 27px; height: 27px; box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16); transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
+:root.ios input[role="switch"]:checked { background: var(--ios-green); }
+:root.ios input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 20px)); }
+
+/* grouped lists (Settings, chat info): gray headers, hairlines from the text, chevrons on rows that open a page */
+:root.ios :is(.st-h, .ti-card > h3) { color: var(--muted); font-weight: 400; font-size: calc(13px * var(--text-scale)); }
+:root.ios .st-h { margin-inline: 36px; }
+:root.ios .ti-card { margin-inline: 16px; border-radius: 26px; }
+:root.ios .ti-row { min-height: 48px; padding-inline: 16px; gap: 14px; }
+:root.ios .ti-card > .ti-row { position: relative; }
+:root.ios .ti-card > .ti-row + .ti-row::before { content: ""; position: absolute; top: 0; inset-inline: 16px 0; border-top: 0.5px solid var(--ios-sep); pointer-events: none; }
+:root.ios .ti-card > .ti-row:has(> :is(.st-sq, svg:first-child)) + .ti-row::before,
+:root.ios .ti-card > .ti-row + .ti-row:has(> :is(.st-sq, svg:first-child))::before { inset-inline-start: 60px; }
+:root.ios button.ti-row:has(> .st-sq)::after {
+  content: ""; flex: none; width: 8px; height: 14px; background: var(--muted); opacity: 0.55;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M1 1l6 6-6 6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:root[dir="rtl"].ios button.ti-row:has(> .st-sq)::after { transform: scaleX(-1); }
+
+/* menus: frosted, hairlines between items, the icon at the end */
+:root.ios .chat-menu { min-width: 250px; padding: 0; border-radius: 22px; overflow: hidden; background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 12px 40px rgb(0 0 0 / 0.2); }
+:root.ios .chat-menu > button { flex-direction: row-reverse; justify-content: space-between; padding: 12px 18px; border-radius: 0; font-weight: 400; font-size: calc(16px * var(--text-scale)); }
+:root.ios .chat-menu > button + button { border-top: 0.5px solid var(--ios-sep); }
+:root.ios .chat-menu svg { color: var(--text); }
+:root.ios .chat-menu .danger-item, :root.ios .chat-menu .danger-item svg { color: var(--ios-red); }
+
+/* alerts: iOS 26's, a frosted card with capsule buttons */
+:root.ios .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(0 0 0 / 0.2); }
+:root.ios .modal { width: min(340px, 100%); padding: 24px; gap: 8px; border-radius: 34px; background: color-mix(in srgb, var(--panel) 82%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 12px 48px rgb(0 0 0 / 0.22); }
+:root.ios .modal p { font-size: calc(15px * var(--text-scale)); color: var(--muted); }
+:root.ios .modal h2 + p, :root.ios .modal p:only-of-type { color: var(--text); }
+:root.ios .modal-actions { margin-top: 14px; }
+:root.ios .modal-actions button { min-height: 48px; background: var(--ios-fill); color: var(--text); font-size: calc(17px * var(--text-scale)); font-weight: 500; }
+:root.ios .modal-actions button.primary { height: auto; background: var(--accent); color: #fff; font-weight: 600; }
+:root.ios .modal-actions button.danger { background: var(--ios-red); color: #fff; font-weight: 600; }
+:root.ios .modal-actions button:focus-visible { outline: none; } /* the default button has the focus as it opens: iOS rings nothing */
+:root.ios .modal input:not([role]):focus { box-shadow: none; }
+
+/* text fields: iOS's filled boxes, the label above them instead of Android's outlined box with a floating label */
+:root.ios .lv-field > label > span,
+:root.ios .lv-field > label:is(:focus-within, :has(input:not(:placeholder-shown)), :has(input:autofill)) > span {
+  position: static; display: block; transform: none; padding: 0 6px 6px; background: none; color: var(--muted); font-weight: 400; font-size: calc(13px * var(--text-scale));
+}
+:root.ios .lv-field input:not(:focus)::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+:root.ios .lv-field > label > input, :root.ios[data-theme="dark"] .lv-field > label > input { height: 50px; border: 0; border-radius: 14px; background: var(--ios-field); }
+:root.ios .lv-field > label > input:focus, :root.ios[data-theme="dark"] .lv-field > label > input:focus { box-shadow: none; }
 .call-note { align-self: center; max-width: 90%; margin: 6px; padding: 6px 12px; border-radius: 16px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; }
 .call-note { animation: call-note-in 0.25s var(--ease-out, ease-out); }
 .call-note.out { opacity: 0; transform: translateY(6px); transition: opacity 0.25s, transform 0.25s; animation: none; }
