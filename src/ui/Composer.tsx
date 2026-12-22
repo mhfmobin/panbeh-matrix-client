@@ -8,11 +8,11 @@ import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativ
 import { imeSlide } from "./imeSlide.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
-import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
+import { clock, deleteBack, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
-import { caretOf, EmoteInput, focusAt, placeCaret } from "./EmoteInput.tsx";
+import { caretOf, EmoteInput, focusAt, pillsIn, placeCaret, type Pill } from "./EmoteInput.tsx";
 import { alertDialog, choiceDialog, confirmDialog, editable, editImage, promptDialog } from "./dialog.tsx";
 import { packOf, setDictationLang, speechStatus, startDictation, stopDictation } from "../speech.ts";
 import { downloadSpeechPacks, speechMB } from "./VoiceTyping.tsx";
@@ -236,7 +236,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       const c = mode.ev.getContent();
       setText(mediaEdit ? captionOf(c) : stripReplyFallback(c.body ?? ""));
       // keep the original's mentions as links in the edit
-      mentions.current = (c["m.mentions"]?.user_ids ?? []).map((id: string) => ({ id, name: room.getMember(id)?.name ?? id }));
+      mentions.current = (c["m.mentions"]?.user_ids ?? []).map((id: string) => ({ id, name: room.getMember(id)?.name.trim() ?? id.slice(1) }));
     } else if (editing.current) setText(stash.current); // edit sent/cancelled, or switched to reply
     editing.current = edit;
     // opening a chat must not pop the keyboard on touch devices; reply/edit always focuses
@@ -251,11 +251,26 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
 
   // ---------- @ mentions, :custom emoji, #hashtags ----------
   const emotes = emoteMap(room); // what's sent as images, and shown as them in the box
+  /** "@Name" / "@user:server" in `body` → the person it links to: IDs first (nobody gets another's by taking it
+   *  as their name), then the ones picked from the list, then any member's name typed out in full (the SDK tells people of
+   *  one name apart: "Ali (@ali:server)"). Both what's sent and the pills in the box come from this. */
+  function peopleIn(body: string) {
+    const p = new Map<string, Pill>();
+    if (!body.includes("@")) return p;
+    const add = (k: string, id: string, name: string, mxc?: string | null) => { if (!p.has(k) && body.includes(k)) p.set(k, { id, name, mxc }); };
+    const members = room.getJoinedMembers().filter((m) => m.userId !== me());
+    for (const m of members) add(m.userId, m.userId, m.name, m.getMxcAvatarUrl());
+    for (const { id, name } of mentions.current) add("@" + name, id, name, room.getMember(id)?.getMxcAvatarUrl());
+    for (const m of members) add("@" + m.name.trim(), m.userId, m.name, m.getMxcAvatarUrl()); // trimmed as the sent text is
+    return p;
+  }
+  const pills = peopleIn(text);
   const at = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
   const colon = !at && /(^|\s):([^\s:]{2,})$/.exec(text.slice(0, caret));
   const hash = !at && !colon && /(^|\s)#([\p{L}\p{N}\p{M}_\u200c]+)$/u.exec(text.slice(0, caret));
   const word = at ? at[2] : colon ? colon[2] : hash ? hash[2] : null;
   const atPos = word === null ? -1 : caret - word.length - 1;
+  const onPill = !!at && pillsIn(ta.current).some(([, end]) => end === caret); // right after a pill, not a name being typed: no list
   const suggestions: Suggestion[] = [];
   if (colon && atPos !== closedAt) {
     const q = normalize(colon[2]), seen = new Set<string>();
@@ -265,7 +280,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       suggestions.push({ id: ":" + e.code + ":", name: e.pack.name, emote: e });
     }
   }
-  if (at && atPos !== closedAt) {
+  if (at && atPos !== closedAt && !onPill) {
     const q = normalize(at[2]);
     suggestions.push(...room.getJoinedMembers()
       .filter((m) => m.userId !== me() && normalize(m.name + " " + m.userId).includes(q))
@@ -288,9 +303,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   useEffect(() => { if (at) room.loadMembersIfNeeded().catch(() => {}); }, [!!at, room]);
 
   function pick(s: Suggestion) {
-    const insert = s.emote || s.tag ? s.id + " " : "@" + s.name + " ";
+    const name = s.name.trim();
+    const insert = (s.emote || s.tag || room.getMember("@" + name) ? s.id : "@" + name) + " "; // a name that is someone's ID: their own ID instead
     const next = text.slice(0, atPos) + insert + text.slice(caret);
-    if (s.id !== "@room" && !s.emote && !s.tag) mentions.current.push({ name: s.name, id: s.id });
+    if (s.id !== "@room" && !s.emote && !s.tag) mentions.current.push({ name, id: s.id });
     const c = atPos + insert.length;
     setText(next);
     setCaret(c);
@@ -307,11 +323,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
 
   /** body + optional HTML with mention links, and the m.mentions that decides who gets pinged. */
   function compose(body: string) {
-    // "@Name" / "@user:server" typed out without picking from the list counts too
-    const typed = room.getJoinedMembers().filter((m) => m.userId !== me())
-      .flatMap((m) => [{ name: m.name, id: m.userId }, { name: m.userId.slice(1), id: m.userId }])
-      .filter((m) => new RegExp("@" + escRe(m.name) + "(?![\\p{L}\\p{N}_])", "u").test(body));
-    const html = formatMessage(body, [...mentions.current, ...typed], emotes);
+    const html = formatMessage(body, [...peopleIn(body)].map(([k, p]) => ({ name: k.slice(1), id: p.id })), emotes);
     const ids = new Set(html?.ids);
     const replyTo = mode?.kind === "reply" ? mode.ev.getSender() : undefined;
     if (replyTo && replyTo !== me()) ids.add(replyTo); // spec: a reply mentions who it replies to
@@ -519,7 +531,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   function backspace() {
     const el = ta.current;
     const [a, b] = el ? caretOf(el) : [text.length, text.length];
-    const [t, c] = deleteBack(text, a, b, emotes.keys());
+    const [t, c] = deleteBack(text, a, b, emotes.keys(), pillsIn(el));
     setText(t);
     setCaret(c);
     requestAnimationFrame(() => el && placeCaret(el, c));
@@ -808,7 +820,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             {hasSched && <button className="icon-btn" title={t("composer.scheduled")} aria-label={t("composer.scheduled")} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined}
               onClick={onOpenScheduled}><Icon name="calendar" /><span className="sched-dot" /></button>}
           </div>
-          <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} placeholder={dictating ? t(dictLang === "en" ? "dictate.listeningEn" : "dictate.listening") : mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
+          <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} pills={pills} placeholder={dictating ? t(dictLang === "en" ? "dictate.listeningEn" : "dictate.listening") : mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
             onChange={(t, c) => { if (recording) return; endDictation(); setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}
             onCaret={(c, end) => { setCaret(c); setSelEnd(end); }}
             // a keyboard that doesn't resize the page (a browser tab, a hardware one) never closes the panel by itself
