@@ -1802,7 +1802,6 @@ span.emote[data-mxc] { cursor: pointer; }
   background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); unicode-bidi: isolate;
 }
 .emote-input .mention::after { content: attr(data-name); }
-.emote-input .mention-av { background-size: cover; background-position: center; }
 .emote-input .mention-av::before { content: attr(data-i); }
 /* custom emoji that take the text color: the picture moved out of its box, its shape (alpha minus luminance, so gray
    shading stays lighter) cut from a text-colored background. Masks animate, so animated emoji keep playing. */

@@ -108,7 +108,10 @@ function pillEl(token: string, p: Pill) {
   const av = Object.assign(document.createElement("span"), { className: "mention-av" });
   av.style.background = colorFor(p.id);
   av.dataset.i = [...p.name.replace(/^[@#!]/, "")][0]?.toUpperCase() ?? "?";
-  avatarUrl(p.mxc, 40)?.then((u) => { av.style.backgroundImage = `url("${u}")`; av.dataset.i = ""; }, () => {});
+  avatarUrl(p.mxc, 40)?.then((u) => { // the bubble's picture: an <img> filling the circle
+    av.replaceChildren(Object.assign(document.createElement("img"), { src: u, alt: "", draggable: false }));
+    av.dataset.i = "";
+  }, () => {});
   s.append(av);
   return s;
 }
