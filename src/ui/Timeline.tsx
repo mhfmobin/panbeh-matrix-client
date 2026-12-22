@@ -483,7 +483,9 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   useEffect(() => {
     if (!mounted) return;
     mountedAt.current = Date.now();
-    if (stuck.current) return;
+    // opened at its end. Not one only just found to be there (the unread line and all below it fit on the screen, which RevList
+    // tells as it's drawn): that never settled, and nothing in it was ever read
+    if (stuck.current && settled) return;
     setSettled(false);
     jumpingUntil.current = Date.now() + 700;
     const t = setTimeout(() => setSettled(true), 700);
