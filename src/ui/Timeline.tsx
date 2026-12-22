@@ -14,6 +14,7 @@ import { albumOf } from "./Media.tsx";
 import { captionOf } from "./Composer.tsx";
 import { useAttentive } from "../desktop.ts";
 import { clearLocalUnread, mainUnread, threadSummary, replyRead, unreadCount, unreadMentions, unreadThreads } from "../chats.ts";
+import { keepRead, sendRead } from "../unsentReads.ts";
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
 import { whenStill } from "../motion.ts";
@@ -74,7 +75,7 @@ function sendSeen() {
     if (room.getMyMembership() !== "join") continue;
     const evs = room.getLiveTimeline().getEvents(), at = evs.indexOf(ev);
     if (ev.getSender() !== me() && !room.hasUserReadEvent(me(), id)) {
-      client.sendReadReceipt(ev).catch(() => {}); // its echo, at once, brings an encrypted chat's count down (startUnreadRecount)
+      sendRead(client, ev).catch(() => {}); // its echo, at once, brings an encrypted chat's count down (startUnreadRecount)
       client.setRoomReadMarkers(roomId, id).catch(() => {});
     }
     if (at >= 0 && !unreadAfterRead(evs, at)) clearLocalUnread(room); // its newest: nothing left to count
@@ -84,6 +85,7 @@ function sendSeen() {
 }
 export function readUpTo(roomId: string, id: string) {
   if (seenOn && seenOn !== client) sendSeen(); // the last account's go first
+  keepRead(client, roomId, id); // the app may close before the chat is loaded
   seenSaved.set(roomId, { id, until: Date.now() + 60_000 });
   sendSeen();
 }
@@ -576,7 +578,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     clearLocalUnread(room, thread?.id); // even when no receipt follows: the server never gets to say zero
     if (lastEv.getSender() === me()) return;
     if (room.hasUserReadEvent(me(), lastEv.getId()!)) return;
-    client.sendReadReceipt(lastEv).catch(() => {});
+    sendRead(client, lastEv).catch(() => {});
     // fully-read marker (where the divider goes next time) only; the receipt above keeps its thread semantics
     if (!thread) client.setRoomReadMarkers(room.roomId, lastEv.getId()!).catch(() => {});
   }, [atBottom, settled, atLive, lastEv, room, attentive, peek]);
