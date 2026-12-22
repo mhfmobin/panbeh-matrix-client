@@ -215,7 +215,9 @@ type Props = { room: Room; thread?: Thread; actions: Actions; jumpRef?: RefObjec
    *  itself. To look at: nothing is sent, asked or kept. savedWin: the window it opens on, if not the live end. */
   saved?: boolean; savedAt?: SavedPos; savedWin?: EventTimeline | null;
   /** The live chat taking over from the saved one: opens exactly where that one is, then says so. */
-  openAt?: Place; onStill?: () => void; onLost?: (loaded: boolean) => void; handleRef?: RefObject<TimelineHandle | null> };
+  openAt?: Place; onStill?: () => void; onLost?: (loaded: boolean) => void; handleRef?: RefObject<TimelineHandle | null>;
+  /** So much came in at once that the read point is no longer in what's loaded: to be opened anew, at its unread line. */
+  onCut?: () => void };
 /** Where a saved chat stands: its topmost message and how far into it (more: those under it, should that one be deleted), whether that's its very end (gap: px short of it), its newest message and
  *  its unread line. */
 export type Place = { pos: Pos; more: Pos[]; bottom: boolean; gap: number; last: string; divider?: string };
@@ -226,7 +228,7 @@ export type TimelineHandle = {
   arrived(): void; // it has taken over: messages the saved one didn't have are scrolled to
 };
 
-export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt, savedWin, openAt, onStill, onLost, handleRef }: Props) {
+export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt, savedWin, openAt, onStill, onLost, handleRef, onCut }: Props) {
   useTick(room, ROOM_EVENTS);
   useTick(client, EVENT_EVENTS, (e?: MatrixEvent) => e?.getRoomId() === room.roomId);
   useTick(client, CLIENT_EVENTS);
@@ -240,7 +242,10 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   // what's shown: the live timeline, or (after jumping to an old event) a window around it that grows both ways.
   // `n` remounts the list for a new window; `at` is the event it opens on.
   const [view, setView] = useState<{ win: EventTimeline | null; n: number; at?: string }>({ win: savedWin ?? null, n: 0, at: savedAt?.id });
-  const chain = chainOf(view.win ?? live);
+  // A chat many messages behind is cut short to its newest ones (a new live timeline). The one sliding in keeps what it opened
+  // with: those would be drawn in its place, at their end. The live one takes over there and loads what's missing below
+  const opensWith = useRef(live);
+  const chain = chainOf(view.win ?? (saved ? opensWith.current : live));
   const atLive = chain.at(-1) === live; // reached the newest messages: following, receipts and entrances only apply here
   const chainRef = useRef(chain);
   chainRef.current = chain;
@@ -575,8 +580,17 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   // read receipt for the newest event while someone is looking at it (re-checked when they're back)
   const attentive = useAttentive();
   const lastEv = events.at(-1);
+  const readEnd = useRef<string>(undefined); // the newest row when the end was last read here
+  const stopping = useRef(false); // see stopAtUnread below: this end is about to be left, and wasn't read
+  /** atBottom, but not for long: more came in below while the chat stood a little above its end, where it isn't followed. On iOS
+   *  its rows may not even be drawn yet (RevList's wait); what's on screen of them is read once they are (onRange). */
+  const left = () => {
+    const sc = scroller.current;
+    return stopping.current || (!stuck.current && !!sc && (gapOf(sc) >= 80 || (isIOS && !sc.querySelector(`[data-index="${rows.length - 1}"]`))));
+  };
   useEffect(() => {
-    if (peek || saved || !atBottom || !settled || !atLive || !lastEv || lastEv.status || !attentive) return;
+    if (peek || saved || !atBottom || !settled || !atLive || !lastEv || lastEv.status || !attentive || left()) return;
+    readEnd.current = msgs.at(-1)?.id;
     clearLocalUnread(room, thread?.id); // even when no receipt follows: the server never gets to say zero
     if (lastEv.getSender() === me()) return;
     if (room.hasUserReadEvent(me(), lastEv.getId()!)) return;
@@ -758,6 +772,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     if (!saved || !el) return;
     // its end reached: read, and the ↓ button goes, as in the live one. Rows below drawn before the reader gets to them
     const seen = () => {
+      if (stopping.current) return;
       const n = latest.current.rows.length, gap = el.scrollHeight - el.clientHeight - el.scrollTop;
       if (cut.current[1] < n && gap < el.clientHeight) setMore((m) => m + 20);
       const end = cut.current[1] >= n && gap < 80; // Virtuoso's atBottomThreshold
@@ -804,7 +819,8 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   useEffect(() => { readScreenRef.current(); }, [peek, attentive, settled, opened, rows.length]);
   useEffect(() => () => clearTimeout(readT.current), []);
   useEffect(() => { // read in the saved chat (its end on screen): as at the live one's end, without waiting for that one
-    if (!saved || peek || !atBottom || !attentive) return;
+    if (!saved || peek || !atBottom || !attentive || left()) return;
+    readEnd.current = msgs.at(-1)?.id;
     const id = lastShown();
     if (id) readUpTo(room.roomId, id);
   }, [saved, peek, atBottom, attentive, rows.length]);
@@ -817,17 +833,20 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
         const x = latest.current.rows[Number(n.dataset.index)], b = n.getBoundingClientRect(), id = x && b.bottom > top ? idsIn(x)[0] : undefined;
         return id ? [{ id, off: top - b.top }] : [];
       });
-      return on.length ? { pos: on[0], more: on.slice(1), bottom: gap < 2 && cut.current[1] >= latest.current.rows.length, gap, last, divider: unreadAfter } : undefined;
+      return on.length ? { pos: on[0], more: on.slice(1), bottom: gap < 2 && cut.current[1] >= latest.current.rows.length, gap, last, divider: unreadAfter ?? (saved && !view.win && !atLive && unreadAfterRead(live.getEvents(), -1) ? msgs.at(-1)?.id : undefined) } : undefined;
     },
     moving: () => finger.current || performance.now() - movedAt.current < 150,
-    aim: (p) => { want.current = p; stuck.current = atEnd(p); aimAt(); },
+    aim: (p) => { want.current = p; stuck.current = atEnd(p); setUnreadAfter(p.divider); aimAt(); },
     arrived: () => {
       jumpingUntil.current = Date.now() + 300;
       want.current = undefined;
       setSettled(true);
       // it was opened at the saved chat's place: where the reader is from now on is what's kept. At the end: nothing
       if (stuck.current) readPos.current = null;
-      saveT.current = window.setTimeout(() => savePosRef.current(), 350);
+      saveT.current = window.setTimeout(() => {
+        if (isIOS && atLive && scroller.current && gapOf(scroller.current) < 2) stuck.current = true; // at its end after all: RevList tells only of a change
+        savePosRef.current();
+      }, 350);
       // that's all: it was swapped in under the reader, exactly where they are. Messages the saved chat didn't have wait below,
       // counted on the ↓ button, however far the reader had got: never scrolled to, which moved the chat under them
     },
@@ -838,6 +857,52 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   const lastKey = rows.at(-1)?.key;
   const prevLast = useRef(lastKey);
   const appended = prevLast.current !== lastKey;
+  // Pinned to the end, the chat follows what comes for as long as the first unread message stays on screen. More than that at
+  // once (the chat opened, or the app come back to, just as messages come in) went by unseen, and being at the end marked it all
+  // read: it stops at the unread line instead. A single long message is still followed.
+  // ponytail: not Virtuoso's list, which measures after it has scrolled; there only the saved chat (PlainList) stops
+  const [stops, setStops] = useState(0);
+  const stopAtUnread = () => {
+    const sc = scroller.current;
+    if (thread || !appended || !atLive) return;
+    const at = (id?: string) => (id ? rows.findIndex((r) => (r.type === "notice" ? r.id === id : rowEvents(r).includes(id))) : -1);
+    const read = unreadAnchor(room, events), here = at(readEnd.current);
+    // too many: the chat was cut short to the newest ones, which took the place of what was being read
+    if (live !== opensWith.current && onCut && (!stuck.current || (here < 0 && readIndex(room, events) < 0 && unreadAfterRead(events, -1)))) {
+      stopping.current = true;
+      return onCut();
+    }
+    if (!read || !sc || !stuck.current || !(saved || isIOS)) return;
+    const after = Math.max(at(read), here), next = rows.findIndex((r, i) => i > after && (r.type === "msg" || r.type === "album"));
+    if (after < 0 || next < 0 || next === rows.length - 1) return;
+    const row = sc.querySelector(`[data-index="${next}"]`); // not drawn: far above
+    // where it'll be at the end: PlainList gets there only once its new height is measured. 80: "at the end", as everywhere
+    if (row && row.getBoundingClientRect().top - gapOf(sc) >= sc.getBoundingClientRect().top + topInset(thread, sc) - 80) return;
+    stopping.current = true;
+    stuck.current = false;
+    setAtBottom(false);
+    setUnreadAfter(here > at(read) ? readEnd.current : read);
+    setStops((n) => n + 1);
+  };
+  useLayoutEffect(stopAtUnread, [lastKey]);
+  // the same where it stood at the end of a window joined to the live one: cut short, the window ends where it did, and the pages
+  // missing after it would be loaded and followed to the end
+  const pinned = useRef(false);
+  useLayoutEffect(() => {
+    if (atLive || !stuck.current) pinned.current = atLive;
+    else if (pinned.current && !thread && !saved && onCut && !stopping.current && readIndex(room, live.getEvents()) < 0 && unreadAfterRead(live.getEvents(), -1)) {
+      stopping.current = true;
+      onCut();
+    }
+  });
+  useLayoutEffect(() => { // its line is drawn now: to the top of the screen, before any of this is painted
+    const sc = scroller.current, i = rows.findIndex((r) => r.type === "unread");
+    if (!stops || !sc) return;
+    stopping.current = false;
+    const row = saved && sc.querySelector(`[data-index="${i}"]`);
+    if (row) moveBy(sc, row.getBoundingClientRect().top - sc.getBoundingClientRect().top - topInset(thread, sc));
+    else if (i >= 0) list.current?.scrollToIndex({ index: i, align: "start", offset: -topInset(thread, sc) });
+  }, [stops]);
   useEffect(() => { prevLast.current = lastKey; });
   // the row appended at the end plays its entrance; history pages and the first fill don't. A local echo turning into the
   // sent event changes the key too (the row remounts), which must not play it a second time.
@@ -901,6 +966,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     topKey.current = rows.slice(startIndex - firstItemIndex).find((x) => x.type !== "day")?.key ?? null; // day rows move
     topLabel.current = !r || r.type === "day" ? "" : r.type === "unread" ? topLabel.current : dayLabel(byId.get(r.id)!.getTs());
     nearTop.current = startIndex - firstItemIndex < 15;
+    if (isIOS) readScreenRef.current();
     if (nearTop.current) loadOlder(); // fetch the next page while there's still some left to read
     if (rows.length - (endIndex - firstItemIndex) < 15) loadNewer();
   };
@@ -1051,12 +1117,14 @@ const plainCut = (n: number, at: number): [number, number] => {
 function PlainList({ rows, cut: [from, to], at, off, stuck, scrollerRef, context, draw }: { rows: Row[]; cut: [number, number]; at: number; off: number;
   stuck: RefObject<boolean>; scrollerRef: (el: HTMLElement | null) => void; context: Ctx; draw: (r: Row) => ReactNode }) {
   const sc = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), mine = useRef(false); // mine: the reader has scrolled it
+  const goal = useRef({ at, off }); // may change while it's shown (stopAtUnread)
+  goal.current = { at, off };
   useLayoutEffect(() => {
     const el = sc.current!;
     scrollerRef(el);
     const place = () => {
       if (stuck.current) { el.scrollTop = el.scrollHeight; return; }
-      const row = !mine.current && at >= 0 && el.querySelector(`[data-index="${at}"]`);
+      const { at, off } = goal.current, row = !mine.current && at >= 0 && el.querySelector(`[data-index="${at}"]`);
       if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - topInset(undefined, el) + off;
     };
     place();

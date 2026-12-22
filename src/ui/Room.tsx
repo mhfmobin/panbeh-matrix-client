@@ -397,7 +397,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
               <div className={"search-tl" + (scheduled || pins ? " away" : "")} inert={!!search?.list || scheduled || pins}>{/* stays mounted under the list: it keeps its scroll place */}
                 {saved && <SavedHost saved={saved} />}
                 {(!saved || take.place) && <div className={"live-tl" + (saved ? " under" : "")} inert={!!saved}>
-                  <Timeline key={take.n} room={room} actions={actions} jumpRef={jumper} peek={peek || !!saved} openAt={take.place} onStill={take.still} onLost={take.lost} handleRef={take.handle} />
+                  <Timeline key={take.n} room={room} actions={actions} jumpRef={jumper} peek={peek || !!saved} openAt={take.place} onStill={take.still} onLost={take.lost} handleRef={take.handle} onCut={take.cut} />
                 </div>}
               </div>
               {search?.list && <SearchList s={cs} onPick={pickRow} />}
@@ -545,6 +545,8 @@ function useTakeover(room: SdkRoom, saved: Saved | null, on: boolean, onTaken?: 
     if (!saved) return;
     flushSync(() => { setPlace(undefined); again((x) => x + 1); now.current.onTaken?.(); });
   };
+  /** The chat was cut short to its newest messages: it opens anew, at its unread line. */
+  const cut = () => { clearTimeout(timer.current); setPlace(undefined); again((x) => x + 1); if (saved) now.current.onTaken?.(); };
   const begin = (tries = 0) => {
     if (!open()) return;
     const p = saved!.handle.current?.place();
@@ -575,7 +577,7 @@ function useTakeover(room: SdkRoom, saved: Saved | null, on: boolean, onTaken?: 
     if (loaded || sent.current || client.getSyncState() === SyncState.Syncing) return plain();
     client.once(ClientEvent.Sync, () => { if (open()) { setPlace(undefined); again((x) => x + 1); begin(); } }); // offline: the saved ones stay till then
   };
-  return { place, n, handle, still, lost, plain };
+  return { place, n, handle, still, lost, plain, cut };
 }
 
 /** A chat tapped before the client has loaded it (the list drawn from last time): its screen opens at once, named and
