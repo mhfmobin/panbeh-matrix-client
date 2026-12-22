@@ -42,7 +42,11 @@ interface PanbehPlugin {
   audioRoutes(): Promise<Routes>;
   setAudioRoute(p: { id: number }): Promise<void>;
   setPip(p: { on: boolean }): Promise<void>;
+  /** The phone's screen into the call (Android 10+); rejects "refused" / "unsupported". Frames arrive on window.panbehShare. */
+  screenShare(p: { on: boolean; diag?: boolean }): Promise<void>;
+  screenShareSupported(): Promise<{ ok: boolean }>;
   holdIme(p: { on: boolean }): Promise<void>;
+  ownSelMenu(p: { on: boolean }): Promise<void>;
   slideIme(p: { on: boolean }): Promise<void>;
   setImmersive(p: { on: boolean }): Promise<void>;
   requestFullScreen(): Promise<void>;
@@ -62,6 +66,7 @@ interface PanbehPlugin {
   biometricAvailable(): Promise<{ available: boolean }>;
   biometricUnlock(p: { title: string; cancel: string }): Promise<{ ok: boolean }>;
   setSecure(p: { on: boolean }): Promise<void>;
+  keepScreenOn(p: { on: boolean }): Promise<void>;
   metered(): Promise<{ metered: boolean }>;
   wrapKey(p: { raw: string }): Promise<{ data: string | null }>;
   unwrapKey(p: { data: string }): Promise<{ raw: string | null }>;
@@ -77,6 +82,7 @@ interface PanbehPlugin {
   addListener(e: "openLink", f: (d: { link: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: "callAction", f: (d: CallAction) => void): Promise<PluginListenerHandle>;
   addListener(e: "notifyAction", f: (d: NotifyAction) => void): Promise<PluginListenerHandle>;
+  addListener(e: "screenShareStopped", f: (d: { reason: "user" | "system" | "error" }) => void): Promise<PluginListenerHandle>;
   addListener(e: "share", f: (d: Shared) => void): Promise<PluginListenerHandle>;
   addListener(e: "ime", f: (d: ImeRise) => void): Promise<PluginListenerHandle>;
   addListener(e: "imeImage", f: (d: Pick<Shared, "files">) => void): Promise<PluginListenerHandle>;
@@ -205,11 +211,21 @@ export function watchAudioRoutes(f: (r: Routes) => void) {
   const h = plugin.addListener("audioRoutes", f);
   return () => { h.then((x) => x.remove()); };
 }
+export const nativeScreenShare = (on: boolean) => plugin.screenShare({ on });
+export const nativeScreenShareSupported = () => (headless ? Promise.resolve(false) : plugin.screenShareSupported().then((r) => r.ok, () => false));
+/** The phone's screen share ended without the page asking (the user, the system, an error). Returns an unsubscribe. */
+export function onScreenShareStopped(f: () => void) {
+  const h = plugin.addListener("screenShareStopped", f);
+  return () => { h.then((x) => x.remove()); };
+}
 export const nativeSetAudioRoute = (id: number) => plugin.setAudioRoute({ id });
 /** A video call is on screen: leaving the app shrinks it to picture-in-picture. */
 export const nativePip = (on: boolean) => { if (!headless) plugin.setPip({ on }).catch(() => {}); };
 /** The emoji panel stands in for the keyboard: the page keeps its height until a rising keyboard has covered the panel. */
 export const nativeHoldIme = (on: boolean) => { if (isNative && !headless) plugin.holdIme({ on }).catch(() => {}); };
+/** The message box has the focus: the app draws its own selection menu, so the system's is switched off (MainActivity.ownSelMenu).
+ *  iOS keeps the system's, with a "Formatting" item that calls window.panbehFormat. */
+export const nativeOwnSelMenu = (on: boolean) => { if (isNative && !headless) plugin.ownSelMenu({ on }).catch(() => {}); };
 /** A chat's composer is taking or has the focus: a rising keyboard leaves the page's height alone until it has arrived,
  *  and says how it moves meanwhile (onImeRise). */
 export const nativeSlideIme = (on: boolean) => { if (isNative && !headless) plugin.slideIme({ on }).catch(() => {}); };
@@ -254,6 +270,7 @@ export function isMetered() {
 }
 
 /** The app lock's fingerprint/face unlock: whether the phone has one set up, and asking for it. */
+export const nativeKeepScreenOn = (on: boolean) => { if (isNative && !headless) plugin.keepScreenOn({ on }).catch(() => {}); };
 export const biometricAvailable = () => (isNative && !headless ? plugin.biometricAvailable().then((r) => r.available, () => false) : Promise.resolve(false));
 /** Android FLAG_SECURE: blank recents + no screenshots. The lock page keeps it in step with its setting. */
 export const setSecure = (on: boolean) => (isNative && !headless ? plugin.setSecure({ on }).catch(() => {}) : Promise.resolve());

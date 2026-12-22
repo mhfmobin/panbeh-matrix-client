@@ -15,7 +15,7 @@ public class PanbehPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPrese
         "showNotification", "cancel", "unnotify", "readUpTo", "cancelAll", "openNotifySettings", "requestNotifyPermission", "status",
         "startService", "stopService", "syncState", "log",
         "takeLaunchRoom", "takeLaunchLink", "takeLaunchCall", "takeLaunchShare",
-        "showCall", "cancelCall", "callActive", "setSpeaker", "audioRoutes", "setAudioRoute", "setPip", "holdIme", "slideIme",
+        "showCall", "cancelCall", "callActive", "setSpeaker", "audioRoutes", "setAudioRoute", "setPip", "holdIme", "slideIme", "ownSelMenu", "keepScreenOn",
         "saveOpen", "saveChunk", "saveClose", "saveAbort", "shareOpen", "shareClose", "openFile",
         "pickImages", "pickCamera", "clipboardImage",
         "biometricAvailable", "biometricUnlock", "setSecure", "metered", "wrapKey", "unwrapKey", "setLanguage", "fontScale", "openAuth",
@@ -153,6 +153,20 @@ public class PanbehPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPrese
     @objc func callActive(_ call: CAPPluginCall) {
         if let room = call.getString("roomId") { callRoom = room }
         audio.set(on: call.getBool("on", false), video: call.getBool("video", false))
+        call.resolve()
+    }
+
+    /// The message box has the focus. Android puts the page's menu in the place of the system's; here the system's stays.
+    @objc func ownSelMenu(_ call: CAPPluginCall) {
+        let on = call.getBool("on", false)
+        DispatchQueue.main.async { (self.bridge?.viewController as? PageController)?.formats = on }
+        call.resolve()
+    }
+
+    /// A call with video, or in a group, is on the screen.
+    @objc func keepScreenOn(_ call: CAPPluginCall) {
+        let on = call.getBool("on", false)
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on }
         call.resolve()
     }
 

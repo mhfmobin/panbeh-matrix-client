@@ -7,6 +7,11 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.OpenableColumns;
 import android.util.AttributeSet;
+import android.graphics.Rect;
+import android.view.ActionMode;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import androidx.core.view.inputmethod.EditorInfoCompat;
@@ -24,6 +29,40 @@ public class PanbehWebView extends CapacitorWebView {
 
     public PanbehWebView(Context context, AttributeSet attrs) {
         super(context, attrs);
+    }
+
+    /** Telegram's way: no system toolbar over a selection in the message box (the page shows its own); everywhere else it stays.
+     *  The mode must still start (Chromium drops the selection when it doesn't), so it starts with an empty menu: nothing to draw. */
+    @Override
+    public ActionMode startActionMode(ActionMode.Callback cb) {
+        return super.startActionMode(wrap(cb));
+    }
+
+    @Override
+    public ActionMode startActionMode(ActionMode.Callback cb, int type) {
+        return super.startActionMode(wrap(cb), type);
+    }
+
+    private static ActionMode.Callback wrap(ActionMode.Callback cb) {
+        if (cb == null) return null;
+        return new ActionMode.Callback2() {
+            @Override public boolean onCreateActionMode(ActionMode m, Menu menu) {
+                boolean ok = cb.onCreateActionMode(m, menu);
+                if (MainActivity.ownSelMenu) menu.clear();
+                return ok;
+            }
+            @Override public boolean onPrepareActionMode(ActionMode m, Menu menu) {
+                boolean ok = cb.onPrepareActionMode(m, menu);
+                if (MainActivity.ownSelMenu) menu.clear();
+                return ok;
+            }
+            @Override public boolean onActionItemClicked(ActionMode m, MenuItem item) { return cb.onActionItemClicked(m, item); }
+            @Override public void onDestroyActionMode(ActionMode m) { cb.onDestroyActionMode(m); }
+            @Override public void onGetContentRect(ActionMode m, View v, Rect outRect) {
+                if (cb instanceof ActionMode.Callback2) ((ActionMode.Callback2) cb).onGetContentRect(m, v, outRect);
+                else super.onGetContentRect(m, v, outRect);
+            }
+        };
     }
 
     @Override

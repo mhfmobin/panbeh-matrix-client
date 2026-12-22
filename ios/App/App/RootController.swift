@@ -102,7 +102,12 @@ private final class PanbehWebView: WKWebView {
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
         builder.remove(menu: .lookup)
+        guard formats, #available(iOS 16.0, *) else { return }
+        let format = UIAction(title: tr("format"), image: UIImage(systemName: "textformat")) { [weak self] _ in self?.evaluateJavaScript("window.panbehFormat?.()") }
+        builder.insertSibling(UIMenu(options: .displayInline, children: [format]), afterMenu: .standardEdit)
     }
+    /// Text is selected in the message box: the system's menu gets "Formatting", which opens the page's own (Composer.tsx).
+    var formats = false { didSet { if formats != oldValue { UIMenuSystem.context.setNeedsRebuild() } } }
 }
 
 /// Back: a swipe in from the edge the page's back arrow is on. The page's edge, not the screen's as with
@@ -148,6 +153,7 @@ private final class EdgeSwipe: UIGestureRecognizer {
 /// The page: Capacitor's web view with our plugins, the phone's gallery served on the app's origin, and back from the edge.
 final class PageController: CAPBridgeViewController {
     let panbeh = PanbehPlugin()
+    var formats = false { didSet { (webView as? PanbehWebView)?.formats = formats } }
     private var instance: InstanceConfiguration?
     private var pin: NSKeyValueObservation?
     private let edge = EdgeSwipe()

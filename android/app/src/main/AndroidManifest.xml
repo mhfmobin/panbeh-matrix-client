@@ -65,6 +65,12 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging|microphone|camera" />
 
+        <!-- the phone's screen into a call -->
+        <service
+            android:name=".ScreenShareService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <!-- our calls in Android's Telecom: headset/car/watch buttons, held by phone calls -->
         <service
             android:name=".CallConnectionService"
@@ -118,6 +124,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- self-update: hand a downloaded release APK to the system installer -->

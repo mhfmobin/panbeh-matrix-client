@@ -29,6 +29,8 @@ import { EmojiPanel, ReactionKey } from "./Emoji.tsx";
 import { pickerAt } from "./Message.tsx";
 import { matrixToLink } from "../uri.ts";
 import NOTES from "../releaseNotes.json";
+import { hasCard, showsCard } from "../releaseCard.ts";
+import { showReleaseCard } from "./ReleaseCard.tsx";
 import { prefsChanged, type SpaceLayout } from "../layoutPref.ts";
 import { AUTO_MAX_MINUTES, ensureVoiceTextPack } from "./VoiceText.tsx";
 import { autoVoiceTextChanged } from "../voiceTextStore.ts";
@@ -150,17 +152,18 @@ const showNotes = (seen = "") => {
     <ul dir="auto">{ALL_NOTES[v][lang].map((n, i) => <li key={i}>{n}</li>)}</ul>
   </section>) });
 };
-/** A new install has nothing to compare with: its version's notes count as read. */
-export const skipNotes = () => { try { localStorage.setItem(NOTES_SEEN, VERSION); } catch { /* no storage */ } };
+/** A new install has nothing to compare with: its version's notes count as read (except exactly 1.0.0, whose card greets new installs too). */
+export const skipNotes = () => { if (hasCard(VERSION)) return; try { localStorage.setItem(NOTES_SEEN, VERSION); } catch { /* no storage */ } };
 /** After an update, once: what's new in every version since the last one opened. */
 export function notesAfterUpdate() {
   let seen;
   try {
     seen = localStorage.getItem(NOTES_SEEN);
-    if (!notes || seen === VERSION) return;
+    if ((!notes && !showsCard(VERSION, seen)) || seen === VERSION) return;
     localStorage.setItem(NOTES_SEEN, VERSION);
   } catch { return; } // no storage: they'd show on every start
-  showNotes(seen?.replace(/^v/, ""));
+  if (showsCard(VERSION, seen)) showReleaseCard(); // crossing into 1.x: its own card, once, instead of the long list
+  else showNotes(seen?.replace(/^v/, ""));
 }
 
 export function Settings({ start = "main", security, onClose, onSecurityChange }: { start?: View; security: string; onClose: () => void; onSecurityChange: () => void }) {

@@ -6,7 +6,7 @@ import { PollStartEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollStart
 import { avatarUrl, client, isDirect } from "../matrix.ts";
 import { usePromise } from "../hooks.ts";
 import { getCallNotificationExpiry, type IRTCNotificationContent } from "matrix-js-sdk/lib/matrixrtc/index.js";
-import { errorText, fitMenu, fmtDuration, HISTORY, isGif, isVideoOffer, JOIN_RULES, legacyOutcome, levelChanges, num, roleLabel, rtcOutcome, type CallEv, type CallOutcome } from "../logic.ts";
+import { errorText, fitMenu, fmtDuration, HISTORY, isGif, isVideoOffer, JOIN_RULES, led, legacyOutcome, levelChanges, num, roleLabel, rtcOutcome, textDir, type CallEv, type CallOutcome } from "../logic.ts";
 import { Icon } from "../icons.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { useBackdropHold } from "./useBackdropHold.ts";
@@ -373,3 +373,16 @@ export function Select<T extends string | number>({ value, options, onChange, di
 const SYNC_LABEL = { offline: "status.offline", connecting: "boot.connecting", updating: "status.updating" } as const;
 /** "Updating…" and the like, with a spinner: what the headers show while the chats aren't live (useSyncStatus). */
 export const SyncLabel = ({ status }: { status: keyof typeof SYNC_LABEL }) => <span className="sync-label"><span className="spinner inline" />{t(SYNC_LABEL[status])}</span>;
+
+/** A header's name: a long one fades out at its own end (Telegram's) instead of an ellipsis. */
+export function HeadName({ name, as: Tag = "b" }: { name: string; as?: "b" | "h2" }) {
+  const ref = useRef<HTMLElement>(null);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const el = ref.current!;
+    const ro = new ResizeObserver(() => setLong(el.scrollWidth > el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [name]);
+  return <Tag ref={ref as never} dir={textDir(name)} className={long ? "long" : undefined}>{led(name)}</Tag>;
+}

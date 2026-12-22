@@ -34,6 +34,8 @@ public class MainActivity extends BridgeActivity {
     static boolean pipAllowed;
     /** The emoji panel is standing in for the keyboard (Composer.tsx). Set by PanbehPlugin.holdIme. */
     static volatile boolean holdIme;
+    /** The message box has the focus: its selection menu is drawn by the page (Composer.tsx), not the system. Set by PanbehPlugin.ownSelMenu. */
+    static volatile boolean ownSelMenu;
     /** A chat's composer is about to take or has the focus: its page slides the chat along with a rising keyboard
      *  (imeSlide.ts). Set by PanbehPlugin.slideIme. */
     static volatile boolean slideIme;

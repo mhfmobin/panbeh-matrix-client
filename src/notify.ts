@@ -224,17 +224,25 @@ let ctx: AudioContext | undefined;
 /** Short beep; no sound file to ship. */
 const ding = () => beep(880, 0.35);
 
-function beep(freq: number, len: number, after = 0) {
+function beep(freq: number, len: number, after = 0, level = 0.15) {
   try {
     ctx ??= new AudioContext();
     const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + after;
     o.frequency.value = freq;
-    g.gain.setValueAtTime(0.15, t);
+    g.gain.setValueAtTime(level, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + len);
     o.connect(g).connect(ctx.destination);
     o.start(t);
     o.stop(t + len);
   } catch { /* no audio: the notification is enough */ }
+}
+
+/** What the caller hears while it rings: 425 Hz, 1s on, 4s off, quiet. */
+export function ringbackTone() {
+  const ring = () => beep(425, 1, 0, 0.08);
+  ring();
+  const t = setInterval(ring, 5000);
+  return () => clearInterval(t);
 }
 
 /** Call waiting: a soft double beep every 3s, over the call we're in. */
