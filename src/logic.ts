@@ -381,16 +381,16 @@ export function mentionRe(tokens: Iterable<string>): RegExp | null {
   return c.length ? new RegExp(`(${c.join("|")})(?![\\p{L}\\p{N}\\p{M}_\u200c])`, "gu") : null;
 }
 
-/** Where the mentions (pills) of `re` sit in `text`: [start, end) pairs, in order. */
+/** Where the mentions (pills) of `re` sit in `text`: [start, end) pairs, in order. None inside `code`, as on send. */
 export function mentionRanges(text: string, re: RegExp | null): [number, number][] {
-  return re ? [...text.matchAll(re)].map((m) => [m.index!, m.index! + m[0].length]) : [];
+  return re ? [...text.replace(/```[\s\S]*?```|`[^`\n]+`/g, (c) => "\0".repeat(c.length)).matchAll(re)].map((m) => [m.index!, m.index! + m[0].length]) : [];
 }
 
-/** The composer's ⌫: a selection goes whole, else the mention pill ("@Name" of `pills`), the custom emoji (":code:" of
+/** The composer's ⌫: a selection goes whole, else the mention pill (of `pills`, where they sit), the custom emoji (":code:" of
  *  `codes`) or the one character (grapheme, so 👨‍👩‍👧 and 🇮🇷 go in one press) before the caret `a`. Returns the text and the new caret. */
-export function deleteBack(text: string, a: number, b: number, codes: Iterable<string>, pills: RegExp | null = null): [string, number] {
+export function deleteBack(text: string, a: number, b: number, codes: Iterable<string>, pills: [number, number][] = []): [string, number] {
   if (a !== b) return [text.slice(0, a) + text.slice(b), a];
-  const pill = mentionRanges(text, pills).find(([, end]) => end === a);
+  const pill = pills.find(([, end]) => end === a);
   if (pill) return [text.slice(0, pill[0]) + text.slice(a), pill[0]];
   const before = text.slice(0, a), re = emoteRe(codes);
   const n = (re && before.match(new RegExp(`(?:${re.source})$`))?.[0].length) || ([...new Intl.Segmenter().segment(before)].at(-1)?.segment.length ?? 0);
@@ -409,10 +409,9 @@ export function formatMessage(text: string, mentions: { name: string; id: string
 
   const byName = new Map(mentions.map((m) => ["@" + m.name, m.id]));
   const used = new Set<string>();
-  if (byName.size) {
-    // longest first so "@Ali Reza" isn't cut short by "@Ali"
-    const re = new RegExp([...byName.keys()].sort((a, b) => b.length - a.length).map(escRe).join("|"), "g");
-    t = t.replace(re, (m) => {
+  const who = mentionRe(byName.keys());
+  if (who) {
+    t = t.replace(who, (m) => {
       const id = byName.get(m)!;
       used.add(id);
       return hold(`<a href="https://matrix.to/#/${esc(id)}">${esc(m.slice(1))}</a>`);

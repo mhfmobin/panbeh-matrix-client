@@ -96,14 +96,29 @@ function emoteEl(code: string, mxc: string) {
 
 /** A pill as it was built: its avatar alone inside (a keyboard that typed or deleted in it leaves it otherwise). */
 const intact = (p: HTMLElement) => p.childNodes.length === 1 && (p.firstChild as HTMLElement).className === "mention-av";
+const pillEls = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>("[data-pill]")];
+
+/** The pills in the box right now, as [start, end) text offsets, in order. A name still being typed isn't one. */
+export function pillsIn(el: HTMLElement | null): [number, number][] {
+  return el ? pillEls(el).filter(intact).map((p) => {
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEndBefore(p);
+    const a = textOf(r.cloneContents()).length;
+    return [a, a + p.dataset.pill!.length];
+  }) : [];
+}
 
 export type Pill = { id: string; name: string; mxc?: string | null };
+const pillKey = (token: string, p: Pill) => [token, p.id, p.name, p.mxc ?? ""].join("\n");
 
 /** The pill for `token` ("@Name"): the message bubble's mention, uneditable, its name and initial drawn by CSS. */
 function pillEl(token: string, p: Pill) {
   const s = Object.assign(document.createElement("span"), { className: "mention", contentEditable: "false" });
   s.dataset.pill = token;
+  s.dataset.key = pillKey(token, p);
   s.dataset.name = p.name;
+  s.setAttribute("role", "img");
   s.setAttribute("aria-label", p.name);
   const av = Object.assign(document.createElement("span"), { className: "mention-av" });
   av.style.background = colorFor(p.id);
@@ -116,14 +131,20 @@ function pillEl(token: string, p: Pill) {
   return s;
 }
 
-function build(el: HTMLElement, text: string, re: RegExp | null, emotes: ReadonlyMap<string, string>, pre: RegExp | null, pills: ReadonlyMap<string, Pill>) {
+function build(el: HTMLElement, text: string, re: RegExp | null, emotes: ReadonlyMap<string, string>, ranges: [number, number][], pills: ReadonlyMap<string, Pill>) {
+  const old = pillEls(el).filter(intact); // a pill that stays is moved, not remade: its picture doesn't blink
   const plain = (t: string) => {
     const parts = re ? t.split(re) : [t]; // odd parts are the captured codes
     return parts.flatMap((p, i): (Node | string)[] => (i % 2 ? [emoteEl(p, emotes.get(p)!)] : emojiSplit(p).flatMap((q, j): (Node | string)[] => (j % 2 ? [emojiImg(q)] : q ? [q] : []))));
   };
   const out: (Node | string)[] = [];
   let at = 0;
-  for (const [a, b] of mentionRanges(text, pre)) { out.push(...plain(text.slice(at, a)), pillEl(text.slice(a, b), pills.get(text.slice(a, b))!)); at = b; }
+  for (const [a, b] of ranges) {
+    const token = text.slice(a, b), p = pills.get(token)!, i = old.findIndex((o) => o.dataset.key === pillKey(token, p));
+    // the <wbr>: Chrome can't move the caret (End, Shift+Home) out from before an uneditable piece that starts a line
+    out.push(...plain(text.slice(at, a)), document.createElement("wbr"), i < 0 ? pillEl(token, p) : old.splice(i, 1)[0]);
+    at = b;
+  }
   out.push(...plain(text.slice(at)));
   el.replaceChildren(...out, ...(text.endsWith("\n") ? [document.createElement("br")] : [])); // holds the empty last line open
 }
@@ -147,18 +168,30 @@ export function EmoteInput({ value, onChange, onCaret, emotes, pills = NONE, pla
   const el = inputRef ?? own;
   const key = [...emotes].flat().join("\n");
   const re = useMemo(() => emoteRe(emotes.keys()), [key]);
-  const pkey = [...pills].map(([k, p]) => `${k}\n${p.id}\n${p.name}\n${p.mxc ?? ""}`).join("\n");
+  const pkey = [...pills.keys()].join("\n");
   const pre = useMemo(() => mentionRe(pills.keys()), [pkey]);
   const composing = useRef(false);
   const live = useRef({ re, emotes, pre, pills, onChange, onCaret });
   live.current = { re, emotes, pre, pills, onChange, onCaret };
-  const lay = (e: HTMLElement, t: string) => build(e, t, live.current.re, live.current.emotes, live.current.pre, live.current.pills);
+  const lay = (e: HTMLElement, t: string, ranges = mentionRanges(t, live.current.pre)) => build(e, t, live.current.re, live.current.emotes, ranges, live.current.pills);
 
-  // a typed ":code:" or emoji, not yet an image; an "@Name" with something after it, not yet a pill (one still being
-  // typed at the very end waits, or "@Ali" would turn into a pill on the way to "@Alireza"); a pill a keyboard got into
-  const rawCode = (e: HTMLElement) => [...e.childNodes].some((n, i, all) => (n instanceof Text && ((!!re && n.data.search(re) >= 0) || emojiSplit(n.data).length > 1
-    || mentionRanges(n.data, pre).some(([, b]) => b < n.data.length || i < all.length - 1)))
-    || (n instanceof HTMLElement && !!n.dataset.pill && !intact(n)));
+  // a typed ":code:" or emoji, not yet an image
+  const rawCode = (e: HTMLElement) => [...e.childNodes].some((n) => n instanceof Text && ((!!re && n.data.search(re) >= 0) || emojiSplit(n.data).length > 1));
+  /** Where pills belong in the text `t` as it's being typed. A name the caret is right after waits, as it may go on
+   *  ("@Ali" on the way to "@Alireza"), unless a pill already starts there ("@Ali" growing into "@Ali Reza"). */
+  function due(e: HTMLElement, t: string) {
+    const all = mentionRanges(t, pre);
+    if (!all.length || document.activeElement !== e) return all;
+    const end = caretOf(e)[1], shown = pillsIn(e);
+    return all.filter(([a, b]) => b !== end || shown.some(([s]) => s === a));
+  }
+  /** The box shows other pills than `ranges` of `t` (what's sent), or one a keyboard got into. */
+  function pillsOff(e: HTMLElement, t: string, ranges: [number, number][]) {
+    const els = pillEls(e);
+    if (els.length !== ranges.length || !els.every(intact)) return true;
+    const shown = els.length ? pillsIn(e) : [];
+    return ranges.some(([a, b], i) => shown[i][0] !== a || els[i].dataset.key !== pillKey(t.slice(a, b), pills.get(t.slice(a, b))!));
+  }
   /** Replaces the selection with `s`. */
   function put(s: string) {
     const e = el.current!, t = textOf(e), [a, b] = caretOf(e), next = t.slice(0, a) + s + t.slice(b);
@@ -168,21 +201,21 @@ export function EmoteInput({ value, onChange, onCaret, emotes, pills = NONE, pla
   }
   /** ⌫ (or Delete) right next to a pill takes the whole pill and nothing else. */
   function dropPill(forward: boolean) {
-    const e = el.current!, t = textOf(e), [a, b] = caretOf(e);
+    const e = el.current!, [a, b] = caretOf(e);
     if (a !== b) return false; // a selection: the browser deletes it, pills whole
-    const p = mentionRanges(t, live.current.pre).find(([s, end]) => (forward ? s : end) === a);
+    const p = pillsIn(e).find(([s, end]) => (forward ? s : end) === a);
     if (!p) return false;
-    const next = t.slice(0, p[0]) + t.slice(p[1]);
+    const t = textOf(e), next = t.slice(0, p[0]) + t.slice(p[1]);
     lay(e, next);
     placeCaret(e, p[0]);
     live.current.onChange(next, p[0]);
     return true;
   }
-  /** After the browser's edit: an emptied box drops its leftover <br> (so the placeholder shows), a typed code or emoji becomes its image. */
+  /** After the browser's edit: an emptied box drops its leftover <br> (so the placeholder shows), a typed code or emoji becomes its image, a name its pill. */
   function settle() {
-    const e = el.current!, t = textOf(e);
+    const e = el.current!, t = textOf(e), ranges = due(e, t);
     if (!t && e.firstChild) e.replaceChildren();
-    else if (rawCode(e)) { const [c] = caretOf(e); lay(e, t); placeCaret(e, c); }
+    else if (rawCode(e) || pillsOff(e, t, ranges)) { const [c] = caretOf(e); lay(e, t, ranges); placeCaret(e, c); }
     onChange(t, caretOf(e)[0]);
   }
 
@@ -192,12 +225,14 @@ export function EmoteInput({ value, onChange, onCaret, emotes, pills = NONE, pla
   // (a send clearing the box): laying it out anew ends the composition
   useLayoutEffect(() => {
     const e = el.current!, t = textOf(e);
-    if (t === value && (composing.current || !rawCode(e))) return;
+    const keep = t === value; // only the emoji or pills changed (packs loaded, the caret left a name): the caret stays
+    if (keep && composing.current) return;
+    const ranges = keep ? due(e, t) : undefined;
+    if (ranges && !rawCode(e) && !pillsOff(e, t, ranges)) return;
     composing.current = false;
-    const keep = t === value; // only the emoji or pills changed (packs loaded, a name picked): the caret stays
-    const [c] = caretOf(e);
-    lay(e, value);
-    placeCaret(e, keep ? c : value.length);
+    const [a, b] = caretOf(e);
+    lay(e, value, ranges);
+    if (keep) placeCaret(e, a, b); else placeCaret(e, value.length);
   });
 
   useEffect(() => {
@@ -205,7 +240,8 @@ export function EmoteInput({ value, onChange, onCaret, emotes, pills = NONE, pla
     if (autoFocus) e.focus();
     const before = (ev: InputEvent) => {
       if (ev.inputType === "insertParagraph" || ev.inputType === "insertLineBreak") { ev.preventDefault(); put("\n"); }
-      else if (/^delete(Content|Word)(Backward|Forward)$/.test(ev.inputType) && dropPill(ev.inputType.endsWith("Forward"))) ev.preventDefault();
+      // a phone keyboard's delete mid-composition can't be stopped: the browser takes the pill (one object to it) by itself
+      else if (ev.cancelable && /^delete(Content|Word)(Backward|Forward)$/.test(ev.inputType) && dropPill(ev.inputType.endsWith("Forward"))) ev.preventDefault();
       else if (ev.inputType.startsWith("format") || ev.inputType === "insertFromDrop") ev.preventDefault();
     };
     const sel = () => {

@@ -559,11 +559,22 @@ test("mentionRe: longest name first, no match inside a longer word", () => {
   assert.deepEqual(mentionRanges("@Ali", null), []);
 });
 
+test("mentionRanges: not in code, as formatMessage sends it", () => {
+  const re = mentionRe(["@Ali"]);
+  assert.deepEqual(mentionRanges("`@Ali` ```\n@Ali\n``` @Ali", re), [[20, 24]]);
+  assert.deepEqual(formatMessage("`@Ali`", [{ name: "Ali", id: "@a:b" }])?.ids, []);
+});
+
+test("formatMessage: a picked name inside a longer word is no mention", () => {
+  assert.equal(formatMessage("@Alireza", [{ name: "Ali", id: "@a:b" }]), null);
+  assert.deepEqual(formatMessage("@Ali!", [{ name: "Ali", id: "@a:b" }])?.ids, ["@a:b"]);
+});
+
 test("deleteBack: a mention pill goes whole", () => {
-  const re = mentionRe(["@Ali Reza"]);
-  assert.deepEqual(deleteBack("hi @Ali Reza x", 12, 12, [], re), ["hi  x", 3]);
-  assert.deepEqual(deleteBack("hi @Ali Reza x", 13, 13, [], re), ["hi @Ali Rezax", 12]); // the space after it first
-  assert.deepEqual(deleteBack("hi @Ali Reza", 8, 8, [], re), ["hi @Ali Reza".slice(0, 7) + "Reza", 7]); // not at its end: a character
+  const pills: [number, number][] = [[3, 12]];
+  assert.deepEqual(deleteBack("hi @Ali Reza x", 12, 12, [], pills), ["hi  x", 3]);
+  assert.deepEqual(deleteBack("hi @Ali Reza x", 13, 13, [], pills), ["hi @Ali Rezax", 12]); // the space after it first
+  assert.deepEqual(deleteBack("hi @Ali", 7, 7, []), ["hi @Al", 6]); // a name still being typed: a character
 });
 
 test("deleteBack: selection, grapheme, custom emoji", () => {

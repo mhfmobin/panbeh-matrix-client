@@ -1,6 +1,6 @@
 import { t } from "../i18n.ts";
 import { createPortal } from "react-dom";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, type Scheduled, startUpload, type Emote } from "../matrix.ts";
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
@@ -8,11 +8,11 @@ import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativ
 import { imeSlide } from "./imeSlide.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
-import { clock, deleteBack, escRe, formatMessage, hashtagsOf, mentionRanges, mentionRe, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
+import { clock, deleteBack, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
-import { caretOf, EmoteInput, focusAt, placeCaret, type Pill } from "./EmoteInput.tsx";
+import { caretOf, EmoteInput, focusAt, pillsIn, placeCaret, type Pill } from "./EmoteInput.tsx";
 import { alertDialog, choiceDialog, confirmDialog, editable, editImage, promptDialog } from "./dialog.tsx";
 import { packOf, setDictationLang, speechStatus, startDictation, stopDictation } from "../speech.ts";
 import { downloadSpeechPacks, speechMB } from "./VoiceTyping.tsx";
@@ -251,22 +251,25 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
 
   // ---------- @ mentions, :custom emoji, #hashtags ----------
   const emotes = emoteMap(room); // what's sent as images, and shown as them in the box
-  // what's sent as mention links, shown as the bubble's pills in the box: the people picked from the list, and any member
-  // whose "@Name" or "@user:server" is in the text (compose() links those too, so a restored draft or an edit shows them)
-  const pills = new Map<string, Pill>();
-  for (const m of mentions.current) pills.set("@" + m.name, { id: m.id, name: m.name, mxc: room.getMember(m.id)?.getMxcAvatarUrl() });
-  if (text.includes("@")) for (const m of room.getJoinedMembers()) {
-    if (m.userId === me()) continue;
-    for (const k of ["@" + m.name, m.userId]) if (!pills.has(k) && text.includes(k)) pills.set(k, { id: m.userId, name: m.name, mxc: m.getMxcAvatarUrl() });
+  /** "@Name" / "@user:server" in `body` → the person it links to: the ones picked from the list first, then any
+   *  member typed out in full (the SDK tells people of one name apart: "Ali (@ali:server)"). Both what's sent and the pills in the box come from this. */
+  function peopleIn(body: string) {
+    const p = new Map<string, Pill>();
+    if (!body.includes("@")) return p;
+    for (const { id, name } of mentions.current) p.set("@" + name, { id, name, mxc: room.getMember(id)?.getMxcAvatarUrl() });
+    for (const m of room.getJoinedMembers()) {
+      if (m.userId === me()) continue;
+      for (const k of ["@" + m.name, m.userId]) if (!p.has(k) && body.includes(k)) p.set(k, { id: m.userId, name: m.name, mxc: m.getMxcAvatarUrl() });
+    }
+    return p;
   }
-  const pillKey = [...pills.keys()].join("\n");
-  const pillRe = useMemo(() => mentionRe(pills.keys()), [pillKey]);
+  const pills = peopleIn(text);
   const at = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
   const colon = !at && /(^|\s):([^\s:]{2,})$/.exec(text.slice(0, caret));
   const hash = !at && !colon && /(^|\s)#([\p{L}\p{N}\p{M}_\u200c]+)$/u.exec(text.slice(0, caret));
   const word = at ? at[2] : colon ? colon[2] : hash ? hash[2] : null;
   const atPos = word === null ? -1 : caret - word.length - 1;
-  const onPill = !!at && mentionRanges(text, pillRe).some(([a, b]) => a === atPos && b >= caret); // the caret just after a pill's "@Name": no list
+  const onPill = !!at && pillsIn(ta.current).some(([, end]) => end === caret); // right after a pill, not a name being typed: no list
   const suggestions: Suggestion[] = [];
   if (colon && atPos !== closedAt) {
     const q = normalize(colon[2]), seen = new Set<string>();
@@ -318,11 +321,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
 
   /** body + optional HTML with mention links, and the m.mentions that decides who gets pinged. */
   function compose(body: string) {
-    // "@Name" / "@user:server" typed out without picking from the list counts too
-    const typed = room.getJoinedMembers().filter((m) => m.userId !== me())
-      .flatMap((m) => [{ name: m.name, id: m.userId }, { name: m.userId.slice(1), id: m.userId }])
-      .filter((m) => new RegExp("@" + escRe(m.name) + "(?![\\p{L}\\p{N}_])", "u").test(body));
-    const html = formatMessage(body, [...mentions.current, ...typed], emotes);
+    const html = formatMessage(body, [...peopleIn(body)].map(([k, p]) => ({ name: k.slice(1), id: p.id })), emotes);
     const ids = new Set(html?.ids);
     const replyTo = mode?.kind === "reply" ? mode.ev.getSender() : undefined;
     if (replyTo && replyTo !== me()) ids.add(replyTo); // spec: a reply mentions who it replies to
@@ -530,7 +529,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   function backspace() {
     const el = ta.current;
     const [a, b] = el ? caretOf(el) : [text.length, text.length];
-    const [t, c] = deleteBack(text, a, b, emotes.keys(), pillRe);
+    const [t, c] = deleteBack(text, a, b, emotes.keys(), pillsIn(el));
     setText(t);
     setCaret(c);
     requestAnimationFrame(() => el && placeCaret(el, c));
