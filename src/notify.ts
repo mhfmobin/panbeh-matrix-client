@@ -77,8 +77,10 @@ async function decide(room: Room, evs: MatrixEvent[]) {
   const news = evs.filter((e) => wants(e, room) && !readByMe(room, e)), ev = news.at(-1);
   if (!ev) return;
   // being read on another device right now: its receipt is a sync behind the message
-  if (activeLately(room) && await readWithin(room, ev, HOLD_MS)) return;
-  await notify(ev, room, news.map((e) => e.getId()!));
+  const ids = news.map((e) => e.getId()!);
+  // kept as notified too: read here, its receipt may never reach the server, and after a restart it would look unread
+  if (activeLately(room) && await readWithin(room, ev, HOLD_MS)) return addNotified(localStorage, client.getUserId()!, shown, ids);
+  await notify(ev, room, ids);
 }
 
 /** Notifications for new messages: desktop ones while the tab is open, Android ones in the app. Returns an unsubscribe. */
