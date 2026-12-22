@@ -4,6 +4,7 @@ import { avatarUrl, client, pastFirstSync } from "./matrix.ts";
 import { isGroupChat, previewText, senderMember, senderName, roomAvatarMxc } from "./ui/common.tsx";
 import { loadPrefs } from "./ui/Settings.tsx";
 import { isHeadless, isIOS, isNative, nativeCancel, nativeNotify, nativeReadUpTo, nativeUnnotify, toDataUrl, type NotifyAction } from "./native.ts";
+import { led } from "./logic.ts";
 import { markRead, readByMe, unreadCount } from "./chats.ts";
 import { isAttentive, showWindow } from "./desktop.ts";
 
@@ -179,7 +180,7 @@ async function show(room: Room, sender: string, text: string, sound: boolean, ts
   if (isNative) {
     const data = (u?: string) => u && toDataUrl(u).catch(() => undefined);
     nativeNotify({
-      roomId: room.roomId, eventId: more.eventId, title, body, sender, text, ts, group, sound, mention: more.mention, hidden,
+      roomId: room.roomId, eventId: more.eventId, title, body: isIOS ? led(body) : body, sender, text, ts, group, sound, mention: more.mention, hidden,
       icon: await data(icon), senderIcon: await data(senderIcon),
       openRoom: isHeadless ? undefined : location.hash.slice(1),
     });

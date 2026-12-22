@@ -19,11 +19,11 @@ enum Prefs {
 func tr(_ key: String) -> String { (Prefs.lang == "en" ? en : fa)[key] ?? key }
 private let en = [
     "reply": "Reply", "replyHint": "Message", "read": "Mark as read", "mute": "Mute for 8 hours",
-    "answer": "Answer", "decline": "Decline", "voice": "Incoming voice call", "video": "Incoming video call",
+    "answer": "Answer", "decline": "Decline", "voice": "Incoming voice call", "video": "Incoming video call", "new": "New message",
 ]
 private let fa = [
     "reply": "پاسخ", "replyHint": "پیام", "read": "خوانده شد", "mute": "بی‌صدا ۸ ساعت",
-    "answer": "پاسخ دادن", "decline": "رد کردن", "voice": "تماس صوتی ورودی", "video": "تماس تصویری ورودی",
+    "answer": "پاسخ دادن", "decline": "رد کردن", "voice": "تماس صوتی ورودی", "video": "تماس تصویری ورودی", "new": "پیام تازه",
 ]
 
 /// Keeps everything the app stores out of iCloud and computer backups, like Android's allowBackup="false": the login, the

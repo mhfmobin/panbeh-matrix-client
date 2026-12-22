@@ -11,6 +11,7 @@ import { startSearchIndex } from "./searchIndex.ts";
 import { startVoiceTextCleanup } from "./voiceTextStore.ts";
 import { startAutoVoiceText } from "./ui/VoiceText.tsx";
 import { startSendQueue } from "./sendQueue.ts";
+import { watchStorage } from "./storageLost.ts";
 import { isIOS, isHeadless, isNative, setSecure, onCallAction, onNotifyAction, onOpenLink, onOpenRoom, onShare, requestNotifyPermission, setBackgroundService } from "./native.ts";
 import { onNativeCall, startCalls } from "./call.ts";
 import { startBackButton } from "./back.ts";
@@ -46,6 +47,12 @@ import "@fontsource-variable/vazirmatn";
 import "./styles.css";
 import "./ui/ripple.ts";
 
+// a build's own typeface for the iOS app: fonts/<name>-<weight>.ttf, not in the repository (IOS.md)
+if (isIOS) for (const [path, url] of Object.entries(import.meta.glob<string>("../fonts/*.{ttf,woff2}", { eager: true, query: "?url", import: "default" }))) {
+  const weight = { Regular: "400", Medium: "500", Bold: "700", Heavy: "800 900" }[path.match(/-(\w+)\.\w+$/)?.[1] ?? "Regular"];
+  document.fonts.add(new FontFace("Panbeh Own", `url("${url}")`, { weight, display: "block" }));
+}
+
 // the wallpaper's gradient is laid out on the screen's height, which the keyboard (or the emoji panel taking its place) doesn't change
 const screenH = () => document.documentElement.style.setProperty("--screen-h", screen.height + "px");
 screenH();
@@ -55,6 +62,7 @@ import logo from "./logo.svg";
 
 void setSecure(lockConf()?.secure ?? false); // at start; the Java side also reads its own copy before the first frame
 
+if (isIOS) watchStorage();
 beforeStart(startChatCache); // the background page's too
 beforeStart(startUnreadRecount); // encrypted chats' counts, in both pages
 applyPrefs();

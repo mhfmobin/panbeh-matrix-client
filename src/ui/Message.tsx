@@ -1,5 +1,5 @@
 import { rtl, t } from "../i18n.ts";
-import { memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type MouseEvent, type PointerEvent } from "react";
+import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { handleIncomingLink } from "../openTarget.ts";
@@ -12,7 +12,8 @@ import { chainOf, usePromise, useTick } from "../hooks.ts";
 import { threadSummary } from "../chats.ts";
 import { isPreview, savedRef, savedShield, savedThread } from "../previewRoom.ts";
 import { ThreadRow } from "./Threads.tsx";
-import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
+import { holdTimer } from "./useLongPress.ts";
+import { HASHTAG_SRC, LINK_SRC, MXID_SRC, blurhashDecode, matchRanges, clock, fmtDuration, isEmojiOnly, isGif, linesOf, linkHref, mediaBox, neshanUrl, num, parseGeoUri, shouldAutoDl, stamp, textDir, type DlKind, type Usage } from "../logic.ts";
 import { Icon, iconSvg, type IconName } from "../icons.tsx";
 import { Avatar, colorFor, copyText, errText, formatSize, canRedact, isGroupChat, me, previewText, senderMember, senderName, stripReplyFallback, toast, isVoice } from "./common.tsx";
 import { NoteRing, stopPlayer, trackFor } from "./Voice.tsx";
@@ -308,13 +309,14 @@ function MessageView({ ev, room, first, last, actions, flash, enter, album }: Pr
     const pill = (e.target as HTMLElement).closest<HTMLElement>(".reactions button[data-rx]");
     const pillEv = pill && items.find((i) => i.getId() === pill.closest<HTMLElement>(".reactions")!.dataset.ev);
     clearTimeout(g.current?.timer);
-    g.current = { id: e.pointerId, x, y, lock: false, px: 0, crossed: false, timer: window.setTimeout(() => {
+    const hold = () => {
       g.current = null; // held: no swipe after this
       swallow.current = true; // and no toggle from the pill's tap
       navigator.vibrate?.(15);
       if (pillEv) actions.reactions(pillEv, pill.dataset.rx);
       else if (actions.select) { setHeld(true); select(); } else openMenu(x, y); // a thread has no selection: its hold still opens the menu
-    }, LONG_PRESS) };
+    };
+    g.current = { id: e.pointerId, x, y, lock: false, px: 0, crossed: false, timer: holdTimer(hold, LONG_PRESS, (t) => { if (g.current) g.current.timer = t; }) };
   };
   const move = (e: PointerEvent) => {
     const s = g.current;
@@ -463,7 +465,7 @@ const autoDl = (room: Room, kind: DlKind, c: Content) => {
 export function Caption({ c, room, onUser }: { c: Content; room: Room; onUser: (id: string) => void }) {
   const body = c.body ?? "", rich = c.format === "org.matrix.custom.html" && typeof c.formatted_body === "string" ? cleanHtml(c.formatted_body, room) : null;
   return rich ? <div className="msg-text caption" dir={textDir(body)}><Html html={rich} room={room} onUser={onUser} /></div>
-    : <Plain text={body} className="msg-text caption" dir={textDir(body)}>{linkify(body, room, onUser)}</Plain>;
+    : <Plain text={body} className="msg-text caption" dir={textDir(body)}>{(s) => linkify(s, room, onUser)}</Plain>;
 }
 
 export function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEvent; room: Room; onView: (ev: MatrixEvent) => void; onUser: (id: string) => void; album?: MatrixEvent[]; framed?: boolean }) {
@@ -500,7 +502,7 @@ export function Body({ ev, room, onView, onUser, album, framed }: { ev: MatrixEv
     return <div className={"msg-text" + (emote ? " emote" : jumbo ? " jumbo" : "")} dir={textDir(emote + stripReplyFallback(String(c.body ?? "")))}>{emote}<Html html={html} room={room} onUser={onUser} big={jumbo} /></div>;
   }
   const text = emote + stripReplyFallback(String(c.body ?? ""));
-  return <Plain text={text} dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{linkify(text, room, onUser)}</Plain>;
+  return <Plain text={text} dir={textDir(text)} className={"msg-text" + (isEmojiOnly(text) ? " jumbo" : "")}>{(s) => linkify(s, room, onUser)}</Plain>;
 }
 
 /** Messages refused for who sent them (Settings › Privacy › only verified devices), or kept from this unverified device. */
@@ -639,10 +641,13 @@ function useMarks(ref: RefObject<HTMLElement | null>, dep: unknown) {
   }, [ref, term, dep]);
 }
 
-function Plain({ text, className, dir, children }: { text: string; className: string; dir: "rtl" | "ltr"; children: React.ReactNode }) {
+function Plain({ text, className, dir, children }: { text: string; className: string; dir: "rtl" | "ltr"; children: (line: string) => React.ReactNode }) {
   const ref = useRef<HTMLParagraphElement>(null);
   useMarks(ref, text); // the text, not the children: linkify() makes new elements every render
-  return <p ref={ref} dir={dir} className={className}>{children}</p>;
+  return <p ref={ref} dir={dir} className={className}>{linesOf(text, dir).map((l, i) => {
+    const end = l.text.endsWith("\n") ? "\n" : ""; // outside: a line break isn't part of the line's own run
+    return l.dir ? <Fragment key={i}><bdi dir={l.dir}>{children(end ? l.text.slice(0, -1) : l.text)}</bdi>{end}</Fragment> : <Fragment key={i}>{children(l.text)}</Fragment>;
+  })}</p>;
 }
 
 /** Under the thread's root: where in its replies the match is, with the hit in the accent colour. */

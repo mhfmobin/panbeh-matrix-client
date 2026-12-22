@@ -5,7 +5,7 @@ import { t } from "../i18n.ts";
 import { client, dmPeer, emoteMap } from "../matrix.ts";
 import { isCallStart, useTick, useTyping, type RoomRow } from "../hooks.ts";
 import { unreadCount } from "../chats.ts";
-import { listTime, num } from "../logic.ts";
+import { led, listTime, num } from "../logic.ts";
 import { type SnapRow } from "../listSnapshot.ts";
 import { Icon } from "../icons.tsx";
 import { Avatar, bdi, Dots, formattedPlain, me, noticeText, previewText, roomAvatarMxc, senderName } from "./common.tsx";
@@ -63,12 +63,12 @@ function RowView({ row, className, onClick, press, picked }: { row: RoomRow | Sn
       <span className="avatar-wrap"><Avatar mxc={room ? roomAvatarMxc(room) : kept!.avatar} name={nameOf(row)} id={row.id} size={52} />{room && row.isDM && !row.invite && <OnlineDot room={room} />}{picked && <span className="pick-badge" aria-hidden><Icon name="check" size={12} /></span>}</span>
       <div className="room-item-body">
         <div className="room-item-top">
-          <span className="room-name">{nameOf(row)}</span>
+          <span className="room-name">{led(nameOf(row))}</span>
           {muted && <span className="room-muted" aria-label={t("chat.muted")}><Icon name="bellOff" size={14} /></span>}
           <span className={"room-time" + (row.pinned ? " pinned" : "")}>{row.pinned && <span className="pin-mark" role="img" aria-label={t("chat.pinned")}><Icon name="pin" size={13} /></span>}{mine ? <Ticks ev={last} room={room} /> : saved && <SavedTicks seen={saved === "seen"} />}{listTime(row.ts)}</span>
         </div>
         <div className="room-item-bottom">
-          <span className={"room-preview" + (typing.length ? " typing" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={preview} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
+          <span className={"room-preview" + (typing.length ? " typing" : "")}>{draft && <span className="draft">{t("sidebar.draft")} </span>}{typing.length ? preview : <EmoteText text={led(preview)} emotes={emotes} />}{typing.length > 0 && <Dots />}</span>
           {mentioned && <span className="badge">@</span>}
           {(row.unread > 0 || row.invite) ? <span className={"badge" + (muted ? " muted" : "")}>{row.invite ? "!" : num(row.unread)}</span>
             : row.marked && <span className={"badge dot" + (muted ? " muted" : "")} aria-label={t("folder.unread")} />}

@@ -23,7 +23,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let answer = UNNotificationAction(identifier: "answer", title: tr("answer"), options: [.foreground])
         let decline = UNNotificationAction(identifier: "decline", title: tr("decline"), options: [.destructive])
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: "message", actions: [reply, read, mute], intentIdentifiers: []),
+            // the body where iOS hides previews: on the lock screen, until the phone knows its owner's face
+            UNNotificationCategory(identifier: "message", actions: [reply, read, mute], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: tr("new"), options: []),
             UNNotificationCategory(identifier: "call", actions: [answer, decline], intentIdentifiers: []),
         ])
     }

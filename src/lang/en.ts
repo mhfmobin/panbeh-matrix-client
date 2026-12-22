@@ -1218,6 +1218,7 @@ export default {
   "set.dms": "Personal chats",
   "set.groupsHint": "Mentions of you always notify",
   "set.notifyContent": "Notification content",
+  "set.notifyIosHint": "iOS reads a notification’s text for its search and intelligence",
   "set.pvAll": "Name and message text",
   "set.pvName": "Name only, no text",
   "set.pvNone": "Nothing (just “New message”)",

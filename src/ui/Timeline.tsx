@@ -16,6 +16,8 @@ import { clearLocalUnread, mainUnread, threadSummary, replyRead, unreadCount, un
 import { pendingIn } from "../sendQueue.ts";
 import { pendingJump } from "./Search.tsx";
 import { whenStill } from "../motion.ts";
+import { isIOS } from "../native.ts";
+import { gapOf, moveBy, RevList, type RevHandle } from "./RevList.tsx";
 import type { ChatRecord, SavedPos } from "../chatCacheCore.ts";
 import { recordOf } from "../previewRoom.ts";
 
@@ -269,7 +271,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [atBottom, setAtBottom] = useState(!unreadAfter && !opening && !resume); // opening at the divider mustn't mark everything read
-  const list = useRef<VirtuosoHandle>(null);
+  const list = useRef<VirtuosoHandle & RevHandle>(null);
   // Pinned to the bottom until the *user* scrolls up; layout changes (thread panel, images, late
   // thread summaries) must not unpin us, which is what Virtuoso's own atBottom would do.
   const stuck = useRef(!unreadAfter && !opening && !resume);
@@ -707,9 +709,9 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
       let ok = false;
       if (sc && p && list_ && list_.style.visibility !== "hidden") {
         if (stuck.current) { // pinned: at the end, and the rows measured
-          const off = sc.scrollHeight - sc.clientHeight - sc.scrollTop - p.gap;
+          const off = gapOf(sc) - p.gap;
           ok = Math.abs(off) <= Math.max(0.5, 1 / devicePixelRatio);
-          if (!ok) sc.scrollTop += off;
+          if (!ok) moveBy(sc, off);
           ok &&= sc.scrollHeight === height;
           height = sc.scrollHeight;
         } else {
@@ -720,9 +722,9 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
             // under one of the screen's own pixels can't be had: scrollTop rounds to them, and asking again never ended. Nor can
             // past the list's end (a little less below than in the saved one): there for a while, that's as close as it gets.
             // Given up on instead, the chat opened anew at its unread line, away from where the reader was
-            const clamped = off > 0 && sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1;
+            const clamped = off > 0 && gapOf(sc) <= 1;
             ok = Math.abs(off) <= Math.max(0.5, 1 / devicePixelRatio) || (n > 30 && clamped);
-            if (!ok) sc.scrollTop += off;
+            if (!ok) moveBy(sc, off);
           } else if (i >= 0) list.current?.scrollToIndex({ index: i, align: "start", offset: -topInset(thread, sc) });
         }
       }
@@ -787,7 +789,7 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     place: () => {
       const sc = scroller.current, last = lastShown();
       if (!sc || !last) return;
-      const top = sc.getBoundingClientRect().top + topInset(thread, sc), gap = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
+      const top = sc.getBoundingClientRect().top + topInset(thread, sc), gap = gapOf(sc);
       const on = [...sc.querySelectorAll<HTMLElement>("[data-index]")].flatMap((n) => {
         const x = latest.current.rows[Number(n.dataset.index)], b = n.getBoundingClientRect(), id = x && b.bottom > top ? idsIn(x)[0] : undefined;
         return id ? [{ id, off: top - b.top }] : [];
@@ -862,6 +864,24 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     cut.current = [from, Math.min(rows.length, to + more)];
   }
 
+  const opens = opensAt >= 0 ? { index: opensAt, align: view.at === resume ? "start" as const : "center" as const, offset: view.at === resume ? -topInset(thread) : 0 }
+    : view.n === 0 && divider >= 0 ? { index: divider, align: "start" as const, offset: -topInset(thread) } : { index: "LAST" as const, align: "end" as const };
+  // my message being sent (local echo) follows even when scrolled up; mine arriving otherwise (another device,
+  // or a window linking up with the live end) mustn't yank the reader down
+  const follow = atLive && appended && (stuck.current || (lastIsMine && !!lastEv?.status));
+  const onBottom = (b: boolean) => { bottomRef.current = b; if (b && atLive && Date.now() > jumpingUntil.current && Date.now() > pagingUntil.current) stuck.current = true; setAtBottom(b); if (b) savePos(); }; // back at the newest: wiped at once
+  // at the top we're reading history, not following the bottom; unless it's the bottom too (a few messages loaded)
+  const onStart = () => { if (!bottomRef.current) stuck.current = false; loadOlder(); };
+  const onRange = ({ startIndex, endIndex }: { startIndex: number; endIndex: number }) => {
+    const r = rows[startIndex - firstItemIndex];
+    topKey.current = rows.slice(startIndex - firstItemIndex).find((x) => x.type !== "day")?.key ?? null; // day rows move
+    topLabel.current = !r || r.type === "day" ? "" : r.type === "unread" ? topLabel.current : dayLabel(byId.get(r.id)!.getTs());
+    nearTop.current = startIndex - firstItemIndex < 15;
+    if (nearTop.current) loadOlder(); // fetch the next page while there's still some left to read
+    if (rows.length - (endIndex - firstItemIndex) < 15) loadNewer();
+  };
+  const context = { roomId: room.roomId, threadId: thread?.id ?? null };
+
   return (
     <div className="timeline-wrap" data-aiming={(aiming && !openAt) || undefined}>
     {(loading || loadingOlder) && <span className="spinner tl-loading" role="status" aria-label={t("timeline.loading")} />}
@@ -874,40 +894,32 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
     </div>
     {floating.label && <div className={"pill date-float" + (floating.show ? " show" : "")} aria-hidden>{floating.label}</div>}
     {saved ? <PlainList rows={rows} cut={cut.current} at={opensAt >= 0 ? opensAt : divider} off={opensAt >= 0 ? resumeOff : 0} stuck={stuck} scrollerRef={scrollerRef} context={{ roomId: room.roomId, threadId: null }} draw={drawRow} />
+    : isIOS ? <RevList key={view.n} ref={list} rows={rows} first={firstItemIndex} opensAt={opens} fit={plainFit()} scrollerRef={scrollerRef} stuck={stuck} follow={follow}
+      onBottom={onBottom} onRange={onRange} onStart={onStart} header={<COMPONENTS.Header />} footer={<COMPONENTS.Footer context={context} />} draw={drawRow} />
     : <Virtuoso
       key={view.n}
       className="timeline"
       data={rows}
       firstItemIndex={firstItemIndex}
-      initialTopMostItemIndex={opensAt >= 0 ? { index: opensAt, align: view.at === resume ? "start" : "center", offset: view.at === resume ? -topInset(thread) : 0 } : view.n === 0 && divider >= 0 ? { index: divider, align: "start", offset: -topInset(thread) } : { index: "LAST", align: "end" }}
+      initialTopMostItemIndex={opens}
       alignToBottom
-      // my message being sent (local echo) follows even when scrolled up; mine arriving otherwise (another device,
-      // or a window linking up with the live end) mustn't yank the reader down
       // false, not a function returning false, in a window: given a function, Virtuoso also scrolls to the end whenever the
       // list grows while at its end (a jump landing near a window's end would then chase every page loaded below it)
       followOutput={atLive && (() => (appended && (stuck.current || (lastIsMine && !!lastEv?.status)) ? "smooth" : false))}
       ref={list}
       scrollerRef={scrollerRef}
-      atBottomStateChange={(b) => { bottomRef.current = b; if (b && atLive && Date.now() > jumpingUntil.current && Date.now() > pagingUntil.current) stuck.current = true; setAtBottom(b); if (b) savePos(); }} // back at the newest: wiped at once
+      atBottomStateChange={onBottom}
       // panel opening / images loading change heights; stay pinned if we were at the bottom
       totalListHeightChanged={() => stuck.current && Date.now() > pagingUntil.current && list.current?.scrollToIndex({ index: "LAST", align: "end" })}
       atBottomThreshold={80}
       skipAnimationFrameInResizeObserver // measure and compensate in the same frame; otherwise rows entering above paint one frame at the wrong spot
-      // at the top we're reading history, not following the bottom; unless it's the bottom too (a few messages loaded)
-      startReached={() => { if (!bottomRef.current) stuck.current = false; loadOlder(); }}
+      startReached={onStart}
       endReached={() => { loadNewer(); }}
-      rangeChanged={({ startIndex, endIndex }) => {
-        const r = rows[startIndex - firstItemIndex];
-        topKey.current = rows.slice(startIndex - firstItemIndex).find((x) => x.type !== "day")?.key ?? null; // day rows move
-        topLabel.current = !r || r.type === "day" ? "" : r.type === "unread" ? topLabel.current : dayLabel(byId.get(r.id)!.getTs());
-        nearTop.current = startIndex - firstItemIndex < 15;
-        if (nearTop.current) loadOlder(); // fetch the next page while there's still some left to read
-        if (rows.length - (endIndex - firstItemIndex) < 15) loadNewer();
-      }}
+      rangeChanged={onRange}
       increaseViewportBy={{ top: 600, bottom: 200 }}
       computeItemKey={(_, r) => r.key}
       components={COMPONENTS}
-      context={{ roomId: room.roomId, threadId: thread?.id ?? null }}
+      context={context}
       itemContent={(_, r: Row) => drawRow(r)}
     />}
     </div>
@@ -1002,8 +1014,9 @@ function UnreadJumps({ room, actions }: { room: Room; actions: Actions }) {
 const topInset = (thread?: Thread, el?: Element | null) => (el?.closest(".room-main, .thread-panel") ?? document).querySelector<HTMLElement>(el ? ":scope > .room-top" : (thread ? ".thread-panel" : ".room-main") + " > .room-top")?.offsetHeight ?? 0;
 
 /** Which rows the plain list draws: a screenful from where it opens, even of one-line messages (29px), and a few more above. */
+const plainFit = () => Math.ceil((innerHeight - 110) / 29) + 1;
 const plainCut = (n: number, at: number): [number, number] => {
-  const fit = Math.ceil((innerHeight - 110) / 29) + 1, from = Math.max(0, at >= 0 ? Math.min(at - 6, n - fit) : n - fit);
+  const fit = plainFit(), from = Math.max(0, at >= 0 ? Math.min(at - 6, n - fit) : n - fit);
   return [from, Math.min(n, from + fit + 8)];
 };
 

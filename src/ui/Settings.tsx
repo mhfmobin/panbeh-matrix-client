@@ -53,7 +53,8 @@ const CACHE_MB: [number, string][] = [[250, formatSize(250 << 20)], [500, format
 const LOW_DATA: [Prefs["lowData"], string][] = [["off", t("common.off")], ["auto", t("set.lowDataAuto")], ["on", t("packs.tintAlways")]];
 
 // the Android app defaults to notifying: it asks for permission on first start. The desktop app needs no permission.
-// iOS: a notification says only "New message" until the user wants more, so no name or text is handed to the system.
+// iOS: a notification says only "New message" until the user wants more: the system reads even a local one's text, for its
+// search and its own intelligence, and an app can't opt out (IOS.md).
 export const loadPrefs = (): Prefs => migrate({ theme: "system", accent: ACCENTS[0], wallpaper: "doodle", notify: isNative || isDesktop, notifyDMs: true, notifyGroups: true, notifyPreview: isIOS ? "none" : "all", previews: true, previewsEncrypted: false, shareLastSeen: true, strictDevices: false, searchIndex: true, keepChats: true, dev: false, legacyCalls: false, enterSends: true, askSave: false, voiceTextAuto: false, camQuality: "720", screenQuality: "1080hi", audioQuality: "high", lowData: "off", cacheMB: CACHE_MB_DEFAULT, recordMode: "voice", noteQuality: "640", textSize: TEXT_SIZE.base, spaceLayout: "rail", ...JSON.parse(localStorage.getItem("panbeh.prefs") ?? "{}") });
 const migrate = (p: Prefs): Prefs => ({ ...p, autoDl: mergeAutoDl(p.autoDl), // nested: kinds added later get their defaults
   accent: p.accent === "#3390ec" ? ACCENTS[0] : p.accent }); // the old default blue
@@ -419,7 +420,7 @@ const KindCard = ({ prefs, set }: { prefs: Prefs; set: (p: Partial<Prefs>) => vo
   <Card title={t("chats")}>
     <SwitchRow icon="user" title={t("set.dms")} checked={prefs.notifyDMs} onChange={(on) => set({ notifyDMs: on })} />
     <SwitchRow icon="group" title={t("folder.groups")} sub={t("set.groupsHint")} checked={prefs.notifyGroups} onChange={(on) => set({ notifyGroups: on })} />
-    <SelectRow title={t("set.notifyContent")} value={prefs.notifyPreview} options={PREVIEWS} onChange={(v) => set({ notifyPreview: v })} />
+    <SelectRow title={t("set.notifyContent")} sub={isIOS && t("set.notifyIosHint")} value={prefs.notifyPreview} options={PREVIEWS} onChange={(v) => set({ notifyPreview: v })} />
   </Card>
 );
 const PREVIEWS: [Prefs["notifyPreview"], string][] = [["all", t("set.pvAll")], ["name", t("set.pvName")], ["none", t("set.pvNone")]];

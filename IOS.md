@@ -11,6 +11,10 @@ Panbeh sends nothing to Apple itself, and closes the ways iOS would do it for us
 - **No push.** APNs passes every notification through Apple's servers, so the app doesn't register for it.
   Notifications are local: the app's own client sees the message and asks iOS to show it, on the device only.
 - **Notifications say only «پیام تازه»** (New message) until the user picks more in Settings → اعلان‌ها → «محتوای اعلان».
+  With more, the name and the text are still made on the device and never pass through a push service, and iOS hides the
+  text on the lock screen until the phone is unlocked (its «Show Previews» setting). But iOS 27 reads every notification,
+  local ones too: its log shows the title and the text going into Spotlight's index and to its notification intelligence.
+  There's no API to keep an app out of that, and we can't see what the system does with it, so it's the user's choice.
 - **No backup.** Everything the app stores (sessions, keys, the cache, saved files) is marked to stay out of iCloud and
   computer backups, as Android's `allowBackup="false"` does. After a new phone, sign in again and use the recovery key.
 - **Keys** are in the Keychain as "this device only", so iCloud Keychain doesn't sync them.
@@ -28,6 +32,10 @@ iOS stops an app soon after it goes to the background, and only a push could wak
 arrive only while the app is open and for a short time after; the rest comes in when it's opened again. A call that has
 started goes on in the background (the `audio` background mode).
 
+The page is told to connect again when the app comes back or the network changes (`window.panbehKick`): connections that
+died while it slept give no sign of it. If iOS ended the process that holds the page's databases, the page is loaded anew
+(`src/storageLost.ts`).
+
 ## Building
 
 You need Node 22 and Xcode (last built with 27.3).
@@ -38,6 +46,8 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -pack
 ```
 
 Or open `ios/App/App.xcodeproj` in Xcode and press Run.
+The app uses the system's typeface. For one of your own, put `Name-Regular.ttf`, `-Medium`, `-Bold` and `-Heavy` in `fonts/`
+before the build; git ignores the folder, as most licences don't allow passing the files on.
 Run `npm run build && npx cap sync ios` again after every change to the web code.
 `-packageAuthorizationProvider netrc` keeps xcodebuild from waiting for Keychain access it doesn't need: the packages
 are public. Before an upload to App Store Connect, answer its export compliance question: Panbeh has end-to-end encryption.

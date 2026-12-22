@@ -6,6 +6,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// Hides the chats in the app switcher while the app lock asks for it (PanbehPlugin.setSecure).
     private var cover: UIView?
     private var grace = UIBackgroundTaskIdentifier.invalid
+    private var left: Date?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -41,11 +42,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// The seconds iOS allows after leaving: a send finishes, and a message that comes right then still notifies.
     func sceneDidEnterBackground(_ scene: UIScene) {
         Backup.exclude()
+        left = Date()
         guard grace == .invalid else { return }
         grace = UIApplication.shared.beginBackgroundTask(withName: "sync") { [weak self] in self?.endGrace() }
     }
 
-    func sceneWillEnterForeground(_ scene: UIScene) { endGrace() }
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        endGrace()
+        if let left, -left.timeIntervalSinceNow > 10 { (window?.rootViewController as? RootController)?.page.panbeh.kick() }
+        left = nil
+    }
 
     private func endGrace() {
         guard grace != .invalid else { return }

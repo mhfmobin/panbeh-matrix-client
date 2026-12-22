@@ -8,7 +8,7 @@ import enUrl from "emojibase-data/en/compact.json?url";
 import faUrl from "cldr-annotations-modern/annotations/fa/annotations.json?url";
 import { client, emotesFor, favStickers, isFavSticker, mediaUrl, savedGifs, stickerRef, tintFor, toggleFavSticker, toggleGif, type Emote } from "../matrix.ts";
 import { usePromise, useTick } from "../hooks.ts";
-import { emoteRe, isDarkMono, justifyRows, normalize, stripTone, withSticker, type Gif, type StickerRef } from "../logic.ts";
+import { emoteRe, isDarkMono, justifyRows, led, normalize, stripTone, withSticker, type Gif, type StickerRef } from "../logic.ts";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { ContextMenu, errText, formattedPlain, previewText } from "./common.tsx";
 import { openSettings } from "./Settings.tsx";
@@ -360,7 +360,7 @@ export function EmoteText({ text, emotes }: { text: string; emotes?: ReadonlyMap
 
 /** previewText with the message's custom emoji as images (reply quotes, the composer's reply bar, pins). */
 export function PreviewText({ ev }: { ev: MatrixEvent }) {
-  return <EmoteText text={previewText(ev)} emotes={formattedPlain(ev.getContent())?.emotes} />;
+  return <EmoteText text={led(previewText(ev))} emotes={formattedPlain(ev.getContent())?.emotes} />;
 }
 
 /** A reaction's key: a custom emoji's is its mxc, named by com.beeper.reaction.shortcode on the reaction `ev`. */

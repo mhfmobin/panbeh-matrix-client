@@ -623,6 +623,8 @@ body:has(.login.lv-a) { background: color-mix(in srgb, var(--text) 6%, var(--bg)
 /* a chat drawn from its saved messages (Saved.tsx), and the live one behind it until it stands in the same place */
 .search-tl { position: relative; }
 .timeline.plain { height: 100%; overflow-y: auto; outline: none; position: relative; overflow-anchor: none; }
+.timeline.rev { display: flex; flex-direction: column-reverse; } /* scrolls from its end (RevList.tsx) */
+.timeline.rev > .plain-body { flex: none; }
 .plain-body { min-height: 100%; display: flex; flex-direction: column; } /* as Virtuoso's: a few messages sit at the end */
 .plain-body > :first-child { margin-bottom: auto; }
 .plain-body > * { flex: none; }
@@ -3187,7 +3189,9 @@ label.ti-row:has(> input[type="file"]) { cursor: pointer; }
 }
 @media (prefers-color-scheme: dark) { :root.ios:not([data-theme="light"]) { --ios-sep: rgb(84 84 88 / 0.65); --ios-fill: rgb(120 120 128 / 0.32); --ios-green: #30d158; --ios-red: #ff453a; --ios-field: var(--hover); } }
 :root.ios[data-theme="dark"] { --ios-sep: rgb(84 84 88 / 0.65); --ios-fill: rgb(120 120 128 / 0.32); --ios-green: #30d158; --ios-red: #ff453a; --ios-field: var(--hover); }
-:root.ios body { font-family: system-ui, -apple-system, sans-serif; }
+:root.ios body { font-family: "Panbeh Own", system-ui, -apple-system, sans-serif; } /* its own: main.tsx, if the build has one */
+:root.ios .emote-input[dir] { unicode-bidi: isolate; } /* what's typed reads as it will once sent (textDir) */
+:root.ios .pill { background: rgb(0 0 0 / 0.45); -webkit-backdrop-filter: none; backdrop-filter: none; } /* a blur in each day's chip, redrawn on every frame of a scroll */
 
 /* the whole height: what sits at the bottom pads itself over the home indicator (with the keyboard up it is 0) */
 :root.ios #root { padding-bottom: 0; }

@@ -30,6 +30,10 @@ public class PanbehPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPrese
     let files = Files()
 
     override public func load() {
+        network.pathUpdateHandler = { [weak self] p in
+            let via = p.status == .satisfied ? p.availableInterfaces.first?.name : nil
+            DispatchQueue.main.async { self?.networkIs(via) }
+        }
         network.start(queue: .global(qos: .utility))
         audio.onRoutes = { [weak self] in guard let self else { return }; self.notifyListeners("audioRoutes", data: self.audio.routes()) }
         audio.onHold = { [weak self] held in
@@ -39,6 +43,18 @@ public class PanbehPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPrese
         NotificationCenter.default.addObserver(self, selector: #selector(opened), name: .capacitorOpenURL, object: nil)
         Notifier.shared.plugin = self
     }
+
+    private var via: String?
+    /// Another network (Wi-Fi to cellular, or back after none): what was asked on the old one never gets its answer.
+    private func networkIs(_ now: String?) {
+        guard let now, now != via else { return }
+        if via != nil { kick() }
+        via = now
+    }
+
+    /// Tells the page to connect again now (src/matrix.ts), as Android's service does. WebKit doesn't say that a connection
+    /// died while the app slept: new messages came only once the request had timed out, up to two minutes later.
+    func kick() { bridge?.webView?.evaluateJavaScript("window.panbehKick?.(true)") }
 
     /// matrix: links opened with the app.
     @objc private func opened(_ n: Notification) {

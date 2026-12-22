@@ -1174,6 +1174,7 @@ export default {
   "set.dms": "گفتگوهای شخصی",
   "set.groupsHint": "نام‌بردن از شما همیشه اعلان می‌شود",
   "set.notifyContent": "محتوای اعلان",
+  "set.notifyIosHint": "iOS متن اعلان را برای جستجو و هوش خود می‌خواند",
   "set.pvAll": "نام و متن پیام",
   "set.pvName": "فقط نام، بدون متن",
   "set.pvNone": "هیچ (فقط «پیام تازه»)",

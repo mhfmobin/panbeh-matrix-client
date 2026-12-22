@@ -7,7 +7,7 @@ import { addDirect, client, dmPeer, isDirect, isEncrypted, loadEvent, setBlocked
 import { usePresence, useSyncStatus, useTick, useTyping } from "../hooks.ts";
 import { Icon } from "../icons.tsx";
 import { useLongPress } from "./useLongPress.ts";
-import { clock, heldTab, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
+import { clock, heldTab, led, neshanUrl, num, stamp, stepMatch, textDir, type MediaKind } from "../logic.ts";
 import { geoClick, isNative } from "../native.ts";
 import { Avatar, bdi, ContextMenu, Dots, errText, me, RoomAvatar, senderName, SyncLabel } from "./common.tsx";
 import type { SnapRow } from "../listSnapshot.ts";
@@ -699,6 +699,6 @@ function HeadName({ name }: { name: string }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [name]);
-  return <b ref={ref} dir={textDir(name)} className={long ? "long" : undefined}>{name}</b>;
+  return <b ref={ref} dir={textDir(name)} className={long ? "long" : undefined}>{led(name)}</b>;
 }
 

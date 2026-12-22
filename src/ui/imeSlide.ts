@@ -38,6 +38,7 @@ export function imeSlide(composer: HTMLElement, pane: HTMLElement, emojiOpen: ()
   // the list keeps its top on a resize; the chat moved with its bottom (a list at its end is Timeline's to keep there)
   const scrollWith = (by: number) => {
     const s = pane.querySelector<HTMLElement>(".timeline");
+    if (s?.classList.contains("rev")) return; // it scrolls from its end (RevList.tsx): it has moved with it
     if (s && s.scrollHeight - s.scrollTop - s.clientHeight > 1) s.scrollTop += by;
   };
 

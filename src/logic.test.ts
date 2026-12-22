@@ -271,7 +271,15 @@ test("fitSize downscales the long side and never upscales", () => {
   assert.deepEqual(fitSize(800, 600), { w: 800, h: 600 });
 });
 
-import { textDir } from "./logic.ts";
+import { led, linesOf, textDir } from "./logic.ts";
+test("linesOf: only lines that read the other way are marked, and nothing is lost", () => {
+  const text = "React یک کتابخانه است.\nEnglish only (v2.0).\n123\nو فارسی.";
+  const lines = linesOf(text, textDir(text));
+  assert.equal(lines.map((l) => l.text).join(""), text);
+  assert.deepEqual(lines.map((l) => l.dir), [undefined, "ltr", undefined, undefined]);
+  assert.equal(led("iPhone جدید معرفی شد")[0], "\u200f");
+  assert.equal(led("hello"), "hello");
+});
 test("textDir: first letter decides, no letters is ltr", () => {
   assert.equal(textDir("سلام hello"), "rtl");
   assert.equal(textDir("hello سلام"), "ltr");
@@ -279,6 +287,13 @@ test("textDir: first letter decides, no letters is ltr", () => {
   assert.equal(textDir("۱۲۳"), "ltr");
   assert.equal(textDir("12:30 👍"), "ltr");
   assert.equal(textDir(""), "ltr");
+  // only starts with a Latin name: still a Persian sentence
+  assert.equal(textDir("iPhone جدید معرفی شد"), "rtl");
+  assert.equal(textDir("GitHub Actions رایگان است"), "rtl");
+  assert.equal(textDir("https://example.org/a این را ببین"), "rtl");
+  assert.equal(textDir("https://example.org/سلام"), "ltr");
+  assert.equal(textDir("I said سلام to them and left"), "ltr");
+  assert.equal(textDir("Please read the text of کتاب من before the class"), "ltr");
 });
 
 import { isRing } from "./logic.ts";
