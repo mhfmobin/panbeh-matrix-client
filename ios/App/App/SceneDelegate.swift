@@ -18,6 +18,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        takeShare() // already on the screen, beside the app it came from
         SceneDelegateProxy.shared.scene(scene, openURLContexts: contexts)
     }
 
@@ -37,7 +38,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         cover?.removeFromSuperview()
         cover = nil
+        takeShare()
     }
+
+    private func takeShare() { (window?.rootViewController as? RootController)?.page.panbeh.takeShare() }
 
     /// The seconds iOS allows after leaving: a send finishes, and a message that comes right then still notifies.
     func sceneDidEnterBackground(_ scene: UIScene) {

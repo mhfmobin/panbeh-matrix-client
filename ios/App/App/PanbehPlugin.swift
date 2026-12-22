@@ -62,6 +62,20 @@ public class PanbehPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPrese
         notifyListeners("openLink", data: ["link": url.absoluteString], retainUntilConsumed: true)
     }
 
+    /// "Share with Panbeh" (Share/): the page asks for the chat. Kept until the page listens, if it's still loading.
+    func takeShare() {
+        var texts: [String] = [], files: [[String: Any]] = []
+        Inbox.take { dir, s in
+            if !s.text.isEmpty { texts.append(s.text) }
+            for f in s.files {
+                guard let to = try? Files.fresh(f.name), (try? FileManager.default.moveItem(at: dir.appendingPathComponent(f.path), to: to)) != nil else { continue }
+                files.append(Files.entry(to, type: f.type))
+            }
+        }
+        guard !texts.isEmpty || !files.isEmpty else { return }
+        notifyListeners("share", data: ["text": texts.joined(separator: "\n"), "files": files], retainUntilConsumed: true)
+    }
+
     // ---------- notifications ----------
 
     @objc func showNotification(_ call: CAPPluginCall) {

@@ -36,6 +36,13 @@ The page is told to connect again when the app comes back or the network changes
 died while it slept give no sign of it. If iOS ended the process that holds the page's databases, the page is loaded anew
 (`src/storageLost.ts`).
 
+## Sharing into Panbeh
+
+`ios/App/Share` puts Panbeh in the share sheet for photos, videos, files, text and links. It has no login and no keys and
+sends nothing: it copies what was shared into a folder that only it and the app can read (an app group), opens the app, and
+the app asks for the chat and empties the folder. A shared photo may carry its location; the share sheet's Options can leave
+it out.
+
 ## Building
 
 You need Node 22 and Xcode (last built with 27.3).
@@ -59,9 +66,10 @@ one will do.
 
 1. Run `npm ci && npm run build && npx cap sync ios`, then open `ios/App/App.xcodeproj` in Xcode.
 2. In Xcode's settings, under Apple Accounts, sign in with your Apple ID.
-3. Under the App target's Signing & Capabilities, pick your team and change the bundle identifier to one of your own, such
-   as `com.yourname.panbeh`. Leave `ir.panbeh.app` to the project: an identifier belongs to the first team that registers it.
-   Don't commit either change.
+3. In the App project's Build Settings, under User-Defined, change `PANBEH_BUNDLE_ID` to an identifier of your own, such as
+   `com.yourname.panbeh`; the share extension and the folder it shares with the app are named after it. Leave `ir.panbeh.app`
+   to the project: an identifier belongs to the first team that registers it. Then pick your team under Signing &
+   Capabilities, for the App target and for Share. Don't commit any of it.
 4. Connect the device, turn on Developer Mode on it (Settings → Privacy & Security), choose it in Xcode and press Run.
 5. If iOS says the developer isn't trusted, trust your Apple ID under Settings → General → VPN & Device Management.
 
@@ -91,7 +99,7 @@ device on the same Wi-Fi or a cable. It tries every hour and shows a notificatio
 
 ## Different from Android
 
-- Not here: messages in the background, the system's call screen (CallKit), sharing into Panbeh from other apps,
+- Not here: messages in the background, the system's call screen (CallKit),
   `matrix.to` links opening in the app, blocking screenshots, avatars in notifications.
 - Back is a swipe from the edge the back arrow is on: right in Persian, left in English.
 - Voice typing uses the WebAssembly engine, as on the web (see DESKTOP.md). It's GPL-3.0-or-later, whose terms and the App Store's

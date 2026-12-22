@@ -34,6 +34,16 @@
 				<string>matrix</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>None</string>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).share</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER).share</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
@@ -62,6 +72,8 @@
 	<string>To save photos and videos you receive.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>To show your photos and videos when you pick what to send. Nothing leaves your phone until you send it.</string>
+	<key>PanbehApp</key>
+	<string>$(PANBEH_BUNDLE_ID)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

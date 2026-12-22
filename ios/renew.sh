@@ -28,7 +28,8 @@ expiry() { # of a profile, in seconds
   date -juf '%Y-%m-%dT%H:%M:%SZ' "$(plutil -extract ExpirationDate raw - <<<"$x")" +%s
 }
 signed() { hours "$(expiry "$APP/embedded.mobileprovision")"; }
-ours() { security cms -D -i "$1" 2>/dev/null | plutil -extract Entitlements.application-identifier raw - 2>/dev/null | grep -qxF "$TEAM.$BUNDLE"; }
+# the app's, or its share extension's
+ours() { security cms -D -i "$1" 2>/dev/null | plutil -extract Entitlements.application-identifier raw - 2>/dev/null | grep -qxF -e "$TEAM.$BUNDLE" -e "$TEAM.$BUNDLE.share"; }
 # With the screen locked Xcode can't read its Apple account from the Keychain
 locked() { ioreg -n Root -d1 -a 2>/dev/null | tr -d ' \t\n' | grep -q '<key>CGSSessionScreenIsLocked</key><true/>'; }
 open_on() { limit 60 xcrun devicectl device info processes --device "$1" 2>/dev/null | grep -q '/App\.app/App'; }
@@ -52,7 +53,7 @@ build() {
   for f in "$PROFILES"/*.mobileprovision; do ours "$f" && mv "$f" "$old/"; done
   if limit 1800 xcodebuild -project "$WORK/ios/App/App.xcodeproj" -scheme App -configuration Release -destination 'generic/platform=iOS' \
     -derivedDataPath "$WORK/dd" -packageAuthorizationProvider netrc -allowProvisioningUpdates \
-    DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" build > "$WORK/build.log" 2>&1; then
+    DEVELOPMENT_TEAM="$TEAM" PANBEH_BUNDLE_ID="$BUNDLE" build > "$WORK/build.log" 2>&1; then
     log "signed until $(date -r "$(expiry "$APP/embedded.mobileprovision")" '+%F %H:%M')"
     return 0
   fi
