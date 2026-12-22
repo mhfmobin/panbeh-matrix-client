@@ -26,6 +26,7 @@ import { addRecent, clearRecent, frequentChats, recentChats } from "../searchRec
 import { QuickSwitch } from "./QuickSwitch.tsx";
 import { alertDialog, confirmDialog } from "./dialog.tsx";
 import { SCROLL_ANIM } from "./InfoFrame.tsx";
+import { isIOS } from "../native.ts";
 import { reducedMotion } from "./useDismiss.ts";
 
 type Props = { loading?: boolean; selected?: string; onSelect: (id: string) => void; onSettings: () => void; banner?: ReactNode };
@@ -140,7 +141,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
   const { dragging, barProps } = useSortableTabs(nav, folders.map((f) => f.id), (from, to) =>
     setOrder(railUi ? moveWithin(allIds, folders.map((f) => f.id), from, to) : moveFolder(allIds, from, to)));
   const [layoutMenu, setLayoutMenu] = useState<{ x: number; y: number } | null>(null);
-  const [newReq, setNewReq] = useState<{ first: "space" | "join"; n: number }>();
+  const [newReq, setNewReq] = useState<{ first: "new" | "space" | "join"; n: number }>();
   // keep the active tab visible (e.g. a remembered space folder past the edge)
   useEffect(() => { nav.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [active, q]);
 
@@ -403,6 +404,7 @@ export function Sidebar({ loading, selected, onSelect, onSettings, banner }: Pro
           {room && !railUi && !inArchiveView && <button className="icon-btn" onClick={() => setSpaceLayout("rail")} title={t("sidebar.showAsRail")} aria-label={t("sidebar.showAsRail")}><Icon name="space" /></button>}
           {conf && !inArchiveView && <button className="icon-btn lock-now" onClick={lockNow} title={t("lock.lockNow")} aria-label={t("lock.lockNow")}><Icon name="lock" /></button>}
           <button className="icon-btn" onClick={onSettings} title={t("settings.title")} aria-label={t("settings.title")}><Icon name="gear" /></button>
+          {isIOS && !inArchiveView && <button className="icon-btn compose" onClick={() => setNewReq((r) => ({ first: "new", n: (r?.n ?? 0) + 1 }))} title={t("new.chat")} aria-label={t("new.chat")}><Icon name="compose" size={22} /></button>}
         </header>
         <label className="search">
           <Icon name="search" size={16} />
@@ -624,7 +626,7 @@ function useTopHeight() {
   }, []);
   return top;
 }
-const TOP_SPACE = { Header: ({ context }: { context?: ReactNode }) => <><div className="top-space" />{context}</> };
+const TOP_SPACE = { Header: ({ context }: { context?: ReactNode }) => <><div className="top-space" />{context}</>, Footer: () => <div className="list-end" /> }; // list-end: room under the last row (iOS: the home indicator)
 /** Telegram: the search folds away on phones; with a mouse (desktop, Telegram Desktop) it stays */
 /** The search folds only once the list has scrolled past it (its height plus margin): folded sooner, the bar shrinks
  *  while the first row is still below it, leaving an empty gap. Telegram: the list meets the bar's bottom. */

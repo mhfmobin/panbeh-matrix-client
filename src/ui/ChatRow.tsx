@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { Capacitor } from "@capacitor/core";
 import { NotificationCountType, UserEvent, type Room } from "matrix-js-sdk";
 import { t } from "../i18n.ts";
 import { client, dmPeer, emoteMap } from "../matrix.ts";
@@ -95,5 +96,6 @@ const SavedTicks = ({ seen }: { seen: boolean }) =>
 
 
 export const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
-/** Phones show the open chat over the list: no accent fill on its row there, only the tap's ripple and press shade (desktop keeps it) */
-const HILITE = !TOUCH;
+/** Phones show the open chat over the list: no accent fill on its row there, only the tap's ripple and press shade (desktop keeps it).
+ *  iOS marks it, gray, as its split views do: an iPad shows both (on an iPhone no chat is open while the list shows) */
+const HILITE = !TOUCH || Capacitor.getPlatform() === "ios";

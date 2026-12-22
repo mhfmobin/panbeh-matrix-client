@@ -1,4 +1,15 @@
-import { nativeSlideIme, onImeRise, type ImeRise } from "../native.ts";
+import { isIOS, nativeSlideIme, onImeRise, type ImeRise } from "../native.ts";
+
+/** iOS: the composer's own padding over the home indicator, which the resize for the keyboard takes away. */
+const homeBar = () => {
+  if (!isIOS) return 0;
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-bottom)";
+  document.body.append(d);
+  const h = d.offsetHeight;
+  d.remove();
+  return h;
+};
 
 /** Android: the chat rides the keyboard, as in Telegram. The page is resized once per keyboard move, so on its own it
  *  would jump to its new height while the keyboard is still on its way. Here only the messages and the composer move
@@ -45,7 +56,7 @@ export function imeSlide(composer: HTMLElement, pane: HTMLElement, emojiOpen: ()
     stop();
     rising = up ?? rest;
     // to where the page's bottom will be once resized: the keyboard's top
-    slide(from, innerHeight - r.by / devicePixelRatio - now, r);
+    slide(from, innerHeight - r.by / devicePixelRatio - now + homeBar(), r);
     anims[0]?.finished.then(() => { late = window.setTimeout(() => { stop(); up = null; }, 500); }, () => {}); // the resize never came
   });
   const ro = new ResizeObserver(() => {

@@ -106,6 +106,7 @@ export const unwrapKey = async (data: string): Promise<Uint8Array | null> => {
 export const isNative = !!headless || Capacitor.isNativePlatform();
 /** The iPhone and iPad app (ios/): the same plugins, without what iOS has no place for (a background service, updating itself). */
 export const isIOS = Capacitor.getPlatform() === "ios";
+if (isIOS) document.documentElement.classList.add("ios"); // styles.css draws iOS's own controls under :root.ios
 /** The background service's invisible copy of the app: sync and notify only, no UI. */
 export const isHeadless = !!headless && new URLSearchParams(location.search).has("headless");
 // notifications and their channels in the page's language (older app builds: the phone's)

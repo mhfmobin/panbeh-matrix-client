@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { rtl } from "./i18n.ts";
 
 const P = {
@@ -32,6 +33,7 @@ const P = {
   lock: "M8 11h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3zM8 11V8a4 4 0 0 1 8 0v3",
   shield: "M12 3.2L19 5.8a1.5 1.5 0 0 1 1 1.4V12c0 4.6-3.3 7.6-7.7 8.8a1.2 1.2 0 0 1-.6 0C7.3 19.6 4 16.6 4 12V7.2a1.5 1.5 0 0 1 1-1.4zM12 8v5M12 16h.01",
   shieldcheck: "M12 3.2L19 5.8a1.5 1.5 0 0 1 1 1.4V12c0 4.6-3.3 7.6-7.7 8.8a1.2 1.2 0 0 1-.6 0C7.3 19.6 4 16.6 4 12V7.2a1.5 1.5 0 0 1 1-1.4zM9 12.2l2.2 2.2 3.8-4.2",
+  compose: "M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5M18.4 3.6a1.9 1.9 0 0 1 2.7 2.7L13 14.4l-3.6.9.9-3.6z",
   pencil: "M5 19l.7-3.6a2 2 0 0 1 .5-1L15.5 5a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L9.6 17.8a2 2 0 0 1-1 .5z",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
@@ -116,6 +118,8 @@ const P = {
   code: "M8 8l-4 4 4 4M16 8l4 4-4 4",
 };
 
+// iOS draws "more" as a row of dots and new chat as a pencil on a square
+if (Capacitor.getPlatform() === "ios") P.more = "M7 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0zM13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0zM19 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0z";
 export type IconName = keyof typeof P;
 /** The same outline icon as markup, for DOM built outside React (sanitized message HTML). */
 export const iconSvg = (name: IconName, size = 20) =>
