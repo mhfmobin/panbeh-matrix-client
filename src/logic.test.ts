@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, latestEdit, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
-import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
+import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, mentionRe, mentionRanges, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
 const m = (id: string, sender: string, min: number, kind: Msg["kind"] = "msg"): Msg => ({ id, sender, ts: T + min * 60_000, kind });
@@ -547,6 +547,23 @@ test("isDarkMono: dark gray art yes; colored, light or empty no", () => {
   assert.equal(tintOf({ pack: { "app.panbeh.tint": "never" } }, { url: "mxc://a/b" }), "never");
   assert.equal(tintOf({ pack: { "app.panbeh.tint": "never" } }, { url: "mxc://a/b", "app.panbeh.tint": "always" }), "always");
   assert.equal(tintOf({}, { url: "mxc://a/b" }), "auto");
+});
+
+test("mentionRe: longest name first, no match inside a longer word", () => {
+  const re = mentionRe(["@Ali", "@Ali Reza", "@سیدمحمدعلی آب‌یار", "@"]);
+  assert.deepEqual(mentionRanges("hi @Ali Reza and @Ali.", re), [[3, 12], [17, 21]]);
+  assert.deepEqual(mentionRanges("@Alireza @Ali", re), [[9, 13]]);
+  assert.deepEqual(mentionRanges("به @سیدمحمدعلی آب‌یار بنویسه", re), [[3, 21]]);
+  assert.deepEqual(mentionRanges("a (b) @a.b", mentionRe(["@a.b"])), [[6, 10]]); // regex characters in a name
+  assert.equal(mentionRe([]), null);
+  assert.deepEqual(mentionRanges("@Ali", null), []);
+});
+
+test("deleteBack: a mention pill goes whole", () => {
+  const re = mentionRe(["@Ali Reza"]);
+  assert.deepEqual(deleteBack("hi @Ali Reza x", 12, 12, [], re), ["hi  x", 3]);
+  assert.deepEqual(deleteBack("hi @Ali Reza x", 13, 13, [], re), ["hi @Ali Rezax", 12]); // the space after it first
+  assert.deepEqual(deleteBack("hi @Ali Reza", 8, 8, [], re), ["hi @Ali Reza".slice(0, 7) + "Reza", 7]); // not at its end: a character
 });
 
 test("deleteBack: selection, grapheme, custom emoji", () => {

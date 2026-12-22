@@ -1795,6 +1795,15 @@ span.emote[data-mxc] { cursor: pointer; }
 /* a text box showing custom emoji as images (EmoteInput) */
 .emote-input { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
 .emote-input:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+/* a picked person: the message's mention pill, one uneditable piece whose name and initial CSS draws (no text a keyboard could edit) */
+.emote-input .mention {
+  display: inline-flex; align-items: center; gap: 4px; padding-block: 1px; padding-inline: 2px 8px; margin-inline: 1px;
+  border-radius: 12px; vertical-align: bottom; line-height: 1.35; font-weight: 500; white-space: nowrap; cursor: default;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); unicode-bidi: isolate;
+}
+.emote-input .mention::after { content: attr(data-name); }
+.emote-input .mention-av { background-size: cover; background-position: center; }
+.emote-input .mention-av::before { content: attr(data-i); }
 /* custom emoji that take the text color: the picture moved out of its box, its shape (alpha minus luminance, so gray
    shading stays lighter) cut from a text-colored background. Masks animate, so animated emoji keep playing. */
 img.tint {

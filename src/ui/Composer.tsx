@@ -1,6 +1,6 @@
 import { t } from "../i18n.ts";
 import { createPortal } from "react-dom";
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ContentHelpers, LocationAssetType, M_BEACON_INFO, MsgType, type IContent, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { cancelScheduled, client, emoteMap, emotesFor, GIF_INFO, loadEvent, scheduleMessage, type Scheduled, startUpload, type Emote } from "../matrix.ts";
 import { getDraft, setDraft, showingDraft } from "../drafts.ts";
@@ -8,11 +8,11 @@ import { isNative, captureCameraPhoto, pickGalleryPhotos, clipboardImages, nativ
 import { imeSlide } from "./imeSlide.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Avatar, bdi, ContextMenu, copyText, errText, me, previewText, senderName, stripReplyFallback, toast } from "./common.tsx";
-import { clock, deleteBack, escRe, formatMessage, hashtagsOf, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
+import { clock, deleteBack, escRe, formatMessage, hashtagsOf, mentionRanges, mentionRe, prefixLines, toggleWrap, normalize, num, neshanUrl, scheduleLabel, type Gif, type StickerRef } from "../logic.ts";
 import { isMessage } from "../hooks.ts";
 import { VideoNoteRecorder, VoiceRecorder, type RecControl, type Voice } from "./Voice.tsx";
 import { EmojiPanel, EmoteImg, PreviewText } from "./Emoji.tsx";
-import { caretOf, EmoteInput, focusAt, placeCaret } from "./EmoteInput.tsx";
+import { caretOf, EmoteInput, focusAt, placeCaret, type Pill } from "./EmoteInput.tsx";
 import { alertDialog, choiceDialog, confirmDialog, editable, editImage, promptDialog } from "./dialog.tsx";
 import { packOf, setDictationLang, speechStatus, startDictation, stopDictation } from "../speech.ts";
 import { downloadSpeechPacks, speechMB } from "./VoiceTyping.tsx";
@@ -251,11 +251,22 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
 
   // ---------- @ mentions, :custom emoji, #hashtags ----------
   const emotes = emoteMap(room); // what's sent as images, and shown as them in the box
+  // what's sent as mention links, shown as the bubble's pills in the box: the people picked from the list, and any member
+  // whose "@Name" or "@user:server" is in the text (compose() links those too, so a restored draft or an edit shows them)
+  const pills = new Map<string, Pill>();
+  for (const m of mentions.current) pills.set("@" + m.name, { id: m.id, name: m.name, mxc: room.getMember(m.id)?.getMxcAvatarUrl() });
+  if (text.includes("@")) for (const m of room.getJoinedMembers()) {
+    if (m.userId === me()) continue;
+    for (const k of ["@" + m.name, m.userId]) if (!pills.has(k) && text.includes(k)) pills.set(k, { id: m.userId, name: m.name, mxc: m.getMxcAvatarUrl() });
+  }
+  const pillKey = [...pills.keys()].join("\n");
+  const pillRe = useMemo(() => mentionRe(pills.keys()), [pillKey]);
   const at = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
   const colon = !at && /(^|\s):([^\s:]{2,})$/.exec(text.slice(0, caret));
   const hash = !at && !colon && /(^|\s)#([\p{L}\p{N}\p{M}_\u200c]+)$/u.exec(text.slice(0, caret));
   const word = at ? at[2] : colon ? colon[2] : hash ? hash[2] : null;
   const atPos = word === null ? -1 : caret - word.length - 1;
+  const onPill = !!at && mentionRanges(text, pillRe).some(([a, b]) => a === atPos && b >= caret); // the caret just after a pill's "@Name": no list
   const suggestions: Suggestion[] = [];
   if (colon && atPos !== closedAt) {
     const q = normalize(colon[2]), seen = new Set<string>();
@@ -265,7 +276,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       suggestions.push({ id: ":" + e.code + ":", name: e.pack.name, emote: e });
     }
   }
-  if (at && atPos !== closedAt) {
+  if (at && atPos !== closedAt && !onPill) {
     const q = normalize(at[2]);
     suggestions.push(...room.getJoinedMembers()
       .filter((m) => m.userId !== me() && normalize(m.name + " " + m.userId).includes(q))
@@ -519,7 +530,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   function backspace() {
     const el = ta.current;
     const [a, b] = el ? caretOf(el) : [text.length, text.length];
-    const [t, c] = deleteBack(text, a, b, emotes.keys());
+    const [t, c] = deleteBack(text, a, b, emotes.keys(), pillRe);
     setText(t);
     setCaret(c);
     requestAnimationFrame(() => el && placeCaret(el, c));
@@ -808,7 +819,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
             {hasSched && <button className="icon-btn" title={t("composer.scheduled")} aria-label={t("composer.scheduled")} aria-hidden={attachAway} tabIndex={attachAway ? -1 : undefined}
               onClick={onOpenScheduled}><Icon name="calendar" /><span className="sched-dot" /></button>}
           </div>
-          <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} placeholder={dictating ? t(dictLang === "en" ? "dictate.listeningEn" : "dictate.listening") : mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
+          <EmoteInput inputRef={ta} className="composer-text" value={text} emotes={emotes} pills={pills} placeholder={dictating ? t(dictLang === "en" ? "dictate.listeningEn" : "dictate.listening") : mediaEdit ? t("composer.caption") : t("composer.message")} aria-label={t("composer.message")}
             onChange={(t, c) => { if (recording) return; endDictation(); setText(t); setCaret(c); setSelEnd(c); setSel(0); typing(!!t); }}
             onCaret={(c, end) => { setCaret(c); setSelEnd(end); }}
             // a keyboard that doesn't resize the page (a browser tab, a hardware one) never closes the panel by itself
