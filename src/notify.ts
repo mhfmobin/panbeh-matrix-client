@@ -41,6 +41,8 @@ const MUTE_BUTTON_MS = 8 * 3600_000;
 
 /** Messages already notified, by this page or one before it. */
 let shown = new Set<string>();
+/** Being put up right now: not saved yet, so if the page goes before they're up, the next one still notifies. */
+const posting = new Set<string>();
 /** Browser/desktop notifications on screen, per chat, so reading or deleting can close them. */
 const open = new Map<string, { n: Notification; eventId?: string }>();
 const clear = (roomId: string) => { if (isNative) nativeCancel(roomId); else open.get(roomId)?.n.close(); };
@@ -135,7 +137,7 @@ export function startNotifications() {
 function wants(ev: MatrixEvent, room: Room) {
   if (/^m\.call\.|\.rtc\./.test(ev.getType())) return false; // call.ts rings for calls (and .m.rule.call would turn every invite into a message)
   const prefs = loadPrefs();
-  if (!prefs.notify || shown.has(ev.getId()!)) return false;
+  if (!prefs.notify || shown.has(ev.getId()!) || posting.has(ev.getId()!)) return false;
   if (!isNative && (!("Notification" in window) || Notification.permission !== "granted")) return false;
   const actions = client.getPushActionsForEvent(ev, true); // server push rules: mute, mentions, keywords, edits…
   if (!actions?.notify) return false;
@@ -148,10 +150,12 @@ async function notify(ev: MatrixEvent, room: Room, ids: string[]) {
   const id = ev.getId()!;
   if (!wants(ev, room)) return; // again: settings may have changed while it waited
   const actions = client.getPushActionsForEvent(ev, true)!;
-  addNotified(localStorage, client.getUserId()!, shown, ids);
+  ids.forEach((i) => posting.add(i));
   const group = isGroupChat(room);
   await show(room, group ? senderName(ev) : "", previewText(ev), !!actions.tweaks?.sound, ev.getTs(),
     { eventId: id, mention: !!actions.tweaks?.highlight, senderMxc: group ? senderMember(ev)?.getMxcAvatarUrl() : undefined });
+  addNotified(localStorage, client.getUserId()!, shown, ids);
+  ids.forEach((i) => posting.delete(i));
 }
 
 /** A notification about a call that didn't ring (missed, or a group call starting). group: obeys the group switch. */

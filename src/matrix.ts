@@ -499,7 +499,6 @@ export async function logout() {
   if (current) clearSnapshot(current.userId);
   if (current) indexedDB.deleteDatabase(`panbeh-search:${current.userId}`); // searchIndex.ts's local message index
   if (current) indexedDB.deleteDatabase(`panbeh-voicetext:${current.userId}`); // voiceTextStore.ts: voice messages' text
-  if (current) localStorage.removeItem(notifiedKey(current.userId));
   if (current) localStorage.removeItem(`panbeh.voiceTextRooms:${current.userId}`); // voiceTextStore.ts: chats that turn voice into text
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
   if (current) await dropChatCache(current.userId, true).catch(() => {}); // chatStore.ts: what recent chats open on
@@ -518,6 +517,7 @@ export async function logout() {
   mediaCache.forEach((p) => p.then(URL.revokeObjectURL, () => {}));
   await cacheClear();
   if (current) await dropChatCache(current.userId, true).catch(() => {}); // one being opened at the time of the first may have come after it
+  if (current) localStorage.removeItem(notifiedKey(current.userId)); // last: a message until the sync stopped would put it back
   location.reload();
 }
 
