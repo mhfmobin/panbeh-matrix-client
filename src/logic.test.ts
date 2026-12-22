@@ -1003,12 +1003,15 @@ test("latestEdit: the newest by the same sender", () => {
   assert.equal(latestEdit("@a", [e("@b", 1)]), undefined);
 });
 
-test("editVersions: newest first, the original last, others' edits and unreadable ones left out", () => {
+test("editVersions: newest first, the original last, others' edits and deleted ones left out", () => {
   const e = (id: string, sender: string, ts: number, content?: string | null) => ({ id, sender, ts, content });
-  const v = editVersions({ ts: 1, sender: "@a", content: "one" }, [e("$3", "@a", 30, "three"), e("$2", "@a", 20, "two"), e("$x", "@b", 25, "theirs"), e("$u", "@a", 22, null), e("$2", "@a", 20, "two")]);
+  const v = editVersions({ ts: 1, sender: "@a", content: "one" }, [e("$3", "@a", 30, "three"), e("$2", "@a", 20, "two"), e("$x", "@b", 25, "theirs"), e("$d", "@a", 22), e("$2", "@a", 20, "two")]);
   assert.deepEqual(v.map((x) => x.content), ["three", "two", "one"]);
   assert.deepEqual(v.map((x) => x.original), [false, false, true]);
   assert.deepEqual(v.map((x) => x.key), ["$3", "$2", "original"]);
+  // undecryptable: keeps its place, so the version before it isn't taken for the current one; a readable copy wins
+  assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, [e("$2", "@a", 9, null), e("$1", "@a", 5, "a")]).map((x) => x.content), [null, "a", "o"]);
+  assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, [e("$1", "@a", 5, null), e("$1", "@a", 5, "a"), e("$1", "@a", 5, null)]).map((x) => x.content), ["a", "o"]);
   // same second: the event ID keeps the order steady
   assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, [e("$b", "@a", 5, "b"), e("$a", "@a", 5, "a")]).map((x) => x.content), ["b", "a", "o"]);
   assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, []).map((x) => x.content), ["o"]);

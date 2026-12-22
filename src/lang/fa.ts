@@ -1035,7 +1035,7 @@ export default {
   "history.current": "فعلی",
   "history.original": "اصلی",
   "history.noCaption": "بدون کپشن",
-  "history.partial": "به سرور وصل نشد، برای همین فقط ویرایش‌هایی که روی این دستگاه هست نشان داده شده.",
+  "history.partial": "همه‌ی ویرایش‌ها بارگیری نشد، برای همین شاید بعضی‌ها این‌جا نباشند.",
   "msg.reply": "پاسخ",
   "msg.replyThread": "پاسخ در رشته",
   "msg.edit": "ویرایش",

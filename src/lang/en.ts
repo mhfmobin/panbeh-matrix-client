@@ -1077,7 +1077,7 @@ export default {
   "history.current": "Current",
   "history.original": "Original",
   "history.noCaption": "No caption",
-  "history.partial": "Couldn't reach the server, so only the edits on this device are shown.",
+  "history.partial": "Couldn't load every edit, so some may be missing here.",
   "msg.reply": "Reply",
   "msg.replyThread": "Reply in thread",
   "msg.edit": "Edit",

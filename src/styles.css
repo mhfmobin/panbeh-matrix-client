@@ -1334,13 +1334,13 @@ input[role="switch"]:checked::before { transform: translateX(calc(var(--fwd) * 1
 .user-row > .mention-room { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }
 
 /* ---------- mentions in messages ---------- */
-.msg .msg-text a.mention {
+:is(.msg, .hist-item) .msg-text a.mention {
   display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; padding-inline: 2px 8px;
   border-radius: 12px; vertical-align: bottom; line-height: 1.35; font-weight: 500; text-decoration: none;
   background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); unicode-bidi: isolate;
 }
 .msg.mine .msg-text a.mention { color: inherit; background: color-mix(in srgb, var(--out-text) 10%, transparent); }
-.msg .msg-text a.mention.me { background: var(--accent); color: #fff; }
+:is(.msg, .hist-item) .msg-text a.mention.me { background: var(--accent); color: #fff; }
 .mention-av { width: calc(18px * var(--text-scale)); height: calc(18px * var(--text-scale)); flex: none; display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; color: #fff; font-size: calc(10px * var(--text-scale)); }
 .mention-av img { width: 100%; height: 100%; object-fit: cover; }
 .bubble.mentioned { box-shadow: inset 3px 0 0 var(--accent), var(--shadow); }
