@@ -7,6 +7,7 @@ import { ClientEvent } from "matrix-js-sdk";
 import { beforeStart, cancelAdd, client, finishOAuth, isAdding, isOAuthCallback, logout, pastFirstSync, recoveryState, savedSession, start } from "./matrix.ts";
 import { startLastMessages, useTick } from "./hooks.ts";
 import { onNotifyButton, startNotifications } from "./notify.ts";
+import { startUnsentReads } from "./unsentReads.ts";
 import { startSearchIndex } from "./searchIndex.ts";
 import { startVoiceTextCleanup } from "./voiceTextStore.ts";
 import { startAutoVoiceText } from "./ui/VoiceText.tsx";
@@ -57,6 +58,7 @@ void setSecure(lockConf()?.secure ?? false); // at start; the Java side also rea
 
 beforeStart(startChatCache); // the background page's too
 beforeStart(startUnreadRecount); // encrypted chats' counts, in both pages
+beforeStart(() => startUnsentReads(client)); // in both pages too
 applyPrefs();
 // the website opens offline too (the Android and desktop apps load from their own files)
 if (import.meta.env.PROD && !isNative && !isDesktop && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

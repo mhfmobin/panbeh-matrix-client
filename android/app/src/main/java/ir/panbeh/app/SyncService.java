@@ -49,6 +49,8 @@ public class SyncService extends Service {
     /** Alarm in "every N minutes" mode: wake up, let the page catch up, sleep again. */
     private static final String ACTION_CHECK = "ir.panbeh.app.CHECK";
     private static final long CHECK_MAX_MS = 45_000, WATCHDOG_MS = 60_000;
+    /** Awake after a check's sync for its notifications to be posted: src/notify.ts takes up to HOLD_MS (5 s), then 1.5 s for photos. */
+    private static final long CHECK_TAIL_MS = 10_000;
     /** Same origin as Capacitor's local server, so both WebViews share IndexedDB and localStorage. */
     private static final String ORIGIN = "https://localhost";
 
@@ -159,7 +161,7 @@ public class SyncService extends Service {
     private void onSync(String state) {
         if ("SYNCING".equals(state) && checkLock != null && checkLock.isHeld()) {
             main.removeCallbacks(endCheck);
-            main.postDelayed(endCheck, 5000); // a moment for the batch's notifications to be posted
+            main.postDelayed(endCheck, CHECK_TAIL_MS);
         }
         if (state.equals(syncState)) return;
         syncState = state;

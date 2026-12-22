@@ -17,6 +17,8 @@ import { calm } from "./calm.ts";
 import { chatCacheName, dropChatCache, loadChats } from "./chatStore.ts";
 import { cachedEvent, cachedPage, historyName, keepEvent, startHistoryCache } from "./historyCache.ts";
 import { trimSaved, trimmedPage } from "./trimReplay.ts";
+import { notifiedKey } from "./notifiedCore.ts";
+import { unsentKey } from "./unsentReads.ts";
 
 type Session = { baseUrl: string; userId: string; deviceId: string; accessToken: string; refreshToken?: string; oauthClientId?: string; legacy?: boolean; perDevice?: boolean };
 // several accounts, one running client at a time; switching reloads the page so every cache starts clean
@@ -516,6 +518,8 @@ export async function logout() {
   mediaCache.forEach((p) => p.then(URL.revokeObjectURL, () => {}));
   await cacheClear();
   if (current) await dropChatCache(current.userId, true).catch(() => {}); // one being opened at the time of the first may have come after it
+  if (current) localStorage.removeItem(unsentKey(current.userId));
+  if (current) localStorage.removeItem(notifiedKey(current.userId)); // last: a message until the sync stopped would put it back
   location.reload();
 }
 
@@ -533,6 +537,8 @@ export async function logoutAll() {
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);
     localStorage.removeItem(`panbeh.voiceTextRooms:${s.userId}`);
+    localStorage.removeItem(notifiedKey(s.userId));
+    localStorage.removeItem(unsentKey(s.userId));
     clearSnapshot(s.userId);
   }
   await logout();
