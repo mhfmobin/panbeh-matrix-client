@@ -116,12 +116,23 @@ export function RevList<R extends { key: string }>({ rows, first, opensAt, fit, 
     const ro = new ResizeObserver(() => (el.clientHeight !== box.current ? note() : keep()));
     ro.observe(body.current!);
     ro.observe(el);
-    const on = () => { movedAt.current = performance.now(); note(); };
-    const down = () => { finger.current = true; target.current = null; }, up = () => { finger.current = false; movedAt.current = performance.now(); };
+    // a small drag lets go of the end while it stays in view. Back at the very end it's told again, else new messages were no
+    // longer followed and piled up unread below. Only once at rest: a quick flick's touchend comes before the scroll has moved
+    let restT = 0;
+    const rest = () => {
+      clearTimeout(restT);
+      restT = window.setTimeout(() => { if (!moving() && !stuck.current && gapOf(el) < 2) live.current.onBottom(true); }, 200);
+    };
+    const on = () => {
+      movedAt.current = performance.now();
+      if (stuck.current && !target.current && gapOf(el) >= 80) stuck.current = false; // flicked away before a touchmove came
+      note(); rest();
+    };
+    const down = () => { finger.current = true; target.current = null; }, up = () => { finger.current = false; movedAt.current = performance.now(); rest(); };
     el.addEventListener("scroll", on, { passive: true });
     el.addEventListener("touchstart", down, { passive: true });
     el.addEventListener("touchend", up); el.addEventListener("touchcancel", up);
-    return () => { ro.disconnect(); el.removeEventListener("scroll", on); el.removeEventListener("touchstart", down); el.removeEventListener("touchend", up); el.removeEventListener("touchcancel", up); };
+    return () => { clearTimeout(restT); ro.disconnect(); el.removeEventListener("scroll", on); el.removeEventListener("touchstart", down); el.removeEventListener("touchend", up); el.removeEventListener("touchcancel", up); };
   }, []);
 
   return (

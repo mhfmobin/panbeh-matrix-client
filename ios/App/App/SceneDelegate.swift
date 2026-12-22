@@ -27,6 +27,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
+        panbeh?.looking(false)
         guard Prefs.secure, cover == nil, let window else { return }
         let v = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
         v.frame = window.bounds
@@ -38,10 +39,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         cover?.removeFromSuperview()
         cover = nil
+        panbeh?.looking(true)
         takeShare()
     }
 
-    private func takeShare() { (window?.rootViewController as? RootController)?.page.panbeh.takeShare() }
+    private var panbeh: PanbehPlugin? { (window?.rootViewController as? RootController)?.page.panbeh }
+    private func takeShare() { panbeh?.takeShare() }
 
     /// The seconds iOS allows after leaving: a send finishes, and a message that comes right then still notifies.
     func sceneDidEnterBackground(_ scene: UIScene) {
@@ -53,7 +56,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillEnterForeground(_ scene: UIScene) {
         endGrace()
-        if let left, -left.timeIntervalSinceNow > 10 { (window?.rootViewController as? RootController)?.page.panbeh.kick() }
+        if let left, -left.timeIntervalSinceNow > 10 { panbeh?.kick() }
         left = nil
     }
 

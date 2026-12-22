@@ -54,6 +54,8 @@ public class PanbehPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPrese
 
     /// Tells the page to connect again now (src/matrix.ts), as Android's service does. WebKit doesn't say that a connection
     /// died while the app slept: new messages came only once the request had timed out, up to two minutes later.
+    /// Whether the app is in use. A locked screen shows the page hidden only some 5 s later: messages coming in then were marked read.
+    func looking(_ on: Bool) { bridge?.webView?.evaluateJavaScript("window.panbehLooking?.(\(on))") }
     func kick() { bridge?.webView?.evaluateJavaScript("window.panbehKick?.(true)") }
 
     /// matrix: links opened with the app.

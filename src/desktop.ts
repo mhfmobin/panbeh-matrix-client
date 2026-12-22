@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Capacitor } from "@capacitor/core";
 import { isLocked, onLockChange } from "./lock.ts";
 import { lang } from "./i18n.ts";
 
@@ -92,8 +93,9 @@ export function onWindowVisibility(f: () => void) {
 }
 
 // "Someone is looking": visible, focused, unlocked, and touched in the last minute. Read receipts wait for it.
-// ponytail: browsers report no OS screen lock (Idle Detection needs a permission), so the idle timeout stands in for it
-const IDLE_MS = 60_000;
+// ponytail: browsers report no OS screen lock (Idle Detection needs a permission), so the idle timeout stands in for it.
+// Not on iOS: the app hears of a locked screen (inUse), and reading a minute without touching the screen is usual (2**31-1: a timer's longest)
+const IDLE_MS = Capacitor.getPlatform() === "ios" ? 2 ** 31 - 1 : 60_000;
 let lastInput = Date.now(), idleTimer = 0;
 const attention = new Set<() => void>();
 const ping = () => attention.forEach((f) => f());
@@ -109,8 +111,10 @@ idleTimer = window.setTimeout(ping, IDLE_MS);
 for (const ev of ["focus", "blur"]) addEventListener(ev, ping);
 onWindowVisibility(ping);
 onLockChange(ping);
+let inUse = true; // iOS: false from the moment the screen locks or the app is left (SceneDelegate.swift)
+if (Capacitor.getPlatform() === "ios") Object.assign(window, { panbehLooking: (on: boolean) => { inUse = on; ping(); } });
 
-export const isAttentive = () => isWindowVisible() && document.hasFocus() && !isLocked() && Date.now() - lastInput < IDLE_MS;
+export const isAttentive = () => inUse && isWindowVisible() && document.hasFocus() && !isLocked() && Date.now() - lastInput < IDLE_MS;
 const onAttentive = (f: () => void) => { attention.add(f); return () => { attention.delete(f); }; };
 export const useAttentive = () => useSyncExternalStore(onAttentive, isAttentive);
 

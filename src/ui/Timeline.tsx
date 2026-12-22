@@ -774,20 +774,31 @@ export function Timeline({ room, thread, actions, jumpRef, peek, saved, savedAt,
   // read a screen at a time, as it's scrolled: the newest message wholly on screen (above the composer) once the scrolling stops,
   // when the read point is among what's shown (nothing skipped over unseen). Not while the list is still settling where it opens
   const readT = useRef(0), canRead = useRef(false);
-  canRead.current = !peek && !thread && attentive && (saved || (settled && opened));
+  const readScreen = () => {
+    readT.current = 0;
+    const sc = scroller.current;
+    if (!canRead.current || !sc || (!saved && Date.now() < jumpingUntil.current)) return;
+    const bottom = sc.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(sc).getPropertyValue("--composer-h")) || 0);
+    const rs = latest.current.rows;
+    let best = -1, id: string | undefined;
+    sc.querySelectorAll<HTMLElement>("[data-index]").forEach((n) => { const i = Number(n.dataset.index); if (i > best && rs[i] && n.getBoundingClientRect().bottom <= bottom + 1) best = i; });
+    for (let i = best; i >= 0 && !id; i--) id = idsIn(rs[i]).at(-1);
+    if (id && readIndex(room, latest.current.events) >= 0) readUpTo(room.roomId, id);
+  };
   readScreenRef.current = () => {
     clearTimeout(readT.current);
-    readT.current = window.setTimeout(() => {
-      const sc = scroller.current;
-      if (!alive.current || !canRead.current || !sc || (!saved && Date.now() < jumpingUntil.current)) return;
-      const bottom = sc.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(sc).getPropertyValue("--composer-h")) || 0);
-      const rs = latest.current.rows;
-      let best = -1, id: string | undefined;
-      sc.querySelectorAll<HTMLElement>("[data-index]").forEach((n) => { const i = Number(n.dataset.index); if (i > best && rs[i] && n.getBoundingClientRect().bottom <= bottom + 1) best = i; });
-      for (let i = best; i >= 0 && !id; i--) id = idsIn(rs[i]).at(-1);
-      if (id && readIndex(room, latest.current.events) >= 0) readUpTo(room.roomId, id);
-    }, 400);
+    readT.current = window.setTimeout(() => { if (alive.current) readScreen(); }, 400);
   };
+  // left (a closing chat is a peek) before that, right after a scroll: what's on screen was seen all the same. Not in a chat only
+  // opened and closed again. canRead is set after the draw, so here it's still the open chat's
+  const leaving = useRef(readScreen);
+  leaving.current = readScreen;
+  useLayoutEffect(() => {
+    if (peek) return;
+    const since = Date.now();
+    return () => { if (readT.current && Date.now() - since > 400) leaving.current(); };
+  }, [peek]);
+  useLayoutEffect(() => { canRead.current = !peek && !thread && attentive && (saved || (settled && opened)); });
   useEffect(() => { readScreenRef.current(); }, [peek, attentive, settled, opened, rows.length]);
   useEffect(() => () => clearTimeout(readT.current), []);
   useEffect(() => { // read in the saved chat (its end on screen): as at the live one's end, without waiting for that one
