@@ -236,7 +236,7 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
       const c = mode.ev.getContent();
       setText(mediaEdit ? captionOf(c) : stripReplyFallback(c.body ?? ""));
       // keep the original's mentions as links in the edit
-      mentions.current = (c["m.mentions"]?.user_ids ?? []).map((id: string) => ({ id, name: room.getMember(id)?.name ?? id }));
+      mentions.current = (c["m.mentions"]?.user_ids ?? []).map((id: string) => ({ id, name: room.getMember(id)?.name.trim() ?? id.slice(1) }));
     } else if (editing.current) setText(stash.current); // edit sent/cancelled, or switched to reply
     editing.current = edit;
     // opening a chat must not pop the keyboard on touch devices; reply/edit always focuses
@@ -251,16 +251,17 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
 
   // ---------- @ mentions, :custom emoji, #hashtags ----------
   const emotes = emoteMap(room); // what's sent as images, and shown as them in the box
-  /** "@Name" / "@user:server" in `body` → the person it links to: the ones picked from the list first, then any
-   *  member typed out in full (the SDK tells people of one name apart: "Ali (@ali:server)"). Both what's sent and the pills in the box come from this. */
+  /** "@Name" / "@user:server" in `body` → the person it links to: IDs first (nobody gets another's by taking it
+   *  as their name), then the ones picked from the list, then any member's name typed out in full (the SDK tells people of
+   *  one name apart: "Ali (@ali:server)"). Both what's sent and the pills in the box come from this. */
   function peopleIn(body: string) {
     const p = new Map<string, Pill>();
     if (!body.includes("@")) return p;
-    for (const { id, name } of mentions.current) p.set("@" + name, { id, name, mxc: room.getMember(id)?.getMxcAvatarUrl() });
-    for (const m of room.getJoinedMembers()) {
-      if (m.userId === me()) continue;
-      for (const k of ["@" + m.name, m.userId]) if (!p.has(k) && body.includes(k)) p.set(k, { id: m.userId, name: m.name, mxc: m.getMxcAvatarUrl() });
-    }
+    const add = (k: string, id: string, name: string, mxc?: string | null) => { if (!p.has(k) && body.includes(k)) p.set(k, { id, name, mxc }); };
+    const members = room.getJoinedMembers().filter((m) => m.userId !== me());
+    for (const m of members) add(m.userId, m.userId, m.name, m.getMxcAvatarUrl());
+    for (const { id, name } of mentions.current) add("@" + name, id, name, room.getMember(id)?.getMxcAvatarUrl());
+    for (const m of members) add("@" + m.name.trim(), m.userId, m.name, m.getMxcAvatarUrl()); // trimmed as the sent text is
     return p;
   }
   const pills = peopleIn(text);
@@ -302,9 +303,10 @@ export function Composer({ room, threadId, mode, setMode, files, setFiles, sched
   useEffect(() => { if (at) room.loadMembersIfNeeded().catch(() => {}); }, [!!at, room]);
 
   function pick(s: Suggestion) {
-    const insert = s.emote || s.tag ? s.id + " " : "@" + s.name + " ";
+    const name = s.name.trim();
+    const insert = (s.emote || s.tag || room.getMember("@" + name) ? s.id : "@" + name) + " "; // a name that is someone's ID: their own ID instead
     const next = text.slice(0, atPos) + insert + text.slice(caret);
-    if (s.id !== "@room" && !s.emote && !s.tag) mentions.current.push({ name: s.name, id: s.id });
+    if (s.id !== "@room" && !s.emote && !s.tag) mentions.current.push({ name, id: s.id });
     const c = atPos + insert.length;
     setText(next);
     setCaret(c);

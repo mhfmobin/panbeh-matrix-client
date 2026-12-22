@@ -375,15 +375,19 @@ export function emoteRe(codes: Iterable<string>): RegExp | null {
 }
 
 /** "@Name" mentions in the composer's text, shown there as pills (tokens are "@" + name). Longest first, so "@Ali Reza"
- *  isn't cut short by "@Ali"; a letter or digit right after ("@Alireza") is no mention of "Ali". Its one group is the token. */
+ *  isn't cut short by "@Ali"; a letter or digit right after ("@Alireza") is no mention of "Ali", a closing _ or __ (italic,
+ *  underline) is fine. Its one group is the token. */
 export function mentionRe(tokens: Iterable<string>): RegExp | null {
   const c = [...new Set(tokens)].filter((t) => t.length > 1).sort((a, b) => b.length - a.length).map(escRe);
-  return c.length ? new RegExp(`(${c.join("|")})(?![\\p{L}\\p{N}\\p{M}_\u200c])`, "gu") : null;
+  return c.length ? new RegExp(`(${c.join("|")})(?![\\p{L}\\p{N}\\p{M}\u200c]|_(?!_?(?![\\p{L}\\p{N}_])))`, "gu") : null;
 }
+
+// code in a message: ``` fences are taken out first, then `spans`
+const FENCE = /\n?```(?:([\w+-]*)\n)?([\s\S]*?)\n?```\n?/g, CODE = /`([^`\n]+)`/g;
 
 /** Where the mentions (pills) of `re` sit in `text`: [start, end) pairs, in order. None inside `code`, as on send. */
 export function mentionRanges(text: string, re: RegExp | null): [number, number][] {
-  return re ? [...text.replace(/```[\s\S]*?```|`[^`\n]+`/g, (c) => "\0".repeat(c.length)).matchAll(re)].map((m) => [m.index!, m.index! + m[0].length]) : [];
+  return re ? [...text.replace(FENCE, (c) => "\n".repeat(c.length)).replace(CODE, (c) => "\0".repeat(c.length)).matchAll(re)].map((m) => [m.index!, m.index! + m[0].length]) : [];
 }
 
 /** The composer's ⌫: a selection goes whole, else the mention pill (of `pills`, where they sit), the custom emoji (":code:" of
@@ -404,8 +408,8 @@ export function formatMessage(text: string, mentions: { name: string; id: string
   const stash: string[] = [];
   const hold = (html: string) => `\0${stash.push(html) - 1}\0`;
   let t = text.replaceAll("\0", "");
-  t = t.replace(/\n?```(?:([\w+-]*)\n)?([\s\S]*?)\n?```\n?/g, (_, lang, c) => `\n${hold(`<pre><code${lang ? ` class="language-${lang}"` : ""}>${esc(c)}</code></pre>`)}\n`); // a line of its own, out of any quote or list
-  t = t.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
+  t = t.replace(FENCE, (_, lang, c) => `\n${hold(`<pre><code${lang ? ` class="language-${lang}"` : ""}>${esc(c)}</code></pre>`)}\n`); // a line of its own, out of any quote or list
+  t = t.replace(CODE, (_, c) => hold(`<code>${esc(c)}</code>`));
 
   const byName = new Map(mentions.map((m) => ["@" + m.name, m.id]));
   const used = new Set<string>();

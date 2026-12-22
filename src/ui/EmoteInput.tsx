@@ -192,6 +192,17 @@ export function EmoteInput({ value, onChange, onCaret, emotes, pills = NONE, pla
     const shown = els.length ? pillsIn(e) : [];
     return ranges.some(([a, b], i) => shown[i][0] !== a || els[i].dataset.key !== pillKey(t.slice(a, b), pills.get(t.slice(a, b))!));
   }
+  /** Mid-composition the box can't be laid out anew, but a pill the typed text has changed ("@Ali" + "x") must not go on
+   *  naming someone the message won't: it alone turns back into text, the word being composed isn't touched. */
+  function unpill(e: HTMLElement, t: string) {
+    const els = pillEls(e).filter(intact);
+    if (!els.length) return;
+    const shown = pillsIn(e), ranges = mentionRanges(t, pre);
+    els.forEach((p, i) => {
+      const r = ranges.find(([a]) => a === shown[i][0]), token = r && t.slice(...r);
+      if (!token || p.dataset.key !== pillKey(token, pills.get(token)!)) p.replaceWith(p.dataset.pill!);
+    });
+  }
   /** Replaces the selection with `s`. */
   function put(s: string) {
     const e = el.current!, t = textOf(e), [a, b] = caretOf(e), next = t.slice(0, a) + s + t.slice(b);
@@ -226,7 +237,7 @@ export function EmoteInput({ value, onChange, onCaret, emotes, pills = NONE, pla
   useLayoutEffect(() => {
     const e = el.current!, t = textOf(e);
     const keep = t === value; // only the emoji or pills changed (packs loaded, the caret left a name): the caret stays
-    if (keep && composing.current) return;
+    if (keep && composing.current) return unpill(e, t);
     const ranges = keep ? due(e, t) : undefined;
     if (ranges && !rawCode(e) && !pillsOff(e, t, ranges)) return;
     composing.current = false;
@@ -250,9 +261,18 @@ export function EmoteInput({ value, onChange, onCaret, emotes, pills = NONE, pla
       lastSel.set(e, c);
       live.current.onCaret?.(c[0], c[1]);
     };
+    // a tap on a pill would leave the caret inside it, where nothing can be typed: it goes to the nearer side
+    const tap = (ev: MouseEvent) => {
+      const p = (ev.target as Element).closest<HTMLElement>("[data-pill]");
+      if (!p || !intact(p)) return;
+      const r = p.getBoundingClientRect(), right = ev.clientX > r.left + r.width / 2;
+      const [a, b] = pillsIn(e)[pillEls(e).filter(intact).indexOf(p)];
+      focusAt(e, right === (getComputedStyle(e).direction === "rtl") ? a : b);
+    };
+    e.addEventListener("click", tap);
     e.addEventListener("beforeinput", before);
     document.addEventListener("selectionchange", sel);
-    return () => { e.removeEventListener("beforeinput", before); document.removeEventListener("selectionchange", sel); };
+    return () => { e.removeEventListener("click", tap); e.removeEventListener("beforeinput", before); document.removeEventListener("selectionchange", sel); };
   }, []);
 
   /** Copy/cut give the text with ":code:", not the images' HTML. */

@@ -565,6 +565,14 @@ test("mentionRanges: not in code, as formatMessage sends it", () => {
   assert.deepEqual(formatMessage("`@Ali`", [{ name: "Ali", id: "@a:b" }])?.ids, []);
 });
 
+test("mentions: underlined and italic ones count, snake_case doesn't; an unpaired ` before a fence", () => {
+  const re = mentionRe(["@Ali"]), who = [{ name: "Ali", id: "@a:b" }];
+  for (const [s, n] of [["__@Ali__", 1], ["_@Ali_ hi", 1], ["__@Ali__x", 0], ["@Ali_x", 0], ["@Ali__x", 0], ["@Ali___", 0], ["a ` b ``` @Ali\n c ```", 0]] as const) {
+    assert.equal(mentionRanges(s, re).length, n, s);
+    assert.equal(formatMessage(s, who)?.ids.length ?? 0, n, s);
+  }
+});
+
 test("formatMessage: a picked name inside a longer word is no mention", () => {
   assert.equal(formatMessage("@Alireza", [{ name: "Ali", id: "@a:b" }]), null);
   assert.deepEqual(formatMessage("@Ali!", [{ name: "Ali", id: "@a:b" }])?.ids, ["@a:b"]);
