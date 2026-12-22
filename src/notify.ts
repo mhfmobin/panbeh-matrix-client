@@ -116,15 +116,18 @@ export function startNotifications() {
     else if (open.get(room.roomId)?.eventId === id) clear(room.roomId);
   };
   const onHash = () => { if (location.hash.length > 1) clear(location.hash.slice(1)); };
+  // the next page couldn't close these once they're read (Android keeps its own, not in `open`)
+  const onHide = () => { for (const { n } of open.values()) n.close(); };
   const mutes = setInterval(unmuteExpired, 60_000);
   client.on(RoomEvent.Timeline, onTimeline);
   client.on(ClientEvent.Sync, onSync);
   client.on(RoomEvent.Receipt, onReceipt);
   client.on(RoomEvent.Redaction, onRedaction);
   addEventListener("hashchange", onHash);
+  addEventListener("pagehide", onHide);
   return () => {
     client.off(RoomEvent.Timeline, onTimeline); client.off(ClientEvent.Sync, onSync); client.off(RoomEvent.Receipt, onReceipt); client.off(RoomEvent.Redaction, onRedaction);
-    removeEventListener("hashchange", onHash); clearInterval(mutes);
+    removeEventListener("hashchange", onHash); removeEventListener("pagehide", onHide); clearInterval(mutes);
   };
 }
 
