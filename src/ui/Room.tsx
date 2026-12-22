@@ -22,7 +22,7 @@ import { Composer, DropZone, focusComposerNext, type Mode } from "./Composer.tsx
 import { getDraft, setDraft, takeShared } from "../drafts.ts";
 import { queueSend, queuedIn } from "../sendQueue.ts";
 import { loadThreads, unreadThreads } from "../chats.ts";
-import { copyMessages, copyTextOf, type Actions } from "./Message.tsx";
+import { copyMessages, copyTextOf, EditHistory, type Actions } from "./Message.tsx";
 import { WhoSheet } from "./RoomInfo.tsx";
 import { RoomInfo, UserProfile } from "./ChatInfo.tsx";
 import { Row } from "./InfoFrame.tsx";
@@ -83,6 +83,8 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   const [who, setWho] = useState<{ ev: MatrixEvent; start: string } | null>(null); // who reacted to / has seen a message; start: its first tab
   const showSeen = useCallback((ev: MatrixEvent) => setWho({ ev, start: "seen" }), []);
   const showReactions = useCallback((ev: MatrixEvent, key?: string) => setWho({ ev, start: key ? heldTab(key) : "all" }), []); // a key: a held pill
+  const [history, setHistory] = useState<MatrixEvent | null>(null); // the message whose earlier versions show
+  const closeHistory = useCallback(() => setHistory(null), []);
   const [profile, setProfile] = useState<string | null>(null);
   const [forwarding, setForwarding] = useState<MatrixEvent[] | null>(null);
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null); // multi-select: event ids of the main timeline
@@ -214,6 +216,7 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
     },
     view: setViewing,
     info: showSeen,
+    history: setHistory,
     reactions: showReactions,
     profile: setProfile,
     forward: forward1,
@@ -438,11 +441,12 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
             menu={{ onList: () => { setThreadId(null); setThreadList(true); }, /* Task 4: the threads list */ onShowInChat: () => { fromList.current = false; setThreadId(null); setThreadList(false); void jump(thread.id); } }}>
             <ThreadQuote room={room} rootId={thread.id} onJump={() => void threadJumper.current?.(thread.id)} />
           </ThreadHead>
-          <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={showSeen} reactions={showReactions} profile={setProfile} forward={forward1} /></>}
+          <ThreadView key={thread.id} room={room} threadId={thread.id} jumpRef={threadJumper} view={setViewing} info={showSeen} history={setHistory} reactions={showReactions} profile={setProfile} forward={forward1} /></>}
         </aside>
       )}
       {info && <RoomInfo room={room} tab={infoTab} forward={forward1} onClose={() => { setInfo(false); setInfoTab(undefined); }} onSearch={openSearch} />}
       {who && <WhoSheet key={who.ev.getId() + who.start} room={room} ev={who.ev} start={who.start} onClose={() => setWho(null)} />}
+      {history && <EditHistory key={history.getId()} room={room} ev={history} onUser={setProfile} onClose={closeHistory} />}
       {profile && <UserProfile userId={profile} room={room} onClose={() => setProfile(null)} />}
       {forwarding && <ForwardSheet evs={forwarding} onClose={() => setForwarding(null)} onSent={() => setSel(null)} />}
       {viewing && <MediaViewer items={() => timelineMedia(room, viewing)} load={(older) => pageAround(room, viewing, older)} start={viewing} onClose={() => setViewing(null)} onJump={(ev) => jump(ev.getId()!)} actions={{ reply: !viewing.threadRootId || viewing.isThreadRoot ? actions.reply : undefined, forward: forward1, showAll: () => { setViewing(null); setInfoTab("media"); setInfo(true); } }} />}
@@ -450,8 +454,8 @@ export function Room({ room, peek, onBack, saved, landed, onTaken }: { room: Sdk
   );
 }
 
-type ThreadProps = { room: SdkRoom; threadId: string; jumpRef: RefObject<Jumper | null>; view: (ev: MatrixEvent) => void; info: (ev: MatrixEvent) => void; reactions: (ev: MatrixEvent, key?: string) => void; profile: (id: string) => void; forward: (ev: MatrixEvent | MatrixEvent[]) => void };
-function ThreadView({ room, threadId, jumpRef: jumper, view, info, reactions, profile, forward }: ThreadProps) {
+type ThreadProps = { room: SdkRoom; threadId: string; jumpRef: RefObject<Jumper | null>; view: (ev: MatrixEvent) => void; info: (ev: MatrixEvent) => void; history: (ev: MatrixEvent) => void; reactions: (ev: MatrixEvent, key?: string) => void; profile: (id: string) => void; forward: (ev: MatrixEvent | MatrixEvent[]) => void };
+function ThreadView({ room, threadId, jumpRef: jumper, view, info, history, reactions, profile, forward }: ThreadProps) {
   const [mode, setMode] = useState<Mode>(null);
   const [files, setFiles] = useState<File[]>([]);
 
@@ -460,11 +464,12 @@ function ThreadView({ room, threadId, jumpRef: jumper, view, info, reactions, pr
     edit: (ev: MatrixEvent) => setMode({ kind: "edit", ev }),
     view,
     info,
+    history,
     reactions,
     profile,
     forward,
     jump: (id: string) => void jumper.current?.(id),
-  }), [view, info, reactions, profile, forward]);
+  }), [view, info, history, reactions, profile, forward]);
   return (
     <DropZone onFiles={(f) => setFiles((x) => [...x, ...f])}>
       <Timeline room={room} thread={room.getThread(threadId)!} actions={actions} jumpRef={jumper} />

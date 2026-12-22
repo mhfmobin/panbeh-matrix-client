@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, latestEdit, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
+import { applyFolderOrder, dmSpaces, moveFolder, byListOrder, endpointOf, inArchive, isUnread, parseStats, fmtStats, AUTO_DL_DEFAULT, dlStep, dlOn, setDlKind, devicePlatform, viewChain, mergeAutoDl, shouldAutoDl, blurhashEncode, blurhashDecode, scheduleDays, fmtSpan, scheduleLabel, deriveDraftKey, sealDraft, openDraft, recentSenders, sortThreads, togglePick, galleryView, sheetSize, albumUploads, settledAlbums, handOver, reorderImages, reorderPack, orderAs, withOrder, orderedImages, orderPacks, latestEdit, editVersions, codeErrors, nearestSlot, earliestPick, wheelHours, wheelMinutes, clampPick, scheduleDayChip, groupScheduled, isScheduledType } from "./logic.ts";
 import { POLL_MAX, pollRows, dropEmptyRow, moveItem, pollMaxPicks, aliasLocalpart, buildRows, roomName, dayLabel, downsample, fmtDuration, inFolder, isUserId, formatMessage, parseGeoUri, spaceRooms, stamp, normalizeServer, normalize, matchRange, toEvict, hashPin, lockDelay, lastSeen, tallyPoll, fitSize, fitMenu, packImages, codeFrom, freeCode, cleanCode, padToRatio, mediaBox, isDarkMono, tintOf, toggleWrap, prefixLines, deleteBack, cachedSlice, hashtagsOf, soleHashtag, isEmojiOnly, unreadSince, textScale, safeFileName, appDark, type Msg, MXID_SRC, profileGap, extractLinks, userCandidate } from "./logic.ts";
 
 const T = new Date("2026-09-30T12:00:00").getTime();
@@ -1001,4 +1001,18 @@ test("latestEdit: the newest by the same sender", () => {
   const e = (sender: string, ts: number) => ({ sender, ts });
   assert.deepEqual(latestEdit("@a", [e("@a", 2), e("@a", 5), e("@b", 9), e("@a", 3)]), e("@a", 5));
   assert.equal(latestEdit("@a", [e("@b", 1)]), undefined);
+});
+
+test("editVersions: newest first, the original last, others' edits and deleted ones left out", () => {
+  const e = (id: string, sender: string, ts: number, content?: string | null) => ({ id, sender, ts, content });
+  const v = editVersions({ ts: 1, sender: "@a", content: "one" }, [e("$3", "@a", 30, "three"), e("$2", "@a", 20, "two"), e("$x", "@b", 25, "theirs"), e("$d", "@a", 22), e("$2", "@a", 20, "two")]);
+  assert.deepEqual(v.map((x) => x.content), ["three", "two", "one"]);
+  assert.deepEqual(v.map((x) => x.original), [false, false, true]);
+  assert.deepEqual(v.map((x) => x.key), ["$3", "$2", "original"]);
+  // undecryptable: keeps its place, so the version before it isn't taken for the current one; a readable copy wins
+  assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, [e("$2", "@a", 9, null), e("$1", "@a", 5, "a")]).map((x) => x.content), [null, "a", "o"]);
+  assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, [e("$1", "@a", 5, null), e("$1", "@a", 5, "a"), e("$1", "@a", 5, null)]).map((x) => x.content), ["a", "o"]);
+  // same second: the event ID keeps the order steady
+  assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, [e("$b", "@a", 5, "b"), e("$a", "@a", 5, "a")]).map((x) => x.content), ["b", "a", "o"]);
+  assert.deepEqual(editVersions({ ts: 1, sender: "@a", content: "o" }, []).map((x) => x.content), ["o"]);
 });

@@ -1243,3 +1243,14 @@ export async function pageUntil(step: () => Promise<"shown" | "hidden" | "start"
 /** The edit a message shows: the newest one by its own sender. */
 export const latestEdit = <T extends { sender: string; ts: number }>(sender: string, edits: T[]) =>
   edits.filter((e) => e.sender === sender).sort((a, b) => b.ts - a.ts)[0];
+
+/** A message's edit history: its original, then each edit by its own sender in the order they were sent, newest first.
+ *  Edits by anyone else don't count (latestEdit's rule). Null content couldn't be decrypted: it keeps its place, or an
+ *  older version would pass for the current one. None at all (deleted, malformed) is left out. One seen twice (in the
+ *  loaded chat and from the server) shows once, readable if either is. */
+export function editVersions<C>(original: { ts: number; sender: string; content: C | null }, edits: { id: string; sender: string; ts: number; content?: C | null }[]) {
+  const kept = new Map<string, { key: string; ts: number; content: C | null; original: boolean }>();
+  for (const { id, sender, ts, content } of edits)
+    if (sender === original.sender && content !== undefined && !kept.get(id)?.content) kept.set(id, { key: id, ts, content, original: false });
+  return [...[...kept.values()].sort((a, b) => b.ts - a.ts || (a.key < b.key ? 1 : -1)), { key: "original", ts: original.ts, content: original.content, original: true }];
+}

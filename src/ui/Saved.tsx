@@ -43,7 +43,7 @@ export function useSaved(id: string | undefined, live: SdkRoom | null, slides: b
 }
 
 const nothing = () => {};
-const IDLE: Actions = { idle: true, reply: nothing, edit: nothing, thread: nothing, view: nothing, info: nothing, reactions: nothing, profile: nothing, forward: nothing, jump: nothing };
+const IDLE: Actions = { idle: true, reply: nothing, edit: nothing, thread: nothing, view: nothing, info: nothing, history: nothing, reactions: nothing, profile: nothing, forward: nothing, jump: nothing };
 
 /** reading: the chat is open and has slid in. Before (drawn ahead of the tap, or sliding), reaching its end doesn't read it. */
 export const SavedTimeline = ({ saved, reading }: { saved: Saved; reading: boolean }) => saved.room

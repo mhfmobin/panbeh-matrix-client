@@ -8,20 +8,20 @@ import { joinOrKnock, startDM } from "./ui/NewChat.tsx";
 
 /** Links that arrived before the first sync (cold start): the Shell drains them once it can navigate. */
 const queue: string[] = [];
-const EVENT = "panbeh-open-link";
+export const LINK_EVENT = "panbeh-open-link";
 
 /** Entry point for every platform: a matrix.to link or `matrix:` URI from outside or inside the app. */
 export function handleIncomingLink(link: string) {
   queue.push(link);
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(LINK_EVENT));
 }
 
 /** Calls `run` for queued and future links. Only call while synced. Returns an unsubscribe. */
 export function drainLinks() {
   const flush = () => { for (const l of queue.splice(0)) openLink(l).catch((e) => alertDialog(errText(e))); };
-  window.addEventListener(EVENT, flush);
+  window.addEventListener(LINK_EVENT, flush);
   flush();
-  return () => window.removeEventListener(EVENT, flush);
+  return () => window.removeEventListener(LINK_EVENT, flush);
 }
 
 const findRoom = (id: string) =>
