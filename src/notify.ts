@@ -6,6 +6,7 @@ import { loadPrefs } from "./ui/Settings.tsx";
 import { isHeadless, isNative, nativeCancel, nativeNotify, nativeReadUpTo, nativeUnnotify, toDataUrl, type NotifyAction } from "./native.ts";
 import { markRead, readByMe, unreadCount } from "./chats.ts";
 import { isAttentive, showWindow } from "./desktop.ts";
+import { addNotified, loadNotified } from "./notifiedCore.ts";
 
 /** Muted = a room or override rule for this room that doesn't notify (ours, or Element's). */
 export function isMuted(room: Room) {
@@ -38,7 +39,8 @@ const unmuteExpired = () => {
 /** The notification button's mute. */
 const MUTE_BUTTON_MS = 8 * 3600_000;
 
-const shown = new Set<string>();
+/** Messages already notified, by this page or one before it. */
+let shown = new Set<string>();
 /** Browser/desktop notifications on screen, per chat, so reading or deleting can close them. */
 const open = new Map<string, { n: Notification; eventId?: string }>();
 const clear = (roomId: string) => { if (isNative) nativeCancel(roomId); else open.get(roomId)?.n.close(); };
@@ -70,15 +72,16 @@ const decrypted = (ev: MatrixEvent) => ev.getType() === EventType.RoomMessageEnc
  *  A chat with several unread notifies once, for its newest. */
 async function decide(room: Room, evs: MatrixEvent[]) {
   await Promise.all(evs.map(decrypted));
-  const ev = evs.filter((e) => wants(e, room) && !readByMe(room, e)).at(-1);
+  const news = evs.filter((e) => wants(e, room) && !readByMe(room, e)), ev = news.at(-1);
   if (!ev) return;
   // being read on another device right now: its receipt is a sync behind the message
   if (activeLately(room) && await readWithin(room, ev, HOLD_MS)) return;
-  await notify(ev, room);
+  await notify(ev, room, news.map((e) => e.getId()!));
 }
 
 /** Notifications for new messages: desktop ones while the tab is open, Android ones in the app. Returns an unsubscribe. */
 export function startNotifications() {
+  shown = loadNotified(localStorage, client.getUserId()!);
   let batch = new Map<Room, MatrixEvent[]>();
   const onTimeline = (ev: MatrixEvent, room: Room | undefined, toStart: boolean | undefined, _removed: boolean, data: IRoomTimelineData) => {
     if (toStart || !data?.liveEvent || !room || !pastFirstSync() || ev.getSender() === client.getUserId() || client.isUserIgnored(ev.getSender()!)) return;
@@ -137,11 +140,12 @@ function wants(ev: MatrixEvent, room: Room) {
   return !!actions.tweaks?.highlight || (isGroupChat(room) ? prefs.notifyGroups : prefs.notifyDMs);
 }
 
-async function notify(ev: MatrixEvent, room: Room) {
+/** ids: all the messages this notification stands for. Were only ev's kept, a restart would notify the one before it. */
+async function notify(ev: MatrixEvent, room: Room, ids: string[]) {
   const id = ev.getId()!;
   if (!wants(ev, room)) return; // again: settings may have changed while it waited
   const actions = client.getPushActionsForEvent(ev, true)!;
-  shown.add(id);
+  addNotified(localStorage, client.getUserId()!, shown, ids);
   const group = isGroupChat(room);
   await show(room, group ? senderName(ev) : "", previewText(ev), !!actions.tweaks?.sound, ev.getTs(),
     { eventId: id, mention: !!actions.tweaks?.highlight, senderMxc: group ? senderMember(ev)?.getMxcAvatarUrl() : undefined });

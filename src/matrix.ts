@@ -17,6 +17,7 @@ import { calm } from "./calm.ts";
 import { chatCacheName, dropChatCache, loadChats } from "./chatStore.ts";
 import { cachedEvent, cachedPage, historyName, keepEvent, startHistoryCache } from "./historyCache.ts";
 import { trimSaved, trimmedPage } from "./trimReplay.ts";
+import { notifiedKey } from "./notifiedCore.ts";
 
 type Session = { baseUrl: string; userId: string; deviceId: string; accessToken: string; refreshToken?: string; oauthClientId?: string; legacy?: boolean; perDevice?: boolean };
 // several accounts, one running client at a time; switching reloads the page so every cache starts clean
@@ -498,6 +499,7 @@ export async function logout() {
   if (current) clearSnapshot(current.userId);
   if (current) indexedDB.deleteDatabase(`panbeh-search:${current.userId}`); // searchIndex.ts's local message index
   if (current) indexedDB.deleteDatabase(`panbeh-voicetext:${current.userId}`); // voiceTextStore.ts: voice messages' text
+  if (current) localStorage.removeItem(notifiedKey(current.userId));
   if (current) localStorage.removeItem(`panbeh.voiceTextRooms:${current.userId}`); // voiceTextStore.ts: chats that turn voice into text
   if (current) indexedDB.deleteDatabase(historyName(current.userId));
   if (current) await dropChatCache(current.userId, true).catch(() => {}); // chatStore.ts: what recent chats open on
@@ -533,6 +535,7 @@ export async function logoutAll() {
     localStorage.removeItem(`panbeh.profile:${s.userId}`);
     localStorage.removeItem(`panbeh.outbox:${s.userId}`);
     localStorage.removeItem(`panbeh.voiceTextRooms:${s.userId}`);
+    localStorage.removeItem(notifiedKey(s.userId));
     clearSnapshot(s.userId);
   }
   await logout();
